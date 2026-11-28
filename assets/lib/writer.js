@@ -375,7 +375,9 @@ export function parseJson(text) {
   try { return JSON.parse(t.slice(a, b + 1)); } catch (_e) { return null; }
 }
 
-const promptLines = (v) => (Array.isArray(v) ? v : String(v == null ? "" : v).split(/\n|(?<=[.!])\s+(?=[A-Z])/))
+// no lookbehind in any regex (test/noLookbehind.test.js): Safari before 16.4 can't read it, and one unreadable file stops every module
+// the site loads with it (2026-11-28: Art Space and Sound Space wouldn't open on phones and tablets)
+const promptLines = (v) => (Array.isArray(v) ? v : String(v == null ? "" : v).replace(/([.!])\s+(?=[A-Z])/g, "$1\u0001").split(/\n|\u0001/))
   .map((x) => String(x && typeof x === "object" ? x.text || "" : x == null ? "" : x))
   .flatMap((x) => x.split(/\s+•\s*/))   // "• Press the keys. • Click save." given as one line is two lines
   .map((x) => x.replace(/^\s*(?:\d+[.)]|[-*•])\s*/, "").trim()).filter(Boolean);
@@ -445,7 +447,7 @@ export function parseDraft(text) {
   const list = checks || j.steps;   // an AI lesson's list is its checks; an activity's is its steps
   const steps = Array.isArray(list) ? list : String(list || "").split("\n");
   out.steps = steps.map((s) => String(s && typeof s === "object" ? s.text || s.step || s.question || "" : s == null ? "" : s))
-    .flatMap((s) => (checks ? s.split(/\s*\|\s*|(?<=\?)\s+(?=[A-Z])/) : [s]))   // several questions on one line become one each
+    .flatMap((s) => (checks ? s.replace(/\?\s+(?=[A-Z])/g, "?\u0001").split(/\s*\|\s*|\u0001/) : [s]))   // several questions on one line become one each
     .map((s) => s.replace(/^\s*(?:\d+[.)]|[-*•])\s*/, "").trim()).filter(Boolean);
   // a lesson that came back without its checks still gets the questions that catch what AI got wrong or made up
   if (proj && !out.steps.length) {
