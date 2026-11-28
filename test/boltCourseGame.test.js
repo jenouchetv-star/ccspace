@@ -18,7 +18,7 @@ describe("the game file", () => {
   });
   it("opens Level 1 first and loads its art and voice from the site", () => {
     expect(GAME.LEVELS[0].id).toBe("w1-l1");
-    expect(html).toContain('const OPEN = ["w1-l1"];');
+    expect(GAME.OPEN[0]).toBe("w1-l1");
     expect(html).toContain('"/assets/games/bolt-course/art/"');
     expect(html).toContain('"/assets/games/bolt-course/voice/"');
   });
@@ -73,5 +73,35 @@ describe("Level 1: Hello, Bolt!", () => {
     const missed = GAME.answerFor(l1, ["walk", "walk"], false, "g23");
     expect(missed).toMatchObject({ correct: false, level: "g23", given: "Walk right, Walk right" });
     expect(GAME.answerFor(l1, [], false, "k1").given).toBe("No blocks");
+  });
+});
+
+describe("Level 2: Hop the Crate", () => {
+  const l2 = GAME.LEVELS.find((l) => l.id === "w1-l2");
+  const prog = (types) => ({ main: types.map((type, i) => ({ id: "b" + i, type, dir: "right" })), myBlocks: {} });
+  it("is open, right after Level 1, and teaches Jump", () => {
+    expect(GAME.OPEN).toEqual(["w1-l1", "w1-l2"]);
+    expect(GAME.LEVELS[1]).toBe(l2);
+    expect(l2.newAbility).toBe("jump");
+    expect(GAME.BLOCKS.jump).toBeTruthy();
+    expect(GAME.tryLine("jump")).toBe("Try it! Tap Jump, and watch Bolt.");
+  });
+  it("walk, walk, jump onto the crate, then walk off it and on to the flag: 3 stars", () => {
+    const r = B.runAll(l2, prog(["walk", "walk", "jump", "walk", "walk", "walk"]));
+    expect(r.state).toBe("won");
+    expect(r.actions[2].at).toMatchObject({ x: 4, y: 4 });   // on top of the crate
+    expect(r.actions[3].at).toMatchObject({ x: 5, y: 6 });   // walked off it and dropped (the game bounces this landing)
+    expect(GAME.starsFor(l2, 6, r.world)).toBe(3);
+  });
+  it("walking into the crate says to jump, and never mentions flying", () => {
+    const r = B.runAll(l2, prog(["walk", "walk", "walk"]));
+    expect(r.error.message).toBe("Something's in my way! Can I jump over it?");
+  });
+  it("extra blocks still finish, with 2 stars", () => {
+    const r = B.runAll(l2, prog(["walk", "walk", "jump", "walk", "walk", "walk"]));
+    expect(GAME.starsFor(l2, 7, r.world)).toBe(2);
+  });
+  it("the report calls it choosing the right move", () => {
+    expect(GAME.answerFor(l2, ["walk"], false, "k1")).toMatchObject({ qid: "bc-w1-l2", subject: "technology", skill: "Choosing the right move", given: "Walk right" });
   });
 });

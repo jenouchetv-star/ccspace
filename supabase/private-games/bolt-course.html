@@ -51,6 +51,11 @@ button:focus-visible{ outline:4px solid var(--glow); outline-offset:3px; }
 .tray{ background:var(--tray); display:flex; align-items:center; gap:10px; padding:10px 14px; }
 .slots{ flex:1; min-width:0; display:flex; gap:8px; overflow-x:auto; padding:8px 2px 14px; }
 .slot{ width:76px; height:76px; flex:none; border-radius:16px; border:3px dashed var(--slot); }
+/* levels with many slots: slightly smaller tray blocks, so the whole program fits without scrolling */
+.slots.many{ gap:6px; scrollbar-width:none; }
+.slots.many .slot, .slots.many .block{ width:64px; height:64px; }
+.slots.many .block{ font-size:14px; }
+.slots.many .block svg{ width:28px; height:28px; }
 .controls{ display:flex; gap:8px; align-items:center; flex:none; }
 .ctl{ height:64px; min-width:64px; padding:0 14px; border:0; border-radius:16px; font-weight:600; font-size:17px; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:2px; cursor:pointer; color:#fff; box-shadow:inset 0 -5px 0 rgba(0,0,0,.16); }
 .ctl svg{ width:26px; height:26px; }
@@ -586,7 +591,7 @@ const LEVELS = /*BOLT-LEVELS-START*/[
 {"id":"w1-l7","world":"gear-garage","title":"Ladder to the Shelf","grid":{"width":14,"height":8},"start":{"x":2,"y":6,"facing":"right","mode":"legs"},"goal":{"x":10,"y":2},"obstacles":[{"type":"ladder","x":6,"y":6,"heightFt":4},{"type":"wall","x":7,"y":6,"heightFt":4},{"type":"wall","x":8,"y":6,"heightFt":4},{"type":"wall","x":9,"y":6,"heightFt":4},{"type":"wall","x":10,"y":6,"heightFt":4}],"pickups":[],"allowedBlocks":["walk","ladder"],"maxSlots":10,"newAbility":"ladder","intro":{"text":"Bolt's arms reach out to climb a ladder, all the way up in one block.","narration":"bolt_intro_ladder"},"hints":["Walk to the ladder first.","Walk, Climb ladder up, then walk to the flag."],"stars":{"finish":true,"maxBlocks":8,"allPickups":true},"sampleProgram":{"main":[{"id":"a","type":"walk","dir":"right"},{"id":"b","type":"walk","dir":"right"},{"id":"c","type":"walk","dir":"right"},{"id":"d","type":"ladder","dir":"up"},{"id":"e","type":"walk","dir":"right"},{"id":"f","type":"walk","dir":"right"},{"id":"g","type":"walk","dir":"right"},{"id":"h","type":"walk","dir":"right"}],"myBlocks":{}}}
 ]/*BOLT-LEVELS-END*/;
 /** The levels built so far (owner, 2026-11-28: Level 1 first, then the rest). */
-const OPEN = ["w1-l1"];
+const OPEN = ["w1-l1", "w1-l2"];
 const BLOCKS = {
   walk: { label: "Walk", say: "Walk right", cat: "move", icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12h13M13 7l5 5-5 5"/></svg>' },
   jump: { label: "Jump", say: "Jump right", cat: "move", icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 18c3-12 13-12 17 0"/><path d="M17 14l3 4 2-4"/></svg>' }
@@ -594,8 +599,7 @@ const BLOCKS = {
 /** Everything the narrator says that isn't level text. Voice clips: assets/games/bolt-course/voice/<lineKey>.mp3 */
 const SAY = {
   welcome: "Help Bolt reach the flag! Pick a level.",
-  tryIt: "Try it! Tap Walk, and watch Bolt.",
-  ready: "Great! Now tap Walk to put blocks in your program. Then press Play.",
+  ready: "Great! Now tap the blocks to build your program. Then press Play.",
   addBlocks: "Add some blocks first. Tap Walk to start.",
   pressPlay: "Now press Play!",
   win: "You did it! Bolt made it to the flag.",
@@ -615,6 +619,8 @@ const LOGIC_LINES = [
   "My jump only goes 2 feet. What else can I try?", "My battery is too low!", "There are no stairs here.",
   "There's no ladder here.", "Bolt doesn't know that move yet.", "Something went wrong. Try again!"
 ];
+/** The "Try it" line for a new move. */
+const tryLine = (move) => "Try it! Tap " + BLOCKS[move].label + ", and watch Bolt.";
 const whoops = (m) => /^Whoops/.test(m) ? m : "Whoops! " + m;
 /** A short, stable name for a line: the voice clip's file name. */
 function lineKey(text){
@@ -630,6 +636,7 @@ function allLines(){
   [SAY.short, SAY.past].forEach(m => s.add(whoops(m)));
   for (const l of LEVELS){ s.add(levelName(l)); s.add(l.intro.text); l.hints.forEach(h => s.add(h)); }
   Object.values(BLOCKS).forEach(b => s.add(b.say));
+  Object.keys(BLOCKS).forEach(k => s.add(tryLine(k)));
   return [...s];
 }
 /** Stars for a finished level: 1 for the flag, 1 for few blocks, 1 for every pickup (hints never cost stars). */
@@ -743,7 +750,7 @@ function removeBlock(i){
   resetRun(); program.splice(i, 1); drawTray(); sfx("pop", { volume: 0.7 }); guide();
 }
 function drawTray(added){
-  const s = $("slots"); s.innerHTML = "";
+  const s = $("slots"); s.innerHTML = ""; s.classList.toggle("many", level.maxSlots > 6);
   program.forEach((t, i) => { const b = blockEl(t, true, i); if (i === added) b.classList.add("added"); s.appendChild(b); });
   for (let i = program.length; i < level.maxSlots; i++) s.insertAdjacentHTML("beforeend", '<span class="slot" aria-hidden="true"></span>');
 }
@@ -760,7 +767,8 @@ function drawPalette(){
 function guide(){
   document.querySelectorAll(".nudge").forEach(e => e.classList.remove("nudge"));
   if (running || demo || (phase !== "play" && phase !== "try")) return;
-  if (phase === "try" || program.length === 0){ const b = $("blocks").querySelector(".block"); if (b) b.classList.add("nudge"); return; }
+  if (phase === "try"){ const i = level.allowedBlocks.filter(t => BLOCKS[t]).indexOf(level.newAbility), b = $("blocks").querySelectorAll(".block")[Math.max(0, i)]; if (b) b.classList.add("nudge"); return; }
+  if (program.length === 0){ const b = $("blocks").querySelector(".block"); if (b) b.classList.add("nudge"); return; }
   if (!result && program.length >= level.sampleProgram.main.length) $("playBtn").classList.add("nudge");
 }
 function setBusy(on){
@@ -964,8 +972,8 @@ function demoMove(){   /* Bolt shows the move behind the card, then goes back to
 function startTry(){
   hide("introVeil"); phase = "try"; practice = new BoltCourse.World(level);
   placeBolt(level.start.x, level.start.y);
-  $("trytext").textContent = SAY.tryIt; $("trybar").classList.add("show");
-  speak(SAY.tryIt); guide();
+  $("trytext").textContent = tryLine(level.newAbility); $("trybar").classList.add("show");
+  speak(tryLine(level.newAbility)); guide();
 }
 let trying = false;
 async function tryMove(type){
