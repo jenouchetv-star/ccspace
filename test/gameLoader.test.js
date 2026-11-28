@@ -23,6 +23,7 @@ const GAMES = {
   "supabase/private-games/chikes-gravity-four.html": "Chike's Gravity 4",
   "supabase/private-games/hands-free-builder.html": "Hands-Free Builder",
   "supabase/private-games/hexago.html": "HexaGone!",
+  "supabase/private-games/bolt-course.html": "Bolt's Obstacle Course",
   "supabase/private-games/math-robot.html": "Robo Math Buddy",
   "supabase/private-games/matching-suits.html": "Stack 'Em Up!",   /* was Matching Suits (owner renamed it, 2026-11-17) */
   "supabase/private-games/number-dash.html": "Math Runner",

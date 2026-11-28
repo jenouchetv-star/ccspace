@@ -1,0 +1,77 @@
+// Bolt's Obstacle Course, the game file (supabase/private-games/bolt-course.html): its copies of the rules and levels
+// stay in step with the tested sources, every narrator line has its recorded clip, and the report gets an honest
+// Technology answer for each finished run.
+import { describe, it, expect } from "vitest";
+import { readFileSync, existsSync } from "node:fs";
+import { build, logicCopy } from "../scripts/bolt-course-build.mjs";
+import { LINES, lineKey, GAME } from "../scripts/bolt-course-lines.mjs";
+
+const read = (p) => readFileSync(new URL("../" + p, import.meta.url), "utf8").replace(/\r\n/g, "\n");
+const html = read("supabase/private-games/bolt-course.html");
+const root = {};
+new Function("window", logicCopy())(root);
+const B = root.BoltCourse;
+
+describe("the game file", () => {
+  it("carries fresh copies of boltCourse.js and levels.json (run node scripts/bolt-course-build.mjs)", () => {
+    expect(build(html)).toBe(html);
+  });
+  it("opens Level 1 first and loads its art and voice from the site", () => {
+    expect(GAME.LEVELS[0].id).toBe("w1-l1");
+    expect(html).toContain('const OPEN = ["w1-l1"];');
+    expect(html).toContain('"/assets/games/bolt-course/art/"');
+    expect(html).toContain('"/assets/games/bolt-course/voice/"');
+  });
+  it("every art file the manifest names is there", () => {
+    const man = JSON.parse(read("assets/games/bolt-course/art/manifest.json"));
+    const files = [man.worlds["sunny-meadow"].backdrop, ...Object.values(man.worlds["sunny-meadow"].pieces).map((p) => p.file),
+      ...Object.values(man.fx).map((f) => f.file), ...Object.values(man.bolt).map((m) => m.file)];
+    for (const f of files) expect(existsSync(new URL("../assets/games/bolt-course/art/" + f, import.meta.url)), f).toBe(true);
+    for (const move of ["idle", "walk", "jump", "oops", "win"]) expect(man.bolt[move], move).toBeTruthy();
+  });
+});
+
+describe("the narrator", () => {
+  it("has a recorded clip for every line", () => {
+    for (const text of LINES) expect(existsSync(new URL("../assets/games/bolt-course/voice/" + lineKey(text) + ".mp3", import.meta.url)), text).toBe(true);
+  });
+  it("knows every kid-friendly message the rules can give", () => {
+    const src = logicCopy(), said = new Set(GAME.LOGIC_LINES);
+    const calls = [...src.matchAll(/fail\("\w+",\s*([^\n]*?)\)(?:;|\))/g)].map((m) => m[1]);
+    const literals = calls.flatMap((c) => [...c.matchAll(/"([^"]+)"/g)].map((m) => m[1])).filter((m) => / /.test(m));   /* messages, not mode names like "wheels" */
+    for (const m of literals) expect(said.has(m), m).toBe(true);
+    for (const m of [...src.matchAll(/KidFriendlyError\("\w+", null, "([^"]+)"\)/g)].map((x) => x[1])) expect(said.has(m), m).toBe(true);
+    const l2 = GAME.LEVELS.find((l) => l.id === "w1-l2");
+    for (const allowed of [["walk"], ["walk", "jump"], ["walk", "propeller"], ["walk", "jump", "propeller"]]) {
+      const r = B.runAll(Object.assign({}, l2, { allowedBlocks: allowed }), { main: ["a", "b", "c"].map((id) => ({ id, type: "walk", dir: "right" })), myBlocks: {} });
+      expect(said.has(r.error.message), r.error.message).toBe(true);
+    }
+  });
+  it("uses no em dashes or emojis in anything it says", () => {
+    for (const t of LINES) { expect(t).not.toMatch(/—/); expect(t).not.toMatch(/\p{Extended_Pictographic}/u); }
+  });
+});
+
+describe("Level 1: Hello, Bolt!", () => {
+  const l1 = GAME.LEVELS[0];
+  const run = (n) => B.runAll(l1, { main: Array.from({ length: n }, (_, i) => ({ id: "b" + i, type: "walk", dir: "right" })), myBlocks: {} });
+  it("five Walk blocks reach the flag for 3 stars", () => {
+    const r = run(5);
+    expect(r.state).toBe("won");
+    expect(GAME.starsFor(l1, 5, r.world)).toBe(3);
+  });
+  it("too few or too many steps miss the flag, and nothing ends the game", () => {
+    expect(run(4).state).toBe("failed");
+    expect(run(4).error).toBe(null);
+    expect(run(6).state).toBe("failed");
+    expect(run(6).world.x).toBeGreaterThan(l1.goal.x);
+  });
+  it("the report gets a Technology answer, with what the child tried when it missed", () => {
+    const won = GAME.answerFor(l1, ["walk", "walk", "walk", "walk", "walk"], true, "k1");
+    expect(won).toMatchObject({ game: "bolt-course", qid: "bc-w1-l1", subject: "technology", level: "k1", correct: true, skill: "Putting steps in order" });
+    expect(won.given).toBeUndefined();
+    const missed = GAME.answerFor(l1, ["walk", "walk"], false, "g23");
+    expect(missed).toMatchObject({ correct: false, level: "g23", given: "Walk right, Walk right" });
+    expect(GAME.answerFor(l1, [], false, "k1").given).toBe("No blocks");
+  });
+});

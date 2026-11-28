@@ -145,3 +145,16 @@ describe("the Python preview (Inventors)", () => {
     ].join("\n"));
   });
 });
+
+describe("Whoops messages only suggest unlocked moves", () => {
+  const into = (allowedBlocks) => B.runAll(Object.assign({}, level("w1-l2"), { allowedBlocks }), prog([walk(), walk(), walk()])).error.message;
+  it("a level with only Walk and Jump never mentions flying", () => {
+    expect(into(["walk", "jump"])).toBe("Something's in my way! Can I jump over it?");
+  });
+  it("once the propeller is open, flying is suggested too", () => {
+    expect(into(["walk", "jump", "propeller"])).toBe("Something's in my way! Can I jump or fly over it?");
+  });
+  it("with no way over yet, Bolt just says what happened", () => {
+    expect(into(["walk"])).toBe("Something's in my way!");
+  });
+});

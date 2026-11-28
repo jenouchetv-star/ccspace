@@ -125,6 +125,12 @@
 
   /* ---------- Bolt's moves ---------- */
   const DIRS = { left: [-1, 0], right: [1, 0], up: [0, -1], down: [0, 1], "up-left": [-1, -1], "up-right": [1, -1], "down-left": [-1, 1], "down-right": [1, 1] };
+  /* Bolt only suggests moves this level has unlocked (owner OK'd the mockup, 2026-11-28: no "fly" before Fly opens) */
+  function blockedMessage(level) {
+    const has = (t) => !level || !level.allowedBlocks || level.allowedBlocks.includes(t);
+    const ways = [has("jump") && "jump", has("propeller") && "fly"].filter(Boolean);
+    return "Something's in my way!" + (ways.length ? " Can I " + ways.join(" or ") + " over it?" : "");
+  }
   const FELL = () => fail("fell", "Whoops, I fell! Try a jump or a rocket burst over the gap.");
 
   /** Do one primitive block. Returns { ok } or a kid-friendly { ok:false, reason, message }. */
@@ -143,7 +149,7 @@
         if (rampUp) { w.moveTo(nx, w.y - 1); return OK; }
         if (w.isSolid(nx, w.y)) {
           if (w.stairs.has(w.key(nx, w.y))) return fail("stairs_ahead", w.mode === "wheels" ? "Wheels can't climb stairs. Switch to legs!" : "Stairs! Use the Climb stairs block.");
-          return fail("blocked", "Something's in my way! Can I jump or fly over it?");
+          return fail("blocked", blockedMessage(w.level));
         }
         w.moveTo(nx, w.y);
         return w.settle() ? OK : FELL();

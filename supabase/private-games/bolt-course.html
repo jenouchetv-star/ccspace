@@ -1,0 +1,1059 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Bolt's Obstacle Course</title>
+<!-- Bolt's Obstacle Course (owner spec 2026-11-28): a family-account block-coding game. Kids put blocks in order, press
+     Play, and Bolt the robot runs the program on the course. The rules live in the BOLT-LOGIC block, a copy of
+     assets/lib/boltCourse.js (tested in test/boltCourse.test.js); the levels are a copy of
+     assets/games/bolt-course/levels.json. Refresh both copies with: node scripts/bolt-course-build.mjs
+     Art and voice clips are site files (assets/games/bolt-course/art, .../voice): push them before uploading this game.
+     Screen: docs/mockups/bolt-game-screen.html (owner OK 2026-11-28). -->
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{
+  --ink:#1F2933; --muted:#475569; --paper:#FFF9EF; --bar:#2B3A55; --barInk:#FFFFFF;
+  --move:#2F6FE0; --power:#D97706; --tools:#0F9488; --repeat:#7C4DE0; --decide:#15803D; --mine:#DB2777;
+  --tray:#E8EEF8; --slot:#B6C3D9; --glow:#FFD84D; --oops:#FB923C; --go:#16A34A;
+}
+*{ box-sizing:border-box; }
+html, body{ height:100%; margin:0; }
+body{ background:#9fd0f0; color:var(--ink); font-family:"Fredoka", "Trebuchet MS", system-ui, sans-serif; overflow:hidden; -webkit-tap-highlight-color:transparent; }
+button{ font:inherit; color:inherit; }
+button:focus-visible{ outline:4px solid var(--glow); outline-offset:3px; }
+
+.game{ position:fixed; inset:0; display:grid; grid-template-columns:minmax(0, 1fr); grid-template-rows:64px minmax(0, 1fr) auto auto; background:var(--paper); }
+
+/* top bar */
+.top{ background:var(--bar); color:var(--barInk); display:flex; align-items:center; gap:14px; padding:0 14px; }
+.top .title{ font-size:20px; font-weight:600; flex:1; min-width:0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.icon-btn{ width:48px; height:48px; flex:none; border-radius:14px; border:0; background:rgba(255,255,255,.14); color:#fff; display:grid; place-items:center; cursor:pointer; }
+.icon-btn:hover{ background:rgba(255,255,255,.24); }
+.icon-btn svg{ width:26px; height:26px; }
+.stars{ display:flex; gap:4px; flex:none; }
+.stars svg{ width:26px; height:26px; }
+.battery{ display:flex; align-items:center; flex:none; }
+.battery .cells{ display:flex; gap:2px; padding:3px; border:2px solid #fff; border-radius:6px; }
+.battery .cell{ width:7px; height:18px; border-radius:2px; background:#4ADE80; }
+.battery .cell.off{ background:rgba(255,255,255,.18); }
+
+/* the course */
+.course{ position:relative; overflow:hidden; background:#9fd0f0; min-height:200px; }
+.course canvas{ position:absolute; inset:0; width:100%; height:100%; }
+.bubble{ position:absolute; max-width:min(340px, 86%); background:#fff; border:2px solid #D7DEE8; border-radius:18px; padding:12px 16px; font-size:19px; font-weight:500; line-height:1.3; display:none; z-index:2; }
+.bubble::after{ content:""; position:absolute; left:28px; bottom:-12px; border:12px solid transparent; border-top-color:#fff; border-bottom:0; }
+.bubble.show{ display:block; }
+.bubble.top::after{ display:none; }
+
+/* the program tray */
+.tray{ background:var(--tray); display:flex; align-items:center; gap:10px; padding:10px 14px; }
+.slots{ flex:1; min-width:0; display:flex; gap:8px; overflow-x:auto; padding:8px 2px 14px; }
+.slot{ width:76px; height:76px; flex:none; border-radius:16px; border:3px dashed var(--slot); }
+.controls{ display:flex; gap:8px; align-items:center; flex:none; }
+.ctl{ height:64px; min-width:64px; padding:0 14px; border:0; border-radius:16px; font-weight:600; font-size:17px; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:2px; cursor:pointer; color:#fff; box-shadow:inset 0 -5px 0 rgba(0,0,0,.16); }
+.ctl svg{ width:26px; height:26px; }
+.ctl.play{ background:var(--go); min-width:96px; }
+.ctl.step{ background:#2F6FE0; }
+.ctl.stop{ background:#52627A; }
+.ctl.reset{ background:#7B8BA3; }
+.ctl:disabled{ opacity:.45; cursor:default; }
+.speed{ display:flex; align-items:center; gap:6px; color:var(--muted); }
+.speed svg{ width:22px; height:22px; flex:none; }
+.speed input{ width:110px; accent-color:#2F6FE0; }
+
+/* blocks: a color AND its own icon, so color is never the only clue */
+.block{ position:relative; width:76px; height:76px; flex:none; border-radius:16px; color:#fff; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:2px;
+  font-size:15px; font-weight:600; cursor:pointer; border:0; box-shadow:inset 0 -5px 0 rgba(0,0,0,.18); transition:transform .18s cubic-bezier(.2,.7,.2,1); }
+.block svg{ width:34px; height:34px; }
+.block.move{ background:var(--move); }
+.block:active{ transform:scale(.94); }
+.block.added{ animation:blockIn .28s cubic-bezier(.2,.7,.2,1); }
+@keyframes blockIn{ from{ transform:scale(.6); opacity:.2; } to{ transform:none; opacity:1; } }
+.block.running{ outline:5px solid var(--glow); outline-offset:2px; transform:translateY(-4px); }
+.block.running::after{ content:""; position:absolute; left:50%; bottom:-17px; margin-left:-8px; border:8px solid transparent; border-bottom-color:#E0A800; }
+.block.failed{ outline:5px solid var(--oops); outline-offset:2px; }
+.block .x{ position:absolute; top:-8px; right:-8px; width:26px; height:26px; border-radius:50%; background:#fff; color:#334155; display:none; place-items:center; font-size:18px; line-height:1; border:2px solid #CBD5E1; }
+.slots .block:hover .x, .slots .block:focus-visible .x{ display:grid; }
+.nudge{ animation:nudge 1.6s cubic-bezier(.2,.7,.2,1) infinite; }
+@keyframes nudge{ 0%{ box-shadow:inset 0 -5px 0 rgba(0,0,0,.18), 0 0 0 0 rgba(255,216,77,.95); } 100%{ box-shadow:inset 0 -5px 0 rgba(0,0,0,.18), 0 0 0 16px rgba(255,216,77,0); } }
+
+/* the block palette */
+.palette{ background:#fff; display:grid; grid-template-columns:300px minmax(0, 1fr); min-height:120px; }
+.tabs{ display:grid; grid-template-columns:1fr 1fr; align-content:center; gap:4px; padding:10px; background:#F1F5F9; }
+.tab{ border:0; border-radius:12px; padding:8px 12px; font-weight:600; font-size:16px; text-align:left; display:flex; align-items:center; gap:8px; background:transparent; color:#334155; cursor:pointer; }
+.tab .dot{ width:16px; height:16px; border-radius:5px; flex:none; }
+.tab[aria-selected="true"]{ background:#fff; border:2px solid #D7DEE8; padding:6px 10px; }
+.tab.locked{ opacity:.45; cursor:default; }
+.blocks{ display:flex; gap:12px; align-items:center; padding:12px 16px; overflow-x:auto; }
+.blocks .note{ color:var(--muted); font-size:17px; }
+
+/* cards over the course */
+.veil{ position:fixed; inset:0; z-index:20; display:none; align-items:center; justify-content:center; padding:16px; background:rgba(16,28,52,.55); }
+.veil.show{ display:flex; }
+/* the new-move card and the finish card sit high, so Bolt and the flag stay in view below them */
+#introVeil, #doneVeil{ align-items:flex-start; padding-top:76px; background:rgba(16,28,52,.3); }
+#introVeil .card, #doneVeil .card{ padding:18px 24px; }
+#doneVeil .donestars{ margin:2px 0 8px; }
+.card{ width:min(560px, 100%); max-height:100%; overflow:auto; background:var(--paper); border-radius:24px; padding:24px; text-align:center; }
+.card h1, .card h2{ margin:0 0 8px; font-weight:700; line-height:1.15; }
+.card h1{ font-size:34px; }
+.card h2{ font-size:28px; }
+.card p{ margin:0 0 16px; font-size:19px; line-height:1.4; color:#334155; }
+.card .row{ display:flex; gap:10px; justify-content:center; flex-wrap:wrap; }
+.btn{ min-height:56px; padding:0 22px; border:0; border-radius:16px; font-weight:600; font-size:19px; display:inline-flex; align-items:center; justify-content:center; gap:8px; cursor:pointer; color:#fff; background:#2F6FE0; box-shadow:inset 0 -5px 0 rgba(0,0,0,.16); }
+.btn.go{ background:var(--go); }
+.btn.soft{ background:#E2E8F0; color:var(--ink); }
+.btn svg{ width:24px; height:24px; }
+.home .card{ width:min(760px, 100%); }
+.levels{ display:grid; grid-template-columns:repeat(auto-fill, minmax(150px, 1fr)); gap:10px; margin-top:8px; }
+.lvl{ min-height:96px; border:2px solid #D7DEE8; border-radius:18px; background:#fff; padding:10px; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:4px; cursor:pointer; }
+.lvl:hover:not(:disabled){ border-color:#2F6FE0; }
+.lvl b{ font-size:15px; color:var(--muted); font-weight:600; }
+.lvl span{ font-size:18px; font-weight:600; line-height:1.2; }
+.lvl .mini{ display:flex; gap:2px; }
+.lvl .mini svg{ width:18px; height:18px; }
+.lvl:disabled{ cursor:default; background:#F1F5F9; color:#94A3B8; }
+.lvl:disabled span{ color:#94A3B8; }
+.lvl .soon{ font-size:14px; display:flex; align-items:center; gap:4px; }
+.lvl .soon svg{ width:16px; height:16px; }
+.newmove{ display:inline-flex; align-items:center; gap:8px; padding:4px 12px; border-radius:999px; background:var(--move); color:#fff; font-weight:600; font-size:15px; margin-bottom:10px; }
+.newmove svg{ width:20px; height:20px; }
+.donestars{ display:flex; justify-content:center; gap:10px; margin:6px 0 14px; }
+.donestars svg{ width:58px; height:58px; transition:transform .35s cubic-bezier(.2,.7,.2,1); }
+.donestars svg.lit{ transform:scale(1.12); }
+.menu .row{ flex-direction:column; align-items:stretch; }
+.menu .sound{ display:flex; justify-content:center; gap:8px; margin:4px 0 12px; }
+
+/* trying a new move: a small banner instead of the card, so the course stays in view */
+.trybar{ position:absolute; left:50%; top:12px; transform:translateX(-50%); z-index:3; display:none; align-items:center; gap:12px; padding:10px 12px 10px 18px; background:#fff; border:2px solid #D7DEE8; border-radius:18px; font-size:19px; font-weight:600; max-width:calc(100% - 24px); }
+.trybar.show{ display:flex; }
+
+/* phones held upright: course on top, then the program, the controls and the blocks */
+@media (max-width: 720px){
+  .game{ grid-template-rows:56px minmax(0, 1fr) auto auto; }
+  .top{ gap:8px; padding:0 10px; }
+  .top .title{ font-size:17px; }
+  .top .title .lvl-n{ display:none; }
+  .icon-btn{ width:44px; height:44px; }
+  .stars svg{ width:20px; height:20px; }
+  .battery .cells{ gap:1px; padding:2px; }
+  .battery .cell{ width:3px; height:16px; }
+  .tray{ flex-direction:column; align-items:stretch; gap:8px; }
+  .slots{ flex-wrap:wrap; overflow:visible; padding-bottom:12px; }
+  .slot, .block{ width:62px; height:62px; }
+  .block{ font-size:13px; }
+  .block svg{ width:30px; height:30px; }
+  .ctl{ height:56px; min-width:56px; font-size:14px; flex:1; }
+  .speed{ display:none; }
+  .palette{ grid-template-columns:1fr; min-height:0; }
+  .tabs{ display:flex; overflow-x:auto; padding:8px; scrollbar-width:none; }
+  .tab{ flex:none; font-size:15px; }
+  .blocks .note{ font-size:15px; }
+  .card{ padding:18px; }
+  .card h1{ font-size:28px; }
+  .levels{ grid-template-columns:1fr 1fr; }
+}
+@media (prefers-reduced-motion: reduce){
+  .block, .donestars svg{ transition:none; }
+  .block.added, .nudge{ animation:none; }
+  .nudge{ outline:4px solid var(--glow); outline-offset:2px; }
+}
+</style>
+<style id="ccsLoadCss">
+  /* the Chike's Creative Space loading screen (draft: docs/mockups/game-loader-draft.html) */
+  #ccsLoad{position:fixed;inset:0;z-index:2147483000;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:22px;padding:24px;box-sizing:border-box;margin:0;
+    background:radial-gradient(ellipse at 50% 42%,#1f3f86 0,#0f1d45 52%,#081028 100%);font-family:system-ui,-apple-system,"Segoe UI",sans-serif;
+    transition:opacity .45s cubic-bezier(.2,.7,.2,1),visibility 0s linear .45s}
+  #ccsLoad.gone{opacity:0;visibility:hidden;pointer-events:none}
+  #ccsLoad .ccsl-lg{display:block;width:min(320px,70vw);height:auto;opacity:0;transform:translateY(10px) scale(.96);animation:ccsLoadIn .7s cubic-bezier(.2,.7,.2,1) .05s forwards;filter:drop-shadow(0 8px 18px rgba(0,0,0,.45))}
+  #ccsLoad .ccsl-bar{width:min(240px,56vw);height:10px;border-radius:999px;background:rgba(255,255,255,.14);overflow:hidden;box-shadow:inset 0 0 0 2px rgba(0,0,0,.25)}
+  #ccsLoad .ccsl-bar i{display:block;height:100%;width:0;border-radius:999px;background:#ffd23f;animation:ccsLoadFill 2.4s cubic-bezier(.2,.7,.2,1) .2s forwards}
+  #ccsLoad.ready .ccsl-bar i{animation:none;width:100%;transition:width .3s cubic-bezier(.2,.7,.2,1)}
+  #ccsLoad .ccsl-gn{font-weight:800;font-size:16px;letter-spacing:.02em;line-height:1.3;color:#fff;text-align:center;opacity:0;animation:ccsLoadIn .6s cubic-bezier(.2,.7,.2,1) .25s forwards}
+  #ccsLoad .ccsl-gn small{display:block;font-weight:600;font-size:12px;letter-spacing:.12em;text-transform:uppercase;color:#9fb6e8;margin-bottom:4px}
+  @keyframes ccsLoadIn{to{opacity:1;transform:none}}
+  @keyframes ccsLoadFill{0%{width:0}100%{width:86%}}
+  @media (prefers-reduced-motion: reduce){ #ccsLoad .ccsl-lg,#ccsLoad .ccsl-gn{animation:none;opacity:1;transform:none} #ccsLoad .ccsl-bar i{animation:none;width:60%} #ccsLoad{transition:none} }
+</style>
+<script src="/games/game-sound.js"></script>   <!-- the shared volume panel and its remembered level -->
+</head>
+<body>
+<div id="ccsLoad" role="status" aria-live="polite" data-name="Bolt&#39;s Obstacle Course"><img class="ccsl-lg" src="/assets/brand/logo.webp" alt="Chike's Creative Space"><div class="ccsl-bar"><i></i></div><div class="ccsl-gn"><small>Loading</small><b></b></div></div>
+<script id="ccsLoadJs">(function(){ var el = document.getElementById("ccsLoad"); if (!el) return; var t0 = Date.now(), gone = false, hold = 1000, snd = null; var b = el.querySelector(".ccsl-gn b"); if (b) b.textContent = el.getAttribute("data-name") || "";
+  /* the logo sound (owner's pick 1A, 2026-11-17): played a bit faster; quiet when sound is off on the site or the browser blocks it */
+  var on = true; try { on = localStorage.getItem("ccs-sound") !== "off"; } catch (e) { /* a sealed frame can't read the site's setting */ }
+  if (on){ try { snd = new Audio("/assets/games/loader/logo-intro.mp3"); snd.volume = 0.7; snd.playbackRate = 1.5; var p = snd.play(); if (p && p.then) p.then(function(){ hold = 1600; }, function(){ snd = null; }); } catch (e) { snd = null; } }
+  function fade(){ var a = snd; if (!a) return; var t = setInterval(function(){ a.volume = Math.max(0, a.volume - 0.07); if (a.volume <= 0){ clearInterval(t); a.pause(); } }, 90); }
+  function hide(){ if (gone) return; gone = true; el.className = "ready"; setTimeout(function(){ el.className = "ready gone"; fade(); setTimeout(function(){ if (el.parentNode) el.parentNode.removeChild(el); }, 500); }, 320); }
+  function done(){ setTimeout(function(){ setTimeout(hide, Math.max(0, hold - (Date.now() - t0))); }, 60); }
+  if (document.readyState === "complete") done(); else window.addEventListener("load", done);
+  setTimeout(function(){ hide(); }, 9000); })();</script>
+<div class="game" id="game">
+  <header class="top">
+    <button class="icon-btn" id="menuBtn" aria-label="Menu"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
+    <div class="title" id="title"></div>
+    <div class="stars" id="stars" role="img" aria-label="Stars"></div>
+    <div class="battery" id="battery" role="img"><div class="cells" id="cells"></div></div>
+    <button class="icon-btn" id="hintBtn" aria-label="Hint"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2V17h5v-1.1c0-.8.4-1.5 1-2A6 6 0 0 0 12 3z"/></svg></button>
+  </header>
+
+  <section class="course" id="course" aria-label="Course">
+    <canvas id="cv" aria-hidden="true"></canvas>
+    <div class="bubble" id="bubble" role="status" aria-live="polite"></div>
+    <div class="trybar" id="trybar"><span id="trytext"></span><button class="btn go" id="readyBtn">I'm ready</button></div>
+  </section>
+
+  <section class="tray" aria-label="Your program">
+    <div class="slots" id="slots"></div>
+    <div class="controls">
+      <button class="ctl play" id="playBtn"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M7 4l13 8-13 8z"/></svg>Play</button>
+      <button class="ctl step" id="stepBtn"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M5 4l10 8-10 8zM16 4h3v16h-3z"/></svg>Step</button>
+      <button class="ctl stop" id="stopBtn"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="2"/></svg>Stop</button>
+      <button class="ctl reset" id="resetBtn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" aria-hidden="true"><path d="M4 12a8 8 0 1 0 3-6.2M4 4v4h4"/></svg>Reset</button>
+      <label class="speed"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><ellipse cx="11" cy="14" rx="7" ry="5"/><circle cx="19.5" cy="13" r="2.5"/></svg>
+        <input type="range" id="speed" min="0.6" max="2" step="0.1" value="1" aria-label="Speed, from turtle to rabbit">
+        <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><ellipse cx="12" cy="15" rx="6" ry="4.5"/><ellipse cx="9" cy="6" rx="1.6" ry="4.5"/><ellipse cx="13" cy="6" rx="1.6" ry="4.5"/></svg></label>
+    </div>
+  </section>
+
+  <section class="palette" aria-label="Blocks">
+    <div class="tabs" role="tablist" id="tabs"></div>
+    <div class="blocks" id="blocks"></div>
+  </section>
+</div>
+
+<div class="veil home" id="homeVeil" role="dialog" aria-modal="true" aria-labelledby="homeTitle">
+  <div class="card">
+    <h1 id="homeTitle">Bolt's Obstacle Course</h1>
+    <p>Help Bolt the robot reach the flag. Put the blocks in order, then press Play.</p>
+    <div class="levels" id="levels"></div>
+  </div>
+</div>
+
+<div class="veil" id="introVeil" role="dialog" aria-modal="true" aria-labelledby="introTitle">
+  <div class="card">
+    <div class="newmove" id="introMove"></div>
+    <h2 id="introTitle"></h2>
+    <p id="introText"></p>
+    <div class="row">
+      <button class="btn soft" id="hearBtn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9z"/><path d="M16 9a4 4 0 0 1 0 6M18.5 6.5a8 8 0 0 1 0 11"/></svg>Hear it</button>
+      <button class="btn" id="tryBtn">Try it</button>
+      <button class="btn go" id="startBtn">Start the level</button>
+    </div>
+  </div>
+</div>
+
+<div class="veil" id="doneVeil" role="dialog" aria-modal="true" aria-labelledby="doneTitle">
+  <div class="card">
+    <h2 id="doneTitle">You did it!</h2>
+    <div class="donestars" id="doneStars"></div>
+    <p id="doneText"></p>
+    <div class="row">
+      <button class="btn soft" id="againBtn">Play again</button>
+      <button class="btn soft" id="levelsBtn">Levels</button>
+      <button class="btn go" id="nextBtn">Next level</button>
+    </div>
+  </div>
+</div>
+
+<div class="veil menu" id="menuVeil" role="dialog" aria-modal="true" aria-labelledby="menuTitle">
+  <div class="card">
+    <h2 id="menuTitle">Menu</h2>
+    <div class="sound" id="soundSlot"></div>
+    <div class="row">
+      <button class="btn go" id="resumeBtn">Back to the course</button>
+      <button class="btn soft" id="restartBtn">Start this level again</button>
+      <button class="btn soft" id="menuLevelsBtn">Levels</button>
+    </div>
+  </div>
+</div>
+
+<script id="boltLogic">
+/*BOLT-LOGIC-START*/
+/* Chike's Creative Space - Bolt's Obstacle Course: the logic (owner spec 2026-11-28,
+   Downloads/Bolts_Obstacle_Course_Spec.md). No drawing here: the course, Bolt's moves and the program runner, so they
+   can be tested on their own (test/boltCourse.test.js) and the game file only animates what this decides.
+
+   Three layers, as the spec asks:
+   - the interpreter: run(blocks) is a generator that hands out one action at a time (pausable, steppable), with the
+     safety caps (500 steps, 50 loops for "repeat until", 8 deep for My blocks);
+   - the simulation: a World built from a level's data, and perform(block, world) that moves Bolt by the rules;
+   - the renderer lives in the game file.
+
+   The course is a side view on a grid. 1 tile = 1 ft. y grows downward; the bottom row is ground (unless a gap
+   removes it) and Bolt stands on top of whatever is under him.
+
+   Movement rules (builder's calls, to confirm in play tests):
+   - Walk: one tile left or right. Something solid in the way stops him ("Something's in my way!").
+   - Jump: up to 2 ft. A forward jump rises 2 ft and moves 1 tile; if the spot 2 ft up there is solid, the wall is too
+     tall ("My jump only goes 2 feet. What else can I try?").
+   - Fly up 1-5: rises that many feet (1 battery each), stopping under anything above.
+   - Rocket burst: 1 tile forward at the same height (1 battery).
+   - After a jump, a flight or a rocket burst Bolt is still in the air when the next block starts: a walk or another
+     rocket burst carries him across first, anything else drops him straight down. So a 1 ft gap is "rocket, walk",
+     a 2 ft gap is "rocket, rocket, walk" or "jump, rocket, walk", and "fly 4, walk" lands on top of a 4 ft wall.
+   - Wheels and legs: one mode at a time; wheels can't climb stairs; legs take two walks per ramp tile.
+   - Stairs (legs only): up one step per block. Ladder up/down: the whole ladder in one block.
+   - Falling off the bottom of the course is a friendly failure, never a game over: the child fixes and tries again.
+
+   Classic script: sets window.BoltCourse (the game loads it from /assets/lib/boltCourse.js). */
+(function (root) {
+  const MAX_STEPS = 500;          // the whole program, as the spec's global safety cap
+  const DEFAULT_MAX_LOOPS = 50;   // "repeat until"
+  const MAX_CALL_DEPTH = 8;       // My blocks calling My blocks
+  const BATTERY_FULL = 10, BATTERY_PICKUP = 3, BATTERY_LOW = 3;
+  const JUMP_FT = 2, FLY_MAX = 5;
+
+  class KidFriendlyError extends Error {
+    constructor(reason, blockId, message) { super(message); this.reason = reason; this.blockId = blockId; }
+  }
+  const fail = (reason, message) => ({ ok: false, reason, message });
+  const OK = { ok: true };
+
+  /* ---------- the world ---------- */
+  class World {
+    constructor(level) {
+      this.level = level;
+      const g = level.grid || { width: 14, height: 8 };
+      this.w = g.width; this.h = g.height;
+      this.solid = new Set(); this.kind = new Map();
+      this.ground = new Set();
+      for (let x = 0; x < this.w; x++) this.ground.add(x);
+      this.ramps = new Map();      // "x,y" -> the ramp's rise direction (+1 right)
+      this.stairs = new Set();     // "x,y" stair step tiles
+      this.ladders = [];           // { x, top, bottom }
+      for (const o of level.obstacles || []) this.place(o);
+      for (const x of this.ground) this.put(x, this.h - 1, "ground");
+      this.x = level.start.x; this.y = level.start.y;
+      this.facing = level.start.facing === "left" ? -1 : 1;
+      this.mode = level.start.mode === "wheels" ? "wheels" : "legs";
+      this.battery = level.start.battery == null ? BATTERY_FULL : level.start.battery;
+      this.air = false;            // still in the air after a jump, flight or rocket burst
+      this.slow = 0;               // half a ramp tile walked on legs
+      this.pickups = (level.pickups || []).map((p) => ({ type: p.type, x: p.x, y: p.y, taken: false }));
+      this.trail = [];
+      this.settle();
+    }
+    key(x, y) { return x + "," + y; }
+    put(x, y, kind) { this.solid.add(this.key(x, y)); this.kind.set(this.key(x, y), kind); }
+    place(o) {
+      if (o.type === "gap") { for (let i = 0; i < (o.width || 1); i++) this.ground.delete(o.x + i); return; }
+      if (o.type === "wall" || o.type === "crate") { for (let i = 0; i < (o.heightFt || 1); i++) this.put(o.x, o.y - i, o.type); return; }
+      if (o.type === "stairs") {
+        const dir = o.dir === "left" ? -1 : 1;
+        for (let i = 0; i < (o.steps || 3); i++) for (let j = 0; j <= i; j++) { this.put(o.x + i * dir, o.y - j, "stairs"); this.stairs.add(this.key(o.x + i * dir, o.y - j)); }
+        return;
+      }
+      if (o.type === "ramp") {
+        const dir = o.dir === "left" ? -1 : 1;
+        /* tile i of the ramp is i + 1 ft high: Bolt stands on it at o.y - (i + 1) */
+        for (let i = 0; i < (o.length || 3); i++) { for (let j = 0; j <= i; j++) this.put(o.x + i * dir, o.y - j, "ramp"); this.ramps.set(this.key(o.x + i * dir, o.y - i - 1), dir); }
+        return;
+      }
+      if (o.type === "ladder") { this.ladders.push({ x: o.x, bottom: o.y, top: o.y - (o.heightFt || 3) + 1 }); return; }
+    }
+    isSolid(x, y) { return this.solid.has(this.key(x, y)); }
+    kindAt(x, y) { return this.kind.get(this.key(x, y)) || ""; }
+    inside(x) { return x >= 0 && x < this.w; }
+    supported(x, y) { return y + 1 >= this.h ? false : this.isSolid(x, y + 1) || this.ladderAt(x, y + 1); }
+    ladderAt(x, y) { return this.ladders.some((l) => l.x === x && y >= l.top && y <= l.bottom); }
+    /** drop straight down until something holds him; false when he falls off the bottom */
+    settle() {
+      this.air = false;
+      while (!this.supported(this.x, this.y)) {
+        if (this.y >= this.h - 1) return false;
+        this.y++;
+        this.trail.push({ x: this.x, y: this.y, drop: true });
+      }
+      this.collect();
+      return true;
+    }
+    collect() {
+      for (const p of this.pickups) if (!p.taken && p.x === this.x && p.y === this.y) {
+        p.taken = true;
+        if (p.type === "battery") this.battery = Math.min(BATTERY_FULL, this.battery + BATTERY_PICKUP);
+      }
+    }
+    moveTo(x, y) { this.x = x; this.y = y; this.trail.push({ x, y }); this.collect(); }
+    atGoal() { const g = this.level.goal; return !!g && this.x === g.x && this.y === g.y; }
+    /** the sensor conditions for "if" and "repeat until" */
+    check(cond) {
+      const ax = this.x + this.facing, y = this.y;
+      switch (cond) {
+        case "wall_ahead": return this.inside(ax) && this.isSolid(ax, y) && this.kindAt(ax, y) !== "crate" && !this.stairs.has(this.key(ax, y));
+        case "crate_ahead": return this.kindAt(ax, y) === "crate";
+        case "gap_ahead": { if (!this.inside(ax)) return false; for (let yy = y; yy < this.h; yy++) if (this.isSolid(ax, yy)) return false; return true; }
+        case "stairs_ahead": return this.stairs.has(this.key(ax, y));
+        case "ramp_ahead": return this.ramps.has(this.key(ax, y - 1)) || this.ramps.has(this.key(ax, y));
+        case "ladder_ahead": return this.ladderAt(ax, y) || this.ladderAt(this.x, y);
+        case "switch_ahead": return false;   // switches arrive with the Switch Factory levels
+        case "at_goal": return this.atGoal();
+        case "battery_low": return this.battery <= BATTERY_LOW;
+        default: return false;
+      }
+    }
+    snapshot() { return { x: this.x, y: this.y, facing: this.facing, mode: this.mode, battery: this.battery, air: this.air }; }
+  }
+
+  /* ---------- Bolt's moves ---------- */
+  const DIRS = { left: [-1, 0], right: [1, 0], up: [0, -1], down: [0, 1], "up-left": [-1, -1], "up-right": [1, -1], "down-left": [-1, 1], "down-right": [1, 1] };
+  /* Bolt only suggests moves this level has unlocked (owner OK'd the mockup, 2026-11-28: no "fly" before Fly opens) */
+  function blockedMessage(level) {
+    const has = (t) => !level || !level.allowedBlocks || level.allowedBlocks.includes(t);
+    const ways = [has("jump") && "jump", has("propeller") && "fly"].filter(Boolean);
+    return "Something's in my way!" + (ways.length ? " Can I " + ways.join(" or ") + " over it?" : "");
+  }
+  const FELL = () => fail("fell", "Whoops, I fell! Try a jump or a rocket burst over the gap.");
+
+  /** Do one primitive block. Returns { ok } or a kid-friendly { ok:false, reason, message }. */
+  function perform(block, w) {
+    const keepsAir = block.type === "walk" || block.type === "rocket";
+    if (w.air && !keepsAir && !w.settle()) return FELL();
+    switch (block.type) {
+      case "walk": {
+        const dx = block.dir === "left" ? -1 : 1;
+        w.facing = dx;
+        const nx = w.x + dx;
+        if (!w.inside(nx)) return fail("edge", "That's the end of the course!");
+        const rampUp = w.ramps.has(w.key(nx, w.y - 1)) && !w.air;
+        if (rampUp && w.mode === "legs" && w.slow === 0) { w.slow = 1; return OK; }   // legs: two walks per ramp tile
+        w.slow = 0;
+        if (rampUp) { w.moveTo(nx, w.y - 1); return OK; }
+        if (w.isSolid(nx, w.y)) {
+          if (w.stairs.has(w.key(nx, w.y))) return fail("stairs_ahead", w.mode === "wheels" ? "Wheels can't climb stairs. Switch to legs!" : "Stairs! Use the Climb stairs block.");
+          return fail("blocked", blockedMessage(w.level));
+        }
+        w.moveTo(nx, w.y);
+        return w.settle() ? OK : FELL();
+      }
+      case "jump": {
+        const [dx] = DIRS[block.dir] || DIRS.right;
+        if (dx) w.facing = dx;
+        for (let i = 1; i <= JUMP_FT; i++) if (w.isSolid(w.x, w.y - i)) return fail("ceiling", "Ouch, something's above me!");
+        const nx = w.x + dx, ny = w.y - JUMP_FT;
+        if (dx && (!w.inside(nx))) return fail("edge", "That's the end of the course!");
+        if (w.isSolid(nx, ny)) return fail("jump_too_short", "My jump only goes 2 feet. What else can I try?");
+        w.moveTo(nx, ny); w.air = true;
+        return OK;
+      }
+      case "fly": {
+        const feet = Math.max(1, Math.min(FLY_MAX, Math.floor(block.feet) || 1));
+        if (w.battery < feet) return fail("low_battery", "My battery is too low!");
+        w.battery -= feet;
+        let y = w.y;
+        for (let i = 0; i < feet; i++) { if (y - 1 < 0 || w.isSolid(w.x, y - 1)) break; y--; }
+        w.moveTo(w.x, y); w.air = true;
+        return OK;
+      }
+      case "rocket": {
+        if (w.battery < 1) return fail("low_battery", "My battery is too low!");
+        const nx = w.x + w.facing;
+        if (!w.inside(nx)) return fail("edge", "That's the end of the course!");
+        if (w.isSolid(nx, w.y)) return fail("blocked", "Something's in my way!");
+        w.battery -= 1;
+        w.moveTo(nx, w.y); w.air = true;
+        return OK;
+      }
+      case "mode": { w.mode = block.mode === "wheels" ? "wheels" : "legs"; w.slow = 0; return OK; }
+      case "stairs": {
+        if (w.mode !== "legs") return fail("wheels_on_stairs", "Wheels can't climb stairs. Switch to legs!");
+        const nx = w.x + w.facing;
+        if (!w.stairs.has(w.key(nx, w.y)) || w.isSolid(nx, w.y - 1)) return fail("no_stairs", "There are no stairs here.");
+        w.moveTo(nx, w.y - 1);
+        return OK;
+      }
+      case "ladder": {
+        const l = w.ladders.find((L) => (L.x === w.x || L.x === w.x + w.facing) && w.y >= L.top - 1 && w.y <= L.bottom + 1);
+        if (!l) return fail("no_ladder", "There's no ladder here.");
+        if (block.dir === "down") { w.moveTo(l.x, l.bottom); return w.settle() ? OK : FELL(); }
+        w.moveTo(l.x, l.top - 1);
+        return OK;
+      }
+      case "wait": return OK;
+      default: return fail("not_yet", "Bolt doesn't know that move yet.");
+    }
+  }
+
+  /* ---------- the interpreter ---------- */
+  /** One step at a time: { kind:"highlight", blockId } for loops, ifs and My blocks, and { kind:"action", block } for a
+      move (the caller performs it and sends the result back with next(result)). */
+  function* run(blocks, program, world, counter, depth) {
+    counter = counter || { steps: 0 };
+    depth = depth || 0;
+    for (const block of blocks || []) {
+      if (++counter.steps > MAX_STEPS) throw new KidFriendlyError("too_many_steps", block.id, "Bolt got tired! Try a shorter program or use a loop.");
+      switch (block.type) {
+        case "repeat": {
+          yield { kind: "highlight", blockId: block.id };
+          for (let i = 0; i < (block.times | 0); i++) yield* run(block.body, program, world, counter, depth);
+          break;
+        }
+        case "repeat_until": {
+          yield { kind: "highlight", blockId: block.id };
+          const cap = block.maxLoops || DEFAULT_MAX_LOOPS;
+          let loops = 0;
+          while (!world.check(block.cond)) {
+            if (++loops > cap) throw new KidFriendlyError("loop_never_ends", block.id, "This loop never stopped. What should Bolt look for to stop?");
+            yield* run(block.body, program, world, counter, depth);
+          }
+          break;
+        }
+        case "if": {
+          yield { kind: "highlight", blockId: block.id };
+          yield* run(world.check(block.cond) ? block.then : (block.else || []), program, world, counter, depth);
+          break;
+        }
+        case "call": {
+          if (depth >= MAX_CALL_DEPTH) throw new KidFriendlyError("too_deep", block.id, "My block is calling itself too much!");
+          const body = program && program.myBlocks && program.myBlocks[block.name];
+          if (!body) throw new KidFriendlyError("missing_block", block.id, "I can't find that My block.");
+          yield { kind: "highlight", blockId: block.id };
+          yield* run(body, program, world, counter, depth + 1);
+          break;
+        }
+        default: {
+          const result = yield { kind: "action", block };
+          if (result && !result.ok) throw new KidFriendlyError(result.reason, block.id, result.message);
+        }
+      }
+    }
+  }
+
+  /** Run a whole program on a fresh world from the level (for tests and the "solve" check). Returns
+      { state:"won"|"failed", world, error, actions } and is the same every time for the same level and program. */
+  function runAll(level, program) {
+    const world = new World(level);
+    const gen = run(program.main, program, world);
+    const actions = [];
+    let result, error = null;
+    try {
+      for (let step = gen.next(); !step.done; step = gen.next(result)) {
+        result = undefined;
+        if (step.value.kind === "action") { result = perform(step.value.block, world); actions.push({ id: step.value.block.id, ok: result.ok, at: world.snapshot() }); }
+      }
+      if (world.air && !world.settle()) error = new KidFriendlyError("fell", null, FELL().message);
+    } catch (e) { error = e instanceof KidFriendlyError ? e : new KidFriendlyError("oops", null, "Something went wrong. Try again!"); }
+    return { state: !error && world.atGoal() ? "won" : "failed", world, error, actions };
+  }
+
+  /** How many blocks a program uses (loops count as one, plus what they hold), for the "few blocks" star. */
+  function countBlocks(blocks) {
+    let n = 0;
+    for (const b of blocks || []) { n++; if (b.body) n += countBlocks(b.body); if (b.then) n += countBlocks(b.then); if (b.else) n += countBlocks(b.else); }
+    return n;
+  }
+
+  /* ---------- the Python preview (Inventors) ---------- */
+  const PY_NAMES = { walk: (b) => "walk_" + (b.dir || "right") + "()", jump: (b) => "jump(\"" + (b.dir || "right") + "\")", fly: (b) => "fly_up(" + (b.feet || 1) + ")",
+    rocket: () => "rocket_burst()", mode: (b) => b.mode + "_on()", stairs: () => "climb_stairs()", ladder: (b) => "climb_ladder_" + (b.dir || "up") + "()",
+    grab: () => "grab_switch()", magnet: (b) => "magnet_" + (b.on ? "on" : "off") + "()", shrink: (b) => (b.on ? "shrink" : "grow") + "()",
+    glide: () => "glide()", push: () => "push()", pull: () => "pull()", float: (b) => "float_" + (b.on ? "on" : "off") + "()", scan: () => "scan()",
+    wait: (b) => "wait(" + (b.ticks || 1) + ")", call: (b) => (b.name || "my_block") + "()" };
+  /** Read-only Python for the blocks, one line per block, with the block id for each line (to highlight the running one). */
+  function toPython(program) {
+    const lines = [];
+    const emit = (blocks, ind) => {
+      if (!blocks || !blocks.length) { lines.push({ text: ind + "pass", id: null }); return; }
+      for (const b of blocks) {
+        if (b.type === "repeat") { lines.push({ text: ind + "for i in range(" + (b.times | 0) + "):", id: b.id }); emit(b.body, ind + "    "); }
+        else if (b.type === "repeat_until") { lines.push({ text: ind + "while not " + b.cond + "():", id: b.id }); emit(b.body, ind + "    "); }
+        else if (b.type === "if") { lines.push({ text: ind + "if " + b.cond + "():", id: b.id }); emit(b.then, ind + "    "); if (b.else && b.else.length) { lines.push({ text: ind + "else:", id: b.id }); emit(b.else, ind + "    "); } }
+        else lines.push({ text: ind + (PY_NAMES[b.type] ? PY_NAMES[b.type](b) : b.type + "()"), id: b.id });
+      }
+    };
+    for (const name of Object.keys((program && program.myBlocks) || {})) { lines.push({ text: "def " + name + "():", id: null }); emit(program.myBlocks[name], "    "); lines.push({ text: "", id: null }); }
+    emit(program && program.main, "");
+    return lines;
+  }
+
+  root.BoltCourse = { World, perform, run, runAll, countBlocks, toPython, KidFriendlyError,
+    MAX_STEPS, DEFAULT_MAX_LOOPS, MAX_CALL_DEPTH, BATTERY_FULL, JUMP_FT, FLY_MAX };
+})(typeof window !== "undefined" ? window : globalThis);
+/*BOLT-LOGIC-END*/
+</script>
+<script>
+"use strict";
+/* BEGIN pure */
+const LEVELS = /*BOLT-LEVELS-START*/[
+{"id":"w1-l1","world":"sunny-meadow","title":"Hello, Bolt!","grid":{"width":14,"height":8},"start":{"x":1,"y":6,"facing":"right","mode":"legs"},"goal":{"x":6,"y":6},"obstacles":[],"pickups":[],"allowedBlocks":["walk"],"maxSlots":5,"newAbility":"walk","intro":{"text":"Bolt walks one step for each Walk block.","narration":"bolt_intro_walk"},"hints":["Count the tiles to the flag.","Bolt needs 5 Walk right blocks."],"stars":{"finish":true,"maxBlocks":5,"allPickups":true},"sampleProgram":{"main":[{"id":"a","type":"walk","dir":"right"},{"id":"b","type":"walk","dir":"right"},{"id":"c","type":"walk","dir":"right"},{"id":"d","type":"walk","dir":"right"},{"id":"e","type":"walk","dir":"right"}],"myBlocks":{}}},
+{"id":"w1-l2","world":"sunny-meadow","title":"Hop the Crate","grid":{"width":14,"height":8},"start":{"x":1,"y":6,"facing":"right","mode":"legs"},"goal":{"x":7,"y":6},"obstacles":[{"type":"crate","x":4,"y":6,"heightFt":2}],"pickups":[],"allowedBlocks":["walk","jump"],"maxSlots":8,"newAbility":"jump","intro":{"text":"Bolt can jump up to 2 feet high.","narration":"bolt_intro_jump"},"hints":["The crate is 2 feet tall. Bolt's jump goes 2 feet.","Walk up to the crate, then Jump right."],"stars":{"finish":true,"maxBlocks":6,"allPickups":true},"sampleProgram":{"main":[{"id":"a","type":"walk","dir":"right"},{"id":"b","type":"walk","dir":"right"},{"id":"c","type":"jump","dir":"right"},{"id":"d","type":"walk","dir":"right"},{"id":"e","type":"walk","dir":"right"},{"id":"f","type":"walk","dir":"right"}],"myBlocks":{}}},
+{"id":"w1-l3","world":"sunny-meadow","title":"Up, Up and Away!","grid":{"width":14,"height":8},"start":{"x":1,"y":6,"facing":"right","mode":"legs"},"goal":{"x":9,"y":6},"obstacles":[{"type":"wall","x":6,"y":6,"heightFt":4}],"pickups":[{"type":"battery","x":3,"y":6}],"allowedBlocks":["walk","fly"],"maxSlots":10,"newAbility":"propeller","intro":{"text":"Bolt can fly straight up with his propeller, up to 5 feet. Each foot uses 1 battery.","narration":"bolt_intro_propeller"},"hints":["The wall is 4 feet tall. Bolt's jump only goes 2 feet.","Walk to the wall, Fly up 4, then walk."],"stars":{"finish":true,"maxBlocks":9,"allPickups":true},"sampleProgram":{"main":[{"id":"a","type":"walk","dir":"right"},{"id":"b","type":"walk","dir":"right"},{"id":"c","type":"walk","dir":"right"},{"id":"d","type":"walk","dir":"right"},{"id":"e","type":"fly","feet":4},{"id":"f","type":"walk","dir":"right"},{"id":"g","type":"walk","dir":"right"},{"id":"h","type":"walk","dir":"right"},{"id":"i","type":"walk","dir":"right"}],"myBlocks":{}}},
+{"id":"w1-l4","world":"sunny-meadow","title":"Mind the Gap","grid":{"width":14,"height":8},"start":{"x":1,"y":6,"facing":"right","mode":"legs"},"goal":{"x":8,"y":6},"obstacles":[{"type":"gap","x":5,"width":1}],"pickups":[],"allowedBlocks":["walk","rocket"],"maxSlots":9,"newAbility":"rocket","intro":{"text":"A rocket burst pushes Bolt exactly 1 foot through the air. It uses 1 battery.","narration":"bolt_intro_rocket"},"hints":["The gap is 1 foot wide.","Walk to the edge, Rocket burst, then walk."],"stars":{"finish":true,"maxBlocks":7,"allPickups":true},"sampleProgram":{"main":[{"id":"a","type":"walk","dir":"right"},{"id":"b","type":"walk","dir":"right"},{"id":"c","type":"walk","dir":"right"},{"id":"d","type":"rocket"},{"id":"e","type":"walk","dir":"right"},{"id":"f","type":"walk","dir":"right"},{"id":"g","type":"walk","dir":"right"}],"myBlocks":{}}},
+{"id":"w1-l5","world":"crate-canyon","title":"Roll Up the Ramp","grid":{"width":14,"height":8},"start":{"x":1,"y":6,"facing":"right","mode":"legs"},"goal":{"x":9,"y":3},"obstacles":[{"type":"ramp","x":4,"y":6,"length":3,"dir":"right"},{"type":"wall","x":7,"y":6,"heightFt":3},{"type":"wall","x":8,"y":6,"heightFt":3},{"type":"wall","x":9,"y":6,"heightFt":3}],"pickups":[],"allowedBlocks":["walk","mode"],"maxSlots":12,"newAbility":"wheels","intro":{"text":"Wheels roll fast on ramps. Legs are slow on ramps: two Walk blocks for each ramp tile.","narration":"bolt_intro_wheels"},"hints":["Legs are slow on a ramp.","Put on Wheels first, then walk."],"stars":{"finish":true,"maxBlocks":9,"allPickups":true},"sampleProgram":{"main":[{"id":"a","type":"mode","mode":"wheels"},{"id":"b","type":"walk","dir":"right"},{"id":"c","type":"walk","dir":"right"},{"id":"d","type":"walk","dir":"right"},{"id":"e","type":"walk","dir":"right"},{"id":"f","type":"walk","dir":"right"},{"id":"g","type":"walk","dir":"right"},{"id":"h","type":"walk","dir":"right"},{"id":"i","type":"walk","dir":"right"}],"myBlocks":{}}},
+{"id":"w1-l6","world":"gear-garage","title":"Step by Step","grid":{"width":14,"height":8},"start":{"x":2,"y":6,"facing":"right","mode":"legs"},"goal":{"x":10,"y":3},"obstacles":[{"type":"stairs","x":5,"y":6,"steps":3,"dir":"right"},{"type":"wall","x":8,"y":6,"heightFt":3},{"type":"wall","x":9,"y":6,"heightFt":3},{"type":"wall","x":10,"y":6,"heightFt":3}],"pickups":[],"allowedBlocks":["walk","stairs"],"maxSlots":10,"newAbility":"stairs","intro":{"text":"With legs on, Bolt climbs one stair for each Climb stairs block.","narration":"bolt_intro_stairs"},"hints":["There are 3 stairs.","Walk to the stairs, then Climb stairs 3 times."],"stars":{"finish":true,"maxBlocks":8,"allPickups":true},"sampleProgram":{"main":[{"id":"a","type":"walk","dir":"right"},{"id":"b","type":"walk","dir":"right"},{"id":"c","type":"stairs"},{"id":"d","type":"stairs"},{"id":"e","type":"stairs"},{"id":"f","type":"walk","dir":"right"},{"id":"g","type":"walk","dir":"right"},{"id":"h","type":"walk","dir":"right"}],"myBlocks":{}}},
+{"id":"w1-l7","world":"gear-garage","title":"Ladder to the Shelf","grid":{"width":14,"height":8},"start":{"x":2,"y":6,"facing":"right","mode":"legs"},"goal":{"x":10,"y":2},"obstacles":[{"type":"ladder","x":6,"y":6,"heightFt":4},{"type":"wall","x":7,"y":6,"heightFt":4},{"type":"wall","x":8,"y":6,"heightFt":4},{"type":"wall","x":9,"y":6,"heightFt":4},{"type":"wall","x":10,"y":6,"heightFt":4}],"pickups":[],"allowedBlocks":["walk","ladder"],"maxSlots":10,"newAbility":"ladder","intro":{"text":"Bolt's arms reach out to climb a ladder, all the way up in one block.","narration":"bolt_intro_ladder"},"hints":["Walk to the ladder first.","Walk, Climb ladder up, then walk to the flag."],"stars":{"finish":true,"maxBlocks":8,"allPickups":true},"sampleProgram":{"main":[{"id":"a","type":"walk","dir":"right"},{"id":"b","type":"walk","dir":"right"},{"id":"c","type":"walk","dir":"right"},{"id":"d","type":"ladder","dir":"up"},{"id":"e","type":"walk","dir":"right"},{"id":"f","type":"walk","dir":"right"},{"id":"g","type":"walk","dir":"right"},{"id":"h","type":"walk","dir":"right"}],"myBlocks":{}}}
+]/*BOLT-LEVELS-END*/;
+/** The levels built so far (owner, 2026-11-28: Level 1 first, then the rest). */
+const OPEN = ["w1-l1"];
+const BLOCKS = {
+  walk: { label: "Walk", say: "Walk right", cat: "move", icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12h13M13 7l5 5-5 5"/></svg>' },
+  jump: { label: "Jump", say: "Jump right", cat: "move", icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 18c3-12 13-12 17 0"/><path d="M17 14l3 4 2-4"/></svg>' }
+};
+/** Everything the narrator says that isn't level text. Voice clips: assets/games/bolt-course/voice/<lineKey>.mp3 */
+const SAY = {
+  welcome: "Help Bolt reach the flag! Pick a level.",
+  tryIt: "Try it! Tap Walk, and watch Bolt.",
+  ready: "Great! Now tap Walk to put blocks in your program. Then press Play.",
+  addBlocks: "Add some blocks first. Tap Walk to start.",
+  pressPlay: "Now press Play!",
+  win: "You did it! Bolt made it to the flag.",
+  winFew: "You did it, with just the blocks you needed!",
+  short: "I didn't reach the flag yet. Do I need more steps?",
+  past: "I walked past the flag! Try fewer steps.",
+  watch: "Watch me! Here is one way to do it.",
+  full: "Your program is full. Tap a block to take it out.",
+  soon: "More levels are coming soon!"
+};
+/** Bolt's own kid-friendly messages from the rules (test/boltCourseGame.test.js checks this list against boltCourse.js). */
+const LOGIC_LINES = [
+  "Something's in my way!", "Something's in my way! Can I jump over it?", "Something's in my way! Can I fly over it?",
+  "Something's in my way! Can I jump or fly over it?",
+  "Whoops, I fell! Try a jump or a rocket burst over the gap.", "That's the end of the course!",
+  "Wheels can't climb stairs. Switch to legs!", "Stairs! Use the Climb stairs block.", "Ouch, something's above me!",
+  "My jump only goes 2 feet. What else can I try?", "My battery is too low!", "There are no stairs here.",
+  "There's no ladder here.", "Bolt doesn't know that move yet.", "Something went wrong. Try again!"
+];
+const whoops = (m) => /^Whoops/.test(m) ? m : "Whoops! " + m;
+/** A short, stable name for a line: the voice clip's file name. */
+function lineKey(text){
+  let h = 0x811c9dc5;
+  for (let i = 0; i < text.length; i++){ h ^= text.charCodeAt(i); h = Math.imul(h, 0x01000193) >>> 0; }
+  return h.toString(36);
+}
+const levelName = (l) => "Level " + (LEVELS.indexOf(l) + 1) + ": " + l.title;
+/** Every line the narrator says, for scripts/bolt-course-lines.mjs. */
+function allLines(){
+  const s = new Set(Object.values(SAY));
+  LOGIC_LINES.forEach(m => s.add(whoops(m)));
+  [SAY.short, SAY.past].forEach(m => s.add(whoops(m)));
+  for (const l of LEVELS){ s.add(levelName(l)); s.add(l.intro.text); l.hints.forEach(h => s.add(h)); }
+  Object.values(BLOCKS).forEach(b => s.add(b.say));
+  return [...s];
+}
+/** Stars for a finished level: 1 for the flag, 1 for few blocks, 1 for every pickup (hints never cost stars). */
+function starsFor(level, blocksUsed, world){
+  let n = 1;
+  if (blocksUsed <= level.stars.maxBlocks) n++;
+  if (!world.pickups.some(p => !p.taken)) n++;
+  return n;
+}
+/** The report's answer for one finished run (subject Technology; owner's STEAMM report). */
+function answerFor(level, program, won, band){
+  const say = (types) => types.map(t => BLOCKS[t] ? BLOCKS[t].say : t).join(", ");
+  const sample = level.sampleProgram.main.map(b => b.type);
+  const a = { game: "bolt-course", qid: "bc-" + level.id, subject: "technology", level: band, correct: won,
+    question: levelName(level) + ". Put blocks in order so Bolt reaches the flag.",
+    answer: say(sample), why: level.hints[level.hints.length - 1],
+    skill: level.newAbility === "walk" ? "Putting steps in order" : "Choosing the right move" };
+  if (!won) a.given = say(program) || "No blocks";
+  return a;
+}
+/* END pure */
+
+const $ = (id) => document.getElementById(id);
+const ART = "/assets/games/bolt-course/art/";
+const VOICE_DIR = "/assets/games/bolt-course/voice/";
+const SAVE_NAME = "bolt-course";
+const REDUCED = (() => { try { return matchMedia("(prefers-reduced-motion: reduce)").matches; } catch (_e) { return false; } })();
+const sfx = (name, opts) => { try { if (window.CCSSound) CCSSound.play(name, opts); } catch (_e) {} };
+window.sfxPlay = sfx;
+const CCS_CHILD_GRADE = (() => { try { const raw = window.CCS_GRADE ?? new URLSearchParams(location.search).get("grade"); const n = typeof raw === "number" ? raw : /^[0-6]$/.test(String(raw)) ? Number(raw) : NaN; return Number.isInteger(n) && n >= 0 && n <= 6 ? n : null; } catch (_e) { return null; } })();
+const BAND = CCS_CHILD_GRADE == null || CCS_CHILD_GRADE <= 1 ? "k1" : CCS_CHILD_GRADE <= 3 ? "g23" : "g45";
+
+/* ---------- the narrator (Kokoro af_heart, voices at 80%) ---------- */
+const voice = new Audio();
+function speak(text){
+  try {
+    if (window.CCSSound && !CCSSound.isOn()) return;
+    voice.pause(); voice.src = VOICE_DIR + lineKey(text) + ".mp3";
+    voice.volume = 0.8 * (window.CCSSound && CCSSound.volume ? CCSSound.volume("sfx") : 1);
+    const p = voice.play(); if (p && p.catch) p.catch(() => {});
+  } catch (_e) { /* no voice, still plays */ }
+}
+
+/* ---------- saved stars, through the site (works inside the sealed frame) ---------- */
+let saved = { stars: {} };
+function store(){ try { if (parent !== window) parent.postMessage({ ccsSave: "set", game: SAVE_NAME, data: saved }, "*"); } catch (_e) {} }
+window.addEventListener("message", (ev) => {
+  const d = ev.data;
+  if (ev.source !== parent || !d || typeof d !== "object" || d.ccsSave !== "data" || d.game !== SAVE_NAME) return;
+  if (d.data && typeof d.data === "object" && d.data.stars && typeof d.data.stars === "object") saved = { stars: Object.assign({}, d.data.stars) };
+  drawLevels();
+});
+try { if (parent !== window) parent.postMessage({ ccsSave: "get", game: SAVE_NAME }, "*"); } catch (_e) {}
+function sendAnswer(won){
+  try { if (parent !== window && !demo) parent.postMessage({ ccsAnswer: answerFor(level, program, won, BAND) }, "*"); } catch (_e) {}
+}
+
+/* ---------- state ---------- */
+let man = null, level = null, program = [], running = false, stepIndex = 0, result = null, hintTier = 0;
+let phase = "home", demo = null, practice = null, battery = 10, lastStars = 0;
+const cv = $("cv"), ctx = cv.getContext("2d"), imgs = {};
+let T = 100, OX = 0, OY = 0;
+const load = (src) => imgs[src] || (imgs[src] = Object.assign(new Image(), { src }));
+const bolt = { x: 1, y: 6, facing: 1, anim: "idle", t0: 0, from: null, to: null, dur: 0, kind: "walk" };
+const effects = [];
+let confettiAt = 0;
+const speedEl = $("speed");
+const STAR = (lit, size) => '<svg viewBox="0 0 24 24" aria-hidden="true" fill="' + (lit ? "#FFC93C" : "none") + '" stroke="' + (lit ? "#E0A800" : "currentColor") + '" stroke-width="2" stroke-linejoin="round"' + (size ? ' width="' + size + '"' : "") + '><path d="M12 3l2.8 5.8 6.2.9-4.5 4.4 1 6.3L12 17.5 6.5 20.4l1-6.3L3 9.7l6.2-.9z"/></svg>';
+const LOCK = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>';
+
+/* ---------- the canvas fills the course box; the 14 x 8 tile grid sits centered at the bottom ---------- */
+function fit(){
+  const r = cv.getBoundingClientRect(), d = Math.min(2, window.devicePixelRatio || 1);
+  cv.width = Math.max(1, Math.round(r.width * d)); cv.height = Math.max(1, Math.round(r.height * d));
+  const g = level ? level.grid : { width: 14, height: 8 };
+  T = Math.min(cv.width / g.width, cv.height / g.height); OX = (cv.width - g.width * T) / 2; OY = cv.height - g.height * T;
+}
+new ResizeObserver(fit).observe($("course"));
+
+/* ---------- top bar ---------- */
+function drawStars(n){
+  $("stars").innerHTML = [0, 1, 2].map(i => STAR(i < n)).join("");
+  $("stars").setAttribute("aria-label", n + " of 3 stars");
+  $("stars").style.color = "#FFD84D";
+}
+function drawBattery(n){
+  $("cells").innerHTML = Array.from({ length: 10 }, (_, i) => '<span class="cell' + (i < n ? "" : " off") + '"></span>').join("");
+  $("battery").setAttribute("aria-label", "Battery " + n + " of 10");
+}
+
+/* ---------- blocks ---------- */
+function blockEl(type, inTray, i){
+  const b = document.createElement("button"), info = BLOCKS[type];
+  b.className = "block " + info.cat;
+  b.innerHTML = info.icon + info.label + (inTray ? '<span class="x" aria-hidden="true">&times;</span>' : "");
+  b.setAttribute("aria-label", inTray ? info.say + ", step " + (i + 1) + ". Tap to take it out." : "Add " + info.say);
+  b.onclick = () => inTray ? removeBlock(i) : addBlock(type);
+  return b;
+}
+function addBlock(type){
+  if (running || demo) return;
+  if (phase === "try"){ tryMove(type); return; }
+  if (phase !== "play") return;
+  if (program.length >= level.maxSlots){ say(SAY.full); sfx("bad", { volume: 0.6 }); return; }
+  resetRun(); program.push(type); drawTray(program.length - 1);
+  sfx("place"); speak(BLOCKS[type].say);
+  guide();
+}
+function removeBlock(i){
+  if (running || demo || phase !== "play") return;
+  resetRun(); program.splice(i, 1); drawTray(); sfx("pop", { volume: 0.7 }); guide();
+}
+function drawTray(added){
+  const s = $("slots"); s.innerHTML = "";
+  program.forEach((t, i) => { const b = blockEl(t, true, i); if (i === added) b.classList.add("added"); s.appendChild(b); });
+  for (let i = program.length; i < level.maxSlots; i++) s.insertAdjacentHTML("beforeend", '<span class="slot" aria-hidden="true"></span>');
+}
+const TABS = [["Move", "--move", "move"], ["Power", "--power", "power"], ["Tools", "--tools", "tools"], ["Repeat", "--repeat", "repeat"], ["Decide", "--decide", "decide"], ["My blocks", "--mine", "mine"]];
+function drawPalette(){
+  const open = new Set(level.allowedBlocks.filter(t => BLOCKS[t]).map(t => BLOCKS[t].cat));
+  $("tabs").innerHTML = TABS.map(([name, color, cat]) => '<button class="tab' + (open.has(cat) ? "" : " locked") + '" role="tab" aria-selected="' + (cat === "move") + '"' +
+    (open.has(cat) ? "" : ' aria-disabled="true" title="Opens in later levels"') + '><span class="dot" style="background:var(' + color + ')"></span>' + name + "</button>").join("");
+  const bl = $("blocks"); bl.innerHTML = "";
+  for (const t of level.allowedBlocks) if (BLOCKS[t]) bl.appendChild(blockEl(t, false));
+  bl.insertAdjacentHTML("beforeend", '<span class="note">Tap a block to add it. Tap a block in your program to take it out.</span>');
+}
+/* a soft glow on the next thing to press, so a first-time kid knows where to go without reading */
+function guide(){
+  document.querySelectorAll(".nudge").forEach(e => e.classList.remove("nudge"));
+  if (running || demo || (phase !== "play" && phase !== "try")) return;
+  if (phase === "try" || program.length === 0){ const b = $("blocks").querySelector(".block"); if (b) b.classList.add("nudge"); return; }
+  if (!result && program.length >= level.sampleProgram.main.length) $("playBtn").classList.add("nudge");
+}
+function setBusy(on){
+  ["playBtn", "stepBtn", "resetBtn"].forEach(id => $(id).disabled = on);
+  $("stopBtn").disabled = !on;
+}
+
+/* ---------- drawing ---------- */
+function world(){ return man && level ? man.worlds[level.world] : null; }
+function frameOf(name, t){
+  const m = man.bolt[name] || man.bolt.idle;
+  const i = m.loop ? Math.floor(t * m.fps) % m.frames : Math.min(m.frames - 1, Math.floor(t * m.fps));
+  return { m, i, img: load(ART + m.file) };
+}
+const bounce = (q) => { const n = 7.5625, d = 2.75; if (q < 1 / d) return n * q * q; if (q < 2 / d) return n * (q -= 1.5 / d) * q + 0.75; if (q < 2.5 / d) return n * (q -= 2.25 / d) * q + 0.9375; return n * (q -= 2.625 / d) * q + 0.984375; };
+const ease = (q) => 1 - Math.pow(1 - q, 3);
+function boltAt(now){
+  if (!bolt.from || !bolt.dur) return { x: bolt.x, y: bolt.y };
+  const p = Math.min(1, (now - bolt.t0) / 1000 / bolt.dur), f = bolt.from, to = bolt.to;
+  if (bolt.kind === "jump"){
+    const y = f.y + (to.y - f.y) * p - 4 * 1.2 * p * (1 - p);
+    return { x: f.x + (to.x - f.x) * ease(p), y };
+  }
+  if (bolt.kind === "fall"){            /* walk off the edge, then drop with a bounce (owner: "bounce like an object would") */
+    if (p < 0.45) return { x: f.x + (to.x - f.x) * (p / 0.45), y: f.y };
+    const q = (p - 0.45) / 0.55;
+    return { x: to.x, y: f.y + (to.y - f.y) * (REDUCED ? q : bounce(q)) };
+  }
+  return { x: f.x + (to.x - f.x) * p, y: f.y + (to.y - f.y) * p };
+}
+function drawBolt(now){
+  const t = (now - bolt.t0) / 1000, at = boltAt(now);
+  const { m, i, img } = frameOf(bolt.anim, t);
+  if (!img.complete || !img.naturalWidth) return;
+  const k = 1.35 * T / m.boltH, cols = m.cols || m.frames, w = m.frameW * k, h = m.frameH * k;
+  const cx = OX + at.x * T + T / 2, feet = OY + (at.y + 1) * T;
+  ctx.save(); ctx.translate(cx, feet); if (bolt.facing < 0) ctx.scale(-1, 1);
+  ctx.drawImage(img, (i % cols) * m.frameW, Math.floor(i / cols) * m.frameH, m.frameW, m.frameH, -w / 2, -m.feetY * k, w, h);
+  ctx.restore();
+}
+function drawStrip(fx, i, cx, bottom, hTiles){
+  const im = load(ART + fx.file); if (!im.complete || !im.naturalWidth) return;
+  const h = hTiles * T, w = fx.frameW * h / fx.frameH;
+  ctx.drawImage(im, i * fx.frameW, 0, fx.frameW, fx.frameH, cx - w / 2, bottom - h, w, h);
+}
+function render(now){
+  requestAnimationFrame(render);
+  if (!man || !level || T < 4) return;
+  const W = world(), P = W.pieces, g = level.grid;
+  ctx.clearRect(0, 0, cv.width, cv.height);
+  const bg = load(ART + W.backdrop);
+  if (bg.complete && bg.naturalWidth){ const s = Math.max(cv.height / bg.height, cv.width / bg.width), w = bg.width * s, h = bg.height * s; ctx.drawImage(bg, (cv.width - w) / 2, cv.height - h, w, h); }
+  /* ground across the whole width (gaps left open), then the level's objects */
+  const gaps = new Set(); for (const o of level.obstacles) if (o.type === "gap") for (let i = 0; i < (o.width || 1); i++) gaps.add(o.x + i);
+  const grass = load(ART + P["tile-grass"].file), endL = load(ART + P["ground-end-left"].file), endR = load(ART + P["ground-end-right"].file);
+  const extra = Math.ceil(OX / T);
+  for (let c = -extra; c < g.width + extra; c++){
+    if (gaps.has(c)) continue;
+    const im = gaps.has(c + 1) ? endR : gaps.has(c - 1) ? endL : grass;
+    if (im.complete) ctx.drawImage(im, OX + c * T, OY + (g.height - 1) * T, T, T);
+  }
+  for (const o of level.obstacles){
+    if (o.type === "crate" || o.type === "wall"){
+      const im = load(ART + P[o.type === "crate" ? "crate" : "wall-tall"].file);
+      if (!im.complete) continue;
+      if (o.type === "crate") for (let k = 0; k < o.heightFt; k++) ctx.drawImage(im, OX + o.x * T, OY + (o.y - k) * T, T, T);
+      else ctx.drawImage(im, OX + o.x * T, OY + (o.y - o.heightFt + 1) * T, T, o.heightFt * T);
+    }
+  }
+  /* the goal flag waves gently */
+  const fl = man.fx.flag; drawStrip(fl, Math.floor(now / 200) % fl.frames, OX + level.goal.x * T + T * 0.95, OY + (level.goal.y + 1) * T, 1.8);
+  for (let j = effects.length - 1; j >= 0; j--){
+    const e = effects[j], fx = man.fx[e.name], i = Math.floor((now - e.t0) / 70);
+    if (i >= fx.frames){ effects.splice(j, 1); continue; }
+    drawStrip(fx, i, OX + e.x * T + T / 2, OY + (e.y + 1) * T + 0.1 * T, e.h);
+  }
+  if (confettiAt && !REDUCED){ const c = man.fx.confetti, ci = Math.min(c.frames - 1, Math.floor((now - confettiAt) / 220)); drawStrip(c, ci, OX + level.goal.x * T + T / 2, OY + 4.5 * T, 3); }
+  drawBolt(now);
+}
+function puff(name, x, y, h){ if (!REDUCED && man.fx[name]) effects.push({ name, x, y, h: h || 0.6, t0: performance.now() }); }
+
+/* ---------- speech bubble over Bolt ---------- */
+function say(text, quiet){
+  const b = $("bubble"); b.textContent = text || ""; b.classList.toggle("show", !!text);
+  if (!text) return;
+  const r = cv.getBoundingClientRect(), s = r.width / Math.max(1, cv.width);
+  const left = (OX + bolt.x * T - 20) * s;
+  b.style.left = Math.max(8, Math.min(r.width - b.offsetWidth - 8, left)) + "px";
+  const top = (OY + (bolt.y - 0.6) * T) * s - b.offsetHeight - 16;
+  b.classList.toggle("top", top < 8);
+  b.style.top = Math.max(8, top) + "px";
+  if (!quiet) speak(text);
+}
+
+/* ---------- moving Bolt: the rules decide, this only animates what they return ---------- */
+function moveBolt(type, to, ok){
+  return new Promise(done => {
+    const from = { x: bolt.x, y: bolt.y }, sp = parseFloat(speedEl.value) || 1;
+    const sfx = phase === "intro" ? () => {} : window.sfxPlay;   /* the demo behind the new-move card stays quiet */
+    if (!ok){
+      Object.assign(bolt, { anim: "oops", t0: performance.now(), from: null, dur: 0 });
+      sfx("thud"); setTimeout(() => done(), 600 / sp); return;
+    }
+    const kind = type === "jump" ? "jump" : to.y > from.y ? "fall" : "walk";
+    const dur = (kind === "jump" ? 1.5 : kind === "fall" ? 1.1 : 0.7) / sp;
+    if (to.x !== from.x) bolt.facing = to.x > from.x ? 1 : -1;
+    Object.assign(bolt, { anim: type === "jump" ? "jump" : "walk", kind, t0: performance.now(), from, to, dur });
+    sfx(kind === "jump" ? "bounce" : "tick", { pitch: kind === "jump" ? 1 : 0.55 });
+    if (kind === "walk") puff("dust-puff", from.x, from.y, 0.5);
+    setTimeout(() => {
+      Object.assign(bolt, { x: to.x, y: to.y, from: null, dur: 0, anim: "idle", t0: performance.now() });
+      if (kind !== "walk"){ puff("dust-ring", to.x, to.y, 0.7); sfx("thud", { volume: 0.7 }); }
+      done();
+    }, dur * 1000);
+  });
+}
+function placeBolt(x, y, facing){ Object.assign(bolt, { x, y, facing: facing || 1, anim: "idle", t0: performance.now(), from: null, to: null, dur: 0 }); }
+
+/* ---------- running the program ---------- */
+const asProgram = (types) => ({ main: types.map((t, i) => ({ id: "b" + i, type: t, dir: "right" })), myBlocks: {} });
+let runToken = 0;
+function resetRun(){
+  runToken++; running = false; stepIndex = 0; result = null; confettiAt = 0; effects.length = 0;
+  placeBolt(level.start.x, level.start.y, level.start.facing === "left" ? -1 : 1);
+  battery = level.start.battery == null ? 10 : level.start.battery; drawBattery(battery);
+  document.querySelectorAll(".slots .block").forEach(b => b.classList.remove("running", "failed"));
+  say(""); setBusy(false); guide();
+}
+async function run(stepOnly){
+  if (running) return;
+  if (!program.length){ say(SAY.addBlocks); return; }
+  if (!result){ resetRun(); result = BoltCourse.runAll(level, asProgram(program)); }
+  const token = ++runToken; running = true; setBusy(true); guide(); say("", true);
+  if (stepIndex === 0) sfx("start");
+  const blocks = () => document.querySelectorAll(".slots .block");
+  while (running && token === runToken && stepIndex < result.actions.length){
+    const a = result.actions[stepIndex], idx = Number(a.id.slice(1));
+    blocks().forEach((b, k) => b.classList.toggle("running", k === idx));
+    await moveBolt(program[idx], a.at, a.ok);
+    if (token !== runToken) return;
+    battery = a.at.battery; drawBattery(battery);
+    stepIndex++;
+    if (!a.ok){ blocks()[idx] && blocks()[idx].classList.add("failed"); finish(false); return; }
+    if (stepOnly) break;
+  }
+  if (token !== runToken) return;
+  running = false; setBusy(false);
+  if (stepIndex >= result.actions.length) finish(result.state === "won");
+  else blocks().forEach(b => b.classList.remove("running"));
+}
+function finish(won){
+  running = false; setBusy(false);
+  document.querySelectorAll(".slots .block").forEach(b => b.classList.remove("running"));
+  if (demo){ endDemo(won); return; }
+  sendAnswer(won);
+  if (won){
+    const n = starsFor(level, program.length, result.world);
+    Object.assign(bolt, { anim: "win", t0: performance.now() }); confettiAt = performance.now();
+    sfx("win"); lastStars = n;
+    if (!saved.stars[level.id] || saved.stars[level.id] < n){ saved.stars[level.id] = n; store(); }
+    drawStars(saved.stars[level.id] || 0);
+    say(n === 3 ? SAY.winFew : SAY.win);
+    setTimeout(() => showDone(n), 2200);
+  } else {
+    Object.assign(bolt, { anim: "oops", t0: performance.now() });
+    sfx("bounce", { pitch: 0.6, volume: 0.8 });
+    const msg = result.error ? result.error.message : bolt.x > level.goal.x ? SAY.past : SAY.short;
+    say(whoops(msg));
+  }
+}
+
+/* ---------- hints: 1 names the move, 2 shows an order, 3 plays a demo (hints never cost stars) ---------- */
+function hint(){
+  if (running || phase !== "play") return;
+  if (hintTier < level.hints.length){ say(level.hints[hintTier]); hintTier++; sfx("pop", { pitch: 1.3, volume: 0.6 }); return; }
+  demo = { saved: program.slice() };
+  program = level.sampleProgram.main.map(b => b.type); drawTray(); resetRun();
+  say(SAY.watch); setTimeout(() => { if (demo) run(false); }, 1600);
+}
+function endDemo(){
+  program = demo.saved; demo = null;
+  setTimeout(() => { drawTray(); resetRun(); }, 1800);
+}
+
+/* ---------- new move: the card, then "Try it" with no stakes ---------- */
+function showIntro(){
+  phase = "intro";
+  const info = BLOCKS[level.newAbility];
+  $("introMove").innerHTML = info.icon + "New move: " + info.label;
+  $("introTitle").textContent = levelName(level);
+  $("introText").textContent = level.intro.text;
+  show("introVeil"); speak(level.intro.text);
+  demoMove();
+}
+function demoMove(){   /* Bolt shows the move behind the card, then goes back to the start */
+  if (phase !== "intro") return;
+  const s = level.start;
+  placeBolt(s.x, s.y);
+  moveBolt(level.newAbility, { x: s.x + 1, y: s.y }, true).then(() => setTimeout(() => { if (phase === "intro") demoMove(); }, 900));
+}
+function startTry(){
+  hide("introVeil"); phase = "try"; practice = new BoltCourse.World(level);
+  placeBolt(level.start.x, level.start.y);
+  $("trytext").textContent = SAY.tryIt; $("trybar").classList.add("show");
+  speak(SAY.tryIt); guide();
+}
+let trying = false;
+async function tryMove(type){
+  if (trying) return;
+  trying = true; say("", true);
+  const r = BoltCourse.perform({ id: "t", type, dir: "right" }, practice);
+  await moveBolt(type, { x: practice.x, y: practice.y }, r.ok);
+  if (!r.ok){ say(whoops(r.message)); }
+  if (!r.ok || practice.atGoal() || practice.x >= level.goal.x){
+    await new Promise(z => setTimeout(z, 900)); practice = new BoltCourse.World(level); placeBolt(level.start.x, level.start.y);
+  }
+  trying = false;
+}
+function startLevel(){
+  hide("introVeil"); $("trybar").classList.remove("show");
+  phase = "play"; practice = null; program = []; drawTray(); resetRun();
+  speak(SAY.ready); guide();
+}
+
+/* ---------- screens ---------- */
+function show(id){ $(id).classList.add("show"); const f = $(id).querySelector("button:not(:disabled)"); if (f) f.focus({ preventScroll: true }); }
+function hide(id){ $(id).classList.remove("show"); }
+function drawLevels(){
+  $("levels").innerHTML = LEVELS.map((l, i) => {
+    const open = OPEN.includes(l.id), n = saved.stars[l.id] || 0;
+    return '<button class="lvl" data-id="' + l.id + '"' + (open ? "" : " disabled") + ' aria-label="' + levelName(l).replace(/"/g, "&quot;") + (open ? ", " + n + " of 3 stars" : ", coming soon") + '">' +
+      "<b>Level " + (i + 1) + "</b><span>" + l.title + "</span>" +
+      (open ? '<span class="mini" style="color:#CBD5E1">' + [0, 1, 2].map(k => STAR(k < n)).join("") + "</span>" : '<span class="soon">' + LOCK + "Soon</span>") + "</button>";
+  }).join("");
+  $("levels").querySelectorAll(".lvl:not(:disabled)").forEach(b => b.onclick = () => { sfx("click"); openLevel(b.dataset.id); });
+}
+function openLevel(id){
+  level = LEVELS.find(l => l.id === id); hintTier = 0; demo = null; program = [];
+  hide("homeVeil"); hide("doneVeil"); hide("menuVeil");
+  $("title").innerHTML = '<span class="lvl-n">Level ' + (LEVELS.indexOf(level) + 1) + ": </span>" + level.title;
+  drawStars(saved.stars[level.id] || 0); drawPalette(); drawTray(); fit(); resetRun();
+  ["idle", "walk", "oops", "win", level.newAbility].forEach(n => { if (man.bolt[n]) load(ART + man.bolt[n].file); });
+  showIntro();
+}
+function goHome(){
+  runToken++; running = false; demo = null; phase = "home"; say("", true); $("trybar").classList.remove("show");
+  ["introVeil", "doneVeil", "menuVeil"].forEach(hide); drawLevels(); show("homeVeil");
+}
+function showDone(n){
+  const next = LEVELS[LEVELS.indexOf(level) + 1], nextOpen = next && OPEN.includes(next.id);
+  $("doneText").textContent = nextOpen ? "Ready for the next one?" : SAY.soon;
+  $("nextBtn").style.display = nextOpen ? "" : "none";
+  say("", true);
+  $("doneStars").innerHTML = [0, 1, 2].map(() => STAR(false)).join("");
+  $("doneStars").style.color = "#CBD5E1";
+  show("doneVeil");
+  /* stars fill one at a time with chimes */
+  [...$("doneStars").children].slice(0, n).forEach((s, i) => setTimeout(() => {
+    s.outerHTML = STAR(true).replace("<svg", '<svg class="lit"'); sfx("coin", { pitch: 1 + i * 0.12 });
+  }, 350 + i * 420));
+  if (!nextOpen) setTimeout(() => speak(SAY.soon), 1700);
+}
+
+/* ---------- wiring ---------- */
+$("playBtn").onclick = () => run(false);
+$("stepBtn").onclick = () => run(true);
+$("stopBtn").onclick = () => { if (running){ runToken++; running = false; setBusy(false); Object.assign(bolt, { from: null, dur: 0, anim: "idle" }); } };
+$("resetBtn").onclick = () => { if (!demo){ sfx("flip"); resetRun(); } };
+$("hintBtn").onclick = hint;
+$("hearBtn").onclick = () => speak(level.intro.text);
+$("tryBtn").onclick = () => { sfx("click"); startTry(); };
+$("startBtn").onclick = () => { sfx("click"); startLevel(); };
+$("readyBtn").onclick = () => { sfx("click"); startLevel(); };
+$("againBtn").onclick = () => { hide("doneVeil"); drawTray(); resetRun(); };
+$("levelsBtn").onclick = goHome;
+$("nextBtn").onclick = () => { const next = LEVELS[LEVELS.indexOf(level) + 1]; if (next) openLevel(next.id); };
+$("menuBtn").onclick = () => { if (phase !== "home"){ sfx("click"); show("menuVeil"); } };
+$("resumeBtn").onclick = () => hide("menuVeil");
+$("restartBtn").onclick = () => { hide("menuVeil"); openLevel(level.id); };
+$("menuLevelsBtn").onclick = goHome;
+if (window.CCSSound){ try { $("soundSlot").appendChild(CCSSound.button({ background: "#E2E8F0" })); } catch (_e) {} }
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape" && $("menuVeil").classList.contains("show")){ hide("menuVeil"); return; }
+  const onButton = e.target && e.target.closest && e.target.closest("button, input");
+  if (e.key === " " && !onButton && phase === "play"){ e.preventDefault(); run(false); }
+});
+window.addEventListener("resize", () => { if ($("bubble").classList.contains("show")) say($("bubble").textContent, true); });
+
+fetch(ART + "manifest.json").then(r => r.json()).then(m => {
+  man = m; level = LEVELS[0]; fit(); drawPalette(); drawTray(); drawStars(0); drawBattery(10); resetRun();
+  ["idle", "walk"].forEach(n => load(ART + man.bolt[n].file));
+  requestAnimationFrame(render); goHome(); speak(SAY.welcome);
+}).catch(() => { $("homeTitle").textContent = "Bolt's Obstacle Course"; goHome(); });
+</script>
+</body>
+</html>
