@@ -22,6 +22,12 @@ describe("the game file", () => {
     expect(html).toContain('"/assets/games/bolt-course/art/"');
     expect(html).toContain('"/assets/games/bolt-course/voice/"');
   });
+  it("opens on the movie-poster landing screen: How to play, sound, Start Game (owner, 2026-11-30)", () => {
+    for (const id of ['id="landing"', 'id="howBtn"', 'id="startBtn"', 'id="landSound"', 'id="howVeil"']) expect(html).toContain(id);
+    expect(html).toContain("showLanding();");
+    for (const f of ["cover/poster.webp", "cover/loop.mp4"]) expect(existsSync(new URL("../assets/games/bolt-course/art/" + f, import.meta.url)), f).toBe(true);
+    expect(html).toMatch(/prefers-reduced-motion: reduce\)"\)\.matches\)\{\s*if \(!v\.src\)/);   // no looping clip for reduced motion
+  });
   it("every art file the manifest names is there", () => {
     const man = JSON.parse(read("assets/games/bolt-course/art/manifest.json"));
     const files = [man.worlds["sunny-meadow"].backdrop, ...Object.values(man.worlds["sunny-meadow"].pieces).map((p) => p.file),
