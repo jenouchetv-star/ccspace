@@ -1,0 +1,41 @@
+// The site's navigation after the owner's UX review (2026-11-29): draft A (the phone bar and its tiled More sheet) and
+// draft B (the desktop header with the kids' sections first and a For Grown-Ups tray that keeps every current page).
+import { describe, it, expect } from "vitest";
+import { readFileSync } from "node:fs";
+
+const html = readFileSync(new URL("../index.html", import.meta.url), "utf8").replace(/\r\n/g, "\n");
+const fn = (name) => html.split("function " + name + "(")[1].split("\n}\n")[0];
+
+describe("draft A: the phone's bottom bar and More sheet", () => {
+  it("the bar is Home, Games, Create, Books, More", () => {
+    const labels = [...fn("bottomNav").matchAll(/label:"([^"]+)"/g)].map((m) => m[1]);
+    expect(labels).toEqual(["Home", "Games", "Create", "Books"]);
+    expect(fn("bottomNav")).toContain("<span>More</span>");
+  });
+  it("More opens a sheet of tiles above the bar, led by a wide Videos tile, without the bar's own sections", () => {
+    expect(html).toContain('.nav__links .nav__link[data-sec="create"], .nav__links .nav__link[data-sec="stories"], .nav__links .nav__link[data-sec="play"]{ display:none; }');
+    expect(html).toContain('.nav__links .nav__link[data-sec="watch"]{ grid-column:1 / -1;');
+    expect(html).toContain("background:color-mix(in srgb, var(--tile) 16%, var(--paper-card));");   // each tile keeps a colored ground
+  });
+  it("a tap on the dimmed page, or Escape, only closes the sheet", () => {
+    expect(html).toContain('if (ev.target.closest && ev.target.closest("#nav-links, .bottom-nav")) return;');
+    expect(html).toContain('if (ev.key === "Escape" && AppState.navOpen && PHONE_SHEET.matches){');
+  });
+});
+
+describe("draft B: the desktop header", () => {
+  it("the kids' sections come first, then For Grown-Ups", () => {
+    expect(fn("navBar")).toContain('const ORDER = ["play", "stories", "watch", "create", "characters", "grown-ups", "about", "shop"];');
+  });
+  it("the For Grown-Ups tray keeps every current page: the grown-ups' pages, the About pages and Shop", () => {
+    const nav = fn("navBar");
+    expect(nav).toContain("GROWNUP_NAV.map(trayLink)");
+    expect(nav).toContain("ABOUT_NAV.map(trayLink)");
+    expect(nav).toContain("shop.hash");
+    expect(nav).not.toMatch(/Schools and libraries/);   // not ready yet (owner)
+  });
+  it("About and Shop stay as their own items on tablets and phones, and only leave the desktop row", () => {
+    expect(html).toContain("body:not(.qu-panel-open) .nav__drawer-list .nav__link--drawer-only{ display:none; }");
+    expect(html).not.toMatch(/@media \(max-width:1080px\)[^}]*nav__link--drawer-only/);
+  });
+});
