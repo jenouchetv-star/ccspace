@@ -124,6 +124,11 @@ describe("owner's look rules for the game (2026-11-30)", () => {
       expect(v.endsWith("px") && parseFloat(v) <= 12, "border-radius: " + v).toBe(true);
     }
   });
+  it("a flag on a high goal is never cut off: the course keeps room above it (owner: \"the flag is being covered\")", () => {
+    expect(html).toContain("const head = level ? Math.max(0, 0.95 - level.goal.y) : 0;");
+    expect(html).toMatch(/cv\.height \/ \(g\.height \+ head\)/);
+    for (const lv of GAME.LEVELS) expect(lv.goal.y, lv.id).toBeGreaterThanOrEqual(0);   // a goal above the top row would need more room
+  });
   it("the flag's pole stays put: every frame is lined up on the pole", () => {
     const man = JSON.parse(read("assets/games/bolt-course/art/manifest.json"));
     expect(man.fx.flag.poleX).toHaveLength(man.fx.flag.frames);
