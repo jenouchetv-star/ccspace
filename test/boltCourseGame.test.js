@@ -344,3 +344,23 @@ describe("Level 10: The Big Gap (two rocket bursts, or a jump plus one)", () => 
     }
   });
 });
+
+describe("Level 11: Save Your Battery (ladder or propeller, with only 4 battery)", () => {
+  const l11 = GAME.LEVELS.find((l) => l.id === "w2-l11");
+  const prog = (items) => ({ main: items.map((it, i) => Object.assign({ id: "b" + i, dir: "right" }, typeof it === "string" ? { type: it } : it)), myBlocks: {} });
+  const W = "walk", L = "ladder", fly = (feet) => ({ type: "fly", feet });
+  it("is open in Helper Hill with Walk, Fly up and Climb ladder, starting on 4 battery", () => {
+    expect(GAME.OPEN).toContain("w2-l11");
+    expect(l11.start.battery).toBe(4);
+    expect(GAME.paletteKeys(l11)).toEqual(["walk", "fly", "ladder"]);
+  });
+  it("fly up 2 onto the low ledge, then climb the ladder for free: 9 blocks, 3 stars, 2 battery left", () => {
+    const r = B.runAll(l11, prog([W, fly(2), W, W, L, W, W, W, W]));
+    expect(r.state).toBe("won");
+    expect(r.world.battery).toBe(2);
+    expect(GAME.starsFor(l11, 9, r.world)).toBe(3);
+  });
+  it("flying up the high ledge too runs out of battery", () => {
+    expect(B.runAll(l11, prog([W, fly(2), W, W, fly(3)])).error.message).toBe("My battery is too low!");
+  });
+});
