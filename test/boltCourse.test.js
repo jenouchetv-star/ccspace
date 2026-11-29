@@ -106,11 +106,13 @@ describe("Bolt's moves", () => {
     const r = B.runAll(lv, prog([walk(), walk()]));
     expect(r.world.battery).toBe(7);
   });
-  it("legs are slow on a ramp (two walks a tile); wheels roll up", () => {
+  it("legs can't climb a ramp (owner, 2026-11-29); wheels roll up it", () => {
     const lv = level("w1-l5");
     const legs = B.runAll(lv, prog([walk(), walk(), walk(), walk()]));
-    expect(legs.world.x).toBe(4);
-    expect(legs.world.y).toBe(5);
+    expect(legs.error.reason).toBe("ramp_legs");
+    expect(legs.error.message).toBe("My legs can't climb a ramp. Can I roll up it with Wheels?");
+    expect(legs.world.x).toBe(3);
+    expect(B.runAll({ ...lv, allowedBlocks: ["walk"] }, prog([walk(), walk(), walk()])).error.message).toBe("My legs can't climb a ramp.");
     const wheels = B.runAll(lv, prog([blk("mode", { mode: "wheels" }), walk(), walk(), walk(), walk()]));
     expect(wheels.world.x).toBe(5);
     expect(wheels.world.y).toBe(4);

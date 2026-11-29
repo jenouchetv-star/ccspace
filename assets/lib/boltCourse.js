@@ -20,7 +20,7 @@
    - After a jump, a flight or a rocket burst Bolt is still in the air when the next block starts: a walk or another
      rocket burst carries him across first, anything else drops him straight down. So a 1 ft gap is "rocket, walk",
      a 2 ft gap is "rocket, rocket, walk" or "jump, rocket, walk", and "fly 4, walk" lands on top of a 4 ft wall.
-   - Wheels and legs: one mode at a time; wheels can't climb stairs; legs take two walks per ramp tile.
+   - Wheels and legs: one mode at a time; wheels can't climb stairs; legs can't climb ramps (owner, 2026-11-29: "bolt can't walk up ramps. only roll up ramps").
    - Stairs (legs only): up one step per block. Ladder up/down: the whole ladder in one block.
    - Falling off the bottom of the course is a friendly failure, never a game over: the child fixes and tries again.
 
@@ -57,7 +57,6 @@
       this.mode = level.start.mode === "wheels" ? "wheels" : "legs";
       this.battery = level.start.battery == null ? BATTERY_FULL : level.start.battery;
       this.air = false;            // still in the air after a jump, flight or rocket burst
-      this.slow = 0;               // half a ramp tile walked on legs
       this.pickups = (level.pickups || []).map((p) => ({ type: p.type, x: p.x, y: p.y, taken: false }));
       this.trail = [];
       this.settle();
@@ -137,6 +136,11 @@
     const ways = [has("jump") && "a jump", has("rocket") && "a rocket burst"].filter(Boolean);
     return "Whoops, I fell!" + (ways.length ? " Try " + ways.join(" or ") + " over the gap." : "");
   }
+  /* legs on a ramp: suggest Wheels when this level has them */
+  function rampMessage(level) {
+    const wheels = !level || !level.allowedBlocks || level.allowedBlocks.includes("mode");
+    return "My legs can't climb a ramp." + (wheels ? " Can I roll up it with Wheels?" : "");
+  }
   const FELL = (w) => fail("fell", fellMessage(w && w.level));
 
   /** Do one primitive block. Returns { ok } or a kid-friendly { ok:false, reason, message }. */
@@ -150,8 +154,7 @@
         const nx = w.x + dx;
         if (!w.inside(nx)) return fail("edge", "That's the end of the course!");
         const rampUp = w.ramps.has(w.key(nx, w.y - 1)) && !w.air;
-        if (rampUp && w.mode === "legs" && w.slow === 0) { w.slow = 1; return OK; }   // legs: two walks per ramp tile
-        w.slow = 0;
+        if (rampUp && w.mode === "legs") return fail("ramp_legs", rampMessage(w.level));   // only wheels roll up a ramp
         if (rampUp) { w.moveTo(nx, w.y - 1); return OK; }
         if (w.isSolid(nx, w.y)) {
           if (w.stairs.has(w.key(nx, w.y))) return fail("stairs_ahead", w.mode === "wheels" ? "Wheels can't climb stairs. Switch to legs!" : "Stairs! Use the Climb stairs block.");
@@ -188,7 +191,7 @@
         w.moveTo(nx, w.y); w.air = true;
         return OK;
       }
-      case "mode": { w.mode = block.mode === "wheels" ? "wheels" : "legs"; w.slow = 0; return OK; }
+      case "mode": { w.mode = block.mode === "wheels" ? "wheels" : "legs"; return OK; }
       case "stairs": {
         if (w.mode !== "legs") return fail("wheels_on_stairs", "Wheels can't climb stairs. Switch to legs!");
         const nx = w.x + w.facing;

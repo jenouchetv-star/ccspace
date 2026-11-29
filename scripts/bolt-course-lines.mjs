@@ -5,7 +5,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 
 const game = readFileSync(new URL("../supabase/private-games/bolt-course.html", import.meta.url), "utf8").replace(/\r\n/g, "\n");
 const pure = game.split("/* BEGIN pure */")[1].split("/* END pure */")[0];
-const G = new Function(pure + "\nreturn { allLines, lineKey, LEVELS, SAY, LOGIC_LINES, starsFor, answerFor, BLOCKS, OPEN, tryLine, blockOf };")();
+const G = new Function(pure + "\nreturn { allLines, lineKey, LEVELS, SAY, LOGIC_LINES, starsFor, answerFor, BLOCKS, OPEN, tryLine, blockOf, keyOf, itemOf, paletteKeys };")();
 
 export const lineKey = G.lineKey;
 export const LINES = G.allLines();

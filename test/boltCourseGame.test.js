@@ -170,3 +170,38 @@ describe("Level 4: Mind the Gap", () => {
     expect(r.error.reason).toBe("fell");
   });
 });
+
+describe("Level 5: Roll Up the Ramp", () => {
+  const l5 = GAME.LEVELS.find((l) => l.id === "w1-l5");
+  const prog = (items) => ({ main: items.map((it, i) => Object.assign({ id: "b" + i, dir: "right" }, typeof it === "string" ? { type: it } : it)), myBlocks: {} });
+  const W = "walk", wheels = { type: "mode", mode: "wheels" };
+  it("is open in Crate Canyon and teaches Wheels; the palette shows Wheels and Legs for the mode block", () => {
+    expect(GAME.OPEN).toContain("w1-l5");
+    expect(l5.world).toBe("crate-canyon");
+    expect(GAME.paletteKeys(l5)).toEqual(["walk", "wheels", "legs"]);
+    expect(GAME.itemOf("wheels")).toEqual({ type: "mode", mode: "wheels" });
+    expect(GAME.keyOf({ type: "mode", mode: "legs" })).toBe("legs");
+    expect(GAME.tryLine(l5.newAbility)).toBe("Try it! Tap Wheels, and watch Bolt.");
+  });
+  it("Wheels on, then 8 walks: up the ramp one tile per walk and on to the flag, 3 stars", () => {
+    const r = B.runAll(l5, prog([wheels, W, W, W, W, W, W, W, W]));
+    expect(r.state).toBe("won");
+    expect(r.actions.slice(3, 6).map((a) => [a.at.x, a.at.y])).toEqual([[4, 5], [5, 4], [6, 3]]);
+    expect(GAME.starsFor(l5, 9, r.world)).toBe(3);
+  });
+  it("legs can't climb the ramp (owner: \"only roll up ramps\"): Bolt slips back and suggests Wheels", () => {
+    const r = B.runAll(l5, prog(Array(8).fill(W)));
+    expect(r.state).toBe("failed");
+    expect(r.error.reason).toBe("ramp_legs");
+    expect(r.error.message).toBe("My legs can't climb a ramp. Can I roll up it with Wheels?");
+    expect(GAME.LOGIC_LINES).toContain(r.error.message);
+    expect(r.actions[2].ok).toBe(false);   // the third walk is the one that meets the ramp
+  });
+  it("the level says so too", () => {
+    expect(l5.intro.text).toBe("Bolt can't walk up a ramp. Put on Wheels, and Bolt rolls up it one tile for each Walk block.");
+    expect(l5.hints[0]).toBe("Legs can't climb a ramp. Wheels can.");
+  });
+  it("the report says Wheels on", () => {
+    expect(GAME.answerFor(l5, [{ type: "mode", mode: "wheels" }, { type: "walk" }], false, "k1").given).toBe("Wheels on, Walk right");
+  });
+});
