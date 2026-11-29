@@ -276,3 +276,43 @@ describe("Level 8: Too Tall to Jump (Phase 2: choose the right move)", () => {
     expect(r.world.battery).toBe(5);
   });
 });
+
+describe("Level 9: Roll, Then Climb (wheels for the ramp, legs for the stairs)", () => {
+  const l9 = GAME.LEVELS.find((l) => l.id === "w2-l9");
+  const prog = (items) => ({ main: items.map((it, i) => Object.assign({ id: "b" + i, dir: "right" }, typeof it === "string" ? { type: it } : it)), myBlocks: {} });
+  const W = "walk", S = "stairs", wheels = { type: "mode", mode: "wheels" }, legs = { type: "mode", mode: "legs" };
+  it("is open in Helper Hill with Walk, Wheels, Legs and Climb stairs", () => {
+    expect(GAME.OPEN).toContain("w2-l9");
+    expect(l9.world).toBe("helper-hill");
+    expect(GAME.paletteKeys(l9)).toEqual(["walk", "wheels", "legs", "stairs"]);
+  });
+  it("Wheels on, roll up the ramp to the stairs, Legs on, climb 2, walk to the flag: 11 blocks, 3 stars", () => {
+    const r = B.runAll(l9, prog([wheels, W, W, W, W, W, legs, S, S, W, W]));
+    expect(r.state).toBe("won");
+    expect(GAME.starsFor(l9, 11, r.world)).toBe(3);
+  });
+  it("on legs the ramp stops Bolt; on wheels the stairs do", () => {
+    expect(B.runAll(l9, prog([W, W])).error.reason).toBe("ramp_legs");
+    expect(B.runAll(l9, prog([wheels, W, W, W, W, W, W])).error.message).toBe("Wheels can't climb stairs. Switch to legs!");
+    expect(B.runAll(l9, prog([wheels, W, W, W, W, W, S])).error.message).toBe("Wheels can't climb stairs. Switch to legs!");
+  });
+});
+
+describe("every open level's world has what its course needs (a missing piece once blanked Gear Garage and Helper Hill)", () => {
+  const man = JSON.parse(read("assets/games/bolt-course/art/manifest.json"));
+  for (const id of GAME.OPEN) {
+    const lv = GAME.LEVELS.find((l) => l.id === id);
+    it(id + " in " + lv.world, () => {
+      const P = man.worlds[lv.world].pieces, kinds = new Set(lv.obstacles.map((o) => o.type));
+      expect(P["tile-grass"] || P["tile-top"], "a ground tile").toBeTruthy();
+      const plateau = !!(P["tile-top"] && P["tile-fill"]);
+      if (kinds.has("wall")) expect(plateau || !!P["wall-tall"], "walls").toBe(true);
+      if (kinds.has("stairs")) expect(plateau || !!P["stairs"], "stairs").toBe(true);
+      if (kinds.has("ladder")) expect(!!P["ladder"], "a ladder").toBe(true);
+      if (kinds.has("ramp")) expect(!!(P["tile-fill"] || P["tile-dirt"]), "ramp fill").toBe(true);
+    });
+  }
+  it("the drawing code looks pieces up safely (no direct P[name].file)", () => {
+    expect(html).not.toMatch(/P\["[a-z-]+"\]\.file/);
+  });
+});
