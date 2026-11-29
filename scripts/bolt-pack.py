@@ -40,6 +40,28 @@ def add_feet(man):
                 feet.append(int(rows.max()) if len(rows) else m["feetY"])
             m["feet"] = feet
 
+def add_flag_pole(man):
+    """The waving flag's pole sits at a different spot in each frame (owner, 2026-11-30: "the flag pole ... is moving back
+    and forth"). Record the pole's middle in every frame ("poleX"), so the game lines the frames up on the pole."""
+    import numpy as np
+    f = man["fx"].get("flag")
+    if not f: return
+    a = np.array(Image.open(os.path.join(OUT, f["file"])).convert("RGBA"))[:, :, 3] > 40
+    poles = []
+    for i in range(f["frames"]):
+        fr = a[:, i * f["frameW"]:(i + 1) * f["frameW"]]
+        tall = [c for c in range(fr.shape[1]) if fr[:, c].sum() > 0.6 * fr.shape[0]]
+        poles.append(round((min(tall) + max(tall)) / 2, 1) if tall else f["frameW"] / 2)
+    f["poleX"] = poles
+    f["baseY"] = int(max(np.where(a[:, i * f["frameW"]:(i + 1) * f["frameW"]].any(1))[0].max() for i in range(f["frames"])))   # the pole's foot: rows below it are empty
+    # where each world's ground looks solid (grass blades or crust above it are soft): the eye reads "ground" there
+    for wname, W in man["worlds"].items():
+        P = W["pieces"]; g = P.get("tile-grass") or P.get("tile-top")
+        if not g: continue
+        t = np.array(Image.open(os.path.join(OUT, g["file"])).convert("RGBA"))[:, :, 3] > 40
+        rows = [r for r in range(t.shape[0]) if t[r].sum() >= 0.92 * t.shape[1]]
+        W["surface"] = round((rows[0] if rows else 0) / t.shape[0], 3)
+
 def main():
     total = 0
     man = {"tile": TILE, "worlds": {}, "terrain": {}, "fx": {}, "bolt": {}, "rival": {}}
@@ -98,6 +120,7 @@ def main():
             m.update({"file": "%s/%s.webp" % (who, name), "frameW": fw, "frameH": fh, "feetY": round(m["feetY"] * k), "boltH": MOVE_H})
             man[who][name] = m; total += kb(os.path.join(dst, name + ".webp"))
     add_feet(man)
+    add_flag_pole(man)
     with open(os.path.join(OUT, "manifest.json"), "w", encoding="utf-8") as fh:
         json.dump(man, fh, indent=1)
     print("packed", total // 1024, "MB total")
@@ -111,7 +134,7 @@ def main():
 if __name__ == "__main__":
     import sys
     if "--feet-only" in sys.argv:          # just add the per-frame feet to the packed manifest
-        path = os.path.join(OUT, "manifest.json"); man = json.load(open(path, encoding="utf-8")); add_feet(man)
+        path = os.path.join(OUT, "manifest.json"); man = json.load(open(path, encoding="utf-8")); add_feet(man); add_flag_pole(man)
         json.dump(man, open(path, "w", encoding="utf-8"), indent=1); print("feet added")
     else:
         main()

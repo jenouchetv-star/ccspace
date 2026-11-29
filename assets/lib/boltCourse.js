@@ -1,6 +1,7 @@
 /* Chike's Creative Space - Bolt's Obstacle Course: the logic (owner spec 2026-11-28,
-   Downloads/Bolts_Obstacle_Course_Spec.md). No drawing here: the course, Bolt's moves and the program runner, so they
-   can be tested on their own (test/boltCourse.test.js) and the game file only animates what this decides.
+   Downloads/Bolts_Obstacle_Course_Spec.md; physics revision 2026-11-30). No drawing here: the course, Bolt's moves,
+   the physics and the program runner, so they can be tested on their own (test/boltCourse.test.js,
+   test/boltPhysics.test.js) and the game file only plays back what this decides.
 
    Three layers, as the spec asks:
    - the interpreter: run(blocks) is a generator that hands out one action at a time (pausable, steppable), with the
@@ -9,28 +10,63 @@
    - the renderer lives in the game file.
 
    The course is a side view on a grid. 1 tile = 1 ft. y grows downward; the bottom row is ground (unless a gap
-   removes it) and Bolt stands on top of whatever is under him.
+   removes it).
 
-   Movement rules (builder's calls, to confirm in play tests):
-   - Walk: one tile left or right. Something solid in the way stops him ("Something's in my way!").
-   - Jump: up to 2 ft. A forward jump rises 2 ft and moves 1 tile; if the spot 2 ft up there is solid, the wall is too
-     tall ("My jump only goes 2 feet. What else can I try?").
-   - Fly up 1-5: rises that many feet (1 battery each), stopping under anything above.
-   - Rocket burst: 1 tile forward at the same height (1 battery).
-   - After a jump, a flight or a rocket burst Bolt is still in the air when the next block starts: a walk or another
-     rocket burst carries him across first, anything else drops him straight down. So a 1 ft gap is "rocket, walk",
-     a 2 ft gap is "rocket, rocket, walk" or "jump, rocket, walk", and "fly 4, walk" lands on top of a 4 ft wall.
-   - Wheels and legs: one mode at a time; wheels can't climb stairs; legs can't climb ramps (owner, 2026-11-29: "bolt can't walk up ramps. only roll up ramps").
+   PHYSICS (owner, 2026-11-30: "Bolt sometimes lands in mid-air ... treat this as a physics-correctness problem").
+   Every move is simulated at a fixed 60 Hz (never tied to the frame rate): Bolt is a box (0.56 wide, 0.9 tall) that
+   collides with the tiles, one axis at a time. Gravity always applies, except while the propeller is lifting him or
+   while he holds a ladder. Every block ends with Bolt standing on something solid (or on top of a ladder): nothing
+   leaves him hanging in the air for the next block. A move returns its path, sampled 60 times a second
+   (world.path: { x, y, ph } with x the middle of Bolt and y his feet, in tiles, and ph the phase: crouch, rise,
+   fall, land, walk, bump, fly, hover, drift, descend, dash, skid, stair, climb, mode, pit). The game draws exactly
+   that path, so what you see is where the rules put him.
+
+   Movement rules (spec section 4):
+   - Walk: one tile. Something solid in the way: he walks up to it and bumps ("Something's in my way!"). Off an edge
+     he falls to whatever is below; into a pit he pops back where he stood.
+   - Jump: a real arc, a small crouch first, rising at most 2 ft; he lands on the first solid top he comes down on,
+     up to 2 tiles ahead (onto a 2 ft step, across a 1 ft gap). A wall too tall stops him and he drops back
+     ("My jump only goes 2 feet. What else can I try?"); a low ceiling bonks his head.
+   - Fly up 1-5 (1 battery a foot): the propeller lifts him straight up. If there is a ledge ahead, higher than where
+     he started and no higher than he flew, he drifts onto it; otherwise he comes back down when the block ends.
+   - Rocket burst (1 battery): a dash forward that stops cleanly on the next tile, or carries him across a 1 ft gap
+     to the tile after it. A wider gap: he drops in.
+   - Wheels and legs: one mode at a time; wheels can't climb stairs; legs can't climb ramps (owner, 2026-11-29).
    - Stairs (legs only): up one step per block. Ladder up/down: the whole ladder in one block.
-   - Falling off the bottom of the course is a friendly failure, never a game over: the child fixes and tries again.
+   - Falling off the bottom is a friendly failure, never a game over: he pops back where he stood and the child fixes
+     the program and tries again.
 
-   Classic script: sets window.BoltCourse (the game loads it from /assets/lib/boltCourse.js). */
+   Classic script: sets window.BoltCourse (the game carries a copy, refreshed by scripts/bolt-course-build.mjs). */
 (function (root) {
   const MAX_STEPS = 500;          // the whole program, as the spec's global safety cap
   const DEFAULT_MAX_LOOPS = 50;   // "repeat until"
   const MAX_CALL_DEPTH = 8;       // My blocks calling My blocks
   const BATTERY_FULL = 10, BATTERY_PICKUP = 3, BATTERY_LOW = 3;
   const JUMP_FT = 2, FLY_MAX = 5;
+
+  /* ---------- physics constants (tiles and seconds) ---------- */
+  const HZ = 60, DT = 1 / HZ;
+  const HW = 0.28, BH = 0.9;                   // Bolt's box: half width, height
+  const G_UP = 34, G_DOWN = 48, HANG_V = 2.4, HANG_K = 0.5, MAX_FALL = 20;   // faster rise, a hang at the top, faster fall
+  const JUMP_RISE = 2.12, JUMP_REACH = 2, JUMP_LEAN = 3;   // rise just over 2 ft; reach 2 tiles; push off upward first
+  const CROUCH_TICKS = 8, SETTLE_TICKS = 8;
+  const WALK_TIME = { legs: 0.6, wheels: 0.38 }, DASH_TIME = 0.42, STAIR_TIME = 0.6, MODE_TIME = { wheels: 0.85, legs: 0.7 };
+  const FLY_SPEED = 3.2, PROP_G = 14, PROP_MAX_FALL = 3.2, HOVER_TICKS = 12;
+  const EPS = 1e-6;
+
+  /* vertical motion under the jump's gravity */
+  const gravityFor = (vy) => (vy < 0 ? G_UP : G_DOWN) * (Math.abs(vy) < HANG_V ? HANG_K : 1);
+  /* the take-off speed that rises exactly JUMP_RISE, and the ticks to land back at the same height */
+  const JUMP = (() => {
+    const riseOf = (v0) => { let vy = -v0, y = 0, top = 0; for (let i = 0; i < 600; i++) { vy += gravityFor(vy) * DT; y += vy * DT; top = Math.min(top, y); if (vy > 0 && y >= 0) break; } return -top; };
+    let lo = 1, hi = 30; for (let k = 0; k < 60; k++) { const m = (lo + hi) / 2; if (riseOf(m) < JUMP_RISE) lo = m; else hi = m; }
+    const v0 = hi; let vy = -v0, y = 0, ticks = 0, apex = 0;
+    for (; ticks < 600; ticks++) { vy += gravityFor(vy) * DT; y += vy * DT; if (vy < 0) apex = ticks + 1; if (vy > 0 && y >= 0) { ticks++; break; } }
+    /* forward speed builds up after the push-off (he springs up first, then leans in): ramp^JUMP_LEAN until the apex */
+    const ramp = (t) => Math.min(1, t / apex) ** JUMP_LEAN;
+    let sum = 0; for (let t = 1; t <= ticks; t++) sum += ramp(t) * DT;
+    return { v0, ticks, apex, ramp, vx: JUMP_REACH / sum };
+  })();
 
   class KidFriendlyError extends Error {
     constructor(reason, blockId, message) { super(message); this.reason = reason; this.blockId = blockId; }
@@ -47,7 +83,7 @@
       this.solid = new Set(); this.kind = new Map();
       this.ground = new Set();
       for (let x = 0; x < this.w; x++) this.ground.add(x);
-      this.ramps = new Map();      // "x,y" -> the ramp's rise direction (+1 right)
+      this.ramps = new Map();      // "x,y" -> the ramp's rise direction (+1 right): where Bolt stands on a ramp tile
       this.stairs = new Set();     // "x,y" stair step tiles
       this.ladders = [];           // { x, top, bottom }
       for (const o of level.obstacles || []) this.place(o);
@@ -56,10 +92,11 @@
       this.facing = level.start.facing === "left" ? -1 : 1;
       this.mode = level.start.mode === "wheels" ? "wheels" : "legs";
       this.battery = level.start.battery == null ? BATTERY_FULL : level.start.battery;
-      this.air = false;            // still in the air after a jump, flight or rocket burst
+      this.state = "grounded";     // "grounded" or "ladder": the only ways a move may end
       this.pickups = (level.pickups || []).map((p) => ({ type: p.type, x: p.x, y: p.y, taken: false }));
-      this.trail = [];
-      this.settle();
+      this.path = [];              // the last move's path, 60 samples a second
+      this.events = [];            // the last move's events: { tick, kind } (takeoff, land, bonk, pit, respawn)
+      this.dropToRest();
     }
     key(x, y) { return x + "," + y; }
     put(x, y, kind) { this.solid.add(this.key(x, y)); this.kind.set(this.key(x, y), kind); }
@@ -84,24 +121,17 @@
     inside(x) { return x >= 0 && x < this.w; }
     supported(x, y) { return y + 1 >= this.h ? false : this.isSolid(x, y + 1) || this.ladderAt(x, y + 1); }
     ladderAt(x, y) { return this.ladders.some((l) => l.x === x && y >= l.top && y <= l.bottom); }
-    /** drop straight down until something holds him; false when he falls off the bottom */
-    settle() {
-      this.air = false;
-      while (!this.supported(this.x, this.y)) {
-        if (this.y >= this.h - 1) return false;
-        this.y++;
-        this.trail.push({ x: this.x, y: this.y, drop: true });
-      }
-      this.collect();
-      return true;
-    }
+    /** true when Bolt is somewhere a move may end: standing on something, or holding the top of a ladder */
+    atRest() { return this.supported(this.x, this.y) && !this.isSolid(this.x, this.y); }
+    /** used once, at the start: put Bolt on the ground under his start tile */
+    dropToRest() { while (!this.supported(this.x, this.y) && this.y < this.h - 1) this.y++; this.collect(); }
     collect() {
       for (const p of this.pickups) if (!p.taken && p.x === this.x && p.y === this.y) {
         p.taken = true;
         if (p.type === "battery") this.battery = Math.min(BATTERY_FULL, this.battery + BATTERY_PICKUP);
       }
     }
-    moveTo(x, y) { this.x = x; this.y = y; this.trail.push({ x, y }); this.collect(); }
+    moveTo(x, y) { this.x = x; this.y = y; this.collect(); }
     atGoal() { const g = this.level.goal; return !!g && this.x === g.x && this.y === g.y; }
     /** the sensor conditions for "if" and "repeat until" */
     check(cond) {
@@ -119,8 +149,95 @@
         default: return false;
       }
     }
-    snapshot() { return { x: this.x, y: this.y, facing: this.facing, mode: this.mode, battery: this.battery, air: this.air }; }
+    /** a copy for searching (the level solver): same course, Bolt's own state copied */
+    clone() {
+      const c = Object.create(World.prototype);
+      Object.assign(c, this);
+      c.pickups = this.pickups.map((p) => Object.assign({}, p));
+      c.path = []; c.events = [];
+      return c;
+    }
+    snapshot() { return { x: this.x, y: this.y, facing: this.facing, mode: this.mode, battery: this.battery, state: this.state }; }
   }
+
+  /* ---------- the physics engine ---------- */
+  /** a solid cell for the physics: the course's tiles, plus the two sides of the course as walls */
+  function solidCell(w, tx, ty) {
+    if (ty >= w.h) return false;                 // below the course is open air: a pit
+    if (tx < 0 || tx >= w.w) return ty >= -50;   // the sides are walls
+    if (ty < 0) return true;                     // the top of the course is a ceiling: nobody stands above the screen
+    return w.isSolid(tx, ty);
+  }
+  /** the first solid cell Bolt's box overlaps at (cx, fy), or null */
+  function boxHit(w, cx, fy) {
+    const x0 = Math.floor(cx - HW + EPS), x1 = Math.floor(cx + HW - EPS), y0 = Math.floor(fy - BH + EPS), y1 = Math.floor(fy - EPS);
+    for (let tx = x0; tx <= x1; tx++) for (let ty = y0; ty <= y1; ty++) if (solidCell(w, tx, ty)) return { tx, ty };
+    return null;
+  }
+  /** a running body: position (middle, feet), velocity, and the samples it leaves */
+  function body(w, x, y) { return { w, cx: x + 0.5, fy: y + 1, vx: 0, vy: 0, samples: w.path, events: w.events }; }
+  const sample = (b, ph) => b.samples.push({ x: b.cx, y: b.fy, ph });
+  const event = (b, kind) => b.events.push({ tick: b.samples.length, kind });
+  /** one physics tick, x then y (axis by axis), with gravity g; returns what it hit */
+  function tick(b, g) {
+    const hit = { side: false, head: false, land: false };
+    b.vy = Math.min(MAX_FALL, b.vy + g * DT);
+    if (b.vx) {
+      const nx = b.cx + b.vx * DT, c = boxHit(b.w, nx, b.fy);
+      if (c) { b.cx = b.vx > 0 ? c.tx - HW - 1e-4 : c.tx + 1 + HW + 1e-4; b.vx = 0; hit.side = c; } else b.cx = nx;
+    }
+    if (b.vy) {
+      const ny = b.fy + b.vy * DT, c = boxHit(b.w, b.cx, ny);
+      if (c && b.vy > 0) { b.fy = c.ty; b.vy = 0; hit.land = true; }
+      else if (c && b.vy < 0) { b.fy = c.ty + 1 + BH; b.vy = 0; hit.head = true; }
+      else b.fy = ny;
+    }
+    return hit;
+  }
+  /** the tile Bolt stands on after landing: the column under his middle, or the solid one his box is over */
+  function restTile(w, cx, fy) {
+    const ty = Math.round(fy) - 1, under = Math.floor(cx);
+    if (w.supported(under, ty) && !w.isSolid(under, ty)) return { x: under, y: ty };
+    for (const tx of [Math.floor(cx - HW + EPS), Math.floor(cx + HW - EPS)]) if (w.supported(tx, ty) && !w.isSolid(tx, ty)) return { x: tx, y: ty };
+    return { x: under, y: ty };
+  }
+  /** after touching down: snap the feet to the top and slide to the middle of the tile (momentum stopping cleanly) */
+  function settleOnto(b, t) {
+    event(b, "land");
+    const fromX = b.cx, toX = t.x + 0.5;
+    b.fy = t.y + 1; b.vx = 0; b.vy = 0;
+    for (let i = 1; i <= SETTLE_TICKS; i++) { const q = 1 - (1 - i / SETTLE_TICKS) ** 2; b.cx = fromX + (toX - fromX) * q; sample(b, "land"); }
+    b.cx = toX;
+  }
+  /** fall with gravity until he lands (returns the tile) or drops out of the course (returns null) */
+  function fall(b, g, maxFall, ph) {
+    for (let i = 0; i < 900; i++) {
+      b.vy = Math.min(maxFall || MAX_FALL, b.vy);
+      const hit = tick(b, g);
+      sample(b, ph || "fall");
+      if (hit.land) return restTile(b.w, b.cx, b.fy);
+      if (b.fy > b.w.h + 1.6) { event(b, "pit"); return null; }
+    }
+    return null;
+  }
+  /** the end of a move into a pit: he pops back where he stood before it (the checkpoint) */
+  function respawn(w, from) {
+    w.x = from.x; w.y = from.y;
+    w.events.push({ tick: w.path.length, kind: "respawn" });
+    w.path.push({ x: from.x + 0.5, y: from.y + 1, ph: "pit" });
+    return FELL(w, gapAhead(w, from));
+  }
+  /** an eased straight move of the body over `seconds`, sampled */
+  function glideTo(b, x, y, seconds, ph, easing) {
+    const n = Math.max(1, Math.round(seconds * HZ)), x0 = b.cx, y0 = b.fy;
+    for (let i = 1; i <= n; i++) {
+      const q = easing ? easing(i / n) : i / n;
+      b.cx = x0 + (x - x0) * q; b.fy = y0 + (y - y0) * q; sample(b, ph);
+    }
+  }
+  const easeInOut = (q) => q < 0.5 ? 2 * q * q : 1 - 2 * (1 - q) * (1 - q);
+  const easeOut = (q) => 1 - (1 - q) ** 3;
+  const hold = (b, ticks, ph) => { for (let i = 0; i < ticks; i++) sample(b, ph); };
 
   /* ---------- Bolt's moves ---------- */
   const DIRS = { left: [-1, 0], right: [1, 0], up: [0, -1], down: [0, 1], "up-left": [-1, -1], "up-right": [1, -1], "down-left": [-1, 1], "down-right": [1, 1] };
@@ -132,84 +249,184 @@
     return "Something's in my way!" + (ways.length ? " Can I " + ways.join(" or ") + " over it?" : "");
   }
   /* falling: suggest only this level's ways over a gap (no jump on the rocket level) */
-  function fellMessage(level) {
+  function fellMessage(level, width) {
     const has = (t) => !level || !level.allowedBlocks || level.allowedBlocks.includes(t);
+    if (width >= 2) return "Whoops, I fell! That gap is " + width + " feet wide." + (has("jump") ? " A jump from higher up goes further." : "");
     const ways = [has("jump") && "a jump", has("rocket") && "a rocket burst"].filter(Boolean);
     return "Whoops, I fell!" + (ways.length ? " Try " + ways.join(" or ") + " over the gap." : "");
+  }
+  /* how many tiles of nothing lie ahead of where Bolt stood (the gap he fell into) */
+  function gapAhead(w, from) {
+    const d = w.facing === "left" ? -1 : 1, row = from.y + 1;
+    let n = 0;
+    for (let x = from.x + d; x >= 0 && x < w.w && n < 6; x += d) { if (w.isSolid(x, row)) break; let any = false; for (let y = row; y < w.h; y++) if (w.isSolid(x, y)) { any = true; break; } if (any) break; n++; }
+    return n;
   }
   /* legs on a ramp: suggest Wheels when this level has them */
   function rampMessage(level) {
     const wheels = !level || !level.allowedBlocks || level.allowedBlocks.includes("mode");
     return "My legs can't climb a ramp." + (wheels ? " Can I roll up it with Wheels?" : "");
   }
-  const FELL = (w) => fail("fell", fellMessage(w && w.level));
+  const FELL = (w, width) => fail("fell", fellMessage(w && w.level, width));
 
-  /** Do one primitive block. Returns { ok } or a kid-friendly { ok:false, reason, message }. */
+  /** after a move: stand where the body ended (or pop back from a pit) */
+  function finishOn(w, b, t, from) {
+    if (!t) return respawn(w, from);
+    w.moveTo(t.x, t.y); w.state = "grounded";
+    return OK;
+  }
+
+  /** Do one primitive block. Returns { ok } or a kid-friendly { ok:false, reason, message }; world.path holds the move. */
   function perform(block, w) {
-    const keepsAir = block.type === "walk" || block.type === "rocket";
-    if (w.air && !keepsAir && !w.settle()) return FELL(w);
+    w.path = []; w.events = [];
+    const from = { x: w.x, y: w.y };
+    const b = body(w, w.x, w.y);
+    sample(b, "stand");
+    if (w.state === "ladder" && block.type !== "ladder" && block.type !== "walk") w.state = "grounded";
     switch (block.type) {
       case "walk": {
         const dx = block.dir === "left" ? -1 : 1;
         w.facing = dx;
         const nx = w.x + dx;
-        if (!w.inside(nx)) return fail("edge", "That's the end of the course!");
-        const rampUp = w.ramps.has(w.key(nx, w.y - 1)) && !w.air;
-        if (rampUp && w.mode === "legs") return fail("ramp_legs", rampMessage(w.level));   // only wheels roll up a ramp
-        if (rampUp) { w.moveTo(nx, w.y - 1); return OK; }
+        if (!w.inside(nx)) { bump(b, dx); return fail("edge", "That's the end of the course!"); }
+        const rampUp = w.ramps.has(w.key(nx, w.y - 1));
+        if (rampUp && w.mode === "legs") { bump(b, dx); return fail("ramp_legs", rampMessage(w.level)); }   // only wheels roll up a ramp
+        if (rampUp) { glideTo(b, nx + 0.5, w.y, WALK_TIME.wheels, "walk", easeInOut); w.moveTo(nx, w.y - 1); w.state = "grounded"; return OK; }
         if (w.isSolid(nx, w.y)) {
+          bump(b, dx);
           if (w.stairs.has(w.key(nx, w.y))) return fail("stairs_ahead", w.mode === "wheels" ? "Wheels can't climb stairs. Switch to legs!" : "Stairs! Use the Climb stairs block.");
           return fail("blocked", blockedMessage(w.level));
         }
-        w.moveTo(nx, w.y);
-        return w.settle() ? OK : FELL(w);
+        glideTo(b, nx + 0.5, b.fy, WALK_TIME[w.mode], "walk", easeInOut);
+        if (w.supported(nx, w.y)) { w.moveTo(nx, w.y); w.state = "grounded"; return OK; }
+        event(b, "takeoff");
+        const t = fall(b, G_DOWN, MAX_FALL, "fall");   // stepped off an edge: gravity takes him down
+        if (t) settleOnto(b, t);
+        return finishOn(w, b, t, from);
       }
       case "jump": {
         const [dx] = DIRS[block.dir] || DIRS.right;
         if (dx) w.facing = dx;
-        for (let i = 1; i <= JUMP_FT; i++) if (w.isSolid(w.x, w.y - i)) return fail("ceiling", "Ouch, something's above me!");
-        const nx = w.x + dx, ny = w.y - JUMP_FT;
-        if (dx && (!w.inside(nx))) return fail("edge", "That's the end of the course!");
-        if (w.isSolid(nx, ny)) return fail("jump_too_short", "My jump only goes 2 feet. What else can I try?");
-        w.moveTo(nx, ny); w.air = true;
+        hold(b, CROUCH_TICKS, "crouch");               // a small crouch before take-off
+        event(b, "takeoff");
+        b.vy = -JUMP.v0;
+        let bonkSide = false, bonkHead = false, t = null;
+        for (let i = 1; i < 900; i++) {
+          b.vx = dx * JUMP.vx * JUMP.ramp(i);
+          if (bonkSide) b.vx = 0;
+          const hit = tick(b, gravityFor(b.vy));
+          /* a block hanging overhead (nothing under it down to his floor) is a ceiling, not a wall too tall */
+          if (hit.side){ bonkSide = true; event(b, "bonk"); if (!solidCell(w, hit.side.tx, from.y)) bonkHead = true; }
+          if (hit.head) { bonkHead = true; event(b, "bonk"); }
+          sample(b, b.vy < 0 ? "rise" : "fall");
+          if (hit.land) { t = restTile(w, b.cx, b.fy); break; }
+          if (b.fy > w.h + 1.6) { event(b, "pit"); break; }
+        }
+        if (t) settleOnto(b, t);
+        const r = finishOn(w, b, t, from);
+        if (!r.ok) return r;
+        if (w.x === from.x && w.y === from.y && dx) {
+          if (bonkHead) return fail("ceiling", "Ouch, something's above me!");
+          if (bonkSide) return fail(w.inside(from.x + dx) ? "jump_too_short" : "edge", w.inside(from.x + dx) ? "My jump only goes 2 feet. What else can I try?" : "That's the end of the course!");
+        }
         return OK;
       }
       case "fly": {
         const feet = Math.max(1, Math.min(FLY_MAX, Math.floor(block.feet) || 1));
         if (w.battery < feet) return fail("low_battery", "My battery is too low!");
         w.battery -= feet;
-        let y = w.y;
-        for (let i = 0; i < feet; i++) { if (y - 1 < 0 || w.isSolid(w.x, y - 1)) break; y--; }
-        w.moveTo(w.x, y); w.air = true;
-        return OK;
+        event(b, "takeoff");
+        /* the propeller lifts him straight up, stopping under anything above */
+        let top = w.y;
+        for (let i = 0; i < feet; i++) { if (top - 1 < 0 || w.isSolid(w.x, top - 1)) break; top--; }
+        if (top !== w.y) glideTo(b, b.cx, top + 1, (w.y - top) / FLY_SPEED + 0.15, "fly", easeOut);
+        if (w.y - top < feet) event(b, "bonk");   // something above stopped the climb early
+        hold(b, HOVER_TICKS, "hover");
+        /* a ledge ahead, higher than where he started and no higher than he flew: he drifts onto it */
+        const ax = w.x + w.facing;
+        let ledge = null;
+        if (w.inside(ax) && !w.isSolid(ax, top)) for (let y = top; y < w.y; y++) { if (w.isSolid(ax, y)) break; if (w.supported(ax, y)) { ledge = { x: ax, y }; break; } }
+        if (ledge) {
+          glideTo(b, ax + 0.5, top + 1, 0.4, "drift", easeInOut);
+          b.vx = 0; b.vy = 0;
+          const t = fall(b, PROP_G, PROP_MAX_FALL, "descend");
+          if (t) settleOnto(b, t);
+          return finishOn(w, b, t, from);
+        }
+        const t = fall(b, PROP_G, PROP_MAX_FALL, "descend");   // no ledge: back down when the block ends
+        if (t) settleOnto(b, t);
+        return finishOn(w, b, t, from);
       }
       case "rocket": {
         if (w.battery < 1) return fail("low_battery", "My battery is too low!");
-        const nx = w.x + w.facing;
-        if (!w.inside(nx)) return fail("edge", "That's the end of the course!");
-        if (w.isSolid(nx, w.y)) return fail("blocked", "Something's in my way!");
+        const dx = w.facing, n1 = w.x + dx, n2 = w.x + 2 * dx;
+        if (!w.inside(n1) || w.isSolid(n1, w.y)) { bump(b, dx); return fail(w.inside(n1) ? "blocked" : "edge", w.inside(n1) ? "Something's in my way!" : "That's the end of the course!"); }
         w.battery -= 1;
-        w.moveTo(nx, w.y); w.air = true;
-        return OK;
+        event(b, "takeoff");
+        /* the burst stops on the next tile if it can stand there, or carries him over a 1 ft gap to the one after */
+        const across = !w.supported(n1, w.y) && w.inside(n2) && !w.isSolid(n2, w.y);
+        const target = across ? n2 : n1;
+        glideTo(b, target + 0.5, b.fy, DASH_TIME * (across ? 1.5 : 1), "dash", easeOut);
+        if (w.supported(target, w.y)) { hold(b, 6, "skid"); w.moveTo(target, w.y); w.state = "grounded"; return OK; }
+        const t = fall(b, G_DOWN, MAX_FALL, "fall");
+        if (t) settleOnto(b, t);
+        return finishOn(w, b, t, from);
       }
-      case "mode": { w.mode = block.mode === "wheels" ? "wheels" : "legs"; return OK; }
+      case "mode": {
+        const mode = block.mode === "wheels" ? "wheels" : "legs";
+        if (mode !== w.mode) hold(b, Math.round(MODE_TIME[mode] * HZ), "mode");
+        w.mode = mode; return OK;
+      }
       case "stairs": {
         if (w.mode !== "legs") return fail("wheels_on_stairs", "Wheels can't climb stairs. Switch to legs!");
         const nx = w.x + w.facing;
         if (!w.stairs.has(w.key(nx, w.y)) || w.isSolid(nx, w.y - 1)) return fail("no_stairs", "There are no stairs here.");
-        w.moveTo(nx, w.y - 1);
+        /* lift the foot, then step forward onto the stair */
+        const n = Math.round(STAIR_TIME * HZ), x0 = b.cx, y0 = b.fy;
+        for (let i = 1; i <= n; i++) { const q = i / n; b.cx = x0 + q; b.fy = y0 - easeOut(Math.min(1, q / 0.6)); sample(b, "stair"); }
+        w.moveTo(nx, w.y - 1); w.state = "grounded";
         return OK;
       }
       case "ladder": {
         const l = w.ladders.find((L) => (L.x === w.x || L.x === w.x + w.facing) && w.y >= L.top - 1 && w.y <= L.bottom + 1);
         if (!l) return fail("no_ladder", "There's no ladder here.");
-        if (block.dir === "down") { w.moveTo(l.x, l.bottom); return w.settle() ? OK : FELL(w); }
-        w.moveTo(l.x, l.top - 1);
+        if (l.x !== w.x) glideTo(b, l.x + 0.5, b.fy, 0.35, "climb", easeInOut);
+        if (block.dir === "down") {
+          glideTo(b, l.x + 0.5, l.bottom + 1, 0.5 * Math.abs(l.bottom - w.y), "climb");
+          w.moveTo(l.x, l.bottom); w.state = "grounded";
+          return OK;
+        }
+        glideTo(b, l.x + 0.5, l.top, 0.5 * Math.abs(w.y - (l.top - 1)), "climb");
+        w.moveTo(l.x, l.top - 1); w.state = "ladder";   // standing on the top of the ladder: an allowed place to end
         return OK;
       }
       case "wait": return OK;
       default: return fail("not_yet", "Bolt doesn't know that move yet.");
     }
+  }
+  /** walk up to whatever is in the way until his box touches it, a small knock back, and back to the middle */
+  function bump(b, dx) {
+    const x0 = b.cx, reach = 0.5 - HW - 0.01;
+    glideTo(b, x0 + dx * reach, b.fy, 0.25, "bump", easeOut);
+    event(b, "bonk");
+    glideTo(b, x0 + dx * reach * 0.6, b.fy, 0.12, "bump");
+    glideTo(b, x0, b.fy, 0.25, "bump", easeInOut);
+  }
+
+  /** Where Bolt is `seconds` into a move's path, between two physics samples (the game draws with this, at any
+      frame rate; the physics itself never depends on it). */
+  function sampleAt(path, seconds) {
+    if (!path || !path.length) return null;
+    const f = Math.max(0, seconds * HZ), i = Math.min(path.length - 1, Math.floor(f)), j = Math.min(path.length - 1, i + 1), q = Math.min(1, f - i);
+    const a = path[i], c = path[j];
+    return { x: a.x + (c.x - a.x) * q, y: a.y + (c.y - a.y) * q, ph: (q < 0.5 ? a : c).ph, i };
+  }
+  /** Is a path sample resting on something (feet exactly on a solid top, or on a ladder's top)? */
+  function onSurface(w, s) {
+    const fy = Math.round(s.y);
+    if (Math.abs(s.y - fy) > 1e-3) return false;
+    for (const tx of [Math.floor(s.x - HW + EPS), Math.floor(s.x), Math.floor(s.x + HW - EPS)]) if (solidCell(w, tx, fy) || w.ladderAt(tx, fy)) return true;
+    return false;
   }
 
   /* ---------- the interpreter ---------- */
@@ -258,7 +475,8 @@
   }
 
   /** Run a whole program on a fresh world from the level (for tests and the "solve" check). Returns
-      { state:"won"|"failed", world, error, actions } and is the same every time for the same level and program. */
+      { state:"won"|"failed", world, error, actions } and is the same every time for the same level and program.
+      Each action carries its path and events, so the game plays exactly what happened. */
   function runAll(level, program) {
     const world = new World(level);
     const gen = run(program.main, program, world);
@@ -267,9 +485,11 @@
     try {
       for (let step = gen.next(); !step.done; step = gen.next(result)) {
         result = undefined;
-        if (step.value.kind === "action") { result = perform(step.value.block, world); actions.push({ id: step.value.block.id, ok: result.ok, at: world.snapshot() }); }
+        if (step.value.kind === "action") {
+          result = perform(step.value.block, world);
+          actions.push({ id: step.value.block.id, type: step.value.block.type, ok: result.ok, at: world.snapshot(), path: world.path, events: world.events });
+        }
       }
-      if (world.air && !world.settle()) error = new KidFriendlyError("fell", null, FELL(world).message);
     } catch (e) { error = e instanceof KidFriendlyError ? e : new KidFriendlyError("oops", null, "Something went wrong. Try again!"); }
     return { state: !error && world.atGoal() ? "won" : "failed", world, error, actions };
   }
@@ -305,5 +525,6 @@
   }
 
   root.BoltCourse = { World, perform, run, runAll, countBlocks, toPython, KidFriendlyError,
-    MAX_STEPS, DEFAULT_MAX_LOOPS, MAX_CALL_DEPTH, BATTERY_FULL, JUMP_FT, FLY_MAX };
+    MAX_STEPS, DEFAULT_MAX_LOOPS, MAX_CALL_DEPTH, BATTERY_FULL, JUMP_FT, FLY_MAX,
+    sampleAt, onSurface, PHYSICS: { HZ, HW, BH, JUMP_RISE, JUMP_REACH, jump: JUMP, AIRBORNE_OK: ["fly", "hover", "drift", "descend", "climb"] } };
 })(typeof window !== "undefined" ? window : globalThis);

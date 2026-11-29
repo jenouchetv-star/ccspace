@@ -8,7 +8,9 @@ const root = {};
 new Function("window", "globalThis", src)(root, root);
 const B = root.BoltCourse;
 const LEVELS = JSON.parse(readFileSync(new URL("../assets/games/bolt-course/levels.json", import.meta.url), "utf8")).levels;
-const level = (id) => LEVELS.find((l) => l.id === id);
+/* the rules are tested on fixed courses (the first set of levels, frozen), so redesigning the levels can't hide a rule change */
+const COURSES = JSON.parse(readFileSync(new URL("./fixtures/bolt-rule-courses.json", import.meta.url), "utf8")).levels;
+const level = (id) => COURSES.find((l) => l.id === id);
 let n = 0;
 const blk = (type, extra) => Object.assign({ id: "b" + (++n), type }, extra || {});
 const walk = (dir = "right") => blk("walk", { dir });
@@ -119,12 +121,9 @@ describe("Bolt's moves", () => {
   });
 });
 
-describe("Phase 1 levels", () => {
-  it("are the seven from the spec, one new ability each", () => {
-    expect(LEVELS.slice(0, 7).map((l) => l.newAbility)).toEqual(["walk", "jump", "propeller", "rocket", "wheels", "stairs", "ladder"]);
-  });
-  it("Phase 2 levels add no new ability: kids choose between moves they know", () => {
-    for (const lv of LEVELS.slice(7)) { expect(lv.newAbility).toBe(null); expect(lv.id.startsWith("w2-")).toBe(true); }
+describe("the levels (owner revision 2026-11-30: no tutorial, every level a challenge)", () => {
+  it("has no intro or tutorial level: none teaches a single new ability", () => {
+    for (const lv of LEVELS) { expect(lv.newAbility, lv.id).toBe(null); expect(new Set(lv.allowedBlocks).size, lv.id).toBeGreaterThanOrEqual(3); }
   });
   for (const lv of LEVELS) {
     it(lv.id + " \"" + lv.title + "\" can be finished with its sample program, within its slots", () => {
