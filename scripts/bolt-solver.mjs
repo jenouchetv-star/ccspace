@@ -81,6 +81,9 @@ export function validate(level, all) {
     if (s) problems.push("can be finished with only " + only.join(" + ") + " (" + s.blocks.length + " blocks)");
   }
   /* the tempting wrong solution must really fail */
+  /* routes and the trap use only this level's blocks (a trap with a block the level doesn't offer isn't tempting) */
+  for (const [name, blocks] of [...routes.map((r, i) => ["route " + (i + 1), r.blocks]), ["the trap", level.trap ? level.trap.blocks : []]])
+    for (const b of blocks) if (!level.allowedBlocks.includes(b.type)) problems.push(name + " uses " + b.type + ", which this level doesn't offer");
   if (!level.trap) problems.push("needs a tempting wrong solution (trap)");
   else if (runBlocks(level, level.trap.blocks).state === "won") problems.push("the trap wins");
   /* a limit that forces a choice: a battery below full, or few spare blocks */
