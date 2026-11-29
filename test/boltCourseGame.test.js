@@ -205,3 +205,24 @@ describe("Level 5: Roll Up the Ramp", () => {
     expect(GAME.answerFor(l5, [{ type: "mode", mode: "wheels" }, { type: "walk" }], false, "k1").given).toBe("Wheels on, Walk right");
   });
 });
+
+describe("Level 6: Step by Step", () => {
+  const l6 = GAME.LEVELS.find((l) => l.id === "w1-l6");
+  const prog = (types) => ({ main: types.map((type, i) => ({ id: "b" + i, type, dir: "right" })), myBlocks: {} });
+  it("is open in Gear Garage and teaches Climb stairs, a Move block", () => {
+    expect(GAME.OPEN).toContain("w1-l6");
+    expect(l6.world).toBe("gear-garage");
+    expect(GAME.BLOCKS.stairs).toMatchObject({ label: "Climb stairs", cat: "move" });
+    expect(GAME.tryLine(l6.newAbility)).toBe("Try it! Tap Climb stairs, and watch Bolt.");
+  });
+  it("walk twice, climb 3 stairs, walk across to the flag: 3 stars", () => {
+    const r = B.runAll(l6, prog(["walk", "walk", "stairs", "stairs", "stairs", "walk", "walk", "walk"]));
+    expect(r.state).toBe("won");
+    expect(r.actions.slice(2, 5).map((a) => [a.at.x, a.at.y])).toEqual([[5, 5], [6, 4], [7, 3]]);
+    expect(GAME.starsFor(l6, 8, r.world)).toBe(3);
+  });
+  it("walking into the stairs says to use Climb stairs; climbing with no stairs ahead says so", () => {
+    expect(B.runAll(l6, prog(["walk", "walk", "walk"])).error.message).toBe("Stairs! Use the Climb stairs block.");
+    expect(B.runAll(l6, prog(["stairs"])).error.message).toBe("There are no stairs here.");
+  });
+});

@@ -613,13 +613,14 @@ const LEVELS = /*BOLT-LEVELS-START*/[
 {"id":"w1-l7","world":"gear-garage","title":"Ladder to the Shelf","grid":{"width":14,"height":8},"start":{"x":2,"y":6,"facing":"right","mode":"legs"},"goal":{"x":10,"y":2},"obstacles":[{"type":"ladder","x":6,"y":6,"heightFt":4},{"type":"wall","x":7,"y":6,"heightFt":4},{"type":"wall","x":8,"y":6,"heightFt":4},{"type":"wall","x":9,"y":6,"heightFt":4},{"type":"wall","x":10,"y":6,"heightFt":4}],"pickups":[],"allowedBlocks":["walk","ladder"],"maxSlots":10,"newAbility":"ladder","intro":{"text":"Bolt's arms reach out to climb a ladder, all the way up in one block.","narration":"bolt_intro_ladder"},"hints":["Walk to the ladder first.","Walk, Climb ladder up, then walk to the flag."],"stars":{"finish":true,"maxBlocks":8,"allPickups":true},"sampleProgram":{"main":[{"id":"a","type":"walk","dir":"right"},{"id":"b","type":"walk","dir":"right"},{"id":"c","type":"walk","dir":"right"},{"id":"d","type":"ladder","dir":"up"},{"id":"e","type":"walk","dir":"right"},{"id":"f","type":"walk","dir":"right"},{"id":"g","type":"walk","dir":"right"},{"id":"h","type":"walk","dir":"right"}],"myBlocks":{}}}
 ]/*BOLT-LEVELS-END*/;
 /** The levels built so far (owner, 2026-11-28: Level 1 first, then the rest). */
-const OPEN = ["w1-l1", "w1-l2", "w1-l3", "w1-l4", "w1-l5"];
+const OPEN = ["w1-l1", "w1-l2", "w1-l3", "w1-l4", "w1-l5", "w1-l6"];
 const BLOCKS = {
   walk: { label: "Walk", say: "Walk right", cat: "move", icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12h13M13 7l5 5-5 5"/></svg>' },
   fly: { label: "Fly up", say: "Fly up", cat: "power", feet: true, icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5h16M12 5v4"/><path d="M12 21V12M8 15l4-4 4 4"/></svg>' },
   rocket: { label: "Rocket burst", say: "Rocket burst", cat: "power", icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 12h8"/><path d="M15 8l5 4-5 4"/><path d="M3 9.5c1.5.8 1.5 4.2 0 5M6 10.5c.8.5.8 2.5 0 3"/></svg>' },
   wheels: { label: "Wheels", say: "Wheels on", cat: "power", mode: "wheels", icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="7" cy="16" r="3.5"/><circle cx="17" cy="16" r="3.5"/><path d="M5 9h14"/></svg>' },
   legs: { label: "Legs", say: "Legs on", cat: "power", mode: "legs", icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4v8l-2 8M15 4v8l2 8M5 20h4M15 20h4"/></svg>' },
+  stairs: { label: "Climb stairs", say: "Climb stairs", cat: "move", icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 20h5v-5h5v-5h5V5h3"/></svg>' },
   jump: { label: "Jump", say: "Jump right", cat: "move", icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 18c3-12 13-12 17 0"/><path d="M17 14l3 4 2-4"/></svg>' }
 };
 /** Everything the narrator says that isn't level text. Voice clips: assets/games/bolt-course/voice/<lineKey>.mp3 */
@@ -840,7 +841,8 @@ function clipParts(name){
   let peak = takeoff; for (let i = takeoff; i <= land; i++) if (f[i] < f[peak]) peak = i;
   return (m._parts = { takeoff, peak, land, n });
 }
-const PINNED = new Set(["jump", "propeller", "rocket", "wheels"]);
+const PINNED = new Set(["jump", "propeller", "rocket", "wheels", "stairs"]);
+const STAIR_STEP = [10, 30];   /* one high-knee step of the stairs clip */
 /* the wheels clip: legs fold into wheels (0 to 16), sitting on wheels (18 to 36), wheels back to legs (84 to 95) */
 const WHEELS_ON = [0, 16], WHEELS_ROLL = [18, 36], WHEELS_OFF = [84, 95];
 let levelWorld = null;   /* the level's world as built, for drawing (where the ramps are) */
@@ -877,6 +879,7 @@ function boltAt(now){
     const k = q < BUMP_HIT ? ease(q / BUMP_HIT) : 1 - 0.35 * Math.sin(Math.PI * Math.min(1, (q - BUMP_HIT) / (1 - BUMP_HIT)));
     return { x: f.x + d * k, y: f.y };
   }
+  if (bolt.kind === "stairs") return { x: f.x + (to.x - f.x) * p, y: f.y + (to.y - f.y) * ease(Math.min(1, p / 0.6)) };   /* lift the foot, then step forward */
   if (bolt.kind === "drop") return { x: f.x, y: f.y + (to.y - f.y) * p * p };   /* speeds up as it falls */
   if (bolt.kind === "rocket") return { x: f.x + (to.x - f.x) * ease(p), y: f.y };
   if (bolt.kind === "fly" || bolt.kind === "land") return { x: f.x, y: f.y + (to.y - f.y) * ease(p) };
@@ -936,16 +939,25 @@ function render(now){
   }
   for (const o of level.obstacles){
     if (o.type === "crate" || o.type === "wall"){
-      const im = load(ART + P[o.type === "crate" ? "crate" : "wall-tall"].file);
-      if (!im.complete) continue;
+      /* a world may not have every piece (Gear Garage has no stone wall): plateau worlds build walls from their ground blocks */
+      const piece = o.type === "crate" ? (P["crate"] || P["parts-crate"]) : P["wall-tall"];
+      const im = piece ? load(ART + piece.file) : (plateau ? grass : null);
+      if (!im || !im.complete) continue;
       if (o.type === "crate") for (let k = 0; k < o.heightFt; k++) ctx.drawImage(im, OX + o.x * T, OY + (o.y - k) * T, T, T);
-      else if (plateau){   /* rocky worlds: a wall is a block of ground, crusted on top like the ground row */
+      else if (plateau){   /* rocky and wooden worlds: a wall is a block of ground, topped like the ground row */
         for (let k = 0; k < o.heightFt; k++) if (fillIm.complete) ctx.drawImage(k === o.heightFt - 1 ? grass : fillIm, OX + o.x * T, OY + (o.y - k) * T, T, T);
       }
       else for (let k = 0; k < o.heightFt; k++){   /* the grassy top tile, then plain stones below it */
         const top = k === o.heightFt - 1, sy = top ? 0 : im.naturalHeight * 0.3;
         ctx.drawImage(im, 0, sy, im.naturalWidth, im.naturalHeight - sy, OX + o.x * T, OY + (o.y - k) * T, T, T);
       }
+    }
+  }
+  for (const o of level.obstacles) if (o.type === "stairs"){
+    const d = o.dir === "left" ? -1 : 1, n = o.steps || 3;
+    for (let i = 0; i < n; i++) for (let k = 0; k <= i; k++){
+      const im = plateau ? (k === i ? grass : fillIm) : load(ART + (P["stairs"] || P["crate"]).file);
+      if (im && im.complete) ctx.drawImage(im, OX + (o.x + i * d) * T, OY + (o.y - k) * T, T, T);
     }
   }
   for (const o of level.obstacles) if (o.type === "ramp") drawRamp(o, fillIm, P["tile-grass"] ? "#8CC63F" : "#F2A541");
@@ -1033,12 +1045,12 @@ function moveBolt(type, to, ok, reason){
       Object.assign(bolt, { anim: "oops", t0: performance.now(), from: null, dur: 0 });
       sfx("thud"); setTimeout(() => done(), 600 / sp); return;
     }
-    const kind = type === "jump" ? "jump" : type === "fly" ? "fly" : type === "land" ? "land" : type === "rocket" ? "rocket" : type === "settle" ? "settle"
+    const kind = type === "jump" ? "jump" : type === "fly" ? "fly" : type === "land" ? "land" : type === "rocket" ? "rocket" : type === "settle" ? "settle" : type === "stairs" ? "stairs"
       : to.y > from.y ? "fall" : "walk";
     const rise = Math.abs(to.y - from.y);
     const rolling = bolt.mode === "wheels" && (kind === "walk" || kind === "fall");
     const dur = (kind === "jump" ? 1.5 : kind === "fly" ? 1.1 + 0.25 * rise : kind === "land" ? 0.7 + 0.2 * rise : kind === "rocket" ? 0.8 : kind === "settle" ? 1.0
-      : kind === "fall" ? 1.1 : rolling ? 0.45 : 0.7) / sp;
+      : kind === "stairs" ? 0.8 : kind === "fall" ? 1.1 : rolling ? 0.45 : 0.7) / sp;
     if (to.x !== from.x) bolt.facing = to.x > from.x ? 1 : -1;
     /* which part of the clip: the jump's first hop; the propeller's way up, way down, or a hover in between */
     const jp = clipParts("jump"), pp = clipParts("propeller");
@@ -1051,12 +1063,14 @@ function moveBolt(type, to, ok, reason){
     else if (kind === "settle"){ anim = "rocket"; seg2 = [46, 72]; }
     else if (rocketing && (kind === "walk" || kind === "fall")){ anim = "rocket"; seg2 = [44, 64]; }
     else if (rolling){ anim = "wheels"; seg2 = WHEELS_ROLL; }
+    else if (kind === "stairs"){ anim = "stairs"; seg2 = STAIR_STEP; }
     /* the jump in three parts: squat (to just before the push-off), the leap (push-off to touchdown), the landing squash */
     const phases = kind === "jump" && jp ? [{ a: Math.max(0, jp.takeoff - 12), b: Math.max(0, jp.takeoff - 2), d: 0.3 / sp },
       { a: Math.max(0, jp.takeoff - 2), b: jp.land - 1, d: 0.85 / sp }, { a: jp.land, b: Math.min(jp.n - 1, jp.land + 8), d: 0.35 / sp }] : null;
     Object.assign(bolt, { anim, kind, t0: performance.now(), from, to, dur, seg: seg2, segDur: dur, segLoop: rolling, phases });
     if (phases) setTimeout(() => { puff("dust-ring", to.x, to.y, 0.7); sfx("thud", { volume: 0.7 }); }, (phases[0].d + phases[1].d) * 1000);
     if (kind === "jump") setTimeout(() => sfx("bounce"), (phases ? phases[0].d : 0) * 1000);   /* the boing comes with the push-off */
+    else if (kind === "stairs") setTimeout(() => sfx("place", { pitch: 1.2 }), dur * 600);   /* a tap as the foot lands on the stair */
     else sfx(kind === "fly" || kind === "rocket" ? "whoosh" : "tick", { pitch: kind === "walk" || kind === "fall" ? 0.55 : kind === "rocket" ? 1.4 : 1 });
     if (kind === "walk" && !rocketing) puff("dust-puff", from.x, from.y, rolling ? 0.35 : 0.5);
     setTimeout(() => {
@@ -1194,14 +1208,24 @@ function demoMove(){   /* Bolt shows the move behind the card, then goes back to
   placeBolt(s.x, s.y);
   const again = () => setTimeout(() => { if (phase === "intro") demoMove(); }, 900), move = blockOf(level.newAbility);
   if (move === "fly") moveBolt("fly", { x: s.x, y: s.y - 2 }, true).then(() => new Promise(z => setTimeout(z, 700))).then(() => phase === "intro" && moveBolt("land", { x: s.x, y: s.y }, true)).then(again);
+  else if (move === "stairs"){
+    const st = level.obstacles.find(o => o.type === "stairs");
+    placeBolt(st.x - 1, st.y);
+    moveBolt("stairs", { x: st.x, y: st.y - 1 }, true).then(() => phase === "intro" && moveBolt("stairs", { x: st.x + 1, y: st.y - 2 }, true)).then(again);
+  }
   else if (move === "wheels") moveBolt("mode", { x: s.x, y: s.y, mode: "wheels" }, true).then(() => phase === "intro" && moveBolt("walk", { x: s.x + 1, y: s.y }, true))
     .then(() => phase === "intro" && moveBolt("walk", { x: s.x + 2, y: s.y }, true)).then(() => phase === "intro" && moveBolt("mode", { x: s.x + 2, y: s.y, mode: "legs" }, true)).then(again);
   else if (move === "rocket") moveBolt("rocket", { x: s.x + 1, y: s.y }, true).then(() => phase === "intro" && moveBolt("settle", { x: s.x + 1, y: s.y }, true)).then(again);
   else moveBolt(move, { x: s.x + 1, y: s.y }, true).then(again);
 }
+/* Try it starts right where the new move can be used (next to the stairs), so the first tap works */
+function tryLevel(){
+  const st = blockOf(level.newAbility) === "stairs" && level.obstacles.find(o => o.type === "stairs");
+  return st ? Object.assign({}, level, { start: Object.assign({}, level.start, { x: st.x - 1, y: st.y }) }) : level;
+}
 function startTry(){
-  hide("introVeil"); phase = "try"; practice = new BoltCourse.World(level); taken.clear();
-  placeBolt(level.start.x, level.start.y);
+  hide("introVeil"); phase = "try"; practice = new BoltCourse.World(tryLevel()); taken.clear();
+  placeBolt(practice.x, practice.y);
   $("trytext").textContent = tryLine(level.newAbility); $("trybar").classList.add("show");
   speak(tryLine(level.newAbility)); guide();
 }
@@ -1224,8 +1248,9 @@ async function tryMove(item){
     await pause(400); practice.settle(); await moveBolt("settle", { x: practice.x, y: practice.y }, true);
   }
   if (!r.ok){ say(whoops(r.message)); }
-  if (!r.ok || practice.atGoal() || practice.x >= level.goal.x){
-    await new Promise(z => setTimeout(z, 900)); practice = new BoltCourse.World(level); placeBolt(level.start.x, level.start.y); taken.clear();
+  const topOfStairs = type === "stairs" && !level.obstacles.some(o => o.type === "stairs" && practice.stairs.has(practice.key(practice.x + 1, practice.y)));
+  if (!r.ok || practice.atGoal() || practice.x >= level.goal.x || topOfStairs){
+    await new Promise(z => setTimeout(z, 900)); practice = new BoltCourse.World(tryLevel()); placeBolt(practice.x, practice.y); taken.clear();
   }
   trying = false;
 }
