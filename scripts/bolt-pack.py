@@ -5,7 +5,7 @@
   moves       -> Bolt's and the rival's sprite sheets re-encoded (q78), same frames (24 a second)
 and writes assets/games/bolt-course/art/manifest.json listing everything the game can load, per world.
 
-Run: python scripts/bolt-pack.py
+Run: python scripts/bolt-pack.py   (or --feet-only to just refresh the per-frame feet in manifest.json)
 """
 import json, os, shutil
 from PIL import Image
@@ -25,6 +25,20 @@ def save_piece(src, dst, scale):
     w, h = max(1, round(im.width * scale)), max(1, round(im.height * scale))
     im.resize((w, h), Image.LANCZOS).save(dst, "WEBP", quality=85, method=6)
     return [w, h]
+
+def add_feet(man):
+    """Each move's clip has Bolt's own travel in it (a jump rises and lands inside the frame). Record the lowest
+    drawn row of every frame ("feet"), so the game can pin his feet to where the rules put him and keep only the pose."""
+    import numpy as np
+    for who in ("bolt", "rival"):
+        for name, m in man[who].items():
+            a = np.array(Image.open(os.path.join(OUT, m["file"])).convert("RGBA"))[:, :, 3]
+            feet = []
+            for i in range(m["frames"]):
+                x, y = (i % m["cols"]) * m["frameW"], (i // m["cols"]) * m["frameH"]
+                rows = np.where((a[y:y + m["frameH"], x:x + m["frameW"]] > 40).any(1))[0]
+                feet.append(int(rows.max()) if len(rows) else m["feetY"])
+            m["feet"] = feet
 
 def main():
     total = 0
@@ -83,6 +97,7 @@ def main():
             out.save(os.path.join(dst, name + ".webp"), "WEBP", quality=76, method=6)
             m.update({"file": "%s/%s.webp" % (who, name), "frameW": fw, "frameH": fh, "feetY": round(m["feetY"] * k), "boltH": MOVE_H})
             man[who][name] = m; total += kb(os.path.join(dst, name + ".webp"))
+    add_feet(man)
     with open(os.path.join(OUT, "manifest.json"), "w", encoding="utf-8") as fh:
         json.dump(man, fh, indent=1)
     print("packed", total // 1024, "MB total")
@@ -94,4 +109,9 @@ def main():
         print("  %-18s %5d KB" % (who, s // 1024))
 
 if __name__ == "__main__":
-    main()
+    import sys
+    if "--feet-only" in sys.argv:          # just add the per-frame feet to the packed manifest
+        path = os.path.join(OUT, "manifest.json"); man = json.load(open(path, encoding="utf-8")); add_feet(man)
+        json.dump(man, open(path, "w", encoding="utf-8"), indent=1); print("feet added")
+    else:
+        main()

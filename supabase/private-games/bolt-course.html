@@ -15,7 +15,7 @@
 <style>
 :root{
   --ink:#1F2933; --muted:#475569; --paper:#FFF9EF; --bar:#2B3A55; --barInk:#FFFFFF;
-  --move:#2F6FE0; --power:#D97706; --tools:#0F9488; --repeat:#7C4DE0; --decide:#15803D; --mine:#DB2777;
+  --move:#2F6FE0; --power:#C2410C; --tools:#0F9488; --repeat:#7C4DE0; --decide:#15803D; --mine:#DB2777;
   --tray:#E8EEF8; --slot:#B6C3D9; --glow:#FFD84D; --oops:#FB923C; --go:#16A34A;
 }
 *{ box-sizing:border-box; }
@@ -56,6 +56,10 @@ button:focus-visible{ outline:4px solid var(--glow); outline-offset:3px; }
 .slots.many .slot, .slots.many .block{ width:64px; height:64px; }
 .slots.many .block{ font-size:14px; }
 .slots.many .block svg{ width:28px; height:28px; }
+.slots.lots .slot, .slots.lots .block{ width:56px; height:56px; }
+.slots.lots .block{ font-size:12px; }
+.slots.lots .block svg{ width:24px; height:24px; }
+.slots.lots .ft{ min-width:52px; height:28px; font-size:14px; }
 .controls{ display:flex; gap:8px; align-items:center; flex:none; }
 .ctl{ height:64px; min-width:64px; padding:0 14px; border:0; border-radius:16px; font-weight:600; font-size:17px; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:2px; cursor:pointer; color:#fff; box-shadow:inset 0 -5px 0 rgba(0,0,0,.16); }
 .ctl svg{ width:26px; height:26px; }
@@ -73,6 +77,12 @@ button:focus-visible{ outline:4px solid var(--glow); outline-offset:3px; }
   font-size:15px; font-weight:600; cursor:pointer; border:0; box-shadow:inset 0 -5px 0 rgba(0,0,0,.18); transition:transform .18s cubic-bezier(.2,.7,.2,1); }
 .block svg{ width:34px; height:34px; }
 .block.move{ background:var(--move); }
+.block.power{ background:var(--power); }
+/* a block with a number (Fly up 1 to 5 feet): the number is its own button under the block */
+.tb{ display:flex; flex-direction:column; align-items:center; gap:4px; flex:none; }
+.ft{ min-width:58px; height:30px; padding:0 8px; border-radius:999px; border:2px solid var(--power); background:#fff; color:#9A3412; font-weight:700; font-size:15px; display:inline-flex; align-items:center; justify-content:center; gap:3px; cursor:pointer; }
+.ft svg{ width:14px; height:14px; }
+.ft:hover{ background:#FFF1E6; }
 .block:active{ transform:scale(.94); }
 .block.added{ animation:blockIn .28s cubic-bezier(.2,.7,.2,1); }
 @keyframes blockIn{ from{ transform:scale(.6); opacity:.2; } to{ transform:none; opacity:1; } }
@@ -87,12 +97,13 @@ button:focus-visible{ outline:4px solid var(--glow); outline-offset:3px; }
 /* the block palette */
 .palette{ background:#fff; display:grid; grid-template-columns:300px minmax(0, 1fr); min-height:120px; }
 .tabs{ display:grid; grid-template-columns:1fr 1fr; align-content:center; gap:4px; padding:10px; background:#F1F5F9; }
-.tab{ border:0; border-radius:12px; padding:8px 12px; font-weight:600; font-size:16px; text-align:left; display:flex; align-items:center; gap:8px; background:transparent; color:#334155; cursor:pointer; }
+.tab{ border-radius:12px; padding:8px 12px; font-weight:600; font-size:16px; text-align:left; display:flex; align-items:center; gap:8px; color:#334155; }
 .tab .dot{ width:16px; height:16px; border-radius:5px; flex:none; }
-.tab[aria-selected="true"]{ background:#fff; border:2px solid #D7DEE8; padding:6px 10px; }
-.tab.locked{ opacity:.45; cursor:default; }
+.tab.on{ background:#fff; border:2px solid #D7DEE8; padding:6px 10px; }
+.tab.locked{ opacity:.45; }
 .blocks{ display:flex; gap:12px; align-items:center; padding:12px 16px; overflow-x:auto; }
 .blocks .note{ color:var(--muted); font-size:17px; }
+.sr{ position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0 0 0 0); white-space:nowrap; }
 
 /* cards over the course */
 .veil{ position:fixed; inset:0; z-index:20; display:none; align-items:center; justify-content:center; padding:16px; background:rgba(16,28,52,.55); }
@@ -224,7 +235,7 @@ button:focus-visible{ outline:4px solid var(--glow); outline-offset:3px; }
   </section>
 
   <section class="palette" aria-label="Blocks">
-    <div class="tabs" role="tablist" id="tabs"></div>
+    <div class="tabs" id="tabs" role="list" aria-label="Block colors"></div>
     <div class="blocks" id="blocks"></div>
   </section>
 </div>
@@ -407,7 +418,7 @@ button:focus-visible{ outline:4px solid var(--glow); outline-offset:3px; }
   /* Bolt only suggests moves this level has unlocked (owner OK'd the mockup, 2026-11-28: no "fly" before Fly opens) */
   function blockedMessage(level) {
     const has = (t) => !level || !level.allowedBlocks || level.allowedBlocks.includes(t);
-    const ways = [has("jump") && "jump", has("propeller") && "fly"].filter(Boolean);
+    const ways = [has("jump") && "jump", (has("fly") || has("propeller")) && "fly"].filter(Boolean);   /* the Fly up block is "fly" */
     return "Something's in my way!" + (ways.length ? " Can I " + ways.join(" or ") + " over it?" : "");
   }
   const FELL = () => fail("fell", "Whoops, I fell! Try a jump or a rocket burst over the gap.");
@@ -591,9 +602,10 @@ const LEVELS = /*BOLT-LEVELS-START*/[
 {"id":"w1-l7","world":"gear-garage","title":"Ladder to the Shelf","grid":{"width":14,"height":8},"start":{"x":2,"y":6,"facing":"right","mode":"legs"},"goal":{"x":10,"y":2},"obstacles":[{"type":"ladder","x":6,"y":6,"heightFt":4},{"type":"wall","x":7,"y":6,"heightFt":4},{"type":"wall","x":8,"y":6,"heightFt":4},{"type":"wall","x":9,"y":6,"heightFt":4},{"type":"wall","x":10,"y":6,"heightFt":4}],"pickups":[],"allowedBlocks":["walk","ladder"],"maxSlots":10,"newAbility":"ladder","intro":{"text":"Bolt's arms reach out to climb a ladder, all the way up in one block.","narration":"bolt_intro_ladder"},"hints":["Walk to the ladder first.","Walk, Climb ladder up, then walk to the flag."],"stars":{"finish":true,"maxBlocks":8,"allPickups":true},"sampleProgram":{"main":[{"id":"a","type":"walk","dir":"right"},{"id":"b","type":"walk","dir":"right"},{"id":"c","type":"walk","dir":"right"},{"id":"d","type":"ladder","dir":"up"},{"id":"e","type":"walk","dir":"right"},{"id":"f","type":"walk","dir":"right"},{"id":"g","type":"walk","dir":"right"},{"id":"h","type":"walk","dir":"right"}],"myBlocks":{}}}
 ]/*BOLT-LEVELS-END*/;
 /** The levels built so far (owner, 2026-11-28: Level 1 first, then the rest). */
-const OPEN = ["w1-l1", "w1-l2"];
+const OPEN = ["w1-l1", "w1-l2", "w1-l3"];
 const BLOCKS = {
   walk: { label: "Walk", say: "Walk right", cat: "move", icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12h13M13 7l5 5-5 5"/></svg>' },
+  fly: { label: "Fly up", say: "Fly up", cat: "power", feet: true, icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5h16M12 5v4"/><path d="M12 21V12M8 15l4-4 4 4"/></svg>' },
   jump: { label: "Jump", say: "Jump right", cat: "move", icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 18c3-12 13-12 17 0"/><path d="M17 14l3 4 2-4"/></svg>' }
 };
 /** Everything the narrator says that isn't level text. Voice clips: assets/games/bolt-course/voice/<lineKey>.mp3 */
@@ -619,8 +631,11 @@ const LOGIC_LINES = [
   "My jump only goes 2 feet. What else can I try?", "My battery is too low!", "There are no stairs here.",
   "There's no ladder here.", "Bolt doesn't know that move yet.", "Something went wrong. Try again!"
 ];
+/** Which block a level's new ability is (levels name abilities, the program uses block types). */
+const ABILITY_BLOCK = { propeller: "fly" };
+const blockOf = (ability) => ABILITY_BLOCK[ability] || ability;
 /** The "Try it" line for a new move. */
-const tryLine = (move) => "Try it! Tap " + BLOCKS[move].label + ", and watch Bolt.";
+const tryLine = (move) => "Try it! Tap " + BLOCKS[blockOf(move)].label + ", and watch Bolt.";
 const whoops = (m) => /^Whoops/.test(m) ? m : "Whoops! " + m;
 /** A short, stable name for a line: the voice clip's file name. */
 function lineKey(text){
@@ -648,8 +663,9 @@ function starsFor(level, blocksUsed, world){
 }
 /** The report's answer for one finished run (subject Technology; owner's STEAMM report). */
 function answerFor(level, program, won, band){
-  const say = (types) => types.map(t => BLOCKS[t] ? BLOCKS[t].say : t).join(", ");
-  const sample = level.sampleProgram.main.map(b => b.type);
+  /* program items are { type, feet? } (plain type names work too) */
+  const say = (items) => items.map(t => { const type = t.type || t, b = BLOCKS[type]; return (b ? b.say : type) + (t.feet ? " " + t.feet : ""); }).join(", ");
+  const sample = level.sampleProgram.main;
   const a = { game: "bolt-course", qid: "bc-" + level.id, subject: "technology", level: band, correct: won,
     question: levelName(level) + ". Put blocks in order so Bolt reaches the flag.",
     answer: say(sample), why: level.hints[level.hints.length - 1],
@@ -728,11 +744,12 @@ function drawBattery(n){
 }
 
 /* ---------- blocks ---------- */
+const feetText = (n) => n + (n === 1 ? " foot" : " feet");
 function blockEl(type, inTray, i){
-  const b = document.createElement("button"), info = BLOCKS[type];
+  const b = document.createElement("button"), info = BLOCKS[type], item = inTray ? program[i] : null;
   b.className = "block " + info.cat;
   b.innerHTML = info.icon + info.label + (inTray ? '<span class="x" aria-hidden="true">&times;</span>' : "");
-  b.setAttribute("aria-label", inTray ? info.say + ", step " + (i + 1) + ". Tap to take it out." : "Add " + info.say);
+  b.setAttribute("aria-label", inTray ? info.say + (item.feet ? " " + feetText(item.feet) : "") + ", step " + (i + 1) + ". Tap to take it out." : "Add " + info.say);
   b.onclick = () => inTray ? removeBlock(i) : addBlock(type);
   return b;
 }
@@ -741,7 +758,7 @@ function addBlock(type){
   if (phase === "try"){ tryMove(type); return; }
   if (phase !== "play") return;
   if (program.length >= level.maxSlots){ say(SAY.full); sfx("bad", { volume: 0.6 }); return; }
-  resetRun(); program.push(type); drawTray(program.length - 1);
+  resetRun(); program.push(BLOCKS[type].feet ? { type, feet: 1 } : { type }); drawTray(program.length - 1);
   sfx("place"); speak(BLOCKS[type].say);
   guide();
 }
@@ -750,15 +767,30 @@ function removeBlock(i){
   resetRun(); program.splice(i, 1); drawTray(); sfx("pop", { volume: 0.7 }); guide();
 }
 function drawTray(added){
-  const s = $("slots"); s.innerHTML = ""; s.classList.toggle("many", level.maxSlots > 6);
-  program.forEach((t, i) => { const b = blockEl(t, true, i); if (i === added) b.classList.add("added"); s.appendChild(b); });
+  const s = $("slots"); s.innerHTML = ""; s.classList.toggle("many", level.maxSlots > 6); s.classList.toggle("lots", level.maxSlots > 8);
+  program.forEach((it, i) => {
+    const b = blockEl(it.type, true, i); if (i === added) b.classList.add("added");
+    if (!BLOCKS[it.type].feet){ s.appendChild(b); return; }
+    /* Fly up: tap the number under it to fly higher (1 to 5 feet, then back to 1) */
+    const wrap = document.createElement("div"), ft = document.createElement("button");
+    wrap.className = "tb"; ft.className = "ft"; ft.dataset.i = i;
+    ft.innerHTML = it.feet + " ft" + '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 15l6-6 6 6"/></svg>';
+    ft.setAttribute("aria-label", "Fly up " + feetText(it.feet) + ". Tap to change how high.");
+    ft.onclick = () => {
+      if (running || demo || phase !== "play") return;
+      it.feet = it.feet % 5 + 1; resetRun(); drawTray(); sfx("tick", { pitch: 0.8 + it.feet * 0.12 }); guide();
+      const again = $("slots").querySelector('.ft[data-i="' + i + '"]'); if (again) again.focus();
+    };
+    wrap.append(b, ft); s.appendChild(wrap);
+  });
   for (let i = program.length; i < level.maxSlots; i++) s.insertAdjacentHTML("beforeend", '<span class="slot" aria-hidden="true"></span>');
 }
 const TABS = [["Move", "--move", "move"], ["Power", "--power", "power"], ["Tools", "--tools", "tools"], ["Repeat", "--repeat", "repeat"], ["Decide", "--decide", "decide"], ["My blocks", "--mine", "mine"]];
 function drawPalette(){
   const open = new Set(level.allowedBlocks.filter(t => BLOCKS[t]).map(t => BLOCKS[t].cat));
-  $("tabs").innerHTML = TABS.map(([name, color, cat]) => '<button class="tab' + (open.has(cat) ? "" : " locked") + '" role="tab" aria-selected="' + (cat === "move") + '"' +
-    (open.has(cat) ? "" : ' aria-disabled="true" title="Opens in later levels"') + '><span class="dot" style="background:var(' + color + ')"></span>' + name + "</button>").join("");
+  /* a legend of the block colors: this level's kinds are lit, the rest open in later levels */
+  $("tabs").innerHTML = TABS.map(([name, color, cat]) => '<span class="tab' + (open.has(cat) ? " on" : " locked") + '" role="listitem"' +
+    (open.has(cat) ? "" : ' title="Opens in later levels"') + '><span class="dot" style="background:var(' + color + ')"></span>' + name + (open.has(cat) ? "" : '<span class="sr"> (later)</span>') + "</span>").join("");
   const bl = $("blocks"); bl.innerHTML = "";
   for (const t of level.allowedBlocks) if (BLOCKS[t]) bl.appendChild(blockEl(t, false));
   bl.insertAdjacentHTML("beforeend", '<span class="note">Tap a block to add it. Tap a block in your program to take it out.</span>');
@@ -767,7 +799,7 @@ function drawPalette(){
 function guide(){
   document.querySelectorAll(".nudge").forEach(e => e.classList.remove("nudge"));
   if (running || demo || (phase !== "play" && phase !== "try")) return;
-  if (phase === "try"){ const i = level.allowedBlocks.filter(t => BLOCKS[t]).indexOf(level.newAbility), b = $("blocks").querySelectorAll(".block")[Math.max(0, i)]; if (b) b.classList.add("nudge"); return; }
+  if (phase === "try"){ const i = level.allowedBlocks.filter(t => BLOCKS[t]).indexOf(blockOf(level.newAbility)), b = $("blocks").querySelectorAll(".block")[Math.max(0, i)]; if (b) b.classList.add("nudge"); return; }
   if (program.length === 0){ const b = $("blocks").querySelector(".block"); if (b) b.classList.add("nudge"); return; }
   if (!result && program.length >= level.sampleProgram.main.length) $("playBtn").classList.add("nudge");
 }
@@ -778,20 +810,44 @@ function setBusy(on){
 
 /* ---------- drawing ---------- */
 function world(){ return man && level ? man.worlds[level.world] : null; }
+/* Parts of a clip, found from where Bolt's feet are in each frame (manifest "feet"): a jump clip rises and lands
+   inside its frames, the propeller clip goes up and comes down. */
+function clipParts(name){
+  const m = man.bolt[name]; if (!m) return null; if (m._parts) return m._parts;
+  const f = m.feet || [], n = f.length, base = n ? f[0] : m.feetY;
+  const takeoff = Math.max(0, f.findIndex(v => v < base - 8));
+  let land = n - 1; for (let i = takeoff + 3; i < n; i++) if (f[i] >= base - 3){ land = i; break; }
+  let peak = takeoff; for (let i = takeoff; i <= land; i++) if (f[i] < f[peak]) peak = i;
+  return (m._parts = { takeoff, peak, land, n });
+}
+const PINNED = new Set(["jump", "propeller", "rocket"]);   /* the game moves these; the clip only gives the pose */
+const loopIndex = (k, a, b) => { const n = Math.max(1, b - a); k %= 2 * n; return a + (k <= n ? k : 2 * n - k); };
 function frameOf(name, t){
   const m = man.bolt[name] || man.bolt.idle;
-  const i = m.loop ? Math.floor(t * m.fps) % m.frames : Math.min(m.frames - 1, Math.floor(t * m.fps));
+  let i;
+  if (bolt.seg && bolt.anim === name){
+    const [a, b] = bolt.seg;
+    i = bolt.segLoop ? loopIndex(Math.floor(t * m.fps), a, b) : Math.round(a + (b - a) * Math.min(1, t / Math.max(0.01, bolt.segDur)));
+  } else if (name === "idle") i = loopIndex(Math.floor(t * m.fps), 0, m.frames - 1);
+  else i = m.loop ? Math.floor(t * m.fps) % m.frames : Math.min(m.frames - 1, Math.floor(t * m.fps));
   return { m, i, img: load(ART + m.file) };
 }
 const bounce = (q) => { const n = 7.5625, d = 2.75; if (q < 1 / d) return n * q * q; if (q < 2 / d) return n * (q -= 1.5 / d) * q + 0.75; if (q < 2.5 / d) return n * (q -= 2.25 / d) * q + 0.9375; return n * (q -= 2.625 / d) * q + 0.984375; };
 const ease = (q) => 1 - Math.pow(1 - q, 3);
 function boltAt(now){
   if (!bolt.from || !bolt.dur) return { x: bolt.x, y: bolt.y };
+  if (bolt.kind === "bump" && bolt.anim === "oops" && performance.now() - bolt.t0 > bolt.dur * 1000) return { x: bolt.x + bolt.facing * BUMP_REACH, y: bolt.y };
   const p = Math.min(1, (now - bolt.t0) / 1000 / bolt.dur), f = bolt.from, to = bolt.to;
   if (bolt.kind === "jump"){
     const y = f.y + (to.y - f.y) * p - 4 * 1.2 * p * (1 - p);
     return { x: f.x + (to.x - f.x) * ease(p), y };
   }
+  if (bolt.kind === "bump"){   /* up to the wall's face, a small knock back, then rests against it */
+    const q = REDUCED ? 1 : p, d = bolt.facing * BUMP_REACH;
+    const k = q < BUMP_HIT ? ease(q / BUMP_HIT) : 1 - 0.35 * Math.sin(Math.PI * Math.min(1, (q - BUMP_HIT) / (1 - BUMP_HIT)));
+    return { x: f.x + d * k, y: f.y };
+  }
+  if (bolt.kind === "fly" || bolt.kind === "land") return { x: f.x, y: f.y + (to.y - f.y) * ease(p) };
   if (bolt.kind === "fall"){            /* walk off the edge, then drop with a bounce (owner: "bounce like an object would") */
     if (p < 0.45) return { x: f.x + (to.x - f.x) * (p / 0.45), y: f.y };
     const q = (p - 0.45) / 0.55;
@@ -806,7 +862,8 @@ function drawBolt(now){
   const k = 1.35 * T / m.boltH, cols = m.cols || m.frames, w = m.frameW * k, h = m.frameH * k;
   const cx = OX + at.x * T + T / 2, feet = OY + (at.y + 1) * T;
   ctx.save(); ctx.translate(cx, feet); if (bolt.facing < 0) ctx.scale(-1, 1);
-  ctx.drawImage(img, (i % cols) * m.frameW, Math.floor(i / cols) * m.frameH, m.frameW, m.frameH, -w / 2, -m.feetY * k, w, h);
+  const fy = PINNED.has(bolt.anim) && m.feet ? m.feet[i] : m.feetY;
+  ctx.drawImage(img, (i % cols) * m.frameW, Math.floor(i / cols) * m.frameH, m.frameW, m.frameH, -w / 2, -fy * k, w, h);
   ctx.restore();
 }
 function drawStrip(fx, i, cx, bottom, hTiles){
@@ -835,8 +892,19 @@ function render(now){
       const im = load(ART + P[o.type === "crate" ? "crate" : "wall-tall"].file);
       if (!im.complete) continue;
       if (o.type === "crate") for (let k = 0; k < o.heightFt; k++) ctx.drawImage(im, OX + o.x * T, OY + (o.y - k) * T, T, T);
-      else ctx.drawImage(im, OX + o.x * T, OY + (o.y - o.heightFt + 1) * T, T, o.heightFt * T);
+      else for (let k = 0; k < o.heightFt; k++){   /* the grassy top tile, then plain stones below it */
+        const top = k === o.heightFt - 1, sy = top ? 0 : im.naturalHeight * 0.3;
+        ctx.drawImage(im, 0, sy, im.naturalWidth, im.naturalHeight - sy, OX + o.x * T, OY + (o.y - k) * T, T, T);
+      }
     }
+  }
+  /* pickups bob gently until Bolt lands on them */
+  for (const pk of level.pickups || []){
+    if (taken.has(pk.x + "," + pk.y)) continue;
+    const fx = man.fx["pickup-" + pk.type]; if (!fx) continue;
+    const im = load(ART + fx.file); if (!im.complete || !im.naturalWidth) continue;
+    const h = 0.62 * T, w = im.naturalWidth * h / im.naturalHeight, bob = REDUCED ? 0 : Math.sin(now / 420) * 0.06 * T;
+    ctx.drawImage(im, OX + pk.x * T + (T - w) / 2, OY + (pk.y + 1) * T - h - 0.12 * T + bob, w, h);
   }
   /* the goal flag waves gently */
   const fl = man.fx.flag; drawStrip(fl, Math.floor(now / 200) % fl.frames, OX + level.goal.x * T + T * 0.95, OY + (level.goal.y + 1) * T, 1.8);
@@ -847,6 +915,12 @@ function render(now){
   }
   if (confettiAt && !REDUCED){ const c = man.fx.confetti, ci = Math.min(c.frames - 1, Math.floor((now - confettiAt) / 220)); drawStrip(c, ci, OX + level.goal.x * T + T / 2, OY + 4.5 * T, 3); }
   drawBolt(now);
+}
+const taken = new Set();
+function collectAt(x, y, quiet){
+  for (const pk of level.pickups || []) if (pk.x === x && pk.y === y && !taken.has(x + "," + y)){
+    taken.add(x + "," + y); puff("sparkle", x, y, 0.9); if (!quiet) sfx("coin");
+  }
 }
 function puff(name, x, y, h){ if (!REDUCED && man.fx[name]) effects.push({ name, x, y, h: h || 0.6, t0: performance.now() }); }
 
@@ -864,34 +938,54 @@ function say(text, quiet){
 }
 
 /* ---------- moving Bolt: the rules decide, this only animates what they return ---------- */
-function moveBolt(type, to, ok){
+function moveBolt(type, to, ok, reason){
   return new Promise(done => {
     const from = { x: bolt.x, y: bolt.y }, sp = parseFloat(speedEl.value) || 1;
     const sfx = phase === "intro" ? () => {} : window.sfxPlay;   /* the demo behind the new-move card stays quiet */
     if (!ok){
+      /* something in the way (owner: "he doesn't hit the wall"): walk up until he touches it, bump, then the oops */
+      if (BUMPS.has(reason)){
+        const dur = 1.0 / sp, hitAt = BUMP_HIT * dur;
+        Object.assign(bolt, { anim: "walk", kind: "bump", t0: performance.now(), from, to: { x: from.x, y: from.y }, dur, seg: null, segLoop: false });
+        setTimeout(() => {
+          sfx("thud"); puff("stars", from.x + bolt.facing * BUMP_REACH, from.y - 0.95, 0.7);
+          Object.assign(bolt, { anim: "oops", t0: performance.now() - hitAt * 1000 });   /* keeps the bump going, now in the oops pose */
+        }, hitAt * 1000);
+        setTimeout(() => done(), dur * 1000 + 250 / sp); return;
+      }
       Object.assign(bolt, { anim: "oops", t0: performance.now(), from: null, dur: 0 });
       sfx("thud"); setTimeout(() => done(), 600 / sp); return;
     }
-    const kind = type === "jump" ? "jump" : to.y > from.y ? "fall" : "walk";
-    const dur = (kind === "jump" ? 1.5 : kind === "fall" ? 1.1 : 0.7) / sp;
+    const kind = type === "jump" ? "jump" : type === "fly" ? "fly" : type === "land" ? "land" : to.y > from.y ? "fall" : "walk";
+    const rise = Math.abs(to.y - from.y);
+    const dur = (kind === "jump" ? 1.5 : kind === "fly" ? 1.1 + 0.25 * rise : kind === "land" ? 0.7 + 0.2 * rise : kind === "fall" ? 1.1 : 0.7) / sp;
     if (to.x !== from.x) bolt.facing = to.x > from.x ? 1 : -1;
-    Object.assign(bolt, { anim: type === "jump" ? "jump" : "walk", kind, t0: performance.now(), from, to, dur });
-    sfx(kind === "jump" ? "bounce" : "tick", { pitch: kind === "jump" ? 1 : 0.55 });
+    /* which part of the clip: the jump's first hop; the propeller's way up, way down, or a hover in between */
+    const jp = clipParts("jump"), pp = clipParts("propeller");
+    const seg = kind === "jump" && jp ? [Math.max(0, jp.takeoff - 8), Math.min(jp.n - 1, jp.land + 6)]
+      : kind === "fly" && pp ? [0, pp.peak] : kind === "land" && pp ? [pp.peak, Math.min(pp.n - 1, pp.land + 4)] : null;
+    const anim = kind === "jump" ? "jump" : kind === "fly" || kind === "land" ? "propeller" : "walk";
+    Object.assign(bolt, { anim, kind, t0: performance.now(), from, to, dur, seg, segDur: dur, segLoop: false });
+    sfx(kind === "jump" ? "bounce" : kind === "fly" ? "whoosh" : "tick", { pitch: kind === "walk" || kind === "fall" ? 0.55 : 1 });
     if (kind === "walk") puff("dust-puff", from.x, from.y, 0.5);
     setTimeout(() => {
-      Object.assign(bolt, { x: to.x, y: to.y, from: null, dur: 0, anim: "idle", t0: performance.now() });
-      if (kind !== "walk"){ puff("dust-ring", to.x, to.y, 0.7); sfx("thud", { volume: 0.7 }); }
+      const hover = kind === "fly" && pp;
+      Object.assign(bolt, { x: to.x, y: to.y, from: null, dur: 0, anim: hover ? "propeller" : "idle", t0: performance.now(),
+        seg: hover ? [Math.max(0, pp.peak - 6), Math.min(pp.n - 1, pp.peak + 6)] : null, segLoop: !!hover });
+      if (kind === "jump" || kind === "fall" || kind === "land"){ puff("dust-ring", to.x, to.y, 0.7); sfx("thud", { volume: 0.7 }); }
       done();
     }, dur * 1000);
   });
 }
-function placeBolt(x, y, facing){ Object.assign(bolt, { x, y, facing: facing || 1, anim: "idle", t0: performance.now(), from: null, to: null, dur: 0 }); }
+const BUMPS = new Set(["blocked", "jump_too_short", "stairs_ahead"]);
+const BUMP_REACH = 0.24, BUMP_HIT = 0.35;   /* how far (tiles) he moves to touch the next tile's face, and when */
+function placeBolt(x, y, facing){ Object.assign(bolt, { x, y, facing: facing || 1, anim: "idle", t0: performance.now(), from: null, to: null, dur: 0, seg: null, segLoop: false }); }
 
 /* ---------- running the program ---------- */
-const asProgram = (types) => ({ main: types.map((t, i) => ({ id: "b" + i, type: t, dir: "right" })), myBlocks: {} });
+const asProgram = (items) => ({ main: items.map((it, i) => Object.assign({ id: "b" + i, type: it.type, dir: "right" }, it.feet ? { feet: it.feet } : {})), myBlocks: {} });
 let runToken = 0;
 function resetRun(){
-  runToken++; running = false; stepIndex = 0; result = null; confettiAt = 0; effects.length = 0;
+  runToken++; running = false; stepIndex = 0; result = null; confettiAt = 0; effects.length = 0; taken.clear();
   placeBolt(level.start.x, level.start.y, level.start.facing === "left" ? -1 : 1);
   battery = level.start.battery == null ? 10 : level.start.battery; drawBattery(battery);
   document.querySelectorAll(".slots .block").forEach(b => b.classList.remove("running", "failed"));
@@ -907,14 +1001,20 @@ async function run(stepOnly){
   while (running && token === runToken && stepIndex < result.actions.length){
     const a = result.actions[stepIndex], idx = Number(a.id.slice(1));
     blocks().forEach((b, k) => b.classList.toggle("running", k === idx));
-    await moveBolt(program[idx], a.at, a.ok);
+    await moveBolt(program[idx].type, a.at, a.ok, a.ok ? null : result.error && result.error.reason);
     if (token !== runToken) return;
+    if (a.ok) collectAt(a.at.x, a.at.y);
     battery = a.at.battery; drawBattery(battery);
     stepIndex++;
     if (!a.ok){ blocks()[idx] && blocks()[idx].classList.add("failed"); finish(false); return; }
     if (stepOnly) break;
   }
   if (token !== runToken) return;
+  if (stepIndex >= result.actions.length && result.world.y !== bolt.y && result.world.x === bolt.x && !result.error){
+    await moveBolt("land", { x: bolt.x, y: result.world.y }, true);   /* still up in the air when the program ends: come back down */
+    if (token !== runToken) return;
+    collectAt(bolt.x, bolt.y);
+  }
   running = false; setBusy(false);
   if (stepIndex >= result.actions.length) finish(result.state === "won");
   else blocks().forEach(b => b.classList.remove("running"));
@@ -933,7 +1033,7 @@ function finish(won){
     say(n === 3 ? SAY.winFew : SAY.win);
     setTimeout(() => showDone(n), 2200);
   } else {
-    Object.assign(bolt, { anim: "oops", t0: performance.now() });
+    if (!(bolt.kind === "bump" && bolt.from)) Object.assign(bolt, { anim: "oops", t0: performance.now() });   /* a bump already ends in the oops, against the wall */
     sfx("bounce", { pitch: 0.6, volume: 0.8 });
     const msg = result.error ? result.error.message : bolt.x > level.goal.x ? SAY.past : SAY.short;
     say(whoops(msg));
@@ -944,8 +1044,8 @@ function finish(won){
 function hint(){
   if (running || phase !== "play") return;
   if (hintTier < level.hints.length){ say(level.hints[hintTier]); hintTier++; sfx("pop", { pitch: 1.3, volume: 0.6 }); return; }
-  demo = { saved: program.slice() };
-  program = level.sampleProgram.main.map(b => b.type); drawTray(); resetRun();
+  demo = { saved: program.map(it => Object.assign({}, it)) };
+  program = level.sampleProgram.main.map(b => b.feet ? { type: b.type, feet: b.feet } : { type: b.type }); drawTray(); resetRun();
   say(SAY.watch); setTimeout(() => { if (demo) run(false); }, 1600);
 }
 function endDemo(){
@@ -956,8 +1056,9 @@ function endDemo(){
 /* ---------- new move: the card, then "Try it" with no stakes ---------- */
 function showIntro(){
   phase = "intro";
-  const info = BLOCKS[level.newAbility];
+  const info = BLOCKS[blockOf(level.newAbility)];
   $("introMove").innerHTML = info.icon + "New move: " + info.label;
+  $("introMove").style.background = "var(--" + info.cat + ")";
   $("introTitle").textContent = levelName(level);
   $("introText").textContent = level.intro.text;
   show("introVeil"); speak(level.intro.text);
@@ -967,23 +1068,33 @@ function demoMove(){   /* Bolt shows the move behind the card, then goes back to
   if (phase !== "intro") return;
   const s = level.start;
   placeBolt(s.x, s.y);
-  moveBolt(level.newAbility, { x: s.x + 1, y: s.y }, true).then(() => setTimeout(() => { if (phase === "intro") demoMove(); }, 900));
+  const again = () => setTimeout(() => { if (phase === "intro") demoMove(); }, 900), move = blockOf(level.newAbility);
+  if (move === "fly") moveBolt("fly", { x: s.x, y: s.y - 2 }, true).then(() => new Promise(z => setTimeout(z, 700))).then(() => phase === "intro" && moveBolt("land", { x: s.x, y: s.y }, true)).then(again);
+  else moveBolt(move, { x: s.x + 1, y: s.y }, true).then(again);
 }
 function startTry(){
-  hide("introVeil"); phase = "try"; practice = new BoltCourse.World(level);
+  hide("introVeil"); phase = "try"; practice = new BoltCourse.World(level); taken.clear();
   placeBolt(level.start.x, level.start.y);
   $("trytext").textContent = tryLine(level.newAbility); $("trybar").classList.add("show");
   speak(tryLine(level.newAbility)); guide();
 }
 let trying = false;
+const TRY_FEET = 3;   /* Try it flies 3 feet, so the propeller lift is easy to see */
 async function tryMove(type){
   if (trying) return;
   trying = true; say("", true);
-  const r = BoltCourse.perform({ id: "t", type, dir: "right" }, practice);
-  await moveBolt(type, { x: practice.x, y: practice.y }, r.ok);
+  const r = BoltCourse.perform({ id: "t", type, dir: "right", feet: TRY_FEET }, practice);
+  await moveBolt(type, { x: practice.x, y: practice.y }, r.ok, r.reason);
+  if (r.ok) collectAt(practice.x, practice.y);
+  if (r.ok && type === "fly"){   /* trying Fly up: hover a moment, then come back down */
+    await new Promise(z => setTimeout(z, 700));
+    const y0 = practice.y; practice.settle();
+    if (practice.y !== y0) await moveBolt("land", { x: practice.x, y: practice.y }, true);
+    collectAt(practice.x, practice.y);
+  }
   if (!r.ok){ say(whoops(r.message)); }
   if (!r.ok || practice.atGoal() || practice.x >= level.goal.x){
-    await new Promise(z => setTimeout(z, 900)); practice = new BoltCourse.World(level); placeBolt(level.start.x, level.start.y);
+    await new Promise(z => setTimeout(z, 900)); practice = new BoltCourse.World(level); placeBolt(level.start.x, level.start.y); taken.clear();
   }
   trying = false;
 }
@@ -1011,6 +1122,7 @@ function openLevel(id){
   $("title").innerHTML = '<span class="lvl-n">Level ' + (LEVELS.indexOf(level) + 1) + ": </span>" + level.title;
   drawStars(saved.stars[level.id] || 0); drawPalette(); drawTray(); fit(); resetRun();
   ["idle", "walk", "oops", "win", level.newAbility].forEach(n => { if (man.bolt[n]) load(ART + man.bolt[n].file); });
+  (level.pickups || []).forEach(pk => { const fx = man.fx["pickup-" + pk.type]; if (fx) load(ART + fx.file); });
   showIntro();
 }
 function goHome(){

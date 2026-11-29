@@ -80,7 +80,7 @@ describe("Level 2: Hop the Crate", () => {
   const l2 = GAME.LEVELS.find((l) => l.id === "w1-l2");
   const prog = (types) => ({ main: types.map((type, i) => ({ id: "b" + i, type, dir: "right" })), myBlocks: {} });
   it("is open, right after Level 1, and teaches Jump", () => {
-    expect(GAME.OPEN).toEqual(["w1-l1", "w1-l2"]);
+    expect(GAME.OPEN.slice(0, 2)).toEqual(["w1-l1", "w1-l2"]);
     expect(GAME.LEVELS[1]).toBe(l2);
     expect(l2.newAbility).toBe("jump");
     expect(GAME.BLOCKS.jump).toBeTruthy();
@@ -103,5 +103,40 @@ describe("Level 2: Hop the Crate", () => {
   });
   it("the report calls it choosing the right move", () => {
     expect(GAME.answerFor(l2, ["walk"], false, "k1")).toMatchObject({ qid: "bc-w1-l2", subject: "technology", skill: "Choosing the right move", given: "Walk right" });
+  });
+});
+
+describe("Level 3: Up, Up and Away!", () => {
+  const l3 = GAME.LEVELS.find((l) => l.id === "w1-l3");
+  const prog = (items) => ({ main: items.map((it, i) => Object.assign({ id: "b" + i, dir: "right" }, typeof it === "string" ? { type: it } : it)), myBlocks: {} });
+  const W = "walk", fly = (feet) => ({ type: "fly", feet });
+  it("is open, teaches Fly up (the propeller), and Fly up is a Power block with a number", () => {
+    expect(GAME.OPEN).toContain("w1-l3");
+    expect(GAME.LEVELS[2]).toBe(l3);
+    expect(GAME.blockOf(l3.newAbility)).toBe("fly");
+    expect(GAME.BLOCKS.fly).toMatchObject({ label: "Fly up", cat: "power", feet: true });
+    expect(GAME.tryLine(l3.newAbility)).toBe("Try it! Tap Fly up, and watch Bolt.");
+  });
+  it("walk to the wall picking up the battery, Fly up 4, walk across the top and drop down to the flag: 3 stars", () => {
+    const r = B.runAll(l3, prog([W, W, W, W, fly(4), W, W, W, W]));
+    expect(r.state).toBe("won");
+    expect(r.actions[4].at).toMatchObject({ x: 5, y: 2, battery: 6 });   // 4 feet up uses 4 battery
+    expect(r.actions[5].at).toMatchObject({ x: 6, y: 2 });               // on top of the 4 foot wall
+    expect(r.actions[6].at).toMatchObject({ x: 7, y: 6 });               // walked off and dropped
+    expect(GAME.starsFor(l3, 9, r.world)).toBe(3);
+  });
+  it("flying too low bumps the wall; Fly up 2 is like a jump that isn't high enough", () => {
+    expect(B.runAll(l3, prog([W, W, W, W, fly(2), W])).error.message).toBe("Something's in my way! Can I fly over it?");
+  });
+  it("a program that ends up in the air comes back down (no win, no crash)", () => {
+    const r = B.runAll(l3, prog([W, fly(3)]));
+    expect(r.state).toBe("failed");
+    expect(r.error).toBe(null);
+    expect(r.world.y).toBe(6);
+  });
+  it("the report says how high Bolt flew", () => {
+    const a = GAME.answerFor(l3, [{ type: "walk" }, { type: "fly", feet: 2 }], false, "k1");
+    expect(a.given).toBe("Walk right, Fly up 2");
+    expect(a.answer).toBe("Walk right, Walk right, Walk right, Walk right, Fly up 4, Walk right, Walk right, Walk right, Walk right");
   });
 });

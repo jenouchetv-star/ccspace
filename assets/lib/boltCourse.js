@@ -128,7 +128,7 @@
   /* Bolt only suggests moves this level has unlocked (owner OK'd the mockup, 2026-11-28: no "fly" before Fly opens) */
   function blockedMessage(level) {
     const has = (t) => !level || !level.allowedBlocks || level.allowedBlocks.includes(t);
-    const ways = [has("jump") && "jump", has("propeller") && "fly"].filter(Boolean);
+    const ways = [has("jump") && "jump", (has("fly") || has("propeller")) && "fly"].filter(Boolean);   /* the Fly up block is "fly" */
     return "Something's in my way!" + (ways.length ? " Can I " + ways.join(" or ") + " over it?" : "");
   }
   const FELL = () => fail("fell", "Whoops, I fell! Try a jump or a rocket burst over the gap.");
