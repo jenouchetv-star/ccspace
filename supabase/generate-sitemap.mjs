@@ -31,7 +31,7 @@ const STATIC = [
   ["/characters", "0.7", "monthly"],
   ["/shop/printables", "0.6", "monthly"],
   ["/shop/amazon", "0.5", "monthly"],
-  ["/donate", "0.5", "monthly"],
+  ["/support", "0.5", "monthly"],
   ["/about/mission", "0.5", "monthly"],
   ["/about/vision", "0.4", "monthly"],
   ["/about/steamm", "0.5", "monthly"],

@@ -31,7 +31,8 @@ export const SEO_PAGES = {
   "/about/steamm": { h1: "STEAMM education for kids", title: "STEAMM Education for Kids: STEM Plus Art and Music | Chike's Creative Space", desc: "Why we teach STEAMM, not just STEM: science, technology, engineering, art, math and music, learned through making, play and creative habits." },
   "/about/business": { h1: "Business inquiries", title: "Business Inquiries | Chike's Creative Space", desc: "Partnerships and business inquiries for Chike's Creative Space." },
   "/shop": { h1: "Shop", title: "Children's Books and Learning Supplies | Chike's Creative Space", desc: "Books by Chike's Creative Space, and the supplies our kids activities use." },
-  "/donate": { h1: "Support Chike's Creative Space", title: "Support Fun Learning for Kids | Chike's Creative Space", desc: "Help keep Chike's Creative Space growing, with new games, books and activities for kids." }
+  "/donate": { h1: "Support Chike's Creative Space", title: "Support Fun Learning for Kids | Chike's Creative Space", desc: "Help keep Chike's Creative Space growing, with new games, books and activities for kids." },
+  "/support": { h1: "Support Chike's Creative Space", title: "Support Fun Learning for Kids | Chike's Creative Space", desc: "Help keep Chike's Creative Space growing, with new games, books and activities for kids." }
 };
 
 /* the words that follow an item's own title, by the kind of page it is */
