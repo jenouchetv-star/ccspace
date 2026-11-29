@@ -40,6 +40,7 @@ describe("the table screen tells the phones every move", () => {
   });
   it("a phone that falls behind jumps to the table as it is now", () => {
     expect(table).toContain("if (VQ.pending + fresh.length > 2){ viewSync(pub, mine); return; }");
+    expect(table).toContain("if (ev.origin !== SITE || ev.source !== parent");   // only our own phone page, from this site
   });
 });
 
