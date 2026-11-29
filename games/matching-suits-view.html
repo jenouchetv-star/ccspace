@@ -1,0 +1,1317 @@
+<!-- Made by scripts/matching-suits-view-build.mjs from supabase/private-games/matching-suits.html. Don't edit this copy: edit the table and run the script. -->
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Stack 'Em Up!: The Table</title>
+<meta name="robots" content="noindex">
+<style id="ccsLoadCss">
+  /* the Chike's Creative Space loading screen (draft: docs/mockups/game-loader-draft.html) */
+  #ccsLoad{position:fixed;inset:0;z-index:2147483000;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:22px;padding:24px;box-sizing:border-box;margin:0;
+    background:radial-gradient(ellipse at 50% 42%,#1f3f86 0,#0f1d45 52%,#081028 100%);font-family:system-ui,-apple-system,"Segoe UI",sans-serif;
+    transition:opacity .45s cubic-bezier(.2,.7,.2,1),visibility 0s linear .45s}
+  #ccsLoad.gone{opacity:0;visibility:hidden;pointer-events:none}
+  #ccsLoad .ccsl-lg{display:block;width:min(320px,70vw);height:auto;opacity:0;transform:translateY(10px) scale(.96);animation:ccsLoadIn .7s cubic-bezier(.2,.7,.2,1) .05s forwards;filter:drop-shadow(0 8px 18px rgba(0,0,0,.45))}
+  #ccsLoad .ccsl-bar{width:min(240px,56vw);height:10px;border-radius:999px;background:rgba(255,255,255,.14);overflow:hidden;box-shadow:inset 0 0 0 2px rgba(0,0,0,.25)}
+  #ccsLoad .ccsl-bar i{display:block;height:100%;width:0;border-radius:999px;background:#ffd23f;animation:ccsLoadFill 2.4s cubic-bezier(.2,.7,.2,1) .2s forwards}
+  #ccsLoad.ready .ccsl-bar i{animation:none;width:100%;transition:width .3s cubic-bezier(.2,.7,.2,1)}
+  #ccsLoad .ccsl-gn{font-weight:800;font-size:16px;letter-spacing:.02em;line-height:1.3;color:#fff;text-align:center;opacity:0;animation:ccsLoadIn .6s cubic-bezier(.2,.7,.2,1) .25s forwards}
+  #ccsLoad .ccsl-gn small{display:block;font-weight:600;font-size:12px;letter-spacing:.12em;text-transform:uppercase;color:#9fb6e8;margin-bottom:4px}
+  @keyframes ccsLoadIn{to{opacity:1;transform:none}}
+  @keyframes ccsLoadFill{0%{width:0}100%{width:86%}}
+  @media (prefers-reduced-motion: reduce){ #ccsLoad .ccsl-lg,#ccsLoad .ccsl-gn{animation:none;opacity:1;transform:none} #ccsLoad .ccsl-bar i{animation:none;width:60%} #ccsLoad{transition:none} }
+</style>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@600;800&family=Nunito:wght@700;800;900&display=swap" rel="stylesheet">
+<script>window.STACK_VIEW = true;</script>
+<script type="importmap">
+{ "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js" } }
+</script>
+<script src="/games/game-sound.js"></script>
+<!--
+  Matching Suits: the shared table screen (owner's PRD and drafts, 2026-11-17; docs/superpowers/specs/2026-11-17-matching-suits-design.md).
+  This screen is the referee: it deals, keeps every hand, checks every move and sends each player their own cards.
+  Players join on a phone, tablet or computer at /games/matching-suits-player.html?room=CODE (Supabase Realtime broadcast,
+  channel "matchingsuits-CODE"), or add robots here.
+    player -> table: join {pid, name} | hi {pid} | reveal {pid} | drop {pid, rank} | pass {pid} | bye {pid}
+    table -> player: host | seat {pid, seat, name} | full {pid} | late {pid} | you {pid, ...their view}
+-->
+<style>
+  :root{ --ink:#1E2226; --sun:#FFD23F; --cream:#FFFBF3; --plum:#7A4A86; --red:#D7263D; --slate:#2B3445; }
+  html,body{margin:0;height:100%;overflow:hidden;background:#1a0b3a;font-family:Nunito,system-ui,sans-serif;color:var(--cream)}
+  canvas{display:block}
+  .ui{position:fixed;inset:0;pointer-events:none}
+  .ui button,.ui .live{pointer-events:auto}
+  .top{position:absolute;left:0;right:0;top:0;display:flex;align-items:center;gap:12px;padding:12px 18px}
+  .top img{height:42px}
+  .marq{font-family:"Baloo 2";font-weight:800;font-size:30px;color:var(--sun);padding:2px 18px;border-radius:14px;background:#3a0f5c;border:3px solid var(--sun);
+    box-shadow:0 0 0 4px #3a0f5c,0 0 18px rgba(255,210,63,.6);position:relative;text-shadow:0 2px 0 #8a5a00}
+  .marq i{position:absolute;width:7px;height:7px;border-radius:50%;background:#fff3b0;box-shadow:0 0 8px var(--sun);animation:bulb 1.2s steps(2) infinite}
+  @keyframes bulb{50%{background:#7a5a10;box-shadow:none}}
+  .sp{flex:1}
+  .pill{display:inline-flex;align-items:center;gap:8px;background:rgba(0,0,0,.45);border:1px solid rgba(255,255,255,.25);border-radius:999px;padding:6px 12px;font-weight:900;font-size:14px}
+  .pill b{font-family:"Baloo 2";font-size:18px;letter-spacing:.12em;color:var(--sun)}
+  .pill[hidden]{display:none}
+  .top .ccs-sound-btn{background:rgba(0,0,0,.45)!important;color:#fff;border-color:rgba(255,255,255,.35)!important;box-shadow:none!important}
+  .banner{position:absolute;left:50%;top:76px;transform:translateX(-50%);background:var(--sun);color:var(--ink);border:3px solid var(--ink);box-shadow:4px 4px 0 var(--ink);
+    border-radius:14px;padding:8px 18px;font-family:"Baloo 2";font-weight:800;font-size:clamp(16px,2vw,22px);white-space:nowrap;max-width:92vw;overflow:hidden;text-overflow:ellipsis}
+  .banner[hidden]{display:none}
+  .feed{position:absolute;right:16px;bottom:16px;width:270px;background:rgba(10,4,24,.8);border:1px solid rgba(255,255,255,.2);border-radius:14px;padding:10px 12px;font-size:13.5px;line-height:1.45}
+  .feed[hidden]{display:none}
+  .feed h4{margin:0 0 6px;font-size:11px;letter-spacing:.14em;text-transform:uppercase;color:var(--sun)}
+  .feed p{margin:0 0 5px}.feed p b{color:var(--sun)}
+  .chike{position:absolute;left:14px;bottom:12px;display:flex;align-items:flex-end;gap:8px;max-width:440px}
+  .chike img{width:118px;filter:drop-shadow(0 6px 10px rgba(0,0,0,.5))}
+  .chike .say{background:var(--cream);color:var(--ink);border:3px solid var(--ink);border-radius:16px 16px 16px 4px;padding:10px 13px;font-weight:800;font-size:16px;line-height:1.3;box-shadow:4px 4px 0 var(--ink);margin-bottom:58px}
+  /* players can close Chike's narration and bring it back (owner, 2026-11-19) */
+  .chike .say{position:relative;padding-right:34px}
+  .chikex{position:absolute;top:6px;right:6px;width:24px;height:24px;border-radius:50%;border:2px solid var(--ink);background:#fff;color:var(--ink);display:grid;place-items:center;cursor:pointer;padding:0}
+  .chikex svg{width:12px;height:12px;stroke:currentColor;stroke-width:3.5;fill:none;stroke-linecap:round}
+  .chikex:hover{background:var(--sun)}
+  .chikeback{position:absolute;left:14px;bottom:12px;background:var(--cream);color:var(--ink);border:3px solid var(--ink);border-radius:999px;padding:6px 14px;font:800 13px inherit;font-family:inherit;box-shadow:3px 3px 0 var(--ink);cursor:pointer}
+  .chikeback:hover{background:var(--sun)}
+  .ui.tray-on .chikeback{bottom:186px}
+  .chike[hidden],.chikeback[hidden]{display:none}
+  .chike .say small{display:block;color:var(--plum);font-size:11px;letter-spacing:.12em;text-transform:uppercase;margin-bottom:2px}
+  .tag{position:absolute;transform:translate(-50%,-50%);font-weight:900;font-size:14px;white-space:nowrap}
+  .cnt{background:rgba(0,0,0,.55);color:#fff;border-radius:999px;padding:1px 9px}
+  .cnt.done{background:var(--sun);color:var(--ink)}
+  .cnt.pilecnt{font-size:15px;padding:3px 12px}
+  .cnt.pilecnt b{color:var(--sun);margin-left:3px}
+  .seat{display:flex;flex-direction:column;align-items:center;gap:3px}
+  .seat .nm{background:var(--ink);color:#fff;border-radius:999px;padding:3px 11px;border:2px solid transparent}
+  .seat .ct{font-size:12px;background:rgba(0,0,0,.5);border-radius:999px;padding:1px 9px}
+  .seat.turn .nm{background:var(--sun);color:var(--ink);box-shadow:0 0 18px var(--sun)}
+  .seat.away .nm{opacity:.6}
+  .seat.open .nm{background:rgba(0,0,0,.35);border:2px dashed rgba(255,255,255,.5)}
+
+  .panel{position:absolute;background:var(--cream);color:var(--ink);border:3px solid var(--ink);border-radius:18px;box-shadow:6px 6px 0 var(--ink);padding:16px}
+  .panel[hidden]{display:none}
+  .lobby{right:24px;top:84px;width:310px;text-align:center}
+  .lobby h3{margin:0 0 2px;font-family:"Baloo 2";font-size:21px}
+  .lobby .code{font-family:"Baloo 2";font-weight:800;font-size:48px;letter-spacing:.18em;color:var(--plum);line-height:1.05}
+  .lobby .qr{width:156px;height:156px;margin:8px auto;border:3px solid var(--ink);border-radius:10px;padding:6px;background:#fff;display:grid;place-items:center;font-size:12px;font-weight:800;color:#556}
+  .lobby .qr svg{width:100%;height:100%}
+  .lobby p{margin:6px 0 0;font-size:13px;font-weight:700;color:#4b5563;line-height:1.4}
+  .lobby p b{color:var(--ink)}
+  .lobby .row{display:flex;gap:8px;justify-content:center;margin-top:12px;flex-wrap:wrap}
+  .btn{font:900 16px Nunito;border:3px solid var(--ink);border-radius:999px;padding:10px 18px;box-shadow:3px 3px 0 var(--ink);cursor:pointer;color:var(--ink);background:var(--cream)}
+  .btn.sun{background:var(--sun)}
+  .btn:disabled{opacity:.45;cursor:default}
+  .btn:focus-visible{outline:3px solid var(--plum);outline-offset:3px}
+
+  .race{position:absolute;left:50%;top:45%;transform:translate(-50%,-50%);display:flex;gap:40px;justify-content:center;background:rgba(18,6,40,.78);border:2px solid rgba(255,210,63,.5);border-radius:22px;padding:22px 30px 18px;box-shadow:0 20px 50px rgba(0,0,0,.45)}
+  .race[hidden]{display:none}
+  .race .who{display:flex;flex-direction:column;align-items:center;gap:10px;transition:transform .5s cubic-bezier(.2,.7,.2,1)}
+  .race .who.win{transform:translateY(-14px) scale(1.08)}
+  .race .who.win .hc{box-shadow:0 0 0 5px var(--sun),0 0 40px var(--sun)}
+  .race .tg{font-family:"Baloo 2";font-weight:800;color:var(--sun);font-size:18px;min-height:26px;text-shadow:0 2px 6px rgba(0,0,0,.6)}
+  .race .nm{background:var(--ink);color:#fff;border-radius:999px;padding:4px 12px;font-weight:900}
+  .hc{width:96px;height:136px;border-radius:12px;border:3px solid var(--ink);background:var(--cream);color:var(--red);display:flex;flex-direction:column;justify-content:space-between;padding:6px 8px;box-sizing:border-box;font-family:"Baloo 2";font-weight:800;font-size:30px;line-height:1;box-shadow:0 4px 0 rgba(0,0,0,.35)}
+  .hc.slate{color:var(--slate)}
+  .hc svg{width:42px;height:42px;align-self:center;fill:currentColor}
+  .hc .b{align-self:flex-end;transform:rotate(180deg)}
+  .hc.back{background:repeating-linear-gradient(45deg,#2a4fae 0 8px,#3b63c7 8px 16px);position:relative}
+  .hc.back:after{content:"";position:absolute;inset:12px;border:2px solid rgba(255,255,255,.6);border-radius:8px;background:url(/assets/brand/logo.webp) center/80% no-repeat}
+  .hc.none{background:rgba(255,255,255,.12);border-style:dashed;border-color:rgba(255,255,255,.5);color:#fff;font-size:16px;display:grid;place-items:center;text-align:center}
+
+  .podium{position:absolute;left:58%;bottom:16%;transform:translateX(-50%);display:flex;align-items:flex-end;gap:14px}
+  .podium[hidden]{display:none}
+  .podium .p{width:150px;text-align:center}
+  .podium .blk{border:3px solid var(--ink);border-radius:12px 12px 0 0;box-shadow:4px 0 0 var(--ink);display:grid;place-items:center;font-family:"Baloo 2";font-weight:800;font-size:42px;color:var(--ink)}
+  .podium .nm{font-weight:900;font-size:17px;margin-bottom:4px}
+  .podium small{display:block;font-weight:800;color:#e3d6ff;margin-bottom:6px}
+  .again{position:absolute;left:50%;top:136px;transform:translateX(-50%);display:flex;gap:10px}
+  .again[hidden]{display:none}
+  .confetti i{position:absolute;width:9px;height:14px;top:-20px;animation:fall 4s linear infinite}
+  @keyframes fall{to{transform:translateY(110vh) rotate(540deg)}}
+  .err{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);max-width:420px;text-align:center}
+  /* playing on this screen: the lobby button and the card tray (owner, 2026-11-17; draft docs/mockups/matching-suits-play-here-draft.html) */
+  .ui input{pointer-events:auto}
+  .btn.wide{width:100%;margin-top:12px}
+  .btn[hidden]{display:none}
+  .here{display:flex;gap:8px;margin-top:10px}
+  .here[hidden]{display:none}
+  .here input{flex:1;min-width:0;font:800 15px Nunito;color:var(--ink);background:#fff;border:3px solid var(--ink);border-radius:999px;padding:8px 12px}
+  .here input:focus{outline:3px solid var(--plum);outline-offset:2px}
+  .tray{position:absolute;left:50%;bottom:14px;transform:translateX(-50%);width:min(880px,96vw);box-sizing:border-box;pointer-events:auto;background:rgba(18,8,42,.88);
+    border:2px solid rgba(255,210,63,.65);border-radius:20px;padding:10px 16px 14px;box-shadow:0 14px 40px rgba(0,0,0,.45);transition:opacity .35s cubic-bezier(.2,.7,.2,1)}
+  .tray[hidden]{display:none}
+  .tray.wait{opacity:.62}
+  .tray .lbl{display:flex;gap:12px;font:900 12px Nunito;letter-spacing:.08em;text-transform:uppercase;color:#d9ccff;margin-bottom:8px}
+  .tray .lbl .nt{flex:1;text-align:center;color:var(--sun);letter-spacing:.04em}
+  .trow{display:flex;align-items:center;gap:16px}
+  .twrap{flex:1;position:relative;min-height:100px;display:flex;align-items:flex-end;justify-content:center}
+  .thand{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;padding-top:12px}
+  .tc{width:62px;height:88px;border-radius:10px;background:var(--cream);border:3px solid var(--ink);color:var(--slate);display:flex;flex-direction:column;justify-content:space-between;
+    padding:3px 5px;font-family:"Baloo 2";font-weight:800;line-height:1;box-shadow:0 3px 0 rgba(0,0,0,.4);cursor:pointer;transition:transform .25s cubic-bezier(.2,.7,.2,1),filter .25s}
+  .tc.red{color:var(--red)}
+  .tc .r{font-size:20px;text-align:left}.tc .r.b{align-self:flex-end;transform:rotate(180deg)}
+  .tc svg{width:26px;height:26px;align-self:center;fill:currentColor}
+  .tc.sel{transform:translateY(-10px);box-shadow:0 0 0 4px var(--sun),0 0 20px var(--sun)}
+  .tc.off{filter:grayscale(.85) brightness(.7);cursor:default}
+  .tc.idle{cursor:default}
+  .tc:focus-visible{outline:3px solid var(--sun);outline-offset:3px}
+  .tcover{position:absolute;inset:0;border-radius:14px;border:2px dashed rgba(255,255,255,.55);background:repeating-linear-gradient(45deg,#24408f 0 10px,#2d4ea8 10px 20px);
+    color:#fff;font:900 18px Nunito;cursor:pointer;text-shadow:0 2px 4px rgba(0,0,0,.5)}
+  .tcover[hidden]{display:none}
+  .tcover:focus-visible{outline:3px solid var(--sun);outline-offset:3px}
+  .tacts{display:flex;flex-direction:column;gap:6px;width:210px}
+  .tb{font:900 15px Nunito;border:3px solid var(--ink);border-radius:14px;padding:8px 10px;background:var(--sun);color:var(--ink);box-shadow:3px 3px 0 var(--ink);cursor:pointer}
+  .tb.ghost{background:var(--cream)}
+  .tb.dash{background:transparent;color:var(--cream);border:2px dashed rgba(255,255,255,.5);box-shadow:none;font-size:13px}
+  .tb:disabled{opacity:.45;cursor:default;box-shadow:none}
+  .tb[hidden]{display:none}
+  .tb:focus-visible{outline:3px solid var(--sun);outline-offset:3px}
+  .ui.tray-on .chike{bottom:186px}
+  /* Your cards and What just happened sit side by side on the bottom row, the pair centred (owner, 2026-11-21) */
+  @media (min-width: 761px){
+    .ui.tray-on .tray{left:max(16px, calc((100vw - 1166px) / 2));transform:none;width:min(880px, calc(100vw - 318px))}
+    .ui.tray-on .feed{bottom:14px;right:max(16px, calc((100vw - 1166px) / 2));box-sizing:border-box;min-height:152px;max-height:170px;overflow:auto}
+  }
+  @media (prefers-reduced-motion: reduce){ .marq i,.confetti i{animation:none} .race .who{transition:none} .tc,.tray{transition:none} }
+  /* a short screen (a phone held sideways, owner 2026-11-30): a slim tray with smaller cards on one row, so the table has
+     room above it; the banner says what is happening, and Chike and What just happened step aside while the tray is up */
+  @media (max-height: 500px){
+    .top{padding:6px 10px} .marq{font-size:17px}
+    .tray{bottom:6px;padding:6px 10px 8px;border-radius:12px;width:min(880px,98vw)}
+    .tray .lbl{margin-bottom:2px;font-size:11px}
+    .twrap{min-height:0}
+    .thand{flex-wrap:nowrap;gap:5px;padding-top:8px}
+    .tc{width:42px;height:60px;border-width:2px;border-radius:8px;padding:2px 4px}
+    .tc .r{font-size:15px} .tc svg{width:18px;height:18px}
+    .tc.sel{transform:translateY(-6px)}
+    .tacts{width:176px;gap:4px} .tb{font-size:13px;padding:5px 8px;border-radius:10px} .tb.dash{font-size:11px;padding:4px 6px}
+    .ui.tray-on .feed, .ui.tray-on .chike, .ui.tray-on .chikeback, .ui.tray-on .banner{display:none}
+    .tag.cnt.zero{display:none}   /* only the stacks with cards show a count */   /* the tray's own line says whose turn it is */
+  }
+  /* a phone held upright with the tray up (owner, 2026-11-30: "very busy"): only the table, the banner and your cards */
+  @media (max-width: 760px){ .ui.tray-on .feed, .ui.tray-on .chike, .ui.tray-on .chikeback{display:none} .tray-on .tag.cnt.zero{display:none} }
+  /* on a phone, the button back to the simple card view */
+  .top .cardsonly{color:#fff;cursor:pointer;font:900 13px Nunito;background:rgba(0,0,0,.45);border:2px solid rgba(255,255,255,.35)}
+  .top .cardsonly:focus-visible{outline:3px solid var(--sun);outline-offset:2px}
+  /* phones (owner, 2026-11-27): the whole title fits, and the join panel is a compact card along the bottom, the code and
+     its words beside the QR, so the table and its seats show above it; Chike's tip waits while it is up */
+  @media (max-width: 760px){
+    .top{padding:10px 12px;gap:8px} .marq{font-size:19px;padding:0 10px;white-space:nowrap;border-width:2px} .pill{padding:4px 9px;font-size:12px;gap:5px} .pill b{font-size:15px}
+    .lobby{left:10px;right:10px;top:auto;bottom:10px;width:auto;transform:none;padding:12px;display:grid;grid-template-columns:104px 1fr;column-gap:12px;row-gap:8px;text-align:left;align-items:center;max-height:calc(100% - 140px);overflow:auto}
+    .lobby h3{grid-column:2;font-size:18px;margin:0}
+    .lobby .code{grid-column:2;font-size:32px;letter-spacing:.14em}
+    .lobby .qr{grid-column:1;grid-row:1 / span 3;width:104px;height:104px;margin:0;padding:4px;box-sizing:border-box}
+    .lobby p{grid-column:2;margin:0;font-size:12px}
+    .lobby #bHere,.lobby .here,.lobby .row{grid-column:1 / -1;margin:0}
+    .lobby .btn{font-size:15px;padding:8px 14px}
+    .lobby .row{display:grid;grid-template-columns:3fr 2fr;gap:8px}
+    .lobby .row .btn{padding:8px 6px;font-size:14px;white-space:nowrap}
+    body:has(#lobby:not([hidden])) .chike, body:has(#lobby:not([hidden])) .chikeback{display:none}
+  }
+  @media (max-width: 760px){ .chike img{width:80px} .chike .say{font-size:13px;margin-bottom:34px} .feed{display:none} .race{gap:12px} .hc{width:64px;height:92px;font-size:20px} .hc svg{width:28px;height:28px}
+    .tc{width:44px;height:64px}.tc .r{font-size:15px}.tc svg{width:18px;height:18px} .tacts{width:128px} .tb{font-size:13px;padding:6px} .tb.dash{font-size:11px} .twrap{min-height:76px} }
+</style>
+</head>
+<body>
+<div id="ccsLoad" role="status" aria-live="polite" data-name="Stack &#39;Em Up!"><img class="ccsl-lg" src="/assets/brand/logo.webp" alt="Chike's Creative Space"><div class="ccsl-bar"><i></i></div><div class="ccsl-gn"><small>Loading</small><b></b></div></div>
+<script id="ccsLoadJs">(function(){ var el = document.getElementById("ccsLoad"); if (!el) return; var t0 = Date.now(), gone = false, hold = 1000, snd = null; var b = el.querySelector(".ccsl-gn b"); if (b) b.textContent = el.getAttribute("data-name") || "";
+  /* the logo sound (owner's pick 1A, 2026-11-17): played a bit faster; quiet when sound is off on the site or the browser blocks it */
+  var on = true; try { on = localStorage.getItem("ccs-sound") !== "off"; } catch (e) { /* a sealed frame can't read the site's setting */ }
+  if (on){ try { snd = new Audio("/assets/games/loader/logo-intro.mp3"); snd.volume = 0.7; snd.playbackRate = 1.5; var p = snd.play(); if (p && p.then) p.then(function(){ hold = 1600; }, function(){ snd = null; }); } catch (e) { snd = null; } }
+  function fade(){ var a = snd; if (!a) return; var t = setInterval(function(){ a.volume = Math.max(0, a.volume - 0.07); if (a.volume <= 0){ clearInterval(t); a.pause(); } }, 90); }
+  function hide(){ if (gone) return; gone = true; el.className = "ready"; setTimeout(function(){ el.className = "ready gone"; fade(); setTimeout(function(){ if (el.parentNode) el.parentNode.removeChild(el); }, 500); }, 320); }
+  function done(){ setTimeout(function(){ setTimeout(hide, Math.max(0, hold - (Date.now() - t0))); }, 60); }
+  if (document.readyState === "complete") done(); else window.addEventListener("load", done);
+  setTimeout(function(){ hide(); }, 9000); })();</script>
+<div class="ui">
+  <div class="top"><!-- no logo here: the site's bar above the game already shows it (owner, 2026-11-17) --><span class="marq" id="marq">Stack 'Em Up!</span><span class="sp"></span><span class="pill">Room <b id="roomTop">----</b></span><span id="soundSlot" class="live"></span></div>
+  <div class="banner" id="banner" hidden></div>
+  <div class="feed" id="feedBox" hidden><h4>What just happened</h4><div id="feed"></div></div>
+  <div class="panel lobby" id="lobby">
+    <h3>Join the game</h3>
+    <div class="code" id="roomCode">----</div>
+    <div class="qr" id="qr">Getting a room ready</div>
+    <p>Scan with a phone or tablet, or go to <b id="joinUrl">chikescreativespace.com/join</b> on another computer and type the code.</p>
+    <button class="btn sun wide" id="bHere" type="button">+ Play on this screen</button>
+    <div class="here" id="hereForm" hidden><input id="hereName" maxlength="16" autocomplete="off" spellcheck="false" placeholder="Your name, or leave it empty" aria-label="Your name"><button class="btn sun" id="bHereGo" type="button">Sit down</button></div>
+    <div class="row"><button class="btn" id="bBot" type="button">+ Add a computer player</button><button class="btn sun" id="bStart" type="button" disabled>Start the game</button></div>
+  </div>
+  <!-- the cards of whoever plays on this screen -->
+  <div class="tray" id="tray" hidden>
+    <div class="lbl"><span id="trayName"></span><span class="nt" id="trayNote"></span><span id="trayPile"></span></div>
+    <div class="trow">
+      <div class="twrap"><div class="thand" id="trayHand" role="group" aria-label="Your cards"></div><button class="tcover" id="tCover" type="button" hidden>Tap to see your cards</button></div>
+      <div class="tacts">
+        <button class="tb" id="tReveal" type="button" hidden>Pick a heart first</button>
+        <button class="tb dash" id="tNewHand" type="button" hidden>Get 5 new cards (free, once)</button>
+        <button class="tb" id="tDrop" type="button">Drop</button>
+        <button class="tb dash" id="tShuffle" type="button">Shuffle in my cards for new ones (once a game)</button>
+      </div>
+    </div>
+  </div>
+  <div class="podium" id="podium" hidden></div>
+  <div class="again" id="again" hidden><button class="btn sun" id="bAgain" type="button">Play again</button><button class="btn" id="bNewRoom" type="button">New players</button></div>
+  <div class="confetti" id="confetti"></div>
+  <div class="chike" id="chike"><img id="chikeImg" src="/assets/characters/chike-pose-wave.png" alt="Chike"><div class="say" aria-live="polite"><button class="chikex" id="chikeClose" type="button" aria-label="Hide Chike's tips"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button><small>Chike</small><span id="chikeSay">Getting the table ready...</span></div></div>
+  <button class="chikeback" id="chikeBack" type="button" hidden>Show Chike</button>
+  <div id="tags"></div>
+</div>
+<script>
+/* BEGIN pure */
+const RANKS = ["A","2","3","4","5","6","7","8","9","10","J","Q","K"];
+const SUIT_ORDER = { s: 4, h: 3, d: 2, c: 1 };
+const rankOf = (c) => c.slice(0, -1);
+const suitOf = (c) => c.slice(-1);
+const rankValue = (r) => RANKS.indexOf(r) + 1;
+function newDeck(){ const d = []; for (const s of ["s", "h", "d", "c"]) for (const r of RANKS) d.push(r + s); return d; }
+/* a small repeatable random number maker (xorshift), so tests can replay a game */
+function seeded(n){ let x = (Math.imul(n | 0, 2654435761) >>> 0) || 1; return () => { x ^= x << 13; x >>>= 0; x ^= x >>> 17; x ^= x << 5; x >>>= 0; return x / 4294967296; }; }
+/* the real games shuffle and deal from the browser's crypto source (owner, 2026-11-24: "absolute random cards"), not
+   Math.random, which is predictable and can't reach most of the possible orders of a 52-card deck: 53 random bits, in [0, 1) */
+function secureRandom(){ const u = crypto.getRandomValues(new Uint32Array(2)); return ((u[0] >>> 5) * 67108864 + (u[1] >>> 6)) / 9007199254740992; }
+/* the riffle shuffle's picture (owner's pick, 2026-11-17): cards fall one at a time from the bottom of each half,
+   alternating, into one stack */
+function riffle(left, right){ const out = []; for (let k = 0; k < Math.max(left.length, right.length); k++){ if (k < left.length) out.push(left[k]); if (k < right.length) out.push(right[k]); } return out; }
+function shuffle(a, rand){ for (let i = a.length - 1; i > 0; i--){ const j = Math.floor(rand() * (i + 1)); const t = a[i]; a[i] = a[j]; a[j] = t; } return a; }
+function deal(n, rand){ const d = shuffle(newDeck(), rand), hands = []; for (let i = 0; i < n; i++) hands.push(d.splice(0, 5)); return { hands, pile: d }; }
+function highestHeart(hand){ let best = null; hand.forEach(c => { if (suitOf(c) === "h" && (!best || rankValue(rankOf(c)) > rankValue(rankOf(best)))) best = c; }); return best; }
+/* the Heart Race: the highest heart goes first; with no hearts at all, the highest card (spades, hearts, diamonds, clubs) */
+function firstPlayer(hands){
+  let best = -1, who = 0;
+  hands.forEach((h, i) => { const c = highestHeart(h); if (c && rankValue(rankOf(c)) > best){ best = rankValue(rankOf(c)); who = i; } });
+  if (best >= 0) return who;
+  hands.forEach((h, i) => h.forEach(c => { const v = rankValue(rankOf(c)) * 10 + SUIT_ORDER[suitOf(c)]; if (v > best){ best = v; who = i; } }));
+  return who;
+}
+/* each player picks which heart to put down (owner, 2026-11-18); a pick that isn't a heart in their hand, or no pick
+   (a computer player), puts down their highest heart */
+function pickedHeart(hand, pick){ return pick && suitOf(pick) === "h" && hand.includes(pick) ? pick : highestHeart(hand); }
+/* the highest heart put down goes first; with no hearts anywhere, the highest card (spades, hearts, diamonds, clubs) */
+function raceFirst(s, picks){ return firstPlayer(s.players.map((p, i) => { const h = pickedHeart(p.hand, (picks || {})[i]); return h ? [h] : p.hand; })); }
+/* one free new hand in the Heart Race (owner, 2026-11-18: "1 free shuffle so they can get another set of cards before
+   playing"): your 5 cards go back into the deck, it's shuffled, and you take 5 new ones */
+function canNewHand(s, p){ return s.phase === "race" && !s.players[p].redealt && s.pile.length >= 5; }
+function newHand(s, p, rand){
+  if (!canNewHand(s, p)) return false;
+  const pl = s.players[p], n = pl.hand.length;
+  s.pile.push(...pl.hand); shuffle(s.pile, rand);
+  pl.hand = s.pile.splice(s.pile.length - n, n);
+  pl.redealt = true;
+  return true;
+}
+/* after the Heart Race, every player's picked heart stays on the table, on its slot, and each player who put one down
+   draws a card (owner, 2026-11-17: "all of the hearts should remain on the table. Then each player draws another card") */
+function placeHearts(s, picks){
+  const out = [];
+  s.players.forEach((p, i) => {
+    const h = pickedHeart(p.hand, (picks || {})[i]); if (!h) return;
+    p.hand = p.hand.filter(c => c !== h);
+    s.slots[rankOf(h)] += 1;
+    const drew = s.pile.length ? s.pile.pop() : null;
+    if (drew) p.hand.push(drew);
+    out.push({ p: i, card: h, drew });
+  });
+  return out;
+}
+function startGame(players, rand){
+  const { hands, pile } = deal(players.length, rand), first = firstPlayer(hands);
+  return { phase: "race", players: players.map((p, i) => Object.assign({}, p, { hand: hands[i] })), pile,
+    slots: Object.fromEntries(RANKS.map(r => [r, 0])), done: {}, turn: first, first, active: null, lastDropper: null, winner: null };
+}
+/* match the table (owner, 2026-11-17, replacing "follow the last rank or pass", which made half of all turns a pass):
+   drop any rank you hold that is already on the table; if nothing you hold matches, start a new rank with any card.
+   Nobody ever passes. */
+function onTable(s){ return RANKS.filter(r => s.slots[r] > 0 && !s.done[r]); }
+function legalRanks(s, p){
+  if (s.phase !== "play" || s.turn !== p) return [];
+  const held = RANKS.filter(r => s.players[p].hand.some(c => rankOf(c) === r) && !s.done[r]);
+  const match = held.filter(r => s.slots[r] > 0);
+  return match.length ? match : held;
+}
+/* true when nothing in the hand matches the table, so this turn starts a new rank */
+function startsNew(s, p){ const l = legalRanks(s, p); return l.length > 0 && !l.some(r => s.slots[r] > 0); }
+/* each player may reshuffle the draw deck once a game, on their turn, before they move (owner, 2026-11-17) */
+function canShuffle(s, p){ return s.phase === "play" && s.turn === p && !s.players[p].shuffled && s.pile.length >= 2; }
+/* any person at the table (not a computer player) can restart in the Heart Race, or play again after a game, but no one
+   can restart while the game is in play (owner, 2026-11-18) */
+function canRestart(phase, seat){ return !!seat && !seat.bot && ["race", "over"].includes(phase); }
+/* the shuffle also gives you a new random hand (owner, 2026-11-19): your cards go into the deck, it's shuffled, and you
+   take the same number of new cards off the top. The deck keeps its size. */
+function reshuffle(s, p, rand){
+  if (!canShuffle(s, p)) return false;
+  const pl = s.players[p], n = pl.hand.length;
+  s.pile.push(...pl.hand); shuffle(s.pile, rand);
+  pl.hand = s.pile.splice(s.pile.length - n, n);
+  pl.shuffled = true;
+  return true;
+}
+/* there is always something to drop, so there is no passing any more */
+function canPass(_s, _p){ return false; }
+/* drop ALL your cards of a rank, then draw one card if the pile has any; the 4th card of a rank flips the stack and
+   gives a bonus turn, with no card drawn (owner, 2026-11-18: flipping a set does not draw from the deck) */
+function drop(s, p, rank){
+  if (!legalRanks(s, p).includes(rank)) return false;
+  const pl = s.players[p], cards = pl.hand.filter(c => rankOf(c) === rank);
+  pl.hand = pl.hand.filter(c => rankOf(c) !== rank);
+  s.slots[rank] += cards.length;
+  const drew = s.slots[rank] < 4 && s.pile.length ? s.pile.pop() : null;
+  if (drew) pl.hand.push(drew);
+  s.lastDropper = p; s.active = null;
+  const ev = { t: "drop", p, rank, cards, drew, complete: false, win: false, started: cards.length === s.slots[rank] };
+  if (s.slots[rank] >= 4){ s.done[rank] = true; ev.complete = true; }
+  else s.turn = (p + 1) % s.players.length;
+  if (!pl.hand.length){ s.phase = "over"; s.winner = p; ev.win = true; }
+  return ev;
+}
+/* kept so an old message can't break anything: canPass is always false now */
+function pass(s, p){
+  if (!canPass(s, p)) return false;
+  s.turn = (p + 1) % s.players.length;
+  const broke = s.turn === s.lastDropper;
+  if (broke) s.active = null;
+  return { t: "pass", p, broke };
+}
+/* a robot: finishes a stack if it can, or else drops its biggest group (the higher rank on a tie) */
+function botMove(s, p){
+  const legal = legalRanks(s, p);
+  if (!legal.length) return { t: "pass" };
+  const held = s.players[p].hand.map(rankOf), count = (r) => held.filter(x => x === r).length;
+  const finish = legal.filter(r => s.slots[r] + count(r) >= 4);
+  if (finish.length) return { t: "drop", rank: finish[0] };
+  let best = legal[0];
+  legal.forEach(r => { if (count(r) > count(best) || (count(r) === count(best) && rankValue(r) > rankValue(best))) best = r; });
+  return { t: "drop", rank: best };
+}
+function standings(s){
+  return s.players.map((p, i) => ({ id: p.id, name: p.name, left: p.hand.length, i }))
+    .sort((a, b) => (a.i === s.winner ? -1 : b.i === s.winner ? 1 : a.left - b.left || a.i - b.i));
+}
+const CODE_LETTERS = "ABCDEFGHJKLMNPQRSTUVWXYZ";
+function roomCode(rand){ let c = ""; for (let i = 0; i < 4; i++) c += CODE_LETTERS[Math.floor(rand() * CODE_LETTERS.length)]; return c; }
+function playerName(name, seat){ const n = String(name || "").replace(/\s+/g, " ").trim().slice(0, 16).trim(); return n || "Player " + (seat + 1); }   /* no name: Player 1, Player 2... (owner, 2026-11-17) */
+/* a face-down card turned by r shows the top of its logo toward (-sin r, -cos r). The screen's camera sits at the front
+   (+z), so a card whose logo would point at the camera is turned half round instead: same spot on the felt, logo the
+   right way up (owner, 2026-11-19: "the logo on the back of the cards are upside down") */
+function uprightTurn(r){ if (Math.cos(r) < 0) r += Math.PI; while (r > Math.PI) r -= 2 * Math.PI; while (r <= -Math.PI) r += 2 * Math.PI; return r; }
+/* END pure */
+</script>
+<script type="module">
+import * as THREE from "three";
+const $ = (id) => document.getElementById(id);
+const sfx = (name, opts) => { if (window.CCSSound) CCSSound.play(name, opts); };
+/* VIEW: this file running on a player's phone as a picture of the table (owner, 2026-11-30: "When I hit join the table
+   ... I need to see the table on my mobile device", "can the game look the same as the main game table"). The phone
+   page (games/matching-suits-player.html) shows games/matching-suits-view.html, a copy of this file without the room
+   code, and passes it the table's moves; it replays them with the same code, so it looks and moves the same. */
+const VIEW = window.STACK_VIEW === true;
+if (window.CCSSound) $("soundSlot").appendChild(CCSSound.button({ compact: true }));
+const NAMES = { A: "Aces", J: "Jacks", Q: "Queens", K: "Kings" };
+const plural = (r) => NAMES[r] || r + "s";
+const ONE = { A: "Ace", J: "Jack", Q: "Queen", K: "King" };
+const cardName = (r) => ONE[r] || r;
+/* computer players are Chike and friends, picked at random (owner, 2026-11-17: "randomize the character's names") */
+const CHARACTERS = ["Chike", "Zech", "Yuna", "Kiyah", "Mateo", "Corey", "Averi", "Stacey"];
+function computerName(seats, rand){
+  const taken = new Set(seats.map(s => String(s.name).toLowerCase()));
+  const free = CHARACTERS.filter(n => !taken.has(n.toLowerCase()));
+  return free.length ? free[Math.floor(rand() * free.length)] : "Player " + (seats.length + 1);
+}
+const SEAT_COLORS = ["#FFD23F", "#8FE3F0", "#C9B6E4", "#B8E3A8"];
+
+/* ===================== the 3D table (from docs/mockups/matching-suits-3d-draft.html) ===================== */
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setPixelRatio(Math.min(2, devicePixelRatio));
+renderer.setSize(innerWidth, innerHeight);
+renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.05;
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+document.body.prepend(renderer.domElement);
+const scene = new THREE.Scene();
+scene.background = new THREE.Color("#1a0b3a");
+scene.fog = new THREE.Fog("#1a0b3a", 16, 34);
+const camera = new THREE.PerspectiveCamera(42, innerWidth / innerHeight, 0.1, 100);
+const LOOK = new THREE.Vector3(0, 1, 0.5);
+/* framing (owner, 2026-11-26: "fix the Stack 'Em Up! lobby overlap on TV screens"): while the join panel sits on the
+   right, the table is framed in the space left of it, shifted over and zoomed out only as far as it needs, so no seat
+   hides under the panel on a 1280x720 TV browser. A wide screen with room to spare looks the same as before, and once
+   the game starts the panel is gone and the view is the full width again. */
+/* how far back the camera sits (1 = as designed); a phone's lobby moves it back so the whole table fits */
+let CAM_K = 1;
+function placeCamera(){ camera.position.set(LOOK.x * (1 - CAM_K), LOOK.y + (8.2 - LOOK.y) * CAM_K, LOOK.z + (8.6 - LOOK.z) * CAM_K); camera.lookAt(LOOK); scene.fog.near = 16 * CAM_K; scene.fog.far = 34 * CAM_K; }
+function fitCamera(){
+  CAM_K = 1;
+  const narrow = innerWidth / innerHeight < 1.2, base = narrow ? 58 : 42;
+  camera.aspect = innerWidth / innerHeight; camera.fov = base; camera.clearViewOffset();
+  /* on a phone (owner, 2026-11-27: "fix the Stack 'Em Up! lobby on phones") the join panel is a card along the bottom,
+     so the table is framed in the space above it, under the title bar, the same way */
+  let side = 0, below = 0;
+  try {
+    const tray = $("tray"), low = (innerHeight < 700 || innerWidth <= 760) && G.phase !== "lobby" && tray && !tray.hidden;   /* a phone: the table sits above the tray */
+    const lob = G.phase === "lobby" ? $("lobby") : low ? tray : null;
+    if (lob && !lob.hidden){
+      const r = lob.getBoundingClientRect();
+      if (innerWidth > 760 && !low) side = Math.max(0, innerWidth - r.left + 20);
+      else below = Math.max(0, innerHeight - r.top + 12);
+    }
+  } catch (_e) { side = below = 0; }   /* still loading: G and the panel aren't there yet */
+  if (!side && !below){ camera.updateProjectionMatrix(); return; }
+  placeCamera(); camera.updateMatrixWorld();
+  const pts = [[-TW, 0], [TW, 0], [0, -TD], [0, TD]].concat(SEAT_SPOTS[4].map(s => [s[0], s[1]])).map(([x, z]) => new THREE.Vector3(x, TY + .5, z));
+  const top = below ? 60 : 0, padX = below ? 46 : 80, padY = 28;
+  const right = innerWidth - side - padX, bottom = innerHeight - below - padY, v = new THREE.Vector3();
+  /* beside the panel the view widens a little; above the phone's card the camera moves back instead (a tall, narrow
+     screen would need a fisheye-wide view to fit the table side to side) */
+  for (let step = 0; step <= 60; step++){
+    if (below){ CAM_K = 1 + step * .05; placeCamera(); camera.updateMatrixWorld(); }
+    else camera.fov = base + step;
+    camera.setViewOffset(innerWidth, innerHeight, side / 2, below ? (below - top) / 2 : 0, innerWidth, innerHeight);
+    let lo = 1e9, hi = -1e9, up = 1e9, dn = -1e9;
+    for (const p of pts){
+      v.copy(p).project(camera);
+      const x = (v.x + 1) / 2 * innerWidth, y = (1 - v.y) / 2 * innerHeight;
+      lo = Math.min(lo, x); hi = Math.max(hi, x); up = Math.min(up, y); dn = Math.max(dn, y);
+    }
+    if (lo >= padX && hi <= right && (!below || (up >= top + padY && dn <= bottom))) break;
+  }
+}
+fitCamera();
+addEventListener("resize", () => { renderer.setSize(innerWidth, innerHeight); fitCamera(); });
+
+function canvasTex(w, h, draw, repeat){
+  const c = document.createElement("canvas"); c.width = w; c.height = h; draw(c.getContext("2d"), w, h);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8;
+  if (repeat){ t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(repeat[0], repeat[1]); }
+  return t;
+}
+const rnd = (a, b) => a + Math.random() * (b - a);
+const feltTex = canvasTex(512, 512, (g, w, h) => {
+  g.fillStyle = "#0f8f86"; g.fillRect(0, 0, w, h);
+  for (let i = 0; i < 26000; i++){ g.fillStyle = Math.random() < .5 ? "rgba(255,255,255,.035)" : "rgba(0,0,0,.05)"; g.fillRect(rnd(0, w), rnd(0, h), 1.4, 1.4); }
+}, [6, 6]);
+const woodTex = canvasTex(512, 128, (g, w, h) => {
+  const gr = g.createLinearGradient(0, 0, 0, h); gr.addColorStop(0, "#7a3f1d"); gr.addColorStop(.5, "#a2582a"); gr.addColorStop(1, "#6a3418"); g.fillStyle = gr; g.fillRect(0, 0, w, h);
+  for (let i = 0; i < 60; i++){ g.strokeStyle = "rgba(40,15,5," + rnd(.08, .25) + ")"; g.lineWidth = rnd(.6, 2); g.beginPath(); const y = rnd(0, h); g.moveTo(0, y); for (let x = 0; x <= w; x += 32) g.lineTo(x, y + Math.sin(x / rnd(40, 90)) * rnd(1, 5)); g.stroke(); }
+}, [8, 1]);
+const SUITS = {
+  h: "M12 21s-7.5-4.6-9.6-9.2C.7 8 3 4 6.8 4c2.2 0 3.6 1.2 5.2 3 1.6-1.8 3-3 5.2-3C21 4 23.3 8 21.6 11.8 19.5 16.4 12 21 12 21z",
+  d: "M12 2l8 10-8 10-8-10z",
+  c: "M12 3a4 4 0 0 1 3.6 5.8A4 4 0 1 1 13.5 15l1.5 6H9l1.5-6a4 4 0 1 1-2.1-6.2A4 4 0 0 1 12 3z",
+  s: "M12 2s8 6.5 8 11a4 4 0 0 1-6.5 3.1L15 21H9l1.5-4.9A4 4 0 0 1 4 13c0-4.5 8-11 8-11z"
+};
+function drawSuit(g, s, x, y, size, color){ g.save(); g.translate(x - size / 2, y - size / 2); g.scale(size / 24, size / 24); g.fillStyle = color; g.fill(new Path2D(SUITS[s])); g.restore(); }
+const carpetTex = canvasTex(512, 512, (g, w, h) => {
+  g.fillStyle = "#3b1466"; g.fillRect(0, 0, w, h);
+  const cols = ["#ffd23f", "#17b3ce", "#ff6fa8", "#8fe3f0"], ss = ["h", "d", "c", "s"];
+  for (let y = 0; y < 4; y++) for (let x = 0; x < 4; x++){ const i = (x + y) % 4; drawSuit(g, ss[i], x * 128 + 64 + (y % 2) * 32, y * 128 + 64, 34, cols[i] + "55"); }
+  for (let i = 0; i < 40; i++){ g.fillStyle = "rgba(255,255,255,.18)"; g.beginPath(); g.arc(rnd(0, w), rnd(0, h), rnd(1, 2.4), 0, 7); g.fill(); }
+}, [10, 10]);
+const RED = "#D7263D", SLATE = "#2B3445";
+const faceTexCache = {};
+function cardFaceTex(card){
+  if (faceTexCache[card]) return faceTexCache[card];
+  const rank = rankOf(card), suit = suitOf(card);
+  return (faceTexCache[card] = canvasTex(256, 360, (g, w, h) => {
+    g.fillStyle = "#FFFBF3"; g.beginPath(); g.roundRect(4, 4, w - 8, h - 8, 22); g.fill();
+    g.lineWidth = 6; g.strokeStyle = "#1E2226"; g.stroke();
+    const col = suit === "h" || suit === "d" ? RED : SLATE;
+    g.fillStyle = col; g.font = "800 64px 'Baloo 2', sans-serif"; g.textBaseline = "top"; g.fillText(rank, 20, 14);
+    drawSuit(g, suit, 46, 104, 46, col);
+    g.save(); g.translate(w, h); g.rotate(Math.PI); g.fillText(rank, 20, 14); drawSuit(g, suit, 46, 104, 46, col); g.restore();
+    drawSuit(g, suit, w / 2, h / 2, 130, col);
+  }));
+}
+const backTex = canvasTex(256, 360, (g, w, h) => {
+  g.fillStyle = "#2a4fae"; g.beginPath(); g.roundRect(4, 4, w - 8, h - 8, 22); g.fill();
+  g.save(); g.clip(); for (let i = -h; i < w + h; i += 22){ g.strokeStyle = "#3b63c7"; g.lineWidth = 10; g.beginPath(); g.moveTo(i, 0); g.lineTo(i + h, h); g.stroke(); } g.restore();
+  g.lineWidth = 6; g.strokeStyle = "#1E2226"; g.beginPath(); g.roundRect(4, 4, w - 8, h - 8, 22); g.stroke();
+  g.lineWidth = 5; g.strokeStyle = "rgba(255,255,255,.8)"; g.beginPath(); g.roundRect(26, 26, w - 52, h - 52, 14); g.stroke();
+});
+/* the logo comes from the site; inside the site's sealed game frame it counts as another origin, so it is asked for with
+   CORS (the site allows it). A canvas holding a locked picture renders black in 3D (the owner saw black card backs,
+   2026-11-17), so the logo goes onto a copy, and the copy is only used if it can still be read. */
+const logo = new Image(); logo.crossOrigin = "anonymous"; logo.src = "/assets/brand/logo.webp";
+logo.onload = () => {
+  const c = document.createElement("canvas"); c.width = 256; c.height = 360;
+  const g = c.getContext("2d"); g.drawImage(backTex.image, 0, 0);
+  const lw = 190, lh = lw * logo.height / logo.width; g.drawImage(logo, (256 - lw) / 2, (360 - lh) / 2, lw, lh);
+  try { g.getImageData(0, 0, 1, 1); } catch (_e) { return; }   /* locked: keep the plain patterned back */
+  backTex.image = c; backTex.needsUpdate = true;
+};
+/* card faces use the Baloo 2 font: redraw any made before the font arrived */
+if (document.fonts) document.fonts.ready.then(() => { Object.keys(faceTexCache).forEach(k => { const t = faceTexCache[k]; delete faceTexCache[k]; const n = cardFaceTex(k); t.image = n.image; t.needsUpdate = true; faceTexCache[k] = t; }); });
+
+const floor = new THREE.Mesh(new THREE.PlaneGeometry(80, 80), new THREE.MeshStandardMaterial({ map: carpetTex, roughness: .95 }));
+floor.rotation.x = -Math.PI / 2; floor.receiveShadow = true; scene.add(floor);
+const TW = 6.4, TD = 4.1, TY = 1.0;
+const tableTop = new THREE.Mesh(new THREE.CylinderGeometry(1, 1, .12, 96), [
+  new THREE.MeshStandardMaterial({ color: "#5e2f14", roughness: .6 }), new THREE.MeshStandardMaterial({ map: feltTex, roughness: 1 }), new THREE.MeshStandardMaterial({ color: "#5e2f14" })]);
+tableTop.scale.set(TW, 1, TD); tableTop.position.y = TY - .06; tableTop.receiveShadow = true; scene.add(tableTop);
+const rim = new THREE.Mesh(new THREE.TorusGeometry(1, .055, 24, 128), new THREE.MeshStandardMaterial({ map: woodTex, roughness: .35, metalness: .1 }));
+rim.rotation.x = Math.PI / 2; rim.scale.set(TW + .05, TD + .05, 4.2); rim.position.y = TY + .02; rim.castShadow = true; rim.receiveShadow = true; scene.add(rim);
+const trim = new THREE.Mesh(new THREE.TorusGeometry(1, .012, 8, 128), new THREE.MeshStandardMaterial({ color: "#ffd23f", metalness: .9, roughness: .25 }));
+trim.rotation.x = Math.PI / 2; trim.scale.set(TW - .2, TD - .2, 1); trim.position.y = TY + .005; scene.add(trim);
+const ped = new THREE.Mesh(new THREE.CylinderGeometry(.6, 1.1, TY - .1, 32), new THREE.MeshStandardMaterial({ color: "#4a230e", roughness: .5 }));
+ped.position.y = (TY - .1) / 2; ped.castShadow = true; scene.add(ped);
+/* marquee bulbs chasing round the rim */
+const BULBS = [], NB = 64, bulbGeo = new THREE.SphereGeometry(.07, 12, 8);
+for (let i = 0; i < NB; i++){
+  const a = i / NB * Math.PI * 2, m = new THREE.MeshStandardMaterial({ color: "#fff3b0", emissive: "#ffd23f", emissiveIntensity: 1 });
+  const b = new THREE.Mesh(bulbGeo, m); b.position.set(Math.cos(a) * (TW + .06), TY + .26, Math.sin(a) * (TD + .06)); scene.add(b); BULBS.push(m);
+}
+scene.add(new THREE.HemisphereLight("#c9b8ff", "#4a1a75", 1.0));
+const lamp = new THREE.SpotLight("#fff1d6", 60, 0, .72, .55, 1.6);
+lamp.position.set(0, 7.2, .3); lamp.target.position.set(0, TY, .3); lamp.castShadow = true;
+lamp.shadow.mapSize.set(2048, 2048); lamp.shadow.bias = -0.0004; lamp.shadow.radius = 4;
+scene.add(lamp, lamp.target);
+const shade = new THREE.Mesh(new THREE.ConeGeometry(.9, .7, 32, 1, true), new THREE.MeshStandardMaterial({ color: "#3a0f5c", side: THREE.DoubleSide, metalness: .3, roughness: .4 }));
+shade.position.set(0, 7.6, .3); scene.add(shade);
+const lampBulb = new THREE.Mesh(new THREE.SphereGeometry(.22, 16, 12), new THREE.MeshBasicMaterial({ color: "#fff6d8" })); lampBulb.position.set(0, 7.35, .3); scene.add(lampBulb);
+const SWEEP = ["#ff6fa8", "#17b3ce", "#ffd23f"].map((c, i) => { const s = new THREE.SpotLight(c, 160, 0, .38, .6, 1.3); s.position.set((i - 1) * 9, 10, -6); scene.add(s, s.target); return s; });
+
+/* cards */
+const CW = .62, CH = .88, CT = .012;
+const edgeMat = new THREE.MeshStandardMaterial({ color: "#f4efe2", roughness: .7 });
+const backMat = new THREE.MeshStandardMaterial({ map: backTex, roughness: .55 });
+const faceMatCache = {};
+function faceMat(card){ return faceMatCache[card] || (faceMatCache[card] = new THREE.MeshStandardMaterial({ map: cardFaceTex(card), roughness: .5 })); }
+const cardGeo = new THREE.BoxGeometry(CW, CT, CH);
+function makeCard(card){
+  const m = new THREE.Mesh(cardGeo, [edgeMat, edgeMat, card ? faceMat(card) : backMat, backMat, edgeMat, edgeMat]);
+  m.userData.card = card || null;
+  m.castShadow = true; m.receiveShadow = true; scene.add(m); return m;
+}
+function killCard(m){ scene.remove(m); }
+/* the 13 slots */
+const SLOTS = {};
+RANKS.forEach((r, i) => {
+  const row = i < 7 ? 0 : 1, k = row ? i - 7 : i, n = row ? 6 : 7;
+  const x = (k - (n - 1) / 2) * 1.05, z = row ? 1.4 : -1.4;   /* two rows with the draw deck between them */
+  const t = canvasTex(160, 214, (g, w, h) => {
+    g.setLineDash([12, 9]); g.lineWidth = 6; g.strokeStyle = "rgba(255,255,255,.55)"; g.beginPath(); g.roundRect(6, 6, w - 12, h - 12, 16); g.stroke();
+    g.fillStyle = "rgba(255,255,255,.28)"; g.font = "800 72px 'Baloo 2', sans-serif"; g.textAlign = "center"; g.textBaseline = "middle"; g.fillText(r, w / 2, h / 2 + 4);
+  });
+  const o = new THREE.Mesh(new THREE.PlaneGeometry(.8, 1.07), new THREE.MeshStandardMaterial({ map: t, transparent: true, roughness: 1 }));
+  o.rotation.x = -Math.PI / 2; o.position.set(x, TY + .002, z); o.receiveShadow = true; scene.add(o);
+  SLOTS[r] = { x, z, meshes: [] };
+});
+const glow = new THREE.Mesh(new THREE.PlaneGeometry(1.05, 1.3), new THREE.MeshBasicMaterial({ color: "#ffd23f", transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false }));
+glow.rotation.x = -Math.PI / 2; scene.add(glow);
+function stackPos(r, i){ const sl = SLOTS[r]; return new THREE.Vector3(sl.x + Math.sin(i * 2.1) * .03, TY + CT / 2 + i * (CT + .004), sl.z + Math.cos(i * 1.7) * .03); }
+const PILE = { x: 0, z: 0, meshes: [] };   /* the draw deck in the middle of the table (owner, 2026-11-17) */
+function pilePos(i){ return new THREE.Vector3(PILE.x + Math.sin(i) * .01, TY + CT / 2 + i * (CT + .002), PILE.z); }
+
+/* seats round the table, clockwise; each holds a fan of face-down cards */
+/* players face each other: someone always sits across the table (owner, 2026-11-17: "place one of the robo players
+   across the table"); robots join after people, so they take the far seats */
+/* a player at each corner of the table (owner, 2026-11-17), clockwise: front-left, back-left, back-right, front-right;
+   two players sit at opposite corners, facing each other */
+const C_FL = [-4.3, 2.6, Math.PI * .75], C_BL = [-4.6, -2.95, Math.PI * .25], C_BR = [4.6, -2.95, -Math.PI * .25], C_FR = [4.3, 2.6, -Math.PI * .75];
+const SEAT_SPOTS = { 2: [C_FL, C_BR], 3: [C_FL, C_BL, C_BR], 4: [C_FL, C_BL, C_BR, C_FR] };
+function seatSpot(i, n){ const s = (SEAT_SPOTS[n] || SEAT_SPOTS[4])[i]; return { pos: new THREE.Vector3(s[0], TY, s[1]), face: s[2] }; }
+function fanPos(spot, i, n){
+  const off = (i - (n - 1) / 2) * .22, a = spot.face;
+  /* the fan sits on the felt, a little in from the player's corner, toward the middle */
+  const len = Math.hypot(spot.pos.x, spot.pos.z) || 1, inX = -spot.pos.x / len * .6, inZ = -spot.pos.z / len * .6;
+  return { p: new THREE.Vector3(spot.pos.x + inX + Math.cos(a) * off, TY + CT / 2 + i * .002, spot.pos.z + inZ + Math.sin(a) * off), ry: uprightTurn(a + (i - (n - 1) / 2) * .08) };
+}
+
+/* labels pinned to the table */
+const tagsEl = $("tags"); let TAGS = [];
+function tag(html, cls, pos){ const el = document.createElement("div"); el.className = "tag " + cls; el.innerHTML = html; tagsEl.appendChild(el); const t = { el, pos }; TAGS.push(t); return t; }
+const SLOT_TAGS = {};
+RANKS.forEach(r => { SLOT_TAGS[r] = tag("", "cnt", new THREE.Vector3(SLOTS[r].x, TY, SLOTS[r].z + (SLOTS[r].z < 0 ? -.72 : .72)));   /* back row: counters behind the slots, clear of the deck */ SLOT_TAGS[r].el.hidden = true; });
+/* the draw pile's number sits beside the deck (owner, 2026-11-19), in the gap between the two rows of slots and clear
+   of the riffle's two halves */
+const PILE_TAG = tag("", "cnt pilecnt", new THREE.Vector3(PILE.x + 1.25, TY, PILE.z)); PILE_TAG.el.hidden = true;
+let SEAT_TAGS = [];
+const pv = new THREE.Vector3();
+function placeTags(){ TAGS.forEach(t => { if (t.el.hidden) return; pv.copy(t.pos).project(camera); t.el.style.left = ((pv.x + 1) / 2 * innerWidth) + "px"; t.el.style.top = ((1 - pv.y) / 2 * innerHeight) + "px"; }); }
+const mq = $("marq"); for (let i = 0; i < 14; i++){ const b = document.createElement("i"); b.style.left = (i / 14 * 100) + "%"; b.style.top = i % 2 ? "-6px" : "calc(100% - 1px)"; b.style.animationDelay = (i % 2 ? .6 : 0) + "s"; mq.appendChild(b); }
+
+/* card movements: a card arcs from one place to another and settles (decelerating, never bouncy) */
+const easeOut = (t) => 1 - Math.pow(1 - t, 3);
+const MOVES = [];
+function fly(mesh, to, rot, dur, arc, delay){ return new Promise(ok => MOVES.push({ mesh, from: null, to, r0: null, r1: rot, t: -(delay || 0), dur, arc, ok })); }
+function stepMoves(dt){
+  for (let i = MOVES.length - 1; i >= 0; i--){
+    const m = MOVES[i]; m.t += dt / m.dur; if (m.t < 0) continue;
+    if (!m.from){ m.from = m.mesh.position.clone(); m.r0 = m.mesh.rotation.clone(); }
+    const k = Math.min(1, m.t), e = easeOut(k);
+    m.mesh.position.lerpVectors(m.from, m.to, e); m.mesh.position.y += Math.sin(Math.PI * e) * m.arc;
+    m.mesh.rotation.set(m.r0.x + (m.r1.x - m.r0.x) * e, m.r0.y + (m.r1.y - m.r0.y) * e, m.r0.z + (m.r1.z - m.r0.z) * e);
+    if (k >= 1){ MOVES.splice(i, 1); m.ok(); }
+  }
+}
+/* a browser pauses animation while the table screen is hidden (another tab, a sleeping laptop): finish the card moves at
+   once then, so play never stalls */
+function finishMoves(){ while (MOVES.length){ const m = MOVES.pop(); m.mesh.position.copy(m.to); m.mesh.rotation.copy(m.r1); m.ok(); } }
+setInterval(() => { if (document.hidden && MOVES.length) finishMoves(); }, 250);
+document.addEventListener("visibilitychange", () => { if (document.hidden) finishMoves(); });
+const REDUCED = matchMedia("(prefers-reduced-motion: reduce)").matches;
+const wait = (ms) => new Promise(r => setTimeout(r, ms));
+
+/* ===================== the game ===================== */
+const G = { code: "", seats: [], state: null, phase: "lobby", busy: false, revealed: {}, feed: [], shown: {}, raceWinner: -1, round: 0, chosen: {}, redealing: {}, log: [], logN: 0, said: { pose: "wave", text: "" } };
+/* every move, in order, for the pictures of the table on the phones (never a hidden card: only what lands face up) */
+function logMove(e){ if (VIEW) return; G.logN++; G.log.push(Object.assign({ n: G.logN }, e)); if (G.log.length > 40) G.log.shift(); }
+/* seats: { id, name, bot, pid, away } */
+
+function chike(pose, text){ G.said = { pose, text }; $("chikeImg").src = "/assets/characters/chike-pose-" + pose + ".png"; $("chikeSay").textContent = text; }
+function banner(text){ const b = $("banner"); b.hidden = !text; b.textContent = text || ""; }
+function news(html){ G.feed.unshift(html); G.feed = G.feed.slice(0, 3); $("feed").innerHTML = G.feed.map(h => "<p>" + h + "</p>").join(""); $("feedBox").hidden = false; }
+const esc = (s) => String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const nm = (i) => "<b>" + esc(G.state ? G.state.players[i].name : G.seats[i].name) + "</b>";
+
+/* --- seats on the table --- */
+function paintSeats(){
+  SEAT_TAGS.forEach(t => { t.el.remove(); TAGS = TAGS.filter(x => x !== t); });
+  SEAT_TAGS = [];
+  const lobby = G.phase === "lobby", n = lobby ? 4 : G.seats.length;
+  for (let i = 0; i < n; i++){
+    const s = G.seats[i], spot = seatSpot(i, n), st = G.state;
+    const race = G.phase === "race", turn = (st && st.phase === "play" && st.turn === i) || (race && G.raceWinner === i);
+    const count = st ? st.players[i].hand.length : 0;
+    const html = s
+      ? '<div class="seat' + (turn ? " turn" : "") + (s.away ? " away" : "") + '"><span class="nm">' + esc(s.local && !phonesHere() ? "You" : s.name) + (s.bot ? " (computer)" : "") + '</span><span class="ct">' + (race ? raceNote(i) : st ? count + (count === 1 ? " card" : " cards") : s.bot ? "Ready" : s.local ? "On this screen" : s.away ? "Reconnecting" : "Joined") + '</span></div>'
+      : '<div class="seat open"><span class="nm">Open seat</span></div>';
+    SEAT_TAGS.push(tag(html, "", spot.pos.clone().add(new THREE.Vector3(0, .5, 0))));
+  }
+}
+function paintCounts(){
+  const st = G.state;
+  RANKS.forEach(r => { const t = SLOT_TAGS[r]; t.el.hidden = !st || G.phase === "race"; if (t.el.hidden) return; t.el.textContent = st.done[r] ? "4/4 done" : st.slots[r] + "/4"; t.el.className = "tag cnt" + (st.done[r] ? " done" : "") + (!st.done[r] && !st.slots[r] ? " zero" : ""); });
+  PILE_TAG.el.hidden = !st; if (st) PILE_TAG.el.innerHTML = "Draw pile <b>" + st.pile.length + "</b>";
+}
+
+/* --- the table's 3D cards follow the game --- */
+let FANS = [];
+/* whose move it is (owner, 2026-11-17): a spotlight on the player whose turn it is, and everyone else's cards dimmed.
+   Each seat's cards share their own materials, so a whole fan fades together. */
+const FAN_MATS = [];
+function fanMats(i){
+  if (!FAN_MATS[i]){ const back = backMat.clone(), edge = edgeMat.clone(); FAN_MATS[i] = { back, edge, arr: [edge, edge, back, back, edge, edge], dim: 0 }; }
+  return FAN_MATS[i];
+}
+const turnSpot = new THREE.SpotLight("#fff1c4", 0, 0, .3, .55, 1.3);
+turnSpot.position.set(0, 6, 0); turnSpot.target.position.set(0, TY, 0); scene.add(turnSpot, turnSpot.target);
+const poolTex = canvasTex(256, 256, (g, w, h) => { const r = g.createRadialGradient(w / 2, h / 2, 0, w / 2, h / 2, w / 2); r.addColorStop(0, "rgba(255,241,196,.9)"); r.addColorStop(.55, "rgba(255,226,140,.35)"); r.addColorStop(1, "rgba(255,210,63,0)"); g.fillStyle = r; g.fillRect(0, 0, w, h); });
+const pool = new THREE.Mesh(new THREE.PlaneGeometry(2.6, 2.6), new THREE.MeshBasicMaterial({ map: poolTex, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false }));
+pool.rotation.x = -Math.PI / 2; scene.add(pool);
+const DIM = new THREE.Color("#3c3550"), WHITE = new THREE.Color("#ffffff");
+let spotOn = 0, spotAt = null;
+function fanCenter(i, n){ const sp = seatSpot(i, n), len = Math.hypot(sp.pos.x, sp.pos.z) || 1; return new THREE.Vector3(sp.pos.x - sp.pos.x / len * .6, TY, sp.pos.z - sp.pos.z / len * .6); }
+function paintTurn(dt){
+  const st = G.state, who = st && st.phase === "play" ? st.turn : -1, k = REDUCED ? 1 : 1 - Math.exp(-dt * 5);   /* eases in, never bounces */
+  if (who >= 0){
+    const c = fanCenter(who, G.seats.length);
+    if (!spotAt) spotAt = c.clone(); else spotAt.lerp(c, k);
+    turnSpot.target.position.copy(spotAt); turnSpot.position.set(spotAt.x * 1.15, 6.2, spotAt.z * 1.15 + .4);
+    pool.position.set(spotAt.x, TY + .006, spotAt.z);
+  }
+  spotOn += ((who >= 0 ? 1 : 0) - spotOn) * k;
+  turnSpot.intensity = spotOn * 70; pool.material.opacity = spotOn * .3;   /* softer (owner, 2026-11-17: "reduce the brightness") */
+  FANS.forEach((f, i) => {
+    const fm = fanMats(i); fm.dim += (((who >= 0 && who !== i) ? 1 : 0) - fm.dim) * k;
+    fm.back.color.copy(WHITE).lerp(DIM, fm.dim); fm.edge.color.copy(edgeMat.color).lerp(DIM, fm.dim);
+    f.forEach(m => { if (m.material !== fm.arr) m.material = fm.arr; });
+  });
+}
+function layoutFans(instant){
+  const st = G.state, n = G.seats.length;
+  FANS.forEach((f, i) => {
+    const want = st ? st.players[i].hand.length - (G.shown[i] ? 1 : 0) : 0;
+    while (f.length < want) f.push(makeCard(null));
+    while (f.length > want) killCard(f.pop());
+    const spot = seatSpot(i, n);
+    f.forEach((m, k) => { const fp = fanPos(spot, k, f.length); if (instant){ m.position.copy(fp.p); m.rotation.set(0, fp.ry, 0); } else fly(m, fp.p, new THREE.Euler(0, fp.ry, 0), .35, 0); });
+  });
+}
+function clearTable(){
+  RANKS.forEach(r => { SLOTS[r].meshes.forEach(killCard); SLOTS[r].meshes = []; });
+  PILE.meshes.forEach(killCard); PILE.meshes = [];
+  FANS.forEach(f => f.forEach(killCard)); FANS = [];
+  Object.values(G.shown || {}).forEach(killCard); G.shown = {};
+  glow.material.opacity = 0;
+}
+function buildTable(){
+  clearTable();
+  const st = G.state;
+  st.pile.forEach((_, i) => { const m = makeCard(null); m.position.copy(pilePos(i)); m.rotation.y = .05 * Math.sin(i * 3); PILE.meshes.push(m); });
+  FANS = G.seats.map(() => []);
+  layoutFans(true);
+}
+
+/* --- the room: Supabase Realtime broadcast --- */
+const SB_URL = "https://wdctkfhwygwwulipwnys.supabase.co";
+const SB_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6IndkY3RrZmh3eWd3d3VsaXB3bnlzIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODgwMTUzNjUsImV4cCI6MjEwMzU5MTM2NX0.5KraVohURHNDx-n0mb6o3egJPf1KkpecBSz8fMRlQcI";
+const NET = { sb: null, ch: null, id: Array.from(crypto.getRandomValues(new Uint32Array(2))).join("-") };
+function loadScript(src){ return new Promise((ok, no) => { const s = document.createElement("script"); s.src = src; s.onload = ok; s.onerror = () => no(new Error("load " + src)); document.head.appendChild(s); }); }
+/* private links between the table and each device (security review, 2026-11-17): the room's channel is shared, so the
+   table and each device agree a key (ECDH P-256) and seal everything private with it (AES-GCM). Nobody else on the
+   channel can read a player's hand or make moves for them. */
+const MSC = {
+  b64: (buf) => btoa(String.fromCharCode.apply(null, Array.from(new Uint8Array(buf)))),
+  unb64: (s) => Uint8Array.from(atob(String(s)), c => c.charCodeAt(0)),
+  ALG: { name: "ECDH", namedCurve: "P-256" },
+  pair(){ return crypto.subtle.generateKey(MSC.ALG, true, ["deriveKey"]); },
+  async pub(kp){ return MSC.b64(await crypto.subtle.exportKey("raw", kp.publicKey)); },
+  /* a short fingerprint of the table's key, carried in the QR link so a scanning device trusts only the real table */
+  async fp(pubB64){ const h = await crypto.subtle.digest("SHA-256", MSC.unb64(pubB64)); return MSC.b64(h.slice(0, 12)).replace(/\+/g, "-").replace(/\//g, "_"); },
+  async key(priv, pubB64){
+    const pk = await crypto.subtle.importKey("raw", MSC.unb64(pubB64), MSC.ALG, false, []);
+    return crypto.subtle.deriveKey({ name: "ECDH", public: pk }, priv, { name: "AES-GCM", length: 256 }, false, ["encrypt", "decrypt"]);
+  },
+  async seal(key, obj){
+    const iv = crypto.getRandomValues(new Uint8Array(12));
+    const ct = await crypto.subtle.encrypt({ name: "AES-GCM", iv }, key, new TextEncoder().encode(JSON.stringify(obj)));
+    return { iv: MSC.b64(iv), d: MSC.b64(ct) };
+  },
+  async open(key, box){
+    try { const pt = await crypto.subtle.decrypt({ name: "AES-GCM", iv: MSC.unb64(box.iv) }, key, MSC.unb64(box.d)); return JSON.parse(new TextDecoder().decode(pt)); }
+    catch (_e){ return null; }
+  }
+};
+async function sbClient(){
+  if (NET.sb) return NET.sb;
+  if (!window.supabase){ try { await loadScript("/assets/vendor/supabase.js"); } catch (_e){ await loadScript("https://unpkg.com/@supabase/supabase-js@2.112.4/dist/umd/supabase.js"); } }
+  NET.sb = window.supabase.createClient(SB_URL, SB_KEY, { auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false }, realtime: { params: { eventsPerSecond: 30 } } });
+  return NET.sb;
+}
+function send(p){ if (!NET.ch) return; p.i = NET.id; try { const r = NET.ch.send({ type: "broadcast", event: "m", payload: p }); if (r && r.catch) r.catch(() => {}); } catch (_e) {} }
+/* (the table screen's room code is left out here) */
+/* --- messages from players --- */
+/* a device is known by its public key (pk); everything it says comes sealed with the key only it and the table share */
+function seatOf(pk){ return G.seats.findIndex(s => s && s.pk === pk); }
+const PK_RE = /^[A-Za-z0-9+/]{86}[A-Za-z0-9+/=]{2}$/;
+function keyFor(pk){ return NET.keys[pk] || (NET.keys[pk] = MSC.key(NET.kp.privateKey, pk).catch(() => null)); }
+async function onMsg(p){
+  if (!p || typeof p.t !== "string") return;
+  if (p.t === "ping"){ if (NET.hk) send({ t: "host", hk: NET.hk }); return; }
+  if (typeof p.pk !== "string" || !PK_RE.test(p.pk) || !NET.kp) return;
+  if (p.t === "bye"){ const i = seatOf(p.pk); if (i >= 0){ G.seats[i].away = true; paintSeats(); } return; }
+  if (p.t !== "s" || !p.box) return;
+  const key = await keyFor(p.pk); if (!key) return;
+  const m = await MSC.open(key, p.box);
+  /* each message carries a number that only goes up, so an old one can't be sent again */
+  if (!m || typeof m.t !== "string" || !(Number(m.n) > (NET.lastN[p.pk] || 0))) return;
+  NET.lastN[p.pk] = Number(m.n);
+  onMove(p.pk, m);
+}
+function onMove(pk, p){
+  const i = seatOf(pk);
+  if (p.t === "join" || p.t === "hi"){
+    if (i >= 0){ G.seats[i].away = false; if (p.t === "join" && typeof p.name === "string" && p.name && G.phase === "lobby"){ G.seats[i].name = playerName(p.name, i); } paintSeats(); tell(i); return; }
+    if (p.t === "hi") return;
+    if (G.phase !== "lobby"){ send({ t: "late", to: pk }); return; }
+    const free = G.seats.length < 4 ? G.seats.length : -1;
+    if (free < 0){ send({ t: "full", to: pk }); return; }
+    G.seats.push({ id: "p" + pk.slice(0, 10), pk, name: playerName(typeof p.name === "string" ? p.name : "", free), bot: false, out: 0 });
+    sfx("pop", { volume: .6 });
+    news(nm(free) + " joined.");
+    lobbyChanged(); tell(free); return;
+  }
+  if (i < 0) return;
+  if (p.t === "reveal" && G.phase === "race") reveal(i, typeof p.card === "string" ? p.card : null);
+  if (p.t === "newhand" && G.phase === "race" && !G.revealed[i]) redeal(i);
+  if (p.t === "drop" && G.phase === "play" && RANKS.includes(p.rank)) act(i, { t: "drop", rank: p.rank });
+  if (p.t === "pass" && G.phase === "play") act(i, { t: "pass" });
+  if (p.t === "shuffle" && G.phase === "play") doShuffle(i);
+  if (p.t === "restart" && canRestart(G.phase, G.seats[i])) restartFrom(i);
+}
+/* a player restarts from their device (owner, 2026-11-18): the same players get fresh cards and a new Heart Race.
+   A second press within a few seconds (two phones at once) is ignored, so it only restarts once. */
+let lastRestart = 0;
+function restartFrom(i){
+  if (Date.now() - lastRestart < 3000) return;
+  lastRestart = Date.now();
+  const who = G.seats[i].name;
+  finishMoves();
+  startRound(who);
+  news("<b>" + esc(who) + "</b> restarted the game.");
+}
+/* what each player sees on their own device */
+function tell(i){
+  const s = G.seats[i]; if (!s || s.bot) return;
+  if (s.local) return paintTray();   /* the screen player's cards are in the tray, never sent anywhere */
+  if (!s.pk) return;
+  /* only this device can open it; v orders them, since sealing finishes at its own pace */
+  sealTo(s, Object.assign({ v: ++s.out }, viewFor(i)));
+}
+function viewFor(i){
+  if (VIEW) return Object.assign({}, G.mine || {}, { busy: G.busy || !!(G.mine && G.mine.busy) });
+  const s = G.seats[i], st = G.state, me = st && st.players[i];
+  return { seat: i, name: s.name, phase: G.phase, code: G.code,
+    hand: me ? me.hand.slice().sort((a, b) => rankValue(rankOf(a)) - rankValue(rankOf(b)) || SUIT_ORDER[suitOf(b)] - SUIT_ORDER[suitOf(a)]) : [],
+    legal: st ? legalRanks(st, i) : [], canPass: st ? canPass(st, i) : false,
+    canShuffle: st ? canShuffle(st, i) && !G.busy : false, shuffled: !!(me && me.shuffled),
+    turn: st && st.phase === "play" ? st.turn : -1, turnName: st && st.turn >= 0 ? st.players[st.turn].name : "",
+    active: null, onTable: 0, table: st ? onTable(st) : [], start: st ? startsNew(st, i) : false, pile: st ? st.pile.length : 0,
+    /* the whole table, for the picture of it on the phone (owner, 2026-11-17): cards down per rank (A to K), and finished ranks */
+    slots: st ? RANKS.map(r => st.slots[r]) : [], done: st ? RANKS.filter(r => st.done[r]) : [],
+    heart: G.chosen[i] || null, revealed: !!G.revealed[i], busy: G.busy,
+    newHand: st ? canNewHand(st, i) && !G.revealed[i] && !G.redealing[i] : false,
+    players: G.seats.length, place: G.phase === "over" ? standings(st).findIndex(x => x.i === i) + 1 : 0,
+    winner: G.phase === "over" ? st.players[st.winner].name : "", log: G.log, pub: tableNow() };
+}
+/* the table as everyone can see it, for a phone that opens the picture partway through */
+function tableNow(){
+  const st = G.state;
+  return { n: G.logN, round: G.round, phase: G.phase, code: G.code,
+    seats: G.seats.map((s, k) => ({ name: s.name, bot: !!s.bot, away: !!s.away, count: st ? st.players[k].hand.length : 0, shuffled: !!(st && st.players[k].shuffled) })),
+    pile: st ? st.pile.length : 0, turn: st ? st.turn : -1, first: st ? st.first : -1, winner: st && st.winner != null ? st.winner : -1, statePhase: st ? st.phase : "",
+    stacks: st ? RANKS.map(r => SLOTS[r].meshes.map(m => m.userData.card).filter(Boolean)) : [], done: st ? RANKS.filter(r => st.done[r]) : [],
+    revealed: Object.keys(G.revealed).map(Number), chosen: G.chosen, raceWinner: G.raceWinner,
+    banner: $("banner").hidden ? "" : $("banner").textContent, feed: G.feed, said: G.said };
+}
+async function sealTo(s, view){ const key = await keyFor(s.pk); if (key) send({ t: "you", to: s.pk, box: await MSC.seal(key, view) }); }
+function tellAll(){ G.seats.forEach((_, i) => tell(i)); }
+
+/* --- the lobby --- */
+/* the join panel grows and shrinks (the name box, fonts arriving): the table is framed again each time */
+if (window.ResizeObserver) new ResizeObserver(() => { try { fitCamera(); } catch (_e) {} }).observe($("lobby"));
+function lobbyChanged(){
+  paintSeats();
+  fitCamera();
+  const n = G.seats.length;
+  $("bStart").disabled = n < 2;
+  $("bBot").disabled = n >= 4;
+  const here = hereSeat() >= 0;
+  $("bHere").hidden = here || n >= 4; if (here || n >= 4) $("hereForm").hidden = true;
+  chike(n >= 2 ? "point-up" : "wave", n >= 2 ? "Everyone in? Press Start the game! Up to 4 can play: add a computer player if you'd like one more."
+    : here ? "You're at the table! Add a computer player, or ask a friend to scan the code, then press Start the game."
+    : "Hi! Scan the code with a phone, tablet or computer to join, or press Play on this screen to play right here. Type your name, or play as Player " + (n + 1) + "!");
+}
+/* --- playing on this screen (owner, 2026-11-17: "If the player is playing against the robots then they should be able to
+   play the game without a phone"; draft docs/mockups/matching-suits-play-here-draft.html). One screen seat per table; its
+   cards live in the tray at the bottom. If friends join on phones too, the tray hides the cards until tapped. --- */
+const HERE = { sel: null, peek: false, heart: null };
+const hereSeat = () => G.seats.findIndex(s => s && s.local);
+const phonesHere = () => G.seats.some(s => s && s.pk);
+const SUIT_SVG = {
+  h: "M12 21s-7.5-4.6-9.6-9.2C.7 8 3 4 6.8 4c2.2 0 3.6 1.2 5.2 3 1.6-1.8 3-3 5.2-3C21 4 23.3 8 21.6 11.8 19.5 16.4 12 21 12 21z",
+  d: "M12 2l8 10-8 10-8-10z",
+  c: "M12 3a4 4 0 0 1 3.6 5.8A4 4 0 1 1 13.5 15l1.5 6H9l1.5-6a4 4 0 1 1-2.1-6.2A4 4 0 0 1 12 3z",
+  s: "M12 2s8 6.5 8 11a4 4 0 0 1-6.5 3.1L15 21H9l1.5-4.9A4 4 0 0 1 4 13c0-4.5 8-11 8-11z"
+};
+const SUIT_NAME = { h: "hearts", d: "diamonds", c: "clubs", s: "spades" };
+function trayCard(c, cls, on){
+  const r = rankOf(c), su = suitOf(c);
+  return '<button type="button" class="tc' + (su === "h" || su === "d" ? " red" : "") + (cls ? " " + cls : "") + '" data-r="' + r + '" data-c="' + c + '"' + (on ? "" : ' tabindex="-1" aria-disabled="true"')
+    + ' aria-label="' + cardName(r) + " of " + SUIT_NAME[su] + '"><span class="r">' + r + '</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="' + SUIT_SVG[su] + '"/></svg><span class="r b">' + r + '</span></button>';
+}
+function paintTray(){
+  const i = hereSeat(), tray = $("tray");
+  const show = i >= 0 && !!G.state && (G.phase === "race" || G.phase === "draw" || G.phase === "play");
+  tray.hidden = !show; document.querySelector(".ui").classList.toggle("tray-on", show);
+  if (!show) return;
+  const v = viewFor(i), play = G.phase === "play", mine = play && v.turn === i && !v.busy;
+  if (!v.legal.includes(HERE.sel)) HERE.sel = null;   /* nothing is picked for them: they always choose (owner, 2026-11-17) */
+  const covered = phonesHere() && !HERE.peek;
+  tray.classList.toggle("wait", play && v.turn !== i);
+  $("trayName").textContent = phonesHere() ? v.name + "'s cards" : "Your cards";   /* just you and the computer: it's you (owner) */
+  $("trayPile").textContent = "Draw pile: " + v.pile;
+  const race = G.phase === "race", hearts = v.hand.filter(c => suitOf(c) === "h"), picking = race && !v.revealed && !G.redealing[i];
+  if (!picking || !hearts.includes(HERE.heart)) HERE.heart = picking && hearts.includes(HERE.heart) ? HERE.heart : null;
+  $("trayNote").textContent = race ? (v.revealed ? (v.heart ? "Your " + cardName(rankOf(v.heart)) + " of hearts is on the table" : "No hearts this time") : hearts.length ? "The Heart Race! Pick a heart to put down" : "The Heart Race! No hearts this time")
+    : !play ? "" : mine ? (v.start ? "Your turn: nothing matches, so start a new rank" : "Your turn: match a rank on the table")
+    : v.turnName + "'s turn";
+  /* in the Heart Race, the hearts can be picked (owner, 2026-11-18); in play, the ranks you can drop */
+  $("trayHand").innerHTML = race
+    ? v.hand.map(c => { const h = suitOf(c) === "h", ok = picking && h; return trayCard(c, (HERE.heart === c ? "sel" : "") + (ok ? "" : " off"), ok && !covered); }).join("")
+    : v.hand.map(c => { const r = rankOf(c), ok = mine && v.legal.includes(r); return trayCard(c, (HERE.sel === r && mine ? "sel" : "") + (mine && !ok ? " off" : !mine ? " idle" : ""), ok && !covered); }).join("");
+  $("tCover").hidden = !covered;
+  $("tReveal").hidden = !race; $("tReveal").disabled = !!v.revealed || !picking || covered || (hearts.length > 0 && !HERE.heart);
+  $("tReveal").textContent = v.revealed ? "Shown! Watch the table" : !hearts.length ? "I'm ready" : HERE.heart ? "Put down my " + cardName(rankOf(HERE.heart)) : "Pick a heart first";
+  $("tNewHand").hidden = !race || !v.newHand; $("tNewHand").disabled = covered;
+  ["tDrop", "tShuffle"].forEach(id => $(id).hidden = !play);
+  const n = HERE.sel ? v.hand.filter(c => rankOf(c) === HERE.sel).length : 0;
+  $("tDrop").disabled = !mine || !HERE.sel || covered;
+  $("tDrop").textContent = HERE.sel ? "Drop " + (n === 1 ? "my " + cardName(HERE.sel) : ["", "one", "two", "three", "four"][n] + " " + plural(HERE.sel)) : "Drop";
+  $("tShuffle").disabled = !mine || !v.canShuffle;
+  $("tShuffle").textContent = v.shuffled ? "Shuffle used" : "Shuffle in my cards for new ones (once a game)";
+}
+function hereDrop(){ const i = hereSeat(); if (i < 0 || !HERE.sel) return; const rank = HERE.sel; HERE.sel = null; HERE.peek = false; sfx("place"); if (VIEW){ askTable({ t: "drop", rank }); paintTray(); return; } act(i, { t: "drop", rank }); }
+/* the phone page passes these on to the table, sealed */
+function askTable(m){ if (VIEW) parent.postMessage({ ms: "ask", m }, location.origin); }
+$("trayHand").addEventListener("click", (e) => {
+  const el = e.target.closest(".tc"), i = hereSeat(); if (!el || i < 0 || !G.state) return;
+  const r = el.dataset.r, st = G.state;
+  /* the Heart Race: tap the heart you want to put down (owner, 2026-11-18) */
+  if (G.phase === "race"){
+    const c = el.dataset.c;
+    if (G.revealed[i] || G.redealing[i] || suitOf(c) !== "h" || !(VIEW ? viewFor(i).hand : st.players[i].hand).includes(c) || (phonesHere() && !HERE.peek)) return;
+    HERE.heart = c; sfx("click"); paintTray();
+    const again = $("trayHand").querySelector('.tc[data-c="' + c + '"]'); if (again) again.focus();
+    return;
+  }
+  if (G.phase !== "play" || st.turn !== i || G.busy || !(VIEW ? viewFor(i).legal : legalRanks(st, i)).includes(r)) return;
+  HERE.sel = r; sfx("click"); paintTray();
+  const again = $("trayHand").querySelector('.tc[data-r="' + r + '"]'); if (again) again.focus();
+});
+/* keyboard: arrows move between the cards you can play, Enter picks a card, and Enter on the picked one drops it */
+$("trayHand").addEventListener("keydown", (e) => {
+  const cards = [...$("trayHand").querySelectorAll(".tc:not([aria-disabled])")], at = cards.indexOf(document.activeElement);
+  if ((e.key === "ArrowRight" || e.key === "ArrowLeft") && cards.length){ e.preventDefault(); cards[(at + (e.key === "ArrowRight" ? 1 : cards.length - 1)) % cards.length].focus(); }
+  if (e.key === "Enter" && at >= 0 && cards[at].dataset.r === HERE.sel){ e.preventDefault(); hereDrop(); }
+});
+$("tCover").onclick = () => { HERE.peek = true; sfx("flip", { volume: .5 }); paintTray(); };
+$("tDrop").onclick = hereDrop;
+$("tShuffle").onclick = () => { const i = hereSeat(); if (i < 0) return; if (VIEW){ askTable({ t: "shuffle" }); return; } doShuffle(i); };
+$("tReveal").onclick = () => { const i = hereSeat(); if (i < 0) return; sfx("flip"); if (VIEW){ askTable({ t: "reveal", card: HERE.heart || null }); HERE.heart = null; paintTray(); return; } reveal(i, HERE.heart); HERE.heart = null; };
+$("tNewHand").onclick = () => { const i = hereSeat(); if (i < 0) return; if (VIEW){ askTable({ t: "newhand" }); return; } redeal(i); };
+/* (the table screen's room code is left out here) */
+
+/* --- a round --- */
+function startRound(by){
+  G.round++;   /* anything still waiting from the last round sees this and stops */
+  sfx("start");
+  G.state = startGame(G.seats.map(s => ({ id: s.id, name: s.name, bot: s.bot })), secureRandom);
+  logMove({ k: "start", by: by || "", seats: G.seats.map(s => ({ name: s.name, bot: !!s.bot })) });
+  G.phase = "race"; G.revealed = {}; G.chosen = {}; G.redealing = {}; G.busy = false; G.raceWinner = -1; HERE.heart = null;
+  $("lobby").hidden = true; $("podium").hidden = true; $("again").hidden = true; $("confetti").innerHTML = ""; fitCamera();
+  buildTable(); paintCounts(); paintSeats();
+  banner("The Heart Race: who goes first?");
+  const where = hereSeat() < 0 ? " on your device" : phonesHere() ? " on your phone or in the tray below" : " in the tray below";
+  chike("point-up", (by ? by + " restarted the game, so everyone gets new cards. " : "") + "Heart Race! Everyone, pick a heart to put down" + where + ". The highest heart on the table goes first. Don't like your cards? You can swap them for 5 new ones, once.");
+  const r = G.round;
+  if (!VIEW) G.seats.forEach((s, i) => { if (s.bot) setTimeout(() => { if (G.round === r) reveal(i); }, 900 + i * 500); });
+  tellAll();
+}
+function raceNote(i){
+  if (G.raceWinner === i) return "Goes first!";
+  if (!G.revealed[i]) return G.redealing[i] ? "New cards..." : "Choosing...";
+  const h = G.chosen[i];
+  return h ? cardName(rankOf(h)) + " of hearts" : "No hearts";
+}
+/* a player puts down the heart they picked (owner, 2026-11-18; a computer player puts down its highest): it slides out
+   of their cards and lands face up on its slot */
+function reveal(i, pick){
+  if (G.phase !== "race" || G.revealed[i] || G.redealing[i]) return;
+  G.revealed[i] = true; sfx("flip");
+  const h = VIEW ? (pick || null) : pickedHeart(G.state.players[i].hand, pick);
+  G.chosen[i] = h;
+  logMove({ k: "reveal", i, card: h, first: !VIEW && Object.keys(G.revealed).length === G.seats.length ? raceFirst(G.state, G.chosen) : -1 });
+  if (h){
+    /* it goes straight onto its own slot, face up, and stays there */
+    const fan = FANS[i], from = fan.pop(), m = makeCard(h), r = rankOf(h);
+    m.position.copy(from.position); m.rotation.set(0, from.rotation.y, Math.PI); killCard(from);
+    G.shown[i] = m; SLOTS[r].meshes.push(m);
+    fly(m, stackPos(r, SLOTS[r].meshes.length - 1), new THREE.Euler(0, (Math.random() - .5) * .14, 0), REDUCED ? .01 : .9, REDUCED ? 0 : 1.1).then(() => sfx("place"));
+    layoutFans(false);
+  }
+  paintSeats(); tellAll();
+  if (Object.keys(G.revealed).length === G.seats.length) finishRace();
+}
+/* one free new hand before putting a heart down (owner, 2026-11-18): the player's cards fly into the deck, then 5 new
+   ones fly back. The deck keeps the same number of cards. */
+async function redeal(i){
+  const st = G.state, r = G.round;
+  if (G.phase !== "race" || G.revealed[i] || G.redealing[i] || !newHand(st, i, secureRandom)) return;
+  logMove({ k: "redeal", i });
+  G.redealing[i] = true; paintSeats(); tellAll();
+  if (G.seats[i].local){ HERE.heart = null; paintTray(); }
+  sfx("flip", { volume: .5 });
+  news(nm(i) + " swapped their cards for 5 new ones.");
+  chike("point", st.players[i].name + " swapped their cards for 5 new ones! Everyone can do that once, before they put a heart down.");
+  const fan = FANS[i], n = fan.length, base = PILE.meshes.length;
+  await Promise.all(fan.splice(0).map((m, k) => { PILE.meshes.push(m); return fly(m, pilePos(base + k), new THREE.Euler(0, .05 * Math.sin((base + k) * 3), 0), REDUCED ? .01 : .45, REDUCED ? 0 : .5, k * .06); }));
+  if (G.round !== r) return;
+  await wait(REDUCED ? 10 : 250);
+  if (G.round !== r) return;
+  const spot = seatSpot(i, G.seats.length);
+  await Promise.all(Array.from({ length: n }, (_, k) => {
+    const m = PILE.meshes.pop(); fan.push(m); const fp = fanPos(spot, k, n);
+    return fly(m, fp.p, new THREE.Euler(0, fp.ry, 0), REDUCED ? .01 : .5, REDUCED ? 0 : .6, k * .08);
+  }));
+  if (G.round !== r) return;
+  G.redealing[i] = false; paintSeats(); tellAll();
+  if (G.seats[i].local) paintTray();
+}
+async function finishRace(){
+  const st = G.state, r = G.round;
+  /* the highest heart put down goes first (owner, 2026-11-18: each player picks theirs) */
+  st.first = st.turn = VIEW && G.viewFirst >= 0 ? G.viewFirst : raceFirst(st, G.chosen);
+  const w = st.first, h = G.chosen[w], anyHeart = Object.values(G.chosen).some(Boolean);
+  await wait(900);
+  if (G.round !== r) return;
+  G.raceWinner = w; paintSeats(); sfx("good");
+  if (G.shown[w]){ glow.position.set(G.shown[w].position.x, TY + .004, G.shown[w].position.z); glowFlash = 2.6; }
+  if (anyHeart) chike("thumbs-up", st.players[w].name + " has the " + cardName(rankOf(h)) + " of hearts, so they go first! The hearts stay on the table, and everyone who put one down draws a new card.");
+  else chike("thumbs-up", "Nobody has a heart! " + st.players[w].name + " has the highest card, so they go first.");
+  news(nm(w) + " won the Heart Race.");
+  await wait(REDUCED ? 1500 : 2600);
+  if (G.round !== r) return;
+  /* the hearts are already on their slots: they stay, and each of those players draws a card */
+  const placed = placeHearts(st, G.chosen);
+  G.shown = {};
+  G.phase = "draw"; paintCounts();
+  const draws = [];
+  for (const x of placed){
+    if (!x.drew) continue;
+    const top = PILE.meshes.pop(); if (!top) continue;
+    const fan = FANS[x.p], spot = seatSpot(x.p, G.seats.length), fp = fanPos(spot, fan.length, fan.length + 1);
+    fan.push(top);
+    draws.push(fly(top, fp.p, new THREE.Euler(0, fp.ry, 0), REDUCED ? .01 : .6, REDUCED ? 0 : .8));
+    sfx("flip", { pitch: 1.1, volume: .5 });
+    await wait(REDUCED ? 10 : 260);
+    if (G.round !== r) return;
+  }
+  await Promise.all(draws);
+  if (G.round !== r) return;
+  if (placed.length) news("The hearts are on the table, and " + placed.length + (placed.length === 1 ? " player drew" : " players drew") + " a new card.");
+  G.raceWinner = -1;
+  layoutFans(false);
+  st.phase = "play"; G.phase = "play";
+  turnStarted();
+}
+
+/* whose turn, and what Chike says about it */
+function turnStarted(){
+  const st = G.state, i = st.turn, name = st.players[i].name;
+  HERE.peek = false;
+  paintSeats(); paintCounts(); tellAll();
+  const here = G.seats[i].local, hi = here ? (phonesHere() ? "Your turn, " + name + "! " : "Your turn! ") : name + ", ";
+  if (!startsNew(st, i)){
+    banner(name + "'s turn: match a rank on the table");
+    chike("point", hi + (here ? "Tap a card that matches a rank on the table, then press Drop." : "drop a rank that's already on the table.") + " ALL your cards of that rank go together, then you draw one.");
+  } else {
+    banner(name + "'s turn: nothing matches, so start a new rank");
+    chike("point-up", hi + (here ? "Nothing" : "nothing") + " in your hand matches the table, so start a new rank with any card" + (here ? " from your tray." : "."));
+  }
+  if (st.players[i].bot && !VIEW) setTimeout(async () => {
+    if (G.state !== st || st.phase !== "play" || st.turn !== i) return;
+    if (canShuffle(st, i) && st.pile.length > 8 && Math.random() < .15) await doShuffle(i);
+    act(i, botMove(st, i));
+  }, REDUCED ? 700 : 1500);
+}
+async function act(i, move){
+  const st = G.state;
+  if (G.busy || !st || st.phase !== "play" || st.turn !== i) return;
+  if (move.t === "pass"){
+    const was = st.active, ev = pass(st, i); if (!ev) return;
+    sfx("tick", { pitch: .8 });
+    news(nm(i) + " had no " + plural(was) + " and passed.");
+    if (ev.broke){
+      const lead = st.turn;
+      news("Nobody else had any. " + nm(lead) + " starts a new chain.");
+      chike("point-up", "Nobody else had any, so " + st.players[lead].name + " starts a new chain with any card.");
+      await wait(1400);
+    }
+    turnStarted(); return;
+  }
+  const rank = move.rank, ev = drop(st, i, rank); if (!ev) return;
+  logMove({ k: "drop", i, rank, cards: ev.cards });
+  const r = G.round;   /* a restart mid-move (owner, 2026-11-18) leaves the rest of this move undone */
+  G.busy = true; tellAll();
+  /* the dropped cards fly from the player's seat onto the stack, building upward */
+  const fan = FANS[i], base = SLOTS[rank].meshes.length;
+  const flights = ev.cards.map((c, k) => {
+    const from = fan.length ? fan.pop() : makeCard(null);
+    const m = makeCard(c); m.position.copy(from.position); m.rotation.copy(from.rotation); killCard(from);
+    SLOTS[rank].meshes.push(m);
+    return fly(m, stackPos(rank, base + k), new THREE.Euler(0, (Math.random() - .5) * .14, 0), REDUCED ? .01 : .9, REDUCED ? 0 : 1.3, k * .25).then(() => sfx("place", { pitch: .9 + k * .08 }));
+  });
+  if (ev.started) news(nm(i) + " started a new rank.");
+  news(nm(i) + " dropped " + (ev.cards.length === 1 ? (rank === "A" || rank === "8" ? "an " : "a ") + cardName(rank) : ["", "one", "two", "three", "four"][ev.cards.length] + " " + plural(rank)) + ".");
+  await Promise.all(flights);
+  if (G.round !== r) return;
+  paintCounts();
+  /* draw one card from the pile */
+  if (ev.drew){
+    const top = PILE.meshes.pop();
+    if (top){ const spot = seatSpot(i, G.seats.length), fp = fanPos(spot, fan.length, fan.length + 1); await fly(top, fp.p, new THREE.Euler(0, fp.ry, 0), REDUCED ? .01 : .7, REDUCED ? 0 : .9); if (G.round !== r) return; fan.push(top); sfx("flip", { pitch: 1.1, volume: .6 }); }
+    if (!st.pile.length){ news("The draw pile is empty!"); chike("arms-crossed", "The draw pile is empty! Now the first player with no cards wins."); await wait(1600); if (G.round !== r) return; }
+  }
+  layoutFans(false); paintCounts();
+  if (ev.complete){
+    /* 4/4: the stack flips over, with a glow, and the same player goes again */
+    sfx("win", { volume: .5 });
+    SLOTS[rank].meshes.forEach((m, k) => fly(m, m.position.clone(), new THREE.Euler(0, m.rotation.y, Math.PI), REDUCED ? .01 : .6, REDUCED ? 0 : .3 + k * .04, k * .06));
+    glowFlash = 1.4;
+    news(nm(i) + " finished the " + plural(rank) + ": 4/4! Bonus turn.");
+    banner("4/4! The " + plural(rank) + " are done. " + st.players[i].name + " gets a bonus turn!");
+    chike("thumbs-up", st.players[i].name + " finished the " + plural(rank) + "! When a stack gets all 4, it flips over. No card from the deck this time, but you get a bonus turn.");
+    await wait(REDUCED ? 900 : 2200);
+    if (G.round !== r) return;
+  }
+  G.busy = false;
+  if (ev.win) return gameOver();
+  turnStarted();
+}
+let glowFlash = 0;
+/* a reshuffle, as a riffle (owner's pick, 2026-11-17): the deck splits into two halves either side, tilted in toward
+   each other, then the cards fall one at a time from each half, alternating, into one stack in the middle */
+async function doShuffle(i){
+  const st = G.state;
+  if (G.busy || !st || !reshuffle(st, i, secureRandom)) return;
+  logMove({ k: "shuffle", i });
+  const r = G.round;
+  G.busy = true; tellAll();
+  news(nm(i) + " shuffled their cards into the draw deck and took new ones. Everyone gets one shuffle a game.");
+  chike("point", st.players[i].name + " shuffled their cards into the deck and got new ones! Each player can do that once a game, on their turn.");
+  /* the player's cards fly into the deck first (owner, 2026-11-19: the shuffle also gives them a new random hand) */
+  const fan = FANS[i], hn = fan.length, base = PILE.meshes.length;
+  await Promise.all(fan.splice(0).map((m, k) => { PILE.meshes.push(m); return fly(m, pilePos(base + k), new THREE.Euler(0, .05 * Math.sin((base + k) * 3), 0), REDUCED ? .01 : .45, REDUCED ? 0 : .5, k * .06); }));
+  if (G.round !== r) return;
+  if (!REDUCED){
+    const all = PILE.meshes.slice(), n = all.length, half = Math.ceil(n / 2);
+    await Promise.all(all.map((m, k) => {
+      const left = k < half, to = pilePos(left ? k : k - half);
+      to.x = PILE.x + (left ? -.62 : .62); to.y += .07;
+      return fly(m, to, new THREE.Euler(0, left ? .1 : -.1, left ? -.16 : .16), .32, .12);
+    }));
+    await wait(120);
+    const order = riffle(all.slice(0, half), all.slice(half)), gap = Math.min(.045, 1.5 / Math.max(1, n));
+    const lands = order.map((m, k) => fly(m, pilePos(k), new THREE.Euler(0, .05 * Math.sin(k * 3), 0), .2, .08, k * gap));
+    const ticks = Math.min(14, n);
+    for (let t = 0; t < ticks; t++){ sfx("flip", { pitch: .92 + (t % 4) * .06, volume: .32 }); await wait(gap * 1000 * n / ticks); }
+    await Promise.all(lands);
+    if (G.round !== r) return;
+    PILE.meshes = order;
+  }
+  /* then the same number of new cards fly back to them off the top */
+  const spot = seatSpot(i, G.seats.length);
+  await Promise.all(Array.from({ length: hn }, (_, k) => {
+    const m = PILE.meshes.pop(); fan.push(m); const fp = fanPos(spot, k, hn);
+    return fly(m, fp.p, new THREE.Euler(0, fp.ry, 0), REDUCED ? .01 : .5, REDUCED ? 0 : .6, k * .08);
+  }));
+  if (G.round !== r) return;
+  G.busy = false; paintSeats(); paintCounts(); tellAll();
+}
+
+function gameOver(){
+  const st = G.state, w = st.winner; G.phase = "over";
+  sfx("win"); paintSeats(); paintCounts();
+  banner(st.players[w].name + " wins! No cards left!");
+  chike("thumbs-up", "Great game, everyone! Matching cards and finishing sets is how you plan ahead. Want a rematch?");
+  news(nm(w) + " has no cards left and wins!");
+  const top3 = standings(st).slice(0, 3), order = top3.length === 3 ? [top3[1], top3[0], top3[2]] : top3.length === 2 ? [top3[1], top3[0]] : top3;
+  const H = { 0: 170, 1: 120, 2: 90 }, C = { 0: "var(--sun)", 1: "#C9D6E8", 2: "#E3B98A" };
+  $("podium").innerHTML = order.map(p => { const place = top3.indexOf(p); return '<div class="p"><div class="nm">' + esc(p.name) + '</div><small>' + p.left + (p.left === 1 ? " card" : " cards") + ' left</small><div class="blk" style="height:' + H[place] + 'px;background:' + C[place] + '">' + (place + 1) + '</div></div>'; }).join("");
+  $("podium").hidden = false; $("again").hidden = VIEW;   /* Play again and New players are the table screen's */
+  if (!REDUCED) $("confetti").innerHTML = Array.from({ length: 40 }, (_, i) => '<i style="left:' + (i * 2.5) + '%;background:' + ["#FFD23F", "#17B3CE", "#D7263D", "#8FE3F0", "#B8E3A8"][i % 5] + ';animation-delay:' + (-(i * .37) % 4).toFixed(2) + 's"></i>').join("");
+  tellAll();
+}
+/* (the table screen's room code is left out here) */
+/* Chike's narration can be closed and brought back (owner, 2026-11-19); the choice is kept on this device when the
+   game's frame is allowed to store it */
+function setChikeShown(on){ $("chike").hidden = !on; $("chikeBack").hidden = on; try { localStorage.setItem("ms-chike", on ? "on" : "off"); } catch (e) { /* a sealed frame can't store it */ } }
+$("chikeClose").onclick = () => { sfx("click"); setChikeShown(false); };
+$("chikeBack").onclick = () => { sfx("click"); setChikeShown(true); };
+try { if (localStorage.getItem("ms-chike") === "off"){ $("chike").hidden = true; $("chikeBack").hidden = false; } } catch (e) { /* shown by default */ }
+/* (the table screen's room code is left out here) */
+
+/* ===================== each frame ===================== */
+const clock = new THREE.Clock();
+function frame(){
+  const dt = Math.min(.05, clock.getDelta()), t = clock.elapsedTime;
+  stepMoves(dt);
+  paintTurn(dt);
+  const st = G.state;
+  if (st && st.phase === "play" && st.active){ const sl = SLOTS[st.active]; glow.position.set(sl.x, TY + .004, sl.z); glow.material.opacity = .35 + .12 * Math.sin(t * 2.4); }
+  else if (glowFlash > 0){ glowFlash -= dt; glow.material.opacity = Math.max(0, glowFlash) * .5; }
+  else glow.material.opacity = 0;
+  BULBS.forEach((m, i) => { m.emissiveIntensity = REDUCED ? .9 : ((i + Math.floor(t * 10)) % 4 === 0) ? 2.4 : .35; });
+  if (!REDUCED) SWEEP.forEach((s, i) => s.target.position.set(Math.sin(t * .35 + i * 2.1) * 9, 0, Math.cos(t * .3 + i * 1.7) * 6 + 2));
+  /* the camera holds still: the slow side-to-side drift made players dizzy (owner, 2026-11-21) */
+  placeCamera();
+  renderer.render(scene, camera);
+  placeTags();
+  requestAnimationFrame(frame);
+}
+frame();
+paintSeats();
+if (!VIEW){
+/* (the table screen's room code is left out here) */
+} else viewStart();
+
+/* ===================== on a phone: the picture of the table (VIEW) =====================
+   The phone page sends this frame each sealed update from the table: the player's own cards (G.mine), the move log
+   and a summary of the table. A move in the log is replayed with the table's own code, so the cards fly, flip and
+   shuffle the same; hidden cards are stand-ins ("Xs"), and the dropped and shown cards are the real ones. */
+function viewStart(){
+  $("lobby").hidden = true; $("again").hidden = true;
+  /* back to the phone's simple card view */
+  const b = document.createElement("button"); b.type = "button"; b.className = "pill cardsonly"; b.textContent = "Cards only";
+  b.onclick = () => parent.postMessage({ ms: "cardsOnly" }, location.origin);
+  document.querySelector(".top").appendChild(b);
+  addEventListener("message", (ev) => {
+    if (ev.origin !== location.origin || ev.source !== parent || !ev.data || ev.data.ms !== "view" || !ev.data.mine) return;
+    viewGot(ev.data.mine);
+  });
+  /* back from the screen being off: the next update rebuilds the table as it is now */
+  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") VQ.synced = false; });
+  parent.postMessage({ ms: "ready" }, location.origin);
+}
+const VQ = { queue: Promise.resolve(), lastN: -1, me: -1, synced: false, pending: 0 };
+const HIDDEN = "Xs";
+const hidden = (n) => Array.from({ length: Math.max(0, n | 0) }, () => HIDDEN);
+const until = async (ok, ms) => { const t0 = Date.now(); while (!ok() && Date.now() - t0 < (ms || 9000)) await wait(60); return ok(); };
+function viewGot(mine){
+  const pub = mine.pub || {}, log = Array.isArray(mine.log) ? mine.log : [];
+  G.mine = mine; VQ.me = mine.seat;
+  const fresh = log.filter(e => e.n > VQ.lastN);
+  const gap = fresh.length && fresh[0].n > VQ.lastN + 1;
+  if (!VQ.synced || gap || pub.phase === "lobby" || (pub.phase !== "lobby" && !G.state && !fresh.length)){ viewSync(pub, mine); return; }
+  G.seats.forEach((s, k) => { if (pub.seats && pub.seats[k]) s.away = pub.seats[k].away; });
+  /* fallen behind (a slow phone, or the screen was off): jump to the table as it is now, instead of playing catch-up */
+  if (VQ.pending + fresh.length > 2){ viewSync(pub, mine); return; }
+  VQ.pending += fresh.length;
+  fresh.forEach(e => { VQ.lastN = e.n; VQ.queue = VQ.queue.then(() => viewMove(e)).then(() => { VQ.pending = Math.max(0, VQ.pending - 1); }, (err) => { VQ.pending = Math.max(0, VQ.pending - 1); console.error("Stack 'Em Up table: a move could not be shown", e, err); VQ.synced = false; }); });   /* the next update rebuilds the table */
+  if (!fresh.length && !G.busy){ paintSeats(); }
+  paintTray(); fitCamera();
+}
+/* opening partway through (or between games): build the table from the summary */
+function viewSync(pub, mine){
+  G.round++; finishMoves(); VQ.synced = true; VQ.lastN = pub.n | 0; VQ.queue = Promise.resolve(); VQ.pending = 0;
+  G.code = pub.code || ""; $("roomTop").textContent = G.code;
+  G.seats = (pub.seats || []).map((s, k) => ({ id: "s" + k, name: s.name, bot: s.bot, away: s.away, local: k === VQ.me }));
+  G.phase = pub.phase; G.busy = false; G.redealing = {}; G.raceWinner = pub.raceWinner; G.viewFirst = -1;
+  G.revealed = {}; (pub.revealed || []).forEach(k => { G.revealed[k] = true; }); G.chosen = Object.assign({}, pub.chosen || {});
+  G.feed = (pub.feed || []).slice(0, 3); $("feed").innerHTML = G.feed.map(h => "<p>" + h + "</p>").join(""); $("feedBox").hidden = !G.feed.length;
+  if (!pub.statePhase){ G.state = null; clearTable(); paintCounts(); paintSeats(); banner(pub.banner); viewSay(pub.said); paintTray(); fitCamera(); return; }
+  G.state = { phase: pub.statePhase, players: G.seats.map((s, k) => ({ id: s.id, name: s.name, bot: s.bot, hand: hidden(pub.seats[k].count), shuffled: pub.seats[k].shuffled })),
+    pile: hidden(pub.pile), slots: Object.fromEntries(RANKS.map((r, k) => [r, (mine.slots || [])[k] | 0])), done: Object.fromEntries((pub.done || []).map(r => [r, true])),
+    turn: pub.turn, first: pub.first, active: null, lastDropper: null, winner: pub.winner >= 0 ? pub.winner : null };
+  buildTable();
+  (pub.stacks || []).forEach((cards, k) => {
+    const r = RANKS[k];
+    cards.forEach((c, j) => { const m = makeCard(c); m.position.copy(stackPos(r, j)); m.rotation.set(0, (Math.random() - .5) * .14, G.state.done[r] ? Math.PI : 0); SLOTS[r].meshes.push(m); });
+  });
+  Object.keys(G.revealed).forEach(k => { const c = G.chosen[k]; if (!c) return; if (G.state.phase === "race") showIn(+k, [c]); G.shown[k] = SLOTS[rankOf(c)].meshes.find(m => m.userData.card === c); });
+  layoutFans(true); paintCounts(); paintSeats();
+  banner(pub.banner); viewSay(pub.said);
+  if (G.phase === "over") gameOver();
+  paintTray(); fitCamera();
+}
+function viewSay(said){ if (said && said.text) chike(said.pose || "point", said.text); }
+/* a hidden hand takes the real cards a move shows */
+function showIn(i, cards){
+  const hand = G.state.players[i].hand;
+  cards.forEach(c => { const k = hand.indexOf(HIDDEN); if (k >= 0) hand.splice(k, 1); hand.push(c); });
+}
+async function viewMove(e){
+  if (e.k === "start"){
+    G.seats = (e.seats || []).map((s, k) => ({ id: "s" + k, name: s.name, bot: s.bot, local: k === VQ.me }));
+    startRound(e.by || "");
+    G.state.players.forEach(p => { p.hand = hidden(p.hand.length); }); G.state.pile = hidden(G.state.pile.length);
+    paintTray(); fitCamera(); return;
+  }
+  if (!G.state) return;
+  if (e.k === "reveal"){
+    await until(() => G.phase === "race");
+    if (e.card) showIn(e.i, [e.card]);
+    if (e.first >= 0) G.viewFirst = e.first;
+    reveal(e.i, e.card || null); paintTray(); return;
+  }
+  if (e.k === "redeal"){ await until(() => G.phase === "race"); await redeal(e.i); paintTray(); return; }
+  const ready = () => G.state && G.state.phase === "play" && !G.busy && G.state.turn === e.i;
+  if (e.k === "drop"){
+    if (!(await until(ready))) throw new Error("not ready for " + e.k + " by " + e.i + " (turn " + (G.state && G.state.turn) + ", busy " + G.busy + ", phase " + (G.state && G.state.phase) + ")");
+    showIn(e.i, e.cards || []);
+    await act(e.i, { t: "drop", rank: e.rank }); paintTray(); return;
+  }
+  if (e.k === "shuffle"){ if (!(await until(ready))) throw new Error("not ready for a shuffle by " + e.i); await doShuffle(e.i); paintTray(); }
+}
+</script>
+</body>
+</html>

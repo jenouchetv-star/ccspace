@@ -398,9 +398,9 @@ describe("playing on this screen (owner, 2026-11-17: play against the robots wit
   it("the tray plays by the same rules: Drop, Pass, Shuffle and the Heart Race go through the table's own moves", () => {
     expect(game).toContain('act(i, { t: "drop", rank });');
     expect(game).toContain('act(i, { t: "pass" });');
-    expect(game).toContain('$("tShuffle").onclick = () => { const i = hereSeat(); if (i >= 0) doShuffle(i); };');
-    expect(game).toContain("reveal(i, HERE.heart); HERE.heart = null; } };");
-    expect(game).toContain('$("tNewHand").onclick = () => { const i = hereSeat(); if (i >= 0) redeal(i); };');
+    expect(game).toContain('$("tShuffle").onclick = () => { const i = hereSeat(); if (i < 0) return; if (VIEW){ askTable({ t: "shuffle" }); return; } doShuffle(i); };');
+    expect(game).toContain("reveal(i, HERE.heart); HERE.heart = null; };");
+    expect(game).toContain('$("tNewHand").onclick = () => { const i = hereSeat(); if (i < 0) return; if (VIEW){ askTable({ t: "newhand" }); return; } redeal(i); };');
   });
   it("with friends on phones too, the tray hides the cards until tapped, and hides them again each turn", () => {
     expect(game).toContain("const covered = phonesHere() && !HERE.peek;");
@@ -508,7 +508,7 @@ describe("private links (security review, 2026-11-17)", () => {
   });
   it("the device draws only well-formed cards and numbers, and sends nothing in the clear but its public key", () => {
     expect(player).toContain("const CARD_RE = /^(A|[2-9]|10|J|Q|K)[hdcs]$/;");
-    expect(player).toContain("const v = cleanView(m); if (v) paint(v);");
+    expect(player).toContain("const v = cleanView(m); if (v){ paint(v); toTable(m); }");
     expect(player).not.toMatch(/\bpid\b/);
     expect(player).toContain('post({ t: "s", pk: P.pk, box: await MSC.seal(P.key, m) });');
   });

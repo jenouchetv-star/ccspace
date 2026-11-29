@@ -169,6 +169,26 @@
     .ui.tray-on .feed{bottom:14px;right:max(16px, calc((100vw - 1166px) / 2));box-sizing:border-box;min-height:152px;max-height:170px;overflow:auto}
   }
   @media (prefers-reduced-motion: reduce){ .marq i,.confetti i{animation:none} .race .who{transition:none} .tc,.tray{transition:none} }
+  /* a short screen (a phone held sideways, owner 2026-11-30): a slim tray with smaller cards on one row, so the table has
+     room above it; the banner says what is happening, and Chike and What just happened step aside while the tray is up */
+  @media (max-height: 500px){
+    .top{padding:6px 10px} .marq{font-size:17px}
+    .tray{bottom:6px;padding:6px 10px 8px;border-radius:12px;width:min(880px,98vw)}
+    .tray .lbl{margin-bottom:2px;font-size:11px}
+    .twrap{min-height:0}
+    .thand{flex-wrap:nowrap;gap:5px;padding-top:8px}
+    .tc{width:42px;height:60px;border-width:2px;border-radius:8px;padding:2px 4px}
+    .tc .r{font-size:15px} .tc svg{width:18px;height:18px}
+    .tc.sel{transform:translateY(-6px)}
+    .tacts{width:176px;gap:4px} .tb{font-size:13px;padding:5px 8px;border-radius:10px} .tb.dash{font-size:11px;padding:4px 6px}
+    .ui.tray-on .feed, .ui.tray-on .chike, .ui.tray-on .chikeback, .ui.tray-on .banner{display:none}
+    .tag.cnt.zero{display:none}   /* only the stacks with cards show a count */   /* the tray's own line says whose turn it is */
+  }
+  /* a phone held upright with the tray up (owner, 2026-11-30: "very busy"): only the table, the banner and your cards */
+  @media (max-width: 760px){ .ui.tray-on .feed, .ui.tray-on .chike, .ui.tray-on .chikeback{display:none} .tray-on .tag.cnt.zero{display:none} }
+  /* on a phone, the button back to the simple card view */
+  .top .cardsonly{color:#fff;cursor:pointer;font:900 13px Nunito;background:rgba(0,0,0,.45);border:2px solid rgba(255,255,255,.35)}
+  .top .cardsonly:focus-visible{outline:3px solid var(--sun);outline-offset:2px}
   /* phones (owner, 2026-11-27): the whole title fits, and the join panel is a compact card along the bottom, the code and
      its words beside the QR, so the table and its seats show above it; Chike's tip waits while it is up */
   @media (max-width: 760px){
@@ -375,6 +395,11 @@ function uprightTurn(r){ if (Math.cos(r) < 0) r += Math.PI; while (r > Math.PI) 
 import * as THREE from "three";
 const $ = (id) => document.getElementById(id);
 const sfx = (name, opts) => { if (window.CCSSound) CCSSound.play(name, opts); };
+/* VIEW: this file running on a player's phone as a picture of the table (owner, 2026-11-30: "When I hit join the table
+   ... I need to see the table on my mobile device", "can the game look the same as the main game table"). The phone
+   page (games/matching-suits-player.html) shows games/matching-suits-view.html, a copy of this file without the room
+   code, and passes it the table's moves; it replays them with the same code, so it looks and moves the same. */
+const VIEW = window.STACK_VIEW === true;
 if (window.CCSSound) $("soundSlot").appendChild(CCSSound.button({ compact: true }));
 const NAMES = { A: "Aces", J: "Jacks", Q: "Queens", K: "Kings" };
 const plural = (r) => NAMES[r] || r + "s";
@@ -417,10 +442,11 @@ function fitCamera(){
      so the table is framed in the space above it, under the title bar, the same way */
   let side = 0, below = 0;
   try {
-    const lob = G.phase === "lobby" ? $("lobby") : null;
+    const tray = $("tray"), low = (innerHeight < 700 || innerWidth <= 760) && G.phase !== "lobby" && tray && !tray.hidden;   /* a phone: the table sits above the tray */
+    const lob = G.phase === "lobby" ? $("lobby") : low ? tray : null;
     if (lob && !lob.hidden){
       const r = lob.getBoundingClientRect();
-      if (innerWidth > 760) side = Math.max(0, innerWidth - r.left + 20);
+      if (innerWidth > 760 && !low) side = Math.max(0, innerWidth - r.left + 20);
       else below = Math.max(0, innerHeight - r.top + 12);
     }
   } catch (_e) { side = below = 0; }   /* still loading: G and the panel aren't there yet */
@@ -547,6 +573,7 @@ function faceMat(card){ return faceMatCache[card] || (faceMatCache[card] = new T
 const cardGeo = new THREE.BoxGeometry(CW, CT, CH);
 function makeCard(card){
   const m = new THREE.Mesh(cardGeo, [edgeMat, edgeMat, card ? faceMat(card) : backMat, backMat, edgeMat, edgeMat]);
+  m.userData.card = card || null;
   m.castShadow = true; m.receiveShadow = true; scene.add(m); return m;
 }
 function killCard(m){ scene.remove(m); }
@@ -620,10 +647,12 @@ const REDUCED = matchMedia("(prefers-reduced-motion: reduce)").matches;
 const wait = (ms) => new Promise(r => setTimeout(r, ms));
 
 /* ===================== the game ===================== */
-const G = { code: "", seats: [], state: null, phase: "lobby", busy: false, revealed: {}, feed: [], shown: {}, raceWinner: -1, round: 0, chosen: {}, redealing: {} };
+const G = { code: "", seats: [], state: null, phase: "lobby", busy: false, revealed: {}, feed: [], shown: {}, raceWinner: -1, round: 0, chosen: {}, redealing: {}, log: [], logN: 0, said: { pose: "wave", text: "" } };
+/* every move, in order, for the pictures of the table on the phones (never a hidden card: only what lands face up) */
+function logMove(e){ if (VIEW) return; G.logN++; G.log.push(Object.assign({ n: G.logN }, e)); if (G.log.length > 40) G.log.shift(); }
 /* seats: { id, name, bot, pid, away } */
 
-function chike(pose, text){ $("chikeImg").src = "/assets/characters/chike-pose-" + pose + ".png"; $("chikeSay").textContent = text; }
+function chike(pose, text){ G.said = { pose, text }; $("chikeImg").src = "/assets/characters/chike-pose-" + pose + ".png"; $("chikeSay").textContent = text; }
 function banner(text){ const b = $("banner"); b.hidden = !text; b.textContent = text || ""; }
 function news(html){ G.feed.unshift(html); G.feed = G.feed.slice(0, 3); $("feed").innerHTML = G.feed.map(h => "<p>" + h + "</p>").join(""); $("feedBox").hidden = false; }
 const esc = (s) => String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -646,7 +675,7 @@ function paintSeats(){
 }
 function paintCounts(){
   const st = G.state;
-  RANKS.forEach(r => { const t = SLOT_TAGS[r]; t.el.hidden = !st || G.phase === "race"; if (t.el.hidden) return; t.el.textContent = st.done[r] ? "4/4 done" : st.slots[r] + "/4"; t.el.className = "tag cnt" + (st.done[r] ? " done" : ""); });
+  RANKS.forEach(r => { const t = SLOT_TAGS[r]; t.el.hidden = !st || G.phase === "race"; if (t.el.hidden) return; t.el.textContent = st.done[r] ? "4/4 done" : st.slots[r] + "/4"; t.el.className = "tag cnt" + (st.done[r] ? " done" : "") + (!st.done[r] && !st.slots[r] ? " zero" : ""); });
   PILE_TAG.el.hidden = !st; if (st) PILE_TAG.el.innerHTML = "Draw pile <b>" + st.pile.length + "</b>";
 }
 
@@ -745,6 +774,7 @@ async function sbClient(){
   return NET.sb;
 }
 function send(p){ if (!NET.ch) return; p.i = NET.id; try { const r = NET.ch.send({ type: "broadcast", event: "m", payload: p }); if (r && r.catch) r.catch(() => {}); } catch (_e) {} }
+/*HOST-ONLY-START*/
 function openRoom(code){
   return sbClient().then(sb => new Promise((ok, no) => {
     const ch = sb.channel("matchingsuits-" + code, { config: { broadcast: { self: false } } });
@@ -784,6 +814,7 @@ async function showQR(){
   } catch (_e){ $("qr").textContent = "Type the code on the join page."; }
 }
 
+/*HOST-ONLY-END*/
 /* --- messages from players --- */
 /* a device is known by its public key (pk); everything it says comes sealed with the key only it and the table share */
 function seatOf(pk){ return G.seats.findIndex(s => s && s.pk === pk); }
@@ -843,6 +874,7 @@ function tell(i){
   sealTo(s, Object.assign({ v: ++s.out }, viewFor(i)));
 }
 function viewFor(i){
+  if (VIEW) return Object.assign({}, G.mine || {}, { busy: G.busy || !!(G.mine && G.mine.busy) });
   const s = G.seats[i], st = G.state, me = st && st.players[i];
   return { seat: i, name: s.name, phase: G.phase, code: G.code,
     hand: me ? me.hand.slice().sort((a, b) => rankValue(rankOf(a)) - rankValue(rankOf(b)) || SUIT_ORDER[suitOf(b)] - SUIT_ORDER[suitOf(a)]) : [],
@@ -855,7 +887,17 @@ function viewFor(i){
     heart: G.chosen[i] || null, revealed: !!G.revealed[i], busy: G.busy,
     newHand: st ? canNewHand(st, i) && !G.revealed[i] && !G.redealing[i] : false,
     players: G.seats.length, place: G.phase === "over" ? standings(st).findIndex(x => x.i === i) + 1 : 0,
-    winner: G.phase === "over" ? st.players[st.winner].name : "" };
+    winner: G.phase === "over" ? st.players[st.winner].name : "", log: G.log, pub: tableNow() };
+}
+/* the table as everyone can see it, for a phone that opens the picture partway through */
+function tableNow(){
+  const st = G.state;
+  return { n: G.logN, round: G.round, phase: G.phase, code: G.code,
+    seats: G.seats.map((s, k) => ({ name: s.name, bot: !!s.bot, away: !!s.away, count: st ? st.players[k].hand.length : 0, shuffled: !!(st && st.players[k].shuffled) })),
+    pile: st ? st.pile.length : 0, turn: st ? st.turn : -1, first: st ? st.first : -1, winner: st && st.winner != null ? st.winner : -1, statePhase: st ? st.phase : "",
+    stacks: st ? RANKS.map(r => SLOTS[r].meshes.map(m => m.userData.card).filter(Boolean)) : [], done: st ? RANKS.filter(r => st.done[r]) : [],
+    revealed: Object.keys(G.revealed).map(Number), chosen: G.chosen, raceWinner: G.raceWinner,
+    banner: $("banner").hidden ? "" : $("banner").textContent, feed: G.feed, said: G.said };
 }
 async function sealTo(s, view){ const key = await keyFor(s.pk); if (key) send({ t: "you", to: s.pk, box: await MSC.seal(key, view) }); }
 function tellAll(){ G.seats.forEach((_, i) => tell(i)); }
@@ -924,19 +966,21 @@ function paintTray(){
   $("tShuffle").disabled = !mine || !v.canShuffle;
   $("tShuffle").textContent = v.shuffled ? "Shuffle used" : "Shuffle in my cards for new ones (once a game)";
 }
-function hereDrop(){ const i = hereSeat(); if (i < 0 || !HERE.sel) return; const rank = HERE.sel; HERE.sel = null; HERE.peek = false; sfx("place"); act(i, { t: "drop", rank }); }
+function hereDrop(){ const i = hereSeat(); if (i < 0 || !HERE.sel) return; const rank = HERE.sel; HERE.sel = null; HERE.peek = false; sfx("place"); if (VIEW){ askTable({ t: "drop", rank }); paintTray(); return; } act(i, { t: "drop", rank }); }
+/* the phone page passes these on to the table, sealed */
+function askTable(m){ if (VIEW) parent.postMessage({ ms: "ask", m }, location.origin); }
 $("trayHand").addEventListener("click", (e) => {
   const el = e.target.closest(".tc"), i = hereSeat(); if (!el || i < 0 || !G.state) return;
   const r = el.dataset.r, st = G.state;
   /* the Heart Race: tap the heart you want to put down (owner, 2026-11-18) */
   if (G.phase === "race"){
     const c = el.dataset.c;
-    if (G.revealed[i] || G.redealing[i] || suitOf(c) !== "h" || !st.players[i].hand.includes(c) || (phonesHere() && !HERE.peek)) return;
+    if (G.revealed[i] || G.redealing[i] || suitOf(c) !== "h" || !(VIEW ? viewFor(i).hand : st.players[i].hand).includes(c) || (phonesHere() && !HERE.peek)) return;
     HERE.heart = c; sfx("click"); paintTray();
     const again = $("trayHand").querySelector('.tc[data-c="' + c + '"]'); if (again) again.focus();
     return;
   }
-  if (G.phase !== "play" || st.turn !== i || G.busy || !legalRanks(st, i).includes(r)) return;
+  if (G.phase !== "play" || st.turn !== i || G.busy || !(VIEW ? viewFor(i).legal : legalRanks(st, i)).includes(r)) return;
   HERE.sel = r; sfx("click"); paintTray();
   const again = $("trayHand").querySelector('.tc[data-r="' + r + '"]'); if (again) again.focus();
 });
@@ -948,9 +992,10 @@ $("trayHand").addEventListener("keydown", (e) => {
 });
 $("tCover").onclick = () => { HERE.peek = true; sfx("flip", { volume: .5 }); paintTray(); };
 $("tDrop").onclick = hereDrop;
-$("tShuffle").onclick = () => { const i = hereSeat(); if (i >= 0) doShuffle(i); };
-$("tReveal").onclick = () => { const i = hereSeat(); if (i >= 0){ sfx("flip"); reveal(i, HERE.heart); HERE.heart = null; } };
-$("tNewHand").onclick = () => { const i = hereSeat(); if (i >= 0) redeal(i); };
+$("tShuffle").onclick = () => { const i = hereSeat(); if (i < 0) return; if (VIEW){ askTable({ t: "shuffle" }); return; } doShuffle(i); };
+$("tReveal").onclick = () => { const i = hereSeat(); if (i < 0) return; sfx("flip"); if (VIEW){ askTable({ t: "reveal", card: HERE.heart || null }); HERE.heart = null; paintTray(); return; } reveal(i, HERE.heart); HERE.heart = null; };
+$("tNewHand").onclick = () => { const i = hereSeat(); if (i < 0) return; if (VIEW){ askTable({ t: "newhand" }); return; } redeal(i); };
+/*HOST-ONLY-START*/
 $("bHere").onclick = () => { if (G.phase !== "lobby") return; sfx("click"); $("hereForm").hidden = false; $("hereName").focus(); };
 function sitHere(){
   if (G.phase !== "lobby" || hereSeat() >= 0 || G.seats.length >= 4) return;
@@ -968,12 +1013,14 @@ $("bBot").onclick = () => {
   sfx("click"); news(nm(i) + " sat down to play (computer)."); lobbyChanged();
 };
 $("bStart").onclick = () => { if (G.seats.length >= 2) startRound(); };
+/*HOST-ONLY-END*/
 
 /* --- a round --- */
 function startRound(by){
   G.round++;   /* anything still waiting from the last round sees this and stops */
   sfx("start");
   G.state = startGame(G.seats.map(s => ({ id: s.id, name: s.name, bot: s.bot })), secureRandom);
+  logMove({ k: "start", by: by || "", seats: G.seats.map(s => ({ name: s.name, bot: !!s.bot })) });
   G.phase = "race"; G.revealed = {}; G.chosen = {}; G.redealing = {}; G.busy = false; G.raceWinner = -1; HERE.heart = null;
   $("lobby").hidden = true; $("podium").hidden = true; $("again").hidden = true; $("confetti").innerHTML = ""; fitCamera();
   buildTable(); paintCounts(); paintSeats();
@@ -981,7 +1028,7 @@ function startRound(by){
   const where = hereSeat() < 0 ? " on your device" : phonesHere() ? " on your phone or in the tray below" : " in the tray below";
   chike("point-up", (by ? by + " restarted the game, so everyone gets new cards. " : "") + "Heart Race! Everyone, pick a heart to put down" + where + ". The highest heart on the table goes first. Don't like your cards? You can swap them for 5 new ones, once.");
   const r = G.round;
-  G.seats.forEach((s, i) => { if (s.bot) setTimeout(() => { if (G.round === r) reveal(i); }, 900 + i * 500); });
+  if (!VIEW) G.seats.forEach((s, i) => { if (s.bot) setTimeout(() => { if (G.round === r) reveal(i); }, 900 + i * 500); });
   tellAll();
 }
 function raceNote(i){
@@ -995,8 +1042,9 @@ function raceNote(i){
 function reveal(i, pick){
   if (G.phase !== "race" || G.revealed[i] || G.redealing[i]) return;
   G.revealed[i] = true; sfx("flip");
-  const h = pickedHeart(G.state.players[i].hand, pick);
+  const h = VIEW ? (pick || null) : pickedHeart(G.state.players[i].hand, pick);
   G.chosen[i] = h;
+  logMove({ k: "reveal", i, card: h, first: !VIEW && Object.keys(G.revealed).length === G.seats.length ? raceFirst(G.state, G.chosen) : -1 });
   if (h){
     /* it goes straight onto its own slot, face up, and stays there */
     const fan = FANS[i], from = fan.pop(), m = makeCard(h), r = rankOf(h);
@@ -1005,7 +1053,7 @@ function reveal(i, pick){
     fly(m, stackPos(r, SLOTS[r].meshes.length - 1), new THREE.Euler(0, (Math.random() - .5) * .14, 0), REDUCED ? .01 : .9, REDUCED ? 0 : 1.1).then(() => sfx("place"));
     layoutFans(false);
   }
-  paintSeats(); tell(i);
+  paintSeats(); tellAll();
   if (Object.keys(G.revealed).length === G.seats.length) finishRace();
 }
 /* one free new hand before putting a heart down (owner, 2026-11-18): the player's cards fly into the deck, then 5 new
@@ -1013,7 +1061,8 @@ function reveal(i, pick){
 async function redeal(i){
   const st = G.state, r = G.round;
   if (G.phase !== "race" || G.revealed[i] || G.redealing[i] || !newHand(st, i, secureRandom)) return;
-  G.redealing[i] = true; paintSeats(); tell(i);
+  logMove({ k: "redeal", i });
+  G.redealing[i] = true; paintSeats(); tellAll();
   if (G.seats[i].local){ HERE.heart = null; paintTray(); }
   sfx("flip", { volume: .5 });
   news(nm(i) + " swapped their cards for 5 new ones.");
@@ -1029,13 +1078,13 @@ async function redeal(i){
     return fly(m, fp.p, new THREE.Euler(0, fp.ry, 0), REDUCED ? .01 : .5, REDUCED ? 0 : .6, k * .08);
   }));
   if (G.round !== r) return;
-  G.redealing[i] = false; paintSeats(); tell(i);
+  G.redealing[i] = false; paintSeats(); tellAll();
   if (G.seats[i].local) paintTray();
 }
 async function finishRace(){
   const st = G.state, r = G.round;
   /* the highest heart put down goes first (owner, 2026-11-18: each player picks theirs) */
-  st.first = st.turn = raceFirst(st, G.chosen);
+  st.first = st.turn = VIEW && G.viewFirst >= 0 ? G.viewFirst : raceFirst(st, G.chosen);
   const w = st.first, h = G.chosen[w], anyHeart = Object.values(G.chosen).some(Boolean);
   await wait(900);
   if (G.round !== r) return;
@@ -1083,7 +1132,7 @@ function turnStarted(){
     banner(name + "'s turn: nothing matches, so start a new rank");
     chike("point-up", hi + (here ? "Nothing" : "nothing") + " in your hand matches the table, so start a new rank with any card" + (here ? " from your tray." : "."));
   }
-  if (st.players[i].bot) setTimeout(async () => {
+  if (st.players[i].bot && !VIEW) setTimeout(async () => {
     if (G.state !== st || st.phase !== "play" || st.turn !== i) return;
     if (canShuffle(st, i) && st.pile.length > 8 && Math.random() < .15) await doShuffle(i);
     act(i, botMove(st, i));
@@ -1105,6 +1154,7 @@ async function act(i, move){
     turnStarted(); return;
   }
   const rank = move.rank, ev = drop(st, i, rank); if (!ev) return;
+  logMove({ k: "drop", i, rank, cards: ev.cards });
   const r = G.round;   /* a restart mid-move (owner, 2026-11-18) leaves the rest of this move undone */
   G.busy = true; tellAll();
   /* the dropped cards fly from the player's seat onto the stack, building upward */
@@ -1148,6 +1198,7 @@ let glowFlash = 0;
 async function doShuffle(i){
   const st = G.state;
   if (G.busy || !st || !reshuffle(st, i, secureRandom)) return;
+  logMove({ k: "shuffle", i });
   const r = G.round;
   G.busy = true; tellAll();
   news(nm(i) + " shuffled their cards into the draw deck and took new ones. Everyone gets one shuffle a game.");
@@ -1191,23 +1242,27 @@ function gameOver(){
   const top3 = standings(st).slice(0, 3), order = top3.length === 3 ? [top3[1], top3[0], top3[2]] : top3.length === 2 ? [top3[1], top3[0]] : top3;
   const H = { 0: 170, 1: 120, 2: 90 }, C = { 0: "var(--sun)", 1: "#C9D6E8", 2: "#E3B98A" };
   $("podium").innerHTML = order.map(p => { const place = top3.indexOf(p); return '<div class="p"><div class="nm">' + esc(p.name) + '</div><small>' + p.left + (p.left === 1 ? " card" : " cards") + ' left</small><div class="blk" style="height:' + H[place] + 'px;background:' + C[place] + '">' + (place + 1) + '</div></div>'; }).join("");
-  $("podium").hidden = false; $("again").hidden = false;
+  $("podium").hidden = false; $("again").hidden = VIEW;   /* Play again and New players are the table screen's */
   if (!REDUCED) $("confetti").innerHTML = Array.from({ length: 40 }, (_, i) => '<i style="left:' + (i * 2.5) + '%;background:' + ["#FFD23F", "#17B3CE", "#D7263D", "#8FE3F0", "#B8E3A8"][i % 5] + ';animation-delay:' + (-(i * .37) % 4).toFixed(2) + 's"></i>').join("");
   tellAll();
 }
+/*HOST-ONLY-START*/
 $("bAgain").onclick = () => { sfx("click"); startRound(); };
+/*HOST-ONLY-END*/
 /* Chike's narration can be closed and brought back (owner, 2026-11-19); the choice is kept on this device when the
    game's frame is allowed to store it */
 function setChikeShown(on){ $("chike").hidden = !on; $("chikeBack").hidden = on; try { localStorage.setItem("ms-chike", on ? "on" : "off"); } catch (e) { /* a sealed frame can't store it */ } }
 $("chikeClose").onclick = () => { sfx("click"); setChikeShown(false); };
 $("chikeBack").onclick = () => { sfx("click"); setChikeShown(true); };
 try { if (localStorage.getItem("ms-chike") === "off"){ $("chike").hidden = true; $("chikeBack").hidden = false; } } catch (e) { /* shown by default */ }
+/*HOST-ONLY-START*/
 $("bNewRoom").onclick = () => {
   sfx("click"); G.round++; G.state = null; G.phase = "lobby"; clearTable(); paintCounts();
   G.seats = G.seats.filter(s => !s.bot);
   $("podium").hidden = true; $("again").hidden = true; $("confetti").innerHTML = ""; banner("");
   $("lobby").hidden = false; lobbyChanged(); tellAll();
 };
+/*HOST-ONLY-END*/
 
 /* ===================== each frame ===================== */
 const clock = new THREE.Clock();
@@ -1228,9 +1283,103 @@ function frame(){
   requestAnimationFrame(frame);
 }
 frame();
-paintSeats(); lobbyChanged();
-makeRoom();
-addEventListener("beforeunload", () => send({ t: "closed" }));
+paintSeats();
+if (!VIEW){
+/*HOST-ONLY-START*/
+  lobbyChanged();
+  makeRoom();
+  addEventListener("beforeunload", () => send({ t: "closed" }));
+/*HOST-ONLY-END*/
+} else viewStart();
+
+/* ===================== on a phone: the picture of the table (VIEW) =====================
+   The phone page sends this frame each sealed update from the table: the player's own cards (G.mine), the move log
+   and a summary of the table. A move in the log is replayed with the table's own code, so the cards fly, flip and
+   shuffle the same; hidden cards are stand-ins ("Xs"), and the dropped and shown cards are the real ones. */
+function viewStart(){
+  $("lobby").hidden = true; $("again").hidden = true;
+  /* back to the phone's simple card view */
+  const b = document.createElement("button"); b.type = "button"; b.className = "pill cardsonly"; b.textContent = "Cards only";
+  b.onclick = () => parent.postMessage({ ms: "cardsOnly" }, location.origin);
+  document.querySelector(".top").appendChild(b);
+  addEventListener("message", (ev) => {
+    if (ev.origin !== location.origin || ev.source !== parent || !ev.data || ev.data.ms !== "view" || !ev.data.mine) return;
+    viewGot(ev.data.mine);
+  });
+  /* back from the screen being off: the next update rebuilds the table as it is now */
+  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") VQ.synced = false; });
+  parent.postMessage({ ms: "ready" }, location.origin);
+}
+const VQ = { queue: Promise.resolve(), lastN: -1, me: -1, synced: false, pending: 0 };
+const HIDDEN = "Xs";
+const hidden = (n) => Array.from({ length: Math.max(0, n | 0) }, () => HIDDEN);
+const until = async (ok, ms) => { const t0 = Date.now(); while (!ok() && Date.now() - t0 < (ms || 9000)) await wait(60); return ok(); };
+function viewGot(mine){
+  const pub = mine.pub || {}, log = Array.isArray(mine.log) ? mine.log : [];
+  G.mine = mine; VQ.me = mine.seat;
+  const fresh = log.filter(e => e.n > VQ.lastN);
+  const gap = fresh.length && fresh[0].n > VQ.lastN + 1;
+  if (!VQ.synced || gap || pub.phase === "lobby" || (pub.phase !== "lobby" && !G.state && !fresh.length)){ viewSync(pub, mine); return; }
+  G.seats.forEach((s, k) => { if (pub.seats && pub.seats[k]) s.away = pub.seats[k].away; });
+  /* fallen behind (a slow phone, or the screen was off): jump to the table as it is now, instead of playing catch-up */
+  if (VQ.pending + fresh.length > 2){ viewSync(pub, mine); return; }
+  VQ.pending += fresh.length;
+  fresh.forEach(e => { VQ.lastN = e.n; VQ.queue = VQ.queue.then(() => viewMove(e)).then(() => { VQ.pending = Math.max(0, VQ.pending - 1); }, (err) => { VQ.pending = Math.max(0, VQ.pending - 1); console.error("Stack 'Em Up table: a move could not be shown", e, err); VQ.synced = false; }); });   /* the next update rebuilds the table */
+  if (!fresh.length && !G.busy){ paintSeats(); }
+  paintTray(); fitCamera();
+}
+/* opening partway through (or between games): build the table from the summary */
+function viewSync(pub, mine){
+  G.round++; finishMoves(); VQ.synced = true; VQ.lastN = pub.n | 0; VQ.queue = Promise.resolve(); VQ.pending = 0;
+  G.code = pub.code || ""; $("roomTop").textContent = G.code;
+  G.seats = (pub.seats || []).map((s, k) => ({ id: "s" + k, name: s.name, bot: s.bot, away: s.away, local: k === VQ.me }));
+  G.phase = pub.phase; G.busy = false; G.redealing = {}; G.raceWinner = pub.raceWinner; G.viewFirst = -1;
+  G.revealed = {}; (pub.revealed || []).forEach(k => { G.revealed[k] = true; }); G.chosen = Object.assign({}, pub.chosen || {});
+  G.feed = (pub.feed || []).slice(0, 3); $("feed").innerHTML = G.feed.map(h => "<p>" + h + "</p>").join(""); $("feedBox").hidden = !G.feed.length;
+  if (!pub.statePhase){ G.state = null; clearTable(); paintCounts(); paintSeats(); banner(pub.banner); viewSay(pub.said); paintTray(); fitCamera(); return; }
+  G.state = { phase: pub.statePhase, players: G.seats.map((s, k) => ({ id: s.id, name: s.name, bot: s.bot, hand: hidden(pub.seats[k].count), shuffled: pub.seats[k].shuffled })),
+    pile: hidden(pub.pile), slots: Object.fromEntries(RANKS.map((r, k) => [r, (mine.slots || [])[k] | 0])), done: Object.fromEntries((pub.done || []).map(r => [r, true])),
+    turn: pub.turn, first: pub.first, active: null, lastDropper: null, winner: pub.winner >= 0 ? pub.winner : null };
+  buildTable();
+  (pub.stacks || []).forEach((cards, k) => {
+    const r = RANKS[k];
+    cards.forEach((c, j) => { const m = makeCard(c); m.position.copy(stackPos(r, j)); m.rotation.set(0, (Math.random() - .5) * .14, G.state.done[r] ? Math.PI : 0); SLOTS[r].meshes.push(m); });
+  });
+  Object.keys(G.revealed).forEach(k => { const c = G.chosen[k]; if (!c) return; if (G.state.phase === "race") showIn(+k, [c]); G.shown[k] = SLOTS[rankOf(c)].meshes.find(m => m.userData.card === c); });
+  layoutFans(true); paintCounts(); paintSeats();
+  banner(pub.banner); viewSay(pub.said);
+  if (G.phase === "over") gameOver();
+  paintTray(); fitCamera();
+}
+function viewSay(said){ if (said && said.text) chike(said.pose || "point", said.text); }
+/* a hidden hand takes the real cards a move shows */
+function showIn(i, cards){
+  const hand = G.state.players[i].hand;
+  cards.forEach(c => { const k = hand.indexOf(HIDDEN); if (k >= 0) hand.splice(k, 1); hand.push(c); });
+}
+async function viewMove(e){
+  if (e.k === "start"){
+    G.seats = (e.seats || []).map((s, k) => ({ id: "s" + k, name: s.name, bot: s.bot, local: k === VQ.me }));
+    startRound(e.by || "");
+    G.state.players.forEach(p => { p.hand = hidden(p.hand.length); }); G.state.pile = hidden(G.state.pile.length);
+    paintTray(); fitCamera(); return;
+  }
+  if (!G.state) return;
+  if (e.k === "reveal"){
+    await until(() => G.phase === "race");
+    if (e.card) showIn(e.i, [e.card]);
+    if (e.first >= 0) G.viewFirst = e.first;
+    reveal(e.i, e.card || null); paintTray(); return;
+  }
+  if (e.k === "redeal"){ await until(() => G.phase === "race"); await redeal(e.i); paintTray(); return; }
+  const ready = () => G.state && G.state.phase === "play" && !G.busy && G.state.turn === e.i;
+  if (e.k === "drop"){
+    if (!(await until(ready))) throw new Error("not ready for " + e.k + " by " + e.i + " (turn " + (G.state && G.state.turn) + ", busy " + G.busy + ", phase " + (G.state && G.state.phase) + ")");
+    showIn(e.i, e.cards || []);
+    await act(e.i, { t: "drop", rank: e.rank }); paintTray(); return;
+  }
+  if (e.k === "shuffle"){ if (!(await until(ready))) throw new Error("not ready for a shuffle by " + e.i); await doShuffle(e.i); paintTray(); }
+}
 </script>
 </body>
 </html>
