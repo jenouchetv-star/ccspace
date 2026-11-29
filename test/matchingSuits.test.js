@@ -508,7 +508,7 @@ describe("private links (security review, 2026-11-17)", () => {
   });
   it("the device draws only well-formed cards and numbers, and sends nothing in the clear but its public key", () => {
     expect(player).toContain("const CARD_RE = /^(A|[2-9]|10|J|Q|K)[hdcs]$/;");
-    expect(player).toContain("const v = cleanView(m); if (v){ paint(v); toTable(m); }");
+    expect(player).toContain("const v = cleanView(m); if (v){ paint(v); toTable(cleanTable(m, v)); }");
     expect(player).not.toMatch(/\bpid\b/);
     expect(player).toContain('post({ t: "s", pk: P.pk, box: await MSC.seal(P.key, m) });');
   });

@@ -931,7 +931,7 @@ function paintTray(){
 }
 function hereDrop(){ const i = hereSeat(); if (i < 0 || !HERE.sel) return; const rank = HERE.sel; HERE.sel = null; HERE.peek = false; sfx("place"); if (VIEW){ askTable({ t: "drop", rank }); paintTray(); return; } act(i, { t: "drop", rank }); }
 /* the phone page passes these on to the table, sealed */
-function askTable(m){ if (VIEW) parent.postMessage({ ms: "ask", m }, location.origin); }
+function askTable(m){ if (VIEW) parent.postMessage({ ms: "ask", m }, "*"); }   /* the view runs sandboxed, with no origin of its own */
 $("trayHand").addEventListener("click", (e) => {
   const el = e.target.closest(".tc"), i = hereSeat(); if (!el || i < 0 || !G.state) return;
   const r = el.dataset.r, st = G.state;
@@ -1232,15 +1232,15 @@ function viewStart(){
   $("lobby").hidden = true; $("again").hidden = true;
   /* back to the phone's simple card view */
   const b = document.createElement("button"); b.type = "button"; b.className = "pill cardsonly"; b.textContent = "Cards only";
-  b.onclick = () => parent.postMessage({ ms: "cardsOnly" }, location.origin);
+  b.onclick = () => parent.postMessage({ ms: "cardsOnly" }, "*");
   document.querySelector(".top").appendChild(b);
   addEventListener("message", (ev) => {
-    if (ev.origin !== location.origin || ev.source !== parent || !ev.data || ev.data.ms !== "view" || !ev.data.mine) return;
+    if (ev.source !== parent || !ev.data || ev.data.ms !== "view" || !ev.data.mine) return;   /* only the phone page that holds this frame */
     viewGot(ev.data.mine);
   });
   /* back from the screen being off: the next update rebuilds the table as it is now */
   document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") VQ.synced = false; });
-  parent.postMessage({ ms: "ready" }, location.origin);
+  parent.postMessage({ ms: "ready" }, "*");
 }
 const VQ = { queue: Promise.resolve(), lastN: -1, me: -1, synced: false, pending: 0 };
 const HIDDEN = "Xs";
@@ -1267,7 +1267,7 @@ function viewSync(pub, mine){
   G.seats = (pub.seats || []).map((s, k) => ({ id: "s" + k, name: s.name, bot: s.bot, away: s.away, local: k === VQ.me }));
   G.phase = pub.phase; G.busy = false; G.redealing = {}; G.raceWinner = pub.raceWinner; G.viewFirst = -1;
   G.revealed = {}; (pub.revealed || []).forEach(k => { G.revealed[k] = true; }); G.chosen = Object.assign({}, pub.chosen || {});
-  G.feed = (pub.feed || []).slice(0, 3); $("feed").innerHTML = G.feed.map(h => "<p>" + h + "</p>").join(""); $("feedBox").hidden = !G.feed.length;
+  G.feed = (pub.feed || []).slice(0, 3).map(t => esc(t)); $("feed").innerHTML = G.feed.map(h => "<p>" + h + "</p>").join(""); $("feedBox").hidden = !G.feed.length;
   if (!pub.statePhase){ G.state = null; clearTable(); paintCounts(); paintSeats(); banner(pub.banner); viewSay(pub.said); paintTray(); fitCamera(); return; }
   G.state = { phase: pub.statePhase, players: G.seats.map((s, k) => ({ id: s.id, name: s.name, bot: s.bot, hand: hidden(pub.seats[k].count), shuffled: pub.seats[k].shuffled })),
     pile: hidden(pub.pile), slots: Object.fromEntries(RANKS.map((r, k) => [r, (mine.slots || [])[k] | 0])), done: Object.fromEntries((pub.done || []).map(r => [r, true])),

@@ -45,11 +45,17 @@ describe("the table screen tells the phones every move", () => {
 
 describe("the phone page", () => {
   it("shows the table after joining and passes moves on to the table, sealed", () => {
-    expect(player).toContain('<iframe id="tableView" title="The table" hidden></iframe>');
+    expect(player).toContain('<iframe id="tableView" title="The table" sandbox="allow-scripts" hidden></iframe>');   // its own blank origin: no site storage
     expect(player).toContain('TV.frame.src = "matching-suits-view.html"');
-    expect(player).toContain("ev.origin !== location.origin || !TV.frame.contentWindow || ev.source !== TV.frame.contentWindow");
+    expect(player).toContain("if (!TV.frame.contentWindow || ev.source !== TV.frame.contentWindow || !ev.data) return;");
     expect(player).toContain('if (m.t === "drop" && isRank(m.rank)) send({ t: "drop", rank: m.rank });');
     expect(player).toContain('send({ t: "reveal", card: isCard(m.card) ? m.card : null });');
+  });
+  it("passes the table frame only well-formed data (security review: a typed code can't check the table's key)", () => {
+    expect(player).toContain("const v = cleanView(m); if (v){ paint(v); toTable(cleanTable(m, v)); }");
+    const fn = player.split("function cleanTable(m, v){")[1].split("\n}\n")[0];
+    for (const s of ["isCard", "isRank", "seatNum", "plain(", "asText", "/^[A-Z]{4}$/", "/^[a-z-]{1,20}$/"]) expect(fn, s).toContain(s);
+    expect(table).toContain("G.feed = (pub.feed || []).slice(0, 3).map(t => esc(t));");   // plain text, escaped before it is drawn
   });
   it("keeps the simple card view one tap away (Cards only, Show the table)", () => {
     expect(table).toContain('b.textContent = "Cards only"');

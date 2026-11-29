@@ -191,7 +191,7 @@
 </main>
 <!-- the table, the same as the big screen's (owner, 2026-11-30): games/matching-suits-view.html, built from the table
      screen by scripts/matching-suits-view-build.mjs, with this player's cards in its tray -->
-<iframe id="tableView" title="The table" hidden></iframe>
+<iframe id="tableView" title="The table" sandbox="allow-scripts" hidden></iframe>
 <script>
 const $ = (id) => document.getElementById(id);
 const SB_URL = "https://wdctkfhwygwwulipwnys.supabase.co";
@@ -319,7 +319,7 @@ async function onMsg(p){
     const m = await MSC.open(P.key, p.box);
     if (!m || !(Number(m.v) > P.lastV)) return;   /* only the table can seal these; skip any that arrive late */
     P.lastV = Number(m.v);
-    const v = cleanView(m); if (v){ paint(v); toTable(m); }
+    const v = cleanView(m); if (v){ paint(v); toTable(cleanTable(m, v)); }
   }
 }
 /* anyone on the room's channel can send messages, so only well-formed ones are drawn: real cards, real ranks, plain
@@ -462,12 +462,12 @@ function toTable(m){
   if (!TV.on){ $("bTable").hidden = false; return; }
   if (!TV.frame.getAttribute("src")) TV.frame.src = "matching-suits-view.html";
   TV.frame.hidden = false; $("bTable").hidden = true;
-  if (TV.ready) TV.frame.contentWindow.postMessage({ ms: "view", mine: m }, location.origin);
+  if (TV.ready) TV.frame.contentWindow.postMessage({ ms: "view", mine: m }, "*");   /* the frame is sandboxed: no origin to name; it is this exact window */
 }
 addEventListener("message", (ev) => {
-  if (ev.origin !== location.origin || !TV.frame.contentWindow || ev.source !== TV.frame.contentWindow || !ev.data) return;
+  if (!TV.frame.contentWindow || ev.source !== TV.frame.contentWindow || !ev.data) return;   /* only our own table frame */
   const d = ev.data;
-  if (d.ms === "ready"){ TV.ready = true; if (TV.last) TV.frame.contentWindow.postMessage({ ms: "view", mine: TV.last }, location.origin); return; }
+  if (d.ms === "ready"){ TV.ready = true; if (TV.last) TV.frame.contentWindow.postMessage({ ms: "view", mine: TV.last }, "*"); return; }
   if (d.ms === "cardsOnly"){ TV.on = false; store("ms-table", "off"); TV.frame.hidden = true; $("bTable").hidden = !TV.last; if (P.view) paint(P.view); return; }
   if (d.ms !== "ask" || !d.m || typeof d.m.t !== "string") return;
   const m = d.m;
@@ -476,6 +476,37 @@ addEventListener("message", (ev) => {
   else if (m.t === "newhand") send({ t: "newhand" });
   else if (m.t === "reveal") send({ t: "reveal", card: isCard(m.card) ? m.card : null });
 });
+/* the table frame gets only well-formed data, like the drawing above (security review, 2026-11-30): a typed room code
+   can't check the table's key, so a fake table could send anything. Real cards and ranks, small numbers, short plain
+   text; What just happened comes as plain text. */
+const PHASES = ["lobby", "race", "draw", "play", "over"];
+const seatNum = (n) => { n = Number(n); return Number.isInteger(n) && n >= -1 && n <= 3 ? n : -1; };
+const plain = (t, max) => typeof t === "string" ? t.slice(0, max) : "";
+const asText = (h) => { try { return new DOMParser().parseFromString(String(h), "text/html").body.textContent.slice(0, 160); } catch (_e){ return ""; } };
+function cleanTable(m, v){
+  const pub = m.pub && typeof m.pub === "object" ? m.pub : {};
+  const cards = (a, max) => Array.isArray(a) ? a.filter(isCard).slice(0, max) : [];
+  const log = (Array.isArray(m.log) ? m.log : []).slice(-40).map(e => {
+    if (!e || typeof e !== "object" || !["start", "reveal", "redeal", "drop", "shuffle"].includes(e.k)) return null;
+    const o = { n: num(e.n, 1e9), k: e.k, i: seatNum(e.i) };
+    if (e.k === "start"){ o.by = plain(e.by, 24); o.seats = (Array.isArray(e.seats) ? e.seats : []).slice(0, 4).map(s => ({ name: plain(s && s.name, 24) || "Player", bot: !!(s && s.bot) })); }
+    if (e.k === "reveal"){ o.card = isCard(e.card) ? e.card : null; o.first = seatNum(e.first); }
+    if (e.k === "drop"){ if (!isRank(e.rank)) return null; o.rank = e.rank; o.cards = cards(e.cards, 4).filter(c => rankOf(c) === e.rank); }
+    return o;
+  }).filter(Boolean);
+  const chosen = {};
+  if (pub.chosen && typeof pub.chosen === "object") Object.keys(pub.chosen).forEach(k => { const i = seatNum(k), c = pub.chosen[k]; if (i >= 0) chosen[i] = isCard(c) ? c : null; });
+  const said = pub.said && typeof pub.said === "object" ? pub.said : {};
+  return Object.assign({}, v, { log, pub: {
+    n: num(pub.n, 1e9), round: num(pub.round, 1e9), phase: PHASES.includes(pub.phase) ? pub.phase : v.phase, code: /^[A-Z]{4}$/.test(pub.code) ? pub.code : "",
+    seats: (Array.isArray(pub.seats) ? pub.seats : []).slice(0, 4).map(s => ({ name: plain(s && s.name, 24) || "Player", bot: !!(s && s.bot), away: !!(s && s.away), count: num(s && s.count, 52), shuffled: !!(s && s.shuffled) })),
+    pile: num(pub.pile, 52), turn: seatNum(pub.turn), first: seatNum(pub.first), winner: seatNum(pub.winner),
+    statePhase: PHASES.includes(pub.statePhase) ? pub.statePhase : "",
+    stacks: Array.isArray(pub.stacks) ? RANKS.map((_, k) => cards(pub.stacks[k], 8)) : [], done: Array.isArray(pub.done) ? pub.done.filter(isRank) : [],
+    revealed: (Array.isArray(pub.revealed) ? pub.revealed : []).map(seatNum).filter(i => i >= 0), chosen, raceWinner: seatNum(pub.raceWinner),
+    banner: plain(pub.banner, 120), feed: (Array.isArray(pub.feed) ? pub.feed : []).slice(0, 3).map(asText),
+    said: { pose: /^[a-z-]{1,20}$/.test(said.pose) ? said.pose : "point", text: plain(said.text, 400) } } });
+}
 $("bTable").onclick = () => { TV.on = true; store("ms-table", "on"); if (TV.last) toTable(TV.last); };
 $("bDrop").onclick = () => { if (!P.sel) return; sfx("place"); send({ t: "drop", rank: P.sel }); P.sel = null; $("bDrop").disabled = true; };
 $("bShuffle").onclick = () => { sfx("flip"); send({ t: "shuffle" }); $("bShuffle").disabled = true; };
