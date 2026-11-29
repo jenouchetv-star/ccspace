@@ -166,6 +166,9 @@ describe("Whoops messages only suggest unlocked moves", () => {
   it("the Fly up block (\"fly\") counts as a way over too", () => {
     expect(into(["walk", "fly"])).toBe("Something's in my way! Can I fly over it?");
   });
+  it("on a ladder level with no way over, Bolt suggests the ladder", () => {
+    expect(into(["walk", "ladder"])).toBe("Something's in my way! Can I climb a ladder?");
+  });
   it("with no way over yet, Bolt just says what happened", () => {
     expect(into(["walk"])).toBe("Something's in my way!");
   });

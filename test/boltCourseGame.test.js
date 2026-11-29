@@ -226,3 +226,27 @@ describe("Level 6: Step by Step", () => {
     expect(B.runAll(l6, prog(["stairs"])).error.message).toBe("There are no stairs here.");
   });
 });
+
+describe("Level 7: Ladder to the Shelf", () => {
+  const l7 = GAME.LEVELS.find((l) => l.id === "w1-l7");
+  const prog = (types) => ({ main: types.map((type, i) => ({ id: "b" + i, type, dir: type === "ladder" ? "up" : "right" })), myBlocks: {} });
+  it("is open, the last Phase 1 level, and teaches Climb ladder, a Move block", () => {
+    expect(GAME.OPEN).toEqual(["w1-l1", "w1-l2", "w1-l3", "w1-l4", "w1-l5", "w1-l6", "w1-l7"]);
+    expect(GAME.BLOCKS.ladder).toMatchObject({ label: "Climb ladder", cat: "move" });
+    expect(GAME.tryLine(l7.newAbility)).toBe("Try it! Tap Climb ladder, and watch Bolt.");
+  });
+  it("walk 3, climb the ladder all the way up in one block, walk along the shelf: 3 stars", () => {
+    const r = B.runAll(l7, prog(["walk", "walk", "walk", "ladder", "walk", "walk", "walk", "walk"]));
+    expect(r.state).toBe("won");
+    expect(r.actions[3].at).toMatchObject({ x: 6, y: 2 });   // at the top of the 4 ft ladder
+    expect(GAME.starsFor(l7, 8, r.world)).toBe(3);
+  });
+  it("the game's own program items (dir right) climb up too", () => {
+    const r = B.runAll(l7, { main: ["walk", "walk", "walk", "ladder"].map((type, i) => ({ id: "b" + i, type, dir: "right" })), myBlocks: {} });
+    expect(r.actions[3].at).toMatchObject({ x: 6, y: 2 });
+  });
+  it("walking past the ladder into the shelf suggests the ladder; climbing with no ladder near says so", () => {
+    expect(B.runAll(l7, prog(["walk", "walk", "walk", "walk", "walk"])).error.message).toBe("Something's in my way! Can I climb a ladder?");
+    expect(B.runAll(l7, prog(["ladder"])).error.message).toBe("There's no ladder here.");
+  });
+});

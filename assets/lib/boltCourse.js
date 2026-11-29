@@ -128,6 +128,7 @@
   function blockedMessage(level) {
     const has = (t) => !level || !level.allowedBlocks || level.allowedBlocks.includes(t);
     const ways = [has("jump") && "jump", (has("fly") || has("propeller")) && "fly"].filter(Boolean);   /* the Fly up block is "fly" */
+    if (!ways.length && has("ladder")) return "Something's in my way! Can I climb a ladder?";
     return "Something's in my way!" + (ways.length ? " Can I " + ways.join(" or ") + " over it?" : "");
   }
   /* falling: suggest only this level's ways over a gap (no jump on the rocket level) */
