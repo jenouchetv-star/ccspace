@@ -147,6 +147,13 @@ describe("the Python preview (Inventors)", () => {
 });
 
 describe("Whoops messages only suggest unlocked moves", () => {
+  it("falling into a gap suggests only the level's ways over it", () => {
+    const fall = (allowedBlocks) => B.runAll(Object.assign({}, level("w1-l4"), { allowedBlocks }), prog([walk(), walk(), walk(), walk()])).error.message;
+    expect(fall(["walk", "rocket"])).toBe("Whoops, I fell! Try a rocket burst over the gap.");
+    expect(fall(["walk", "jump"])).toBe("Whoops, I fell! Try a jump over the gap.");
+    expect(fall(["walk", "jump", "rocket"])).toBe("Whoops, I fell! Try a jump or a rocket burst over the gap.");
+    expect(fall(["walk"])).toBe("Whoops, I fell!");
+  });
   const into = (allowedBlocks) => B.runAll(Object.assign({}, level("w1-l2"), { allowedBlocks }), prog([walk(), walk(), walk()])).error.message;
   it("a level with only Walk and Jump never mentions flying", () => {
     expect(into(["walk", "jump"])).toBe("Something's in my way! Can I jump over it?");

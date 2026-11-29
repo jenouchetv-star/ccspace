@@ -131,12 +131,18 @@
     const ways = [has("jump") && "jump", (has("fly") || has("propeller")) && "fly"].filter(Boolean);   /* the Fly up block is "fly" */
     return "Something's in my way!" + (ways.length ? " Can I " + ways.join(" or ") + " over it?" : "");
   }
-  const FELL = () => fail("fell", "Whoops, I fell! Try a jump or a rocket burst over the gap.");
+  /* falling: suggest only this level's ways over a gap (no jump on the rocket level) */
+  function fellMessage(level) {
+    const has = (t) => !level || !level.allowedBlocks || level.allowedBlocks.includes(t);
+    const ways = [has("jump") && "a jump", has("rocket") && "a rocket burst"].filter(Boolean);
+    return "Whoops, I fell!" + (ways.length ? " Try " + ways.join(" or ") + " over the gap." : "");
+  }
+  const FELL = (w) => fail("fell", fellMessage(w && w.level));
 
   /** Do one primitive block. Returns { ok } or a kid-friendly { ok:false, reason, message }. */
   function perform(block, w) {
     const keepsAir = block.type === "walk" || block.type === "rocket";
-    if (w.air && !keepsAir && !w.settle()) return FELL();
+    if (w.air && !keepsAir && !w.settle()) return FELL(w);
     switch (block.type) {
       case "walk": {
         const dx = block.dir === "left" ? -1 : 1;
@@ -152,7 +158,7 @@
           return fail("blocked", blockedMessage(w.level));
         }
         w.moveTo(nx, w.y);
-        return w.settle() ? OK : FELL();
+        return w.settle() ? OK : FELL(w);
       }
       case "jump": {
         const [dx] = DIRS[block.dir] || DIRS.right;
@@ -193,7 +199,7 @@
       case "ladder": {
         const l = w.ladders.find((L) => (L.x === w.x || L.x === w.x + w.facing) && w.y >= L.top - 1 && w.y <= L.bottom + 1);
         if (!l) return fail("no_ladder", "There's no ladder here.");
-        if (block.dir === "down") { w.moveTo(l.x, l.bottom); return w.settle() ? OK : FELL(); }
+        if (block.dir === "down") { w.moveTo(l.x, l.bottom); return w.settle() ? OK : FELL(w); }
         w.moveTo(l.x, l.top - 1);
         return OK;
       }
@@ -259,7 +265,7 @@
         result = undefined;
         if (step.value.kind === "action") { result = perform(step.value.block, world); actions.push({ id: step.value.block.id, ok: result.ok, at: world.snapshot() }); }
       }
-      if (world.air && !world.settle()) error = new KidFriendlyError("fell", null, FELL().message);
+      if (world.air && !world.settle()) error = new KidFriendlyError("fell", null, FELL(world).message);
     } catch (e) { error = e instanceof KidFriendlyError ? e : new KidFriendlyError("oops", null, "Something went wrong. Try again!"); }
     return { state: !error && world.atGoal() ? "won" : "failed", world, error, actions };
   }

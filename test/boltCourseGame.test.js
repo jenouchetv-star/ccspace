@@ -140,3 +140,33 @@ describe("Level 3: Up, Up and Away!", () => {
     expect(a.answer).toBe("Walk right, Walk right, Walk right, Walk right, Fly up 4, Walk right, Walk right, Walk right, Walk right");
   });
 });
+
+describe("Level 4: Mind the Gap", () => {
+  const l4 = GAME.LEVELS.find((l) => l.id === "w1-l4");
+  const prog = (types) => ({ main: types.map((type, i) => ({ id: "b" + i, type, dir: "right" })), myBlocks: {} });
+  it("is open, teaches Rocket burst, a Power block", () => {
+    expect(GAME.OPEN).toContain("w1-l4");
+    expect(GAME.LEVELS[3]).toBe(l4);
+    expect(GAME.blockOf(l4.newAbility)).toBe("rocket");
+    expect(GAME.BLOCKS.rocket).toMatchObject({ label: "Rocket burst", cat: "power" });
+    expect(GAME.tryLine(l4.newAbility)).toBe("Try it! Tap Rocket burst, and watch Bolt.");
+  });
+  it("walk to the edge, rocket over the gap, walk on to the flag: 3 stars, 1 battery used", () => {
+    const r = B.runAll(l4, prog(["walk", "walk", "walk", "rocket", "walk", "walk", "walk"]));
+    expect(r.state).toBe("won");
+    expect(r.actions[3].at).toMatchObject({ x: 5, y: 6, air: true, battery: 9 });   // over the gap, still in the air
+    expect(r.actions[4].at).toMatchObject({ x: 6, y: 6 });                           // walked on to the far side
+    expect(GAME.starsFor(l4, 7, r.world)).toBe(3);
+  });
+  it("walking into the gap: Bolt falls, and the message only suggests the rocket", () => {
+    const r = B.runAll(l4, prog(["walk", "walk", "walk", "walk"]));
+    expect(r.error.reason).toBe("fell");
+    expect(r.error.message).toBe("Whoops, I fell! Try a rocket burst over the gap.");
+    expect(GAME.LOGIC_LINES).toContain(r.error.message);
+  });
+  it("stopping in the air over the gap is a fall too (no crash)", () => {
+    const r = B.runAll(l4, prog(["walk", "walk", "walk", "rocket"]));
+    expect(r.actions.every((a) => a.ok)).toBe(true);
+    expect(r.error.reason).toBe("fell");
+  });
+});
