@@ -316,3 +316,31 @@ describe("every open level's world has what its course needs (a missing piece on
     expect(html).not.toMatch(/P\["[a-z-]+"\]\.file/);
   });
 });
+
+describe("Level 10: The Big Gap (two rocket bursts, or a jump plus one)", () => {
+  const l10 = GAME.LEVELS.find((l) => l.id === "w2-l10");
+  const prog = (types) => ({ main: types.map((type, i) => ({ id: "b" + i, type, dir: "right" })), myBlocks: {} });
+  const W = "walk", J = "jump", R = "rocket";
+  it("is open in Crate Canyon with Walk, Jump and Rocket burst, over a 2 foot gap", () => {
+    expect(GAME.OPEN).toContain("w2-l10");
+    expect(l10.world).toBe("crate-canyon");
+    expect(GAME.paletteKeys(l10)).toEqual(["walk", "jump", "rocket"]);
+    expect(l10.obstacles).toEqual([{ type: "gap", x: 5, width: 2 }]);
+  });
+  it("two rocket bursts cross it: 8 blocks, 3 stars, 2 battery", () => {
+    const r = B.runAll(l10, prog([W, W, W, R, R, W, W, W]));
+    expect(r.state).toBe("won"); expect(r.world.battery).toBe(8);
+    expect(GAME.starsFor(l10, 8, r.world)).toBe(3);
+  });
+  it("a jump plus one burst crosses it too, with 1 battery", () => {
+    const r = B.runAll(l10, prog([W, W, W, J, R, W, W, W]));
+    expect(r.state).toBe("won"); expect(r.world.battery).toBe(9);
+  });
+  it("one burst, or a jump alone, isn't enough: Bolt falls and the hint fits the level", () => {
+    for (const p of [[W, W, W, R, W], [W, W, W, J, W]]) {
+      const r = B.runAll(l10, prog(p));
+      expect(r.error.reason).toBe("fell");
+      expect(r.error.message).toBe("Whoops, I fell! Try a jump or a rocket burst over the gap.");
+    }
+  });
+});
