@@ -887,7 +887,7 @@ const BLOCKS = {
   ladder: { label: "Climb ladder", say: "Climb ladder", cat: "move", icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 3v18M17 3v18M7 7h10M7 12h10M7 17h10"/></svg>' },
   jump: { label: "Jump", say: "Jump right", cat: "move", icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 18c3-12 13-12 17 0"/><path d="M17 14l3 4 2-4"/></svg>' }
 };
-/** Everything the narrator says that isn't level text. Voice clips: assets/games/bolt-course/voice/<lineKey>.mp3 */
+/** Everything Bolt says in his speech bubble that isn't level text (he doesn't speak aloud: owner, 2026-11-30) */
 const SAY = {
   welcome: "Help Bolt reach the flag! Pick a level.",
   ready: "Great! Now tap the blocks to build your program. Then press Play.",
@@ -975,7 +975,6 @@ function answerFor(level, program, won, band){
 
 const $ = (id) => document.getElementById(id);
 const ART = "/assets/games/bolt-course/art/";
-const VOICE_DIR = "/assets/games/bolt-course/voice/";
 const SAVE_NAME = "bolt-course";
 const REDUCED = (() => { try { return matchMedia("(prefers-reduced-motion: reduce)").matches; } catch (_e) { return false; } })();
 const sfx = (name, opts) => { try { if (window.CCSSound) CCSSound.play(name, opts); } catch (_e) {} };
@@ -983,16 +982,8 @@ window.sfxPlay = sfx;
 const CCS_CHILD_GRADE = (() => { try { const raw = window.CCS_GRADE ?? new URLSearchParams(location.search).get("grade"); const n = typeof raw === "number" ? raw : /^[0-6]$/.test(String(raw)) ? Number(raw) : NaN; return Number.isInteger(n) && n >= 0 && n <= 6 ? n : null; } catch (_e) { return null; } })();
 const BAND = CCS_CHILD_GRADE == null || CCS_CHILD_GRADE <= 1 ? "k1" : CCS_CHILD_GRADE <= 3 ? "g23" : "g45";
 
-/* ---------- the narrator (Kokoro af_heart, voices at 80%) ---------- */
-const voice = new Audio();
-function speak(text){
-  try {
-    if (window.CCSSound && !CCSSound.isOn()) return;
-    voice.pause(); voice.src = VOICE_DIR + lineKey(text) + ".mp3";
-    voice.volume = 0.8 * (window.CCSSound && CCSSound.volume ? CCSSound.volume("sfx") : 1);
-    const p = voice.play(); if (p && p.catch) p.catch(() => {});
-  } catch (_e) { /* no voice, still plays */ }
-}
+/* Bolt doesn't speak (owner, 2026-11-30: "I don't want bolt to speak. remove the voice from the bolt game"): his words
+   show in the speech bubble only, and the game has background music instead */
 
 /* ---------- saved stars, through the site (works inside the sealed frame) ---------- */
 let saved = { stars: {}, expert: {} };
@@ -1059,7 +1050,7 @@ function addBlock(type){
   if (phase !== "play") return;
   if (program.length >= level.maxSlots){ say(SAY.full); sfx("bad", { volume: 0.6 }); return; }
   resetRun(); program.push(itemOf(type)); drawTray(program.length - 1);
-  sfx("place"); speak(BLOCKS[type].say);
+  sfx("place");
   guide();
 }
 function removeBlock(i){
@@ -1326,7 +1317,6 @@ function say(text, quiet){
   const top = (OY + (bolt.y - 0.6) * T) * s - b.offsetHeight - 16;
   b.classList.toggle("flip", top < 8);   /* not "top": that is the top bar's class, and its white text made the bubble look empty */
   b.style.top = Math.max(8, top) + "px";
-  if (!quiet) speak(text);
 }
 
 /* ---------- moving Bolt: the rules simulate every move (fixed 60 Hz physics, assets/lib/boltCourse.js); this plays
@@ -1453,7 +1443,7 @@ function finish(won){
     if (!(bolt.kind === "bump" && bolt.from)) Object.assign(bolt, { anim: hit ? "oops" : "idle", t0: performance.now(), seg: null });   /* a bump already ends in the oops, against the wall */
     sfx("bounce", { pitch: 0.6, volume: 0.8 });
     const msg = result.error ? result.error.message : bolt.x > level.goal.x ? SAY.past : SAY.short;
-    say(result.error ? failLine(program, Object.assign({}, result.error, { message: whoops(msg) })) : whoops(msg), true); speak(whoops(msg));   /* the bubble names the block; the voice says the recorded line */
+    say(result.error ? failLine(program, Object.assign({}, result.error, { message: whoops(msg) })) : whoops(msg), true);   /* the bubble names the block; the voice says the recorded line */
   }
 }
 
@@ -1514,7 +1504,6 @@ function showDone(n){
   [...$("doneStars").children].slice(0, n).forEach((s, i) => setTimeout(() => {
     s.outerHTML = STAR(true).replace("<svg", '<svg class="lit"'); sfx("coin", { pitch: 1 + i * 0.12 });
   }, 350 + i * 420));
-  if (!nextOpen) setTimeout(() => speak(SAY.soon), 1700);
 }
 
 /* ---------- wiring ---------- */

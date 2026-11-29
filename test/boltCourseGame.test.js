@@ -16,11 +16,13 @@ describe("the game file", () => {
   it("carries fresh copies of boltCourse.js and levels.json (run node scripts/bolt-course-build.mjs)", () => {
     expect(build(html)).toBe(html);
   });
-  it("opens Level 1 first and loads its art and voice from the site", () => {
+  it("opens Level 1 first and loads its art from the site", () => {
     expect(GAME.LEVELS[0].id).toBe("w1-l1");
     expect(GAME.OPEN[0]).toBe("w1-l1");
     expect(html).toContain('"/assets/games/bolt-course/art/"');
-    expect(html).toContain('"/assets/games/bolt-course/voice/"');
+  });
+  it("Bolt doesn't speak (owner, 2026-11-30: \"I don't want bolt to speak\"): no voice clips, words in the bubble only", () => {
+    expect(html).not.toMatch(/function speak|bolt-course\/voice\//);
   });
   it("opens on the movie-poster landing screen: How to play, sound, Start Game (owner, 2026-11-30)", () => {
     for (const id of ['id="landing"', 'id="howBtn"', 'id="startBtn"', 'id="landSound"', 'id="howVeil"']) expect(html).toContain(id);
@@ -37,10 +39,7 @@ describe("the game file", () => {
   });
 });
 
-describe("the narrator", () => {
-  it("has a recorded clip for every line", () => {
-    for (const text of LINES) expect(existsSync(new URL("../assets/games/bolt-course/voice/" + lineKey(text) + ".mp3", import.meta.url)), text).toBe(true);
-  });
+describe("Bolt's speech bubble", () => {
   it("knows every kid-friendly message the rules can give", () => {
     const src = logicCopy(), said = new Set(GAME.LOGIC_LINES);
     const calls = [...src.matchAll(/fail\("\w+",\s*([^\n]*?)\)(?:;|\))/g)].map((m) => m[1]);
@@ -84,7 +83,7 @@ describe("every level in the game (owner revision 2026-11-30)", () => {
         const n = Number(trap.error.blockId.slice(1));
         expect(line.startsWith("Block " + (n + 1) + ", ")).toBe(true);
         expect(line.endsWith(trap.error.message)).toBe(true);
-        expect(GAME.LOGIC_LINES).toContain(trap.error.message);   // the voice has a clip for the message itself
+        expect(GAME.LOGIC_LINES).toContain(trap.error.message);   // a message the game knows
       });
       it("the report gets a Technology answer, with what the child tried when it missed", () => {
         const won = GAME.answerFor(lv, types(lv.routes[0].blocks), true, "k1");
