@@ -30,6 +30,14 @@ describe("the game file", () => {
     for (const f of ["cover/poster.webp", "cover/loop.mp4"]) expect(existsSync(new URL("../assets/games/bolt-course/art/" + f, import.meta.url)), f).toBe(true);
     expect(html).toMatch(/prefers-reduced-motion: reduce\)"\)\.matches\)\{\s*if \(!v\.src\)/);   // no looping clip for reduced motion
   });
+  it("plays background music that fits each world (owner, 2026-11-30), from the site's sound kit", () => {
+    const worlds = JSON.parse(read("assets/games/bolt-course/music/sources.json"));
+    for (const w of new Set(GAME.LEVELS.map((l) => l.world))) {
+      expect(existsSync(new URL("../assets/games/bolt-course/music/" + w + ".mp3", import.meta.url)), w).toBe(true);
+      expect(worlds[w] && worlds[w].page, w).toMatch(/^https:\/\/pixabay\.com\/music\//);
+    }
+    expect(html).toContain("CCSSound.samples({ [name]: { src: \"/assets/games/bolt-course/music/\" + file + \".mp3\", loop: true, music: true");
+  });
   it("every art file the manifest names is there", () => {
     const man = JSON.parse(read("assets/games/bolt-course/art/manifest.json"));
     const files = [man.worlds["sunny-meadow"].backdrop, ...Object.values(man.worlds["sunny-meadow"].pieces).map((p) => p.file),

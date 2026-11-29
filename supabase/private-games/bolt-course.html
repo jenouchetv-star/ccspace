@@ -985,6 +985,24 @@ const BAND = CCS_CHILD_GRADE == null || CCS_CHILD_GRADE <= 1 ? "k1" : CCS_CHILD_
 /* Bolt doesn't speak (owner, 2026-11-30: "I don't want bolt to speak. remove the voice from the bolt game"): his words
    show in the speech bubble only, and the game has background music instead */
 
+/* ---------- background music (owner, 2026-11-30: "find an interesting background music", "the background music should
+   fit the vibe of the scene"): one seamless loop per world, cut from the owner's Pixabay picks. Sunny Meadow: Sunny
+   Meadow Playtime; Crate Canyon: Western Desert Spurs; Gear Garage: Clockwork Adventure; Switch Factory: Playful;
+   Helper Hill: Village Countryside. Each world loads only its own track, it plays under the site's Music slider, and the
+   sound button turns it off with everything else. ---------- */
+const MUSIC_WORLDS = ["sunny-meadow", "crate-canyon", "gear-garage", "switch-factory", "helper-hill"];
+const MUSIC = { name: "", h: null, want: 0, last: 0, loaded: {} };
+function musicFor(world){
+  if (!window.CCSSound || !CCSSound.loop) return;
+  const file = MUSIC_WORLDS.includes(world) ? world : "sunny-meadow", name = "music-" + file;
+  if (MUSIC.name === name) return;
+  if (MUSIC.h) MUSIC.h.stop();
+  if (!MUSIC.loaded[name]){ MUSIC.loaded[name] = true; CCSSound.samples({ [name]: { src: "/assets/games/bolt-course/music/" + file + ".mp3", loop: true, music: true, volume: 0.5 } }); }
+  MUSIC.name = name; MUSIC.h = CCSSound.loop(name); MUSIC.want = 1; MUSIC.last = 0;
+}
+/* the loop starts once its file has arrived and the player has tapped something; checked a few times a second */
+function musicTick(now){ if (MUSIC.h && now - MUSIC.last > 250){ MUSIC.last = now; MUSIC.h.set(MUSIC.want); } }
+
 /* ---------- saved stars, through the site (works inside the sealed frame) ---------- */
 let saved = { stars: {}, expert: {} };
 function store(){ try { if (parent !== window) parent.postMessage({ ccsSave: "set", game: SAVE_NAME, data: saved }, "*"); } catch (_e) {} }
@@ -1188,6 +1206,7 @@ function drawStrip(fx, i, cx, bottom, hTiles){
 }
 function render(now){
   requestAnimationFrame(render);
+  musicTick(now || 0);
   if (!man || !level || T < 4) return;
   const W = world(), P = W.pieces, g = level.grid;
   ctx.clearRect(0, 0, cv.width, cv.height);
@@ -1479,7 +1498,8 @@ function drawLevels(){
   $("levels").querySelectorAll(".lvl:not(:disabled)").forEach(b => b.onclick = () => { sfx("click"); openLevel(b.dataset.id); });
 }
 function openLevel(id){
-  level = LEVELS.find(l => l.id === id); hintTier = 0; demo = null; program = []; levelWorld = new BoltCourse.World(level);
+  level = LEVELS.find(l => l.id === id);
+  musicFor(level.world); hintTier = 0; demo = null; program = []; levelWorld = new BoltCourse.World(level);
   hide("homeVeil"); hide("doneVeil"); hide("menuVeil");
   $("title").innerHTML = '<span class="lvl-n">Level ' + (LEVELS.indexOf(level) + 1) + ": </span>" + level.title;
   drawStars(saved.stars[level.id] || 0); drawPalette(); drawTray(); fit(); resetRun();
