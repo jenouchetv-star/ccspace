@@ -231,7 +231,7 @@ describe("Level 7: Ladder to the Shelf", () => {
   const l7 = GAME.LEVELS.find((l) => l.id === "w1-l7");
   const prog = (types) => ({ main: types.map((type, i) => ({ id: "b" + i, type, dir: type === "ladder" ? "up" : "right" })), myBlocks: {} });
   it("is open, the last Phase 1 level, and teaches Climb ladder, a Move block", () => {
-    expect(GAME.OPEN).toEqual(["w1-l1", "w1-l2", "w1-l3", "w1-l4", "w1-l5", "w1-l6", "w1-l7"]);
+    expect(GAME.OPEN.slice(0, 7)).toEqual(["w1-l1", "w1-l2", "w1-l3", "w1-l4", "w1-l5", "w1-l6", "w1-l7"]);
     expect(GAME.BLOCKS.ladder).toMatchObject({ label: "Climb ladder", cat: "move" });
     expect(GAME.tryLine(l7.newAbility)).toBe("Try it! Tap Climb ladder, and watch Bolt.");
   });
@@ -248,5 +248,31 @@ describe("Level 7: Ladder to the Shelf", () => {
   it("walking past the ladder into the shelf suggests the ladder; climbing with no ladder near says so", () => {
     expect(B.runAll(l7, prog(["walk", "walk", "walk", "walk", "walk"])).error.message).toBe("Something's in my way! Can I climb a ladder?");
     expect(B.runAll(l7, prog(["ladder"])).error.message).toBe("There's no ladder here.");
+  });
+});
+
+describe("Level 8: Too Tall to Jump (Phase 2: choose the right move)", () => {
+  const l8 = GAME.LEVELS.find((l) => l.id === "w2-l8");
+  const prog = (items) => ({ main: items.map((it, i) => Object.assign({ id: "b" + i, dir: "right" }, typeof it === "string" ? { type: it } : it)), myBlocks: {} });
+  const W = "walk", J = "jump", fly = (feet) => ({ type: "fly", feet });
+  it("is open in Switch Factory with Walk, Jump and Fly up, and no new move", () => {
+    expect(GAME.OPEN).toContain("w2-l8");
+    expect(l8.world).toBe("switch-factory");
+    expect(l8.newAbility).toBe(null);
+    expect(GAME.paletteKeys(l8)).toEqual(["walk", "jump", "fly"]);
+  });
+  it("jump the crate, then Fly up 3 at the wall: 10 blocks, 3 stars, 3 battery used", () => {
+    const r = B.runAll(l8, prog([W, J, W, W, W, fly(3), W, W, W, W]));
+    expect(r.state).toBe("won");
+    expect(r.world.battery).toBe(7);
+    expect(GAME.starsFor(l8, 10, r.world)).toBe(3);
+  });
+  it("jumping at the 3 foot wall falls short, with Bolt's own reason", () => {
+    expect(B.runAll(l8, prog([W, J, W, W, W, J])).error.message).toBe("My jump only goes 2 feet. What else can I try?");
+  });
+  it("flying over the crate works too, it just uses more battery", () => {
+    const r = B.runAll(l8, prog([W, fly(2), W, W, W, W, fly(3), W, W, W, W]));
+    expect(r.state).toBe("won");
+    expect(r.world.battery).toBe(5);
   });
 });

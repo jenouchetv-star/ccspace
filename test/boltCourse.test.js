@@ -121,7 +121,10 @@ describe("Bolt's moves", () => {
 
 describe("Phase 1 levels", () => {
   it("are the seven from the spec, one new ability each", () => {
-    expect(LEVELS.map((l) => l.newAbility)).toEqual(["walk", "jump", "propeller", "rocket", "wheels", "stairs", "ladder"]);
+    expect(LEVELS.slice(0, 7).map((l) => l.newAbility)).toEqual(["walk", "jump", "propeller", "rocket", "wheels", "stairs", "ladder"]);
+  });
+  it("Phase 2 levels add no new ability: kids choose between moves they know", () => {
+    for (const lv of LEVELS.slice(7)) { expect(lv.newAbility).toBe(null); expect(lv.id.startsWith("w2-")).toBe(true); }
   });
   for (const lv of LEVELS) {
     it(lv.id + " \"" + lv.title + "\" can be finished with its sample program, within its slots", () => {
