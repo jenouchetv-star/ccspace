@@ -24,8 +24,8 @@ describe("the game poster shelf", () => {
     expect(html).toContain(".gposter__pic{ position:absolute; inset:0; overflow:hidden; background:var(--slate); }");
     expect(html).toContain("position:absolute; left:0; right:0; bottom:0; z-index:1; text-align:center;");
     expect(shelf).toContain('data-full="\' + E(g.cover.src) + \'"');   // a missing small copy falls back to the full picture
-    expect(shelf).toContain('g.kind === "members"');
-    expect(shelf).toContain('<span class="sr-only">Free with a family account</span>');
+    expect(shelf).toContain('g.kind === "members" && !portalHasAccess()');   // signed-in families see no badge
+    expect(shelf).toContain('<span class="chip chip--members gposter__badge">'' + ic("lock") + '' Free account</span>');
   });
   it("every game poster is the same cream card with tight corners (owner: one color, less curve)", () => {
     expect(shelf).not.toContain("TINTS");
@@ -110,7 +110,7 @@ describe("the books band (it took the arcade promo's place)", () => {
     expect(fn).not.toContain('class="g4pill"');   // no pill over the heading (owner: "remove")
     expect(fn).toContain('<h2 id="books-title">New books to read together</h2>');
     expect(fn).toContain("tap <b>Read to me</b> and the book reads itself aloud, page by page, so early readers can follow along.");
-    expect(fn).not.toContain("—");   // no em dashes in copy
+    expect(fn).not.toContain("â€”");   // no em dashes in copy
     expect(fn).toContain('href="#/stories">All books');
   });
 });
@@ -123,7 +123,7 @@ describe("Creative Space Studio on the home page", () => {
     expect(studio).toContain('"assets/studio/sound-space-icon.svg", "Sound Space",');
     expect(studio).toContain('<span class="chip chip--ink">Beta</span>');
     expect(studio).toContain('studioApp("assets/studio/art-space-home.jpg"');
-    expect(studio).toContain('studioApp("assets/studio/sound-space-preview-light.jpg"');   // Sound Space in light mode
+    expect(studio).toContain('studioApp("assets/studio/sound-space-keys-light.jpg"');   // Sound Space in light mode, piano keys along the bottom
   });
   it("puts the two apps side by side, not overlapping, each line under its own picture", () => {
     expect(html).toContain(".studiointro__apps{ list-style:none; margin:0; padding:0; display:grid; grid-template-columns:repeat(2,minmax(0,1fr));");
