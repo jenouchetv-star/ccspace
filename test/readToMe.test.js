@@ -88,8 +88,12 @@ describe("the reader's controls", () => {
 describe("Read to me on the book cards", () => {
   it("each book card has a Read to me button that opens the book reading aloud", () => {
     const card = site.split("function bookListCard(b){")[1].split("\n}\n")[0];
-    expect(card).toContain('data-act="open-book" data-read="1"');
-    expect(card).toContain("Read to me");
+    expect(card).toContain('bookOpenButtons(b, "sm", "Read", "Read to me")');
+    const btns = site.split("function bookOpenButtons(b, size, readLabel, toMeLabel){")[1].split("\n}\n")[0];
+    expect(btns).toContain('data-act="open-book" data-read="1"');
+    // draft M: for K and 1st grade, Read to me comes first and is the main button
+    expect(btns).toContain("const g = siteGrade(), early = g !== null && g <= 1;");
+    expect(btns).toContain("return early ? toMe(true) + read(false) : read(true) + toMe(false);");
   });
   it("opens the reader with read=1, and lets it play sound right away", () => {
     const open = site.split('"open-book": (el) => {')[1].split("\n  },\n")[0];
