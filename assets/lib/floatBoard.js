@@ -75,6 +75,31 @@ export function bandFor(grade) {
   return null;
 }
 
+/* ---- the ways in ---- */
+
+/** The ways to play this device can offer, in the order the page lists them (mockup part 5), "nocam" always last.
+    caps: { camera, webxrAR, webgl }. The card needs a camera and WebGL; the table needs WebXR immersive-ar. */
+export function pathsFor(caps) {
+  const c = caps || {};
+  const out = [];
+  if (c.camera === true && c.webgl === true) out.push("card");
+  if (c.webxrAR === true) out.push("surface");
+  out.push("nocam");
+  return out;
+}
+
+/** Where a camera way that could not start goes, quietly: the table falls back to the card when there is a camera,
+    anything else to the full no-camera activity. Never to view only (that is an extra, not the activity). */
+export function fallbackFrom(path, reason, caps) {
+  if (path === "surface" && caps && caps.camera === true && caps.webgl === true) return "card";
+  return "nocam";
+}
+
+/** "See it in your room" (view only) needs WebGL. */
+export function viewOnlyAvailable(caps) {
+  return !!(caps && caps.webgl === true);
+}
+
 /* ---- the challenge ---- */
 
 /** Tap power, resistor, LED, ground: in that order. */

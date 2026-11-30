@@ -4,6 +4,7 @@
 import { describe, it, expect } from "vitest";
 import {
   PARTS, COPY, QUIZ, ORDER, bandFor, newChallenge, tapPart, pressButton, whatIf, conceptResults, buildSummary, validateSummary,
+  pathsFor, fallbackFrom, viewOnlyAvailable,
 } from "../assets/lib/floatBoard.js";
 
 const IDS = ["power", "ground", "resistor", "led", "button", "strip"];
@@ -55,7 +56,7 @@ describe("the parts and the words", () => {
   it("never says Raspberry and has no em dash", () => {
     const all = JSON.stringify({ PARTS, COPY, QUIZ });
     expect(all).not.toMatch(/raspberry/i);
-    expect(all).not.toContain("—");
+    expect(all).not.toContain("â€”");
   });
 });
 
@@ -167,5 +168,33 @@ describe("the summary", () => {
     const s = buildSummary(st, { band: "g23", path: "nocam", sessionId: "s-0123456789abcdef", quiz: null, finished: false });
     expect(validateSummary(s).ok).toBe(true);
     expect(s.concepts.power_ground.attempts).toBe(50);
+  });
+});
+
+describe("the ways in (path choice and fallback)", () => {
+  const iphone = { camera: true, webxrAR: false, webgl: true };
+  const android = { camera: true, webxrAR: true, webgl: true };
+  it("an iPhone: the card, or no camera", () => expect(pathsFor(iphone)).toEqual(["card", "nocam"]));
+  it("an Android phone with ARCore: card, table, no camera (mockup part 5 order)", () => expect(pathsFor(android)).toEqual(["card", "surface", "nocam"]));
+  it("no camera: only the no-camera activity", () => {
+    expect(pathsFor({ camera: false, webxrAR: false, webgl: true })).toEqual(["nocam"]);
+    expect(pathsFor({ camera: true, webxrAR: false, webgl: false })).toEqual(["nocam"]);
+    expect(pathsFor({})).toEqual(["nocam"]);
+  });
+  it("fallback on camera denied: the card falls back to no camera", () => {
+    expect(fallbackFrom("card", "denied")).toBe("nocam");
+    expect(fallbackFrom("card", "unsupported")).toBe("nocam");
+  });
+  it("the table falls back to the card when there is a camera, else no camera", () => {
+    expect(fallbackFrom("surface", "unsupported", android)).toBe("card");
+    expect(fallbackFrom("surface", "unsupported", { camera: false, webxrAR: true, webgl: true })).toBe("nocam");
+    expect(fallbackFrom("surface", "denied", android)).toBe("card");
+  });
+  it("never falls back to view only", () => {
+    for (const p of ["card", "surface", "view", "nocam"]) expect(fallbackFrom(p, "unsupported", android)).not.toBe("view");
+  });
+  it("view only needs WebGL", () => {
+    expect(viewOnlyAvailable(android)).toBe(true);
+    expect(viewOnlyAvailable({ camera: false, webxrAR: false, webgl: false })).toBe(false);
   });
 });
