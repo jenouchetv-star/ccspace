@@ -290,6 +290,22 @@ describe("kid-progress function", () => {
     expect((await b("child_save", { child: { name: "Fay", grade: 1 } })).ok).toBe(true);
   });
 
+  it("removing a child removes their Art Space pictures and Sound Space songs too, and nobody else's (AF9)", async () => {
+    db.tables.art_projects = [
+      { subscriber_id: "sub-a", project_id: "art-1", child_id: A_CHILD2 },
+      { subscriber_id: "sub-a", project_id: "art-2", child_id: A_CHILD },
+      { subscriber_id: "sub-b", project_id: "art-3", child_id: A_CHILD2 },   // never another family's, even naming the same id
+    ];
+    db.tables.sound_projects = [
+      { subscriber_id: "sub-a", project_id: "song-1", child_id: A_CHILD2 },
+      { subscriber_id: "sub-a", project_id: "song-2", child_id: null },
+    ];
+    expect((await a("child_remove", { id: A_CHILD2 })).ok).toBe(true);
+    expect(table("art_projects").map((r) => r.project_id)).toEqual(["art-2", "art-3"]);
+    expect(table("sound_projects").map((r) => r.project_id)).toEqual(["song-2"]);
+    expect(table("children").some((c) => c.id === A_CHILD2)).toBe(false);
+  });
+
   it("checks names and grades", async () => {
     const bad = [
       { name: "", grade: 1 }, { name: "   ", grade: 1 }, { name: "x".repeat(25), grade: 1 }, { name: "<b>", grade: 1 }, { name: "Max7", grade: 1 },

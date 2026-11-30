@@ -21,8 +21,12 @@ notable content push or dependency update.
    after any content addition, removal, or unpublish, and before any
    production deploy either way - it pulls live Supabase content, so it
    silently goes stale otherwise.
-4. **Take a fresh backup.** Run `node supabase/backup.mjs`. Safety net
-   before any bulk edit, admin "Reset demo content," or deploy.
+4. **Check the daily backups.** The database (family accounts and children's
+   data included) is backed up automatically every day on the Supabase Pro
+   plan and kept 7 days: Supabase Dashboard > Database > Backups should show
+   one for each of the last 7 days. `node supabase/backup.mjs` is only a quick
+   snapshot of public site content before a bulk edit, admin "Reset demo
+   content," or deploy; it cannot read family data. See docs/privacy/backups.md.
 5. **Walk the issues queue** (`/admin/issues`). Every open issue should have
    either a concrete plan (linked to a Launch Readiness task, or a note on
    the issue itself) or an explicit "deprioritized, here's why." An issue

@@ -22,7 +22,7 @@ describe("the mailing-list forms on the page", () => {
 
   it("ask for the 6-digit code from the email, not tell them they are already in", () => {
     expect(handler).toContain("code: true");                          // every sign-up confirms with a code
-    expect(handler).toContain("openModal(newsletterCodeHTML(email, game, member && !!back)");
+    expect(handler).toContain("openModal(newsletterCodeHTML(email, game, member && !!back, member, back)");
     const modal = html.split("function newsletterCodeHTML(")[1].split("\n}\n")[0];
     expect(modal).toContain("Check your email");
     expect(modal).toContain("We sent a 6-digit code to");
@@ -45,7 +45,7 @@ describe("the portal function", () => {
   it("handles join sign-ups: pending first, a longer link, and a sign-in link (with the same answer) for someone already subscribed", () => {
     expect(portal).toContain("body.join === true");
     expect(portal).toContain('const rejoin = join && found.state === "active";');
-    expect(portal).toContain('status: purpose === "login" && !rejoin ? "sent" : "consent_sent"');
+    expect(portal).toContain('status: consent ? "consent_sent" : "sent"');   // AF3: depends only on what was asked
     expect(portal).toContain("JOIN_CONFIRM_MINUTES");
     expect(portal).toContain('status: "pending"');
   });

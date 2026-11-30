@@ -22,6 +22,14 @@ describe("_headers framing policy", () => {
     expect(code).not.toMatch(/ALLOW-FROM/i);
   });
 
+  it("enforces the safe parts of the content security policy, and keeps the rest report-only (AF6)", () => {
+    expect(code).toMatch(/^\s*Content-Security-Policy:\s*frame-ancestors 'self'; object-src 'none'; base-uri 'self'\s*$/m);
+    expect(code).toMatch(/^\s*Content-Security-Policy-Report-Only:/m);
+    expect(code).toMatch(/^\s*Permissions-Policy:\s*geolocation=\(\), payment=\(\)/m);
+    expect(code).not.toMatch(/Permissions-Policy:[^\n]*(camera|microphone|midi)=\(\)/);   // the camera games, Sound Space and its music keyboard need these
+    expect(code).toMatch(/^\s*Cross-Origin-Opener-Policy:\s*same-origin-allow-popups\s*$/m);
+  });
+
   it("the app really does frame its own games in a same-origin iframe (the reason DENY is wrong)", () => {
     expect(html).toMatch(/<iframe id="gamestage-frame" src="' \+ E\(g\.path\)/);
   });

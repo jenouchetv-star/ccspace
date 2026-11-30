@@ -208,7 +208,8 @@ export function portalGateMessage(state, email) {
   switch (state) {
     case "loading": return { tone: "polite", title: "Checking…", text: "One moment while we look that up." };
     case "verifying": return { tone: "polite", title: "Opening the Family Portal…", text: "Checking your link." };
-    case "sent": return { tone: "polite", title: "Check your inbox", text: "We sent a 6-digit code to" + who + ". Type it below to sign in. It works for 15 minutes." };
+    /* AF3: the same words whether or not the email has an account, so the page never tells anyone who has one */
+    case "sent": return { tone: "polite", title: "Check your inbox", text: "If" + (who || " that email") + " has a family account, we sent it a 6-digit code. Type it below to sign in. It works for 15 minutes." };
     case "consent_sent": return { tone: "polite", title: "One more step to join", text: "We sent a 6-digit code to" + who + ". Type it below to create your free family account and open the Family Portal. It works for 15 minutes." };
     case "wrong_code": return { tone: "assertive", title: "That code isn’t right", text: "Check the email and type the 6 numbers again." };
     case "too_many_tries": return { tone: "assertive", title: "Too many tries", text: "That code is locked. Press Send a new code." };
@@ -223,6 +224,7 @@ export function portalGateMessage(state, email) {
     case "consent_required": return { tone: "assertive", title: "Please tick the box to join", text: "We need your OK before we create your family account." };
     case "rate_limited": return { tone: "assertive", title: "Too many tries", text: "Please wait a little while before asking for another link." };
     case "send_failed": return { tone: "assertive", title: "We couldn’t send the email", text: "Please try again in a moment." };
+    case "bot_check": return { tone: "assertive", title: "We couldn’t check that you’re a person", text: "Please try again, or refresh the page first." };
     case "error": return { tone: "assertive", title: "Something went wrong", text: "We couldn’t reach the Family Portal. Check your connection and try again." };
     default: return { tone: "polite", title: "", text: "" };
   }
@@ -231,6 +233,6 @@ export function portalGateMessage(state, email) {
 /** The server answers expected problems as { ok:false, error }. Anything that
     is not one of the known codes is shown as a general error. */
 export function portalErrorState(code) {
-  const known = ["invalid_email", "expired", "used", "invalid", "not_subscribed", "rate_limited", "send_failed", "wrong_code", "too_many_tries", "code_expired"];
+  const known = ["invalid_email", "expired", "used", "invalid", "not_subscribed", "rate_limited", "send_failed", "bot_check", "wrong_code", "too_many_tries", "code_expired"];
   return known.indexOf(code) >= 0 ? code : "error";
 }

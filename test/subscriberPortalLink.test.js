@@ -41,7 +41,7 @@ describe("Sign in in the top bar (owner, 2026-11-24: people could not find a log
   });
   it("opens the portal once the code is right", () => {
     const send = index.split('if (act === "newsletter-submit"){')[1].split("\n  }\n")[0];
-    expect(send).toContain("newsletterCodeHTML(email, game, member && !!back)");
+    expect(send).toContain("newsletterCodeHTML(email, game, member && !!back, member, back)");
     const box = index.split("function newsletterCodeHTML(")[1].split("\n}\n")[0];
     expect(box).toContain(`(game || go ? '<input type="hidden" name="go" value="1">' : "")`);
     expect(index.split('if (act === "newsletter-code"){')[1].split("\n  }\n")[0]).toContain('if (form.elements["go"]) navigate("#" + (r.next || "/newsletter"));');

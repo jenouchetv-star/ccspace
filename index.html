@@ -3129,7 +3129,26 @@ body.is-admin .bgsave-wrap{ display:none; }
 .pposts__title{ font-size:clamp(1.25rem,2vw,1.5rem); margin:0 0 4px; }
 .pkid__note{ grid-column:1 / -1; margin:12px 0; font-weight:600; color:var(--ink-soft); }
 .pkid__retry{ font:inherit; font-weight:800; color:var(--ink); background:none; border:0; padding:0; text-decoration:underline; text-underline-offset:3px; cursor:pointer; }
-@media (max-width:420px){ .pkid__daysnote{ flex-basis:100%; margin:2px 0 0; } }
+/* phones (owner, 2026-11-29 "reformat for mobile"): a tighter card; the week's dots and "6 days this week" share one
+   line, the subjects follow a quieter label, and the counts are smaller */
+@media (max-width:640px){
+  .pkids__grid{ gap:12px; }
+  .pkid{ grid-template-columns:40px 1fr auto; gap:0 10px; padding:12px 14px; border-radius:16px; }
+  .pkid__pic{ width:40px; height:40px; }
+  .pkid__name{ font-size:1rem; }
+  .pkid__grade{ font-size:.75rem; }
+  .pkid__link{ font-size:.8rem; }
+  .pkid__days{ flex-wrap:nowrap; gap:4px; margin:10px 0 0; font-size:.78rem; }
+  .pkid__day{ width:18px; height:18px; font-size:.56rem; flex:none; }
+  .pkid__daysnote{ margin-left:auto; padding-left:8px; white-space:nowrap; }
+  .pkid__learned{ gap:2px 10px; margin:8px 0 0; font-size:.78rem; }
+  .pkid__learned > span:first-child{ color:var(--ink-mute); }
+  .pkid__learned .pr-subj{ font-size:.8rem; }
+  .pkid__learned .pr-subj svg{ width:16px; height:16px; }
+  .pkid__stats{ margin:10px 0 0; padding:8px 0 0; }
+  .pkid__stat b{ font-size:1.05rem; }
+  .pkid__stat span{ font-size:.68rem; }
+}
 .tour-tag--quiet{ font-weight:700; color:var(--ink-mute); }
 /* On a phone the corner keeps out of the way (usability test, 2026-11-27): Chike is smaller and tucked into the
    corner, so he no longer sits on the home page's Watch button, and back to top moves from the middle of the screen
@@ -5126,6 +5145,9 @@ body.portal-locked{ overflow:hidden; }
 .pgate__spin{ width:34px; height:34px; border-radius:50%; border:4px solid rgba(30,40,46,.15); border-top-color:var(--cyan); animation:pgate-spin .8s linear infinite; }
 .pgate__dots{ width:16px; height:16px; border-radius:50%; border:3px solid rgba(255,255,255,.4); border-top-color:#fff; animation:pgate-spin .8s linear infinite; display:inline-block; }
 @keyframes pgate-spin{ to{ transform:rotate(360deg); } }
+.pgate__tapicon{ width:64px; height:64px; border-radius:50%; display:grid; place-items:center; background:var(--sun-soft, #fff3c4); color:var(--ink); }
+.pgate__tapicon .i-lg{ width:30px; height:30px; }
+.pgate .cf-turnstile{ min-height:65px; }
 @media (prefers-reduced-motion: reduce){ .pgate__spin, .pgate__dots{ animation-duration:2.4s; } }
 
 .pdecoy{ pointer-events:none; user-select:none; }
@@ -5586,6 +5608,12 @@ img.av-svg{ display:block; width:100%; height:100%; object-fit:cover; }
 .pfilter__n{ display:inline-block; min-width:1.5em; padding:0 5px; border-radius:5px; text-align:center;
   font-variant-numeric:tabular-nums; letter-spacing:0; background:rgba(30,40,46,.12); color:var(--ink); }
 .pfilter[aria-pressed="true"] .pfilter__n{ background:rgba(250,244,230,.2); color:var(--paper); }
+/* phones: smaller filter chips so more fit on a line (owner, 2026-11-29) */
+@media (max-width:640px){
+  .pfilter{ font-size:.82rem; padding:3px 8px; gap:5px; border-radius:6px; }
+  .tagrow:has(.pfilter){ gap:6px; }
+  .pfilter__n{ padding:0 4px; border-radius:4px; }
+}
 .pmedia{ margin:0 0 26px; border:var(--line); border-radius:var(--r-lg); overflow:hidden; background:var(--paper-3); }
 .pmedia img{ display:block; width:100%; height:auto; }
 .pmedia--video, .pmedia--game{ aspect-ratio:16/9; }
@@ -6314,6 +6342,28 @@ function turnstileToken(action){
 function resetTurnstileWidget(action){
   const id = TURNSTILE_WIDGET_IDS[action];
   if (window.turnstile && id != null) window.turnstile.reset(id);
+}
+/** AF2 (2026-11-29): the bot check for anything that creates a free family account (every Join form and the Family
+    Portal's join step). It runs when the form is sent, out of sight unless Cloudflare wants a tap, in which case its
+    box shows inside `host` (the form) until it's done. Resolves to the one-use token, or "" if it could not run
+    (the server then says "bot_check"). A fresh check every time, because a token works once. */
+function joinTurnstile(host){
+  return new Promise(resolve => {
+    if (!window.turnstile || !host) return resolve("");
+    let box = host.querySelector(".join-ts");
+    if (box && box._tsId != null){ try { window.turnstile.remove(box._tsId); } catch(_e){} }
+    if (!box){ box = document.createElement("div"); box.className = "join-ts"; host.appendChild(box); }
+    box.innerHTML = "";
+    let done = false;
+    const finish = (t) => { if (!done){ done = true; resolve(t || ""); } };
+    try {
+      box._tsId = window.turnstile.render(box, {
+        sitekey: TURNSTILE_SITEKEY, action: "join", appearance: "interaction-only",
+        callback: finish, "error-callback": () => finish(""), "timeout-callback": () => finish("")
+      });
+    } catch(_e){ finish(""); }
+    setTimeout(() => finish(""), 90000);
+  });
 }
 
 /** Downscales/re-compresses a still image before it ever reaches Storage,
@@ -8394,9 +8444,9 @@ function seedGames(){
       icon:"pencil", p1:"#A9D8FF", p2:"#1F5FBF",
       cover:{ src:"assets/games/doodle-dash.jpg", alt:"Six Chike's Creative Space friends run out of a sketchbook along a rainbow path, next to a hand drawing a Doodle Dash level in a notebook" },
       summary:"Draw your own level, then run and jump through it.",
-      intro:"Draw your own level, then run and jump through it. Share a six-character code to play in the same world as a friend.",
+      intro:"Draw your own level, then run and jump through it. Share an eight-character code to play in the same world as a friend.",
       players:"1 or more (share a code)", minutes:10, ageMin:5, ageMax:12,
-      rules:["Pick a player and a world, then press Launch game.","Draw a level with markers or crayons, snap a photo, or try a sample level. Black is ground, green is where you start, blue is the goal, yellow is coins, purple is power-ups, teal is a moving platform, red is lava and orange is enemies.","Arrow keys or A and D move. Space or W jumps. Hold jump for a higher hop.","Jump on orange enemies to squash them and grab purple orbs for special powers.","Press Share code to get a six-character code of letters and numbers. A friend types it under Join a friend to play in the same world. Up to 2 players can share one room.","Sound is on: press the speaker button to turn it off."],
+      rules:["Pick a player and a world, then press Launch game.","Draw a level with markers or crayons, snap a photo, or try a sample level. Black is ground, green is where you start, blue is the goal, yellow is coins, purple is power-ups, teal is a moving platform, red is lava and orange is enemies.","Arrow keys or A and D move. Space or W jumps. Hold jump for a higher hop.","Jump on orange enemies to squash them and grab purple orbs for special powers.","Press Share code to get an eight-character code of letters and numbers. A friend types it under Join a friend to play in the same world. Up to 2 players can share one room.","Sound is on: press the speaker button to turn it off."],
       leadsTo:"" }),
     G({ id:"game-pathbuilder", title:"Pathbuilder", slug:"pathbuilder",
       kind:"embed", interactive:true, featured:true, badge:"New", order:0, path:"games/pathbuilder.html",
@@ -8404,7 +8454,7 @@ function seedGames(){
       cover:{ src:"assets/games/pathbuilder.jpg", alt:"A red toy car drives round a bend on a winding road laid across a floating island in a deep blue sea, with more roads, a river, trees and little houses on the islands around it, from the 3D game Pathbuilder" },
       summary:"Build a road across the island and drive the car home.",
       players:"1, or 2 online (share a code)", minutes:10, ageMin:6, ageMax:12,
-      rules:["Your house is at the start, and the car is waiting across the island. Build a road from your house all the way to the car.","Pick a road card, then click a square next to the end of your road. Turn the card with the Turn button or the R key.","Roads only connect edge to edge, so line the openings up.","When your road reaches the car, the car drives the whole road home to your house.","Rivers need a bridge card. A bridge can also sit on grass or go over another road, as long as it crosses the road and does not run along it.","Trees and rocks are in the way, so plan around them. Medium and Hard are bigger islands with more to avoid.","Stuck? Press Swap my cards for a whole new hand, Undo your last card, or Go back if the road ends.","The par is the shortest road possible. Use about that many cards to earn three stars.","Switch between the 3D view and a top-down 2D view, and turn the board a quarter at a time with the arrow buttons or Q and E.","For 2 players, choose 2 players, then make a room and share the 6-character code. Your friend types it under Join a friend. You both build at the same time, and the first road to reach your car wins.","Pick Set stage for the same island every time, or Random map for a new one.","Sound is on: press the speaker button to turn it off."],
+      rules:["Your house is at the start, and the car is waiting across the island. Build a road from your house all the way to the car.","Pick a road card, then click a square next to the end of your road. Turn the card with the Turn button or the R key.","Roads only connect edge to edge, so line the openings up.","When your road reaches the car, the car drives the whole road home to your house.","Rivers need a bridge card. A bridge can also sit on grass or go over another road, as long as it crosses the road and does not run along it.","Trees and rocks are in the way, so plan around them. Medium and Hard are bigger islands with more to avoid.","Stuck? Press Swap my cards for a whole new hand, Undo your last card, or Go back if the road ends.","The par is the shortest road possible. Use about that many cards to earn three stars.","Switch between the 3D view and a top-down 2D view, and turn the board a quarter at a time with the arrow buttons or Q and E.","For 2 players, choose 2 players, then make a room and share the 8-character code. Your friend types it under Join a friend. You both build at the same time, and the first road to reach your car wins.","Pick Set stage for the same island every time, or Random map for a new one.","Sound is on: press the speaker button to turn it off."],
       leadsTo:"act-marble-run" }),
     /* a subscribers-only game: its code lives only in the Subscriber’s Portal (portal_game_files), so this card leads to the portal entry, never to a file */
     G({ id:"game-gravity-four", title:"Chike’s Gravity 4", slug:"chikes-gravity-four",
@@ -8413,7 +8463,7 @@ function seedGames(){
       cover:{ src:"assets/games/gravity-four.jpg", alt:"Chike smiles at his computer while he plays Gravity 4, a purple board of cyan and yellow chips" },
       summary:"Drop chips in 3D and get four in a row before Chike.",
       players:"1 against Chike, or 2 (one screen or online)", minutes:10, ageMin:6, ageMax:12,
-      rules:["Pick who to play against: Chike, a friend on the same screen, or a friend far away with a 6-digit code.","Pick a column, then press Drop (or click the board). Your chip falls to the lowest empty spot.","Be the first to line up 4 chips in a row: across, up and down, or on a slant.","Block your friend by dropping a chip where they need one.","Drag the board to spin it and look around. On a keyboard, use the arrow keys to move and Enter to drop."],
+      rules:["Pick who to play against: Chike, a friend on the same screen, or a friend far away with a room code.","Pick a column, then press Drop (or click the board). Your chip falls to the lowest empty spot.","Be the first to line up 4 chips in a row: across, up and down, or on a slant.","Block your friend by dropping a chip where they need one.","Drag the board to spin it and look around. On a keyboard, use the arrow keys to move and Enter to drop."],
       leadsTo:"" }),
     G({ id:"game-air-hockey", title:"Air Hockey Arcade", slug:"air-hockey",
       kind:"embed", interactive:true, featured:true, order:6, path:"games/air-hockey.html",
@@ -8462,7 +8512,7 @@ function seedGames(){
       cover:{ src:"assets/games/maze-quest.jpg", alt:"Chike walks a forest maze of green hedges past glowing question lanterns, on the way from the camp tent to the cabin, in Maze Quest" },
       summary:"Race a friend through 8 forest mazes, K to 5th grade.",
       players:"1, or 2 online (share a code)", minutes:10, ageMin:6, ageMax:11,
-      rules:["Pick your explorer from 8 characters, and pick your grade, from Kindergarten to 5th: the lantern questions match it.","Arrow keys or W, A, S, D walk your explorer. The on-screen buttons work too.","Keep walking the same way and you speed up.","Start at the camp tent and find your way to the cabin.","Walk up to a glowing lantern to pause the clock for a quick math or spelling question.","Answer right and you jump ten squares along the real path.","Stuck? Press Hint for an arrow pointing the right way.","Finish all eight forests to see your time for each one on the leaderboard.","Race a friend online: make a room and share the 6-character code, or type the code your friend gave you.","You both walk the same forest on your own screens. Your friend's explorer is the see-through one.","Wait for 3, 2, 1, GO! The first to reach the cabin wins that forest.","In a race the clock keeps going while you answer a lantern, so you choose: answer for a jump, or keep walking.","Either player can press Next forest. After Wizard's Wood, see who won the most forests.","Sound is on: press the speaker button to turn it off."],
+      rules:["Pick your explorer from 8 characters, and pick your grade, from Kindergarten to 5th: the lantern questions match it.","Arrow keys or W, A, S, D walk your explorer. The on-screen buttons work too.","Keep walking the same way and you speed up.","Start at the camp tent and find your way to the cabin.","Walk up to a glowing lantern to pause the clock for a quick math or spelling question.","Answer right and you jump ten squares along the real path.","Stuck? Press Hint for an arrow pointing the right way.","Finish all eight forests to see your time for each one on the leaderboard.","Race a friend online: make a room and share the 8-character code, or type the code your friend gave you.","You both walk the same forest on your own screens. Your friend's explorer is the see-through one.","Wait for 3, 2, 1, GO! The first to reach the cabin wins that forest.","In a race the clock keeps going while you answer a lantern, so you choose: answer for a jump, or keep walking.","Either player can press Next forest. After Wizard's Wood, see who won the most forests.","Sound is on: press the speaker button to turn it off."],
       leadsTo:"act-garden-map" }),
     G({ id:"game-memory", title:"Memory Match", slug:"memory-match",
       kind:"embed", interactive:true, order:10, path:"games/memory-match.html",
@@ -8502,7 +8552,7 @@ function seedGames(){
       cover:{ src:"assets/games/chrono-billiards.jpg", alt:"A 3D pool table with the aim drawn on the felt: 12 degrees from the white ball, a speed of 6 at 3.0 meters per second, the red ball's path at 24 degrees and a glowing pocket marked In!" },
       summary:"A 3D arcade pool game: read the angle and the speed right on the table, then sink the balls on your own or with a friend online, K to 5th grade.",
       players:"1, or 2 online (share a code)", minutes:5, ageMin:5, ageMax:11,
-      rules:["Pick your grade, from Kindergarten to 5th. Older grades get more balls and smaller pockets.","Pick Arcade to beat the clock, Trick Shots to clear each table in a few shots, or With a friend to play someone online.","Press anywhere on the table and pull back behind the white ball. The farther you pull, the faster it goes.","Read the table before you shoot: the angle of your aim, the speed from 1 to 10, where the white ball rolls and bounces, and the angle the ball you hit will take.","A ball bounces off a cushion at the same angle it came in. The table shows both angles.","In Kindergarten to 2nd grade, a pocket glows green and says In! when the ball you hit will drop in.","Want a challenge? Turn Hints off, and it is just you, the stick and the balls.","Let go to shoot. Bank the white ball off a cushion first for more points, and sink balls in a row for a combo.","Play a friend: one of you makes a room and shares the 6-digit code, and the other types it in. The friend who makes the room picks hints on or off for both.","Take turns on one table of 9 balls. Sink a ball and you shoot again; miss, and it is your friend's turn. Most balls wins!","If the white ball falls in, it goes back on its spot. On a keyboard, the arrow keys aim and set the speed, and Space shoots.","Sound is on: press the speaker button to turn it off."],
+      rules:["Pick your grade, from Kindergarten to 5th. Older grades get more balls and smaller pockets.","Pick Arcade to beat the clock, Trick Shots to clear each table in a few shots, or With a friend to play someone online.","Press anywhere on the table and pull back behind the white ball. The farther you pull, the faster it goes.","Read the table before you shoot: the angle of your aim, the speed from 1 to 10, where the white ball rolls and bounces, and the angle the ball you hit will take.","A ball bounces off a cushion at the same angle it came in. The table shows both angles.","In Kindergarten to 2nd grade, a pocket glows green and says In! when the ball you hit will drop in.","Want a challenge? Turn Hints off, and it is just you, the stick and the balls.","Let go to shoot. Bank the white ball off a cushion first for more points, and sink balls in a row for a combo.","Play a friend: one of you makes a room and shares the room code (8 letters and numbers), and the other types it in. The friend who makes the room picks hints on or off for both.","Take turns on one table of 9 balls. Sink a ball and you shoot again; miss, and it is your friend's turn. Most balls wins!","If the white ball falls in, it goes back on its spot. On a keyboard, the arrow keys aim and set the speed, and Space shoots.","Sound is on: press the speaker button to turn it off."],
       leadsTo:"act-marble-run" }),
 
     /* ---------- away from the screen ---------- */
@@ -9013,11 +9063,20 @@ function shareModalHTML(url, title){
     becomes a subscriber by it (it proves the inbox is theirs); someone already subscribed is signed in by it. The same
     box shows either way, so it never gives away who is already on the list. `game` (a subscribers-only game's name)
     means the right code opens that game. */
-function newsletterCodeHTML(email, game, go){
+function newsletterCodeHTML(email, game, go, member, next){
+  /* AF3: a sign-in says "if that email has a family account", the same whether it has one or not, and offers the Join
+     box for someone who finds no code */
+  const sentLine = member
+    ? 'If <b style="overflow-wrap:anywhere">' + E(email) + '</b> has a family account, we sent it a 6-digit code. '
+    : 'We sent a 6-digit code to <b style="overflow-wrap:anywhere">' + E(email) + '</b>. ';
+  const joinLink = member
+    ? '<p class="tiny" style="margin:12px 0 0">No code after a few minutes? <button type="button" class="linkbtn" data-act="open-mailing-list"'
+      + (next ? ' data-next="' + E(next) + '"' : "") + (game ? ' data-game="' + E(game) + '"' : "") + '>Create a free family account</button></p>'
+    : "";
   return '<div style="text-align:center;padding:6px 4px">'
     + '<div style="margin:0 auto 16px;width:56px;height:56px;border-radius:50%;background:var(--teal);color:#F2FBF9;display:flex;align-items:center;justify-content:center">' + ic("mail","i-lg") + '</div>'
     + '<h3 style="margin:0 0 8px;font-size:1.5rem">Check your email</h3>'
-    + '<p style="margin:0 0 16px">We sent a 6-digit code to <b style="overflow-wrap:anywhere">' + E(email) + '</b>. ' + (game ? 'Type it here to play.' : 'Type it here to finish.') + '</p>'
+    + '<p style="margin:0 0 16px">' + sentLine + (game ? 'Type it here to play.' : 'Type it here to finish.') + '</p>'
     + '<form data-act="newsletter-code" style="text-align:left">'
     + '<input type="hidden" name="email" value="' + E(email) + '">'
     /* the right code opens the game, or the page a Sign in was for (the top bar's Sign in: the portal) */
@@ -9030,6 +9089,7 @@ function newsletterCodeHTML(email, game, go){
     + '</div></form>'
     + '<p class="tiny mute" style="margin:14px 0 0">The code works for 15 minutes. Not there? Look in spam or junk. The email also has a button you can tap instead. '
     + 'If you did not ask to join, ignore it and nothing happens: nobody is added until the code is used.</p>'
+    + joinLink
     + '</div>';
 }
 /** What the code box says when the code did not work. */
@@ -9043,7 +9103,8 @@ const CODE_ERRORS = {
 const JOIN_ERRORS = {
   invalid_email: "That does not look like an email address.",
   rate_limited: "Too many tries for now. Please wait a little while and try again.",
-  send_failed: "We could not send the confirmation email. Please try again in a moment."
+  send_failed: "We could not send the confirmation email. Please try again in a moment.",
+  bot_check: "We could not check that you’re a person just now. Please try again, or refresh the page."
 };
 
 /** The tick box under every mailing-list address field: the person signing up says they are a grown-up. The
@@ -16719,8 +16780,11 @@ async function artSignInCode(email, code, app = "art"){
 /** The one-time bits (?v= / ?k=) are used once and then removed from the
     address bar, so a private key is never left where it could be copied. */
 function portalScrub(){
+  /* AF5: the private key (and a sign-in link's token) leave the address bar as soon as they've been read, so they
+     can't be copied, bookmarked or shared from it; in either address style, keeping the page itself */
   try {
     if (Router.mode === "path") history.replaceState({}, "", location.pathname);
+    else if (location.hash.indexOf("?") >= 0) history.replaceState({}, "", location.pathname + location.search + location.hash.split("?")[0]);
   } catch(_e){ /* nothing to clean */ }
   if (AppState.route) AppState.route.query = {};
 }
@@ -16748,13 +16812,13 @@ async function portalBoot(){
   const q = portalReadQuery(AppState.route && AppState.route.query);
 
   if (q.verify){
-    P.gate.state = "verifying";
-    portalSync();
-    const r = await portalCall("verify", { token: q.verify });
+    /* AF4 (owner, 2026-11-29): an emailed link acts only after a tap on this page. School and work email systems open
+       links by themselves to scan them; without the tap, a scanner could confirm an account or use up the link. The
+       link's secret leaves the address bar at once and waits in memory for the tap. */
+    P.pendingVerify = q.verify;
     portalScrub();
-    if (r.ok) return portalUnlock(r, r.purpose === "subscribe" ? "You’re on the list. Welcome!" : "Welcome back!");
     P.phase = "locked";
-    return portalSetGate({ state: portalErrorState(r.error), step: "email" });
+    return portalSetGate({ state: "idle", step: "confirm" });
   }
   /* A newsletter's link (?k=...) opens the page it points to, to read. It never signs anyone in: a newsletter can be
      forwarded, and whoever it reaches should see what was in that email and nothing of the subscriber's own. Someone
@@ -16886,6 +16950,17 @@ function portalGateHTML(){
       + '<p class="pgate__text">' + E(msg.text) + '</p></div>';
   }
 
+  /* AF4: the emailed link was opened; one tap here finishes it (scanners that open links never tap) */
+  if (g.step === "confirm"){
+    return '<div class="pgate__dialog pgate__dialog--small" role="dialog" aria-modal="true" aria-labelledby="pg-title">'
+      + head + '<div class="pgate__tapicon" aria-hidden="true">' + ic("mail-check", "i-lg") + '</div>'
+      + '<h2 id="pg-title" tabindex="-1" data-autofocus>One last tap</h2>'
+      + '<p class="pgate__text">Tap Confirm to finish signing in, or to finish creating your free family account.</p>'
+      + '<button type="button" class="btn btn--sun pgate__go" data-act="portal-confirm-link"' + (g.busy ? " disabled" : "") + '>'
+      + (g.busy ? '<span class="pgate__dots" aria-hidden="true"></span> Checking…' : ic("check") + ' Confirm') + '</button>'
+      + '</div>';
+  }
+
   /* the email is on its way: type the 6-digit code from it (a new subscriber joins with it, a subscriber signs in with it) */
   if (g.step === "code"){
     const sentMsg = portalGateMessage(g.joining ? "consent_sent" : "sent", g.email);
@@ -16907,7 +16982,12 @@ function portalGateHTML(){
       + '<div class="pgate__row">'
       + '<button type="button" class="btn btn--sm btn--paper" data-act="portal-resend"' + (g.busy ? " disabled" : "") + '>' + ic("refresh-cw") + ' Send a new code</button>'
       + '<button type="button" class="btn btn--sm btn--paper" data-act="portal-reset">Use a different email</button>'
-      + '</div></div>' + back + '</div>';
+      + '</div>'
+      /* AF3: the page says the same thing whether or not the email has an account, so someone without one is shown the
+         way to make one instead of being told "no account" */
+      + (g.joining ? "" : '<p class="pgate__text pgate__text--small">No code after a few minutes? That email may not have a family account yet. '
+          + '<button type="button" class="linkbtn" data-act="portal-want-join">Create a free family account</button></p>')
+      + '</div>' + back + '</div>';
   }
 
   const consent = g.step === "consent";
@@ -16921,7 +17001,8 @@ function portalGateHTML(){
     + pic + head
     + '<h2 id="pg-title">Create a free family account</h2>'
     + '<p id="pg-desc" class="pgate__text">Members get first looks at new games, ebooks, stories, videos and photos, plus creative tips and kid-friendly AI lessons. It’s free, and you can leave any time.</p>'
-    + (consent ? "" : '<p class="pgate__text"><b>Already have an account?</b> Enter your email to sign in.</p>')
+    + (consent ? "" : '<p class="pgate__text"><b>Already have an account?</b> Enter your email to sign in. '
+        + '<b>New here?</b> <button type="button" class="linkbtn" data-act="portal-want-join">Create a free family account</button></p>')
     + note
     + (g.state === "error" ? '<button type="button" class="btn btn--paper" data-act="portal-retry" style="align-self:flex-start">' + ic("refresh-cw") + ' Try again</button>' : "")
     + '<div class="pgate__panel">'
@@ -17025,13 +17106,16 @@ async function portalSubmit(form){
   g.email = email; g.consent = consent;
   if (!portalEmailOk(email)) return portalSetGate({ state: "invalid_email" });
   if (g.step === "consent" && !consent) return portalSetGate({ state: "consent_required" });
-  await portalRequest(email, g.step === "consent" && consent);
+  await portalRequest(email, g.step === "consent" && consent, form);
 }
 
-async function portalRequest(email, consent){
+async function portalRequest(email, consent, form){
   const g = PortalState.gate;
+  /* AF2: the bot check runs before the gate redraws (a redraw would remove its box) */
+  const host = form || document.querySelector("#portal-gate .pgate__form");
+  const turnstileToken = consent ? await joinTurnstile(host) : "";
   portalSetGate({ busy: true });
-  const r = await portalCall("request", { email: email, consent: consent, code: true, next: portalNextPath() });
+  const r = await portalCall("request", { email: email, consent: consent, code: true, next: portalNextPath(), turnstileToken: turnstileToken });
   g.busy = false;
   if (r.ok && r.status === "needs_consent") return portalSetGate({ state: "needs_consent", step: "consent", consent: false });
   if (r.ok) return portalSetGate({ state: r.status === "consent_sent" ? "consent_sent" : "sent", step: "code", joining: r.status === "consent_sent" });
@@ -32885,6 +32969,19 @@ const ACTIONS = {
   /* a new code: someone joining already said yes, so the new one is sent the same way */
   "portal-resend": () => { const g = PortalState.gate; if (g.email) portalRequest(g.email, !!g.joining || (g.step === "consent" && g.consent)); },
   "portal-reset": () => portalSetGate({ state: "idle", step: "email", busy: false, consent: false, joining: false }),
+  /* AF3: from the code step (no code came) or the email step, straight to the join form with the same email */
+  "portal-want-join": () => portalSetGate({ state: "idle", step: "consent", busy: false, consent: false, joining: false }),
+  /* AF4: the "One last tap" button; the link's secret was kept in memory, never in the address bar */
+  "portal-confirm-link": async () => {
+    const P = PortalState;
+    if (P.gate.busy || !P.pendingVerify) return;
+    portalSetGate({ busy: true });
+    const r = await portalCall("verify", { token: P.pendingVerify });
+    P.gate.busy = false;
+    if (r.ok){ P.pendingVerify = ""; return portalUnlock(r, r.purpose === "subscribe" ? "You’re on the list. Welcome!" : "Welcome back!"); }
+    P.pendingVerify = "";
+    portalSetGate({ state: portalErrorState(r.error), step: "email" });
+  },
   /* the footer's Sign out: leaving from a portal page goes home, not to the join box */
   "portal-signout": () => {
     const inPortal = portalOnRoute();
@@ -35674,10 +35771,11 @@ async function handleSubmit(form, act){
     const game = form.elements["game"] ? form.elements["game"].value : "";
     const heard = form.elements["heard"] ? form.elements["heard"].value : "";
     const heardOther = heard === "other" && form.elements["heardOther"] ? String(form.elements["heardOther"].value || "").trim() : "";
+    const turnstileToken = member ? "" : await joinTurnstile(form);
     const sent = await portalCall("request", member
       ? { email: email, code: true, next: back || "/newsletter" }      /* signing back in: no consent is sent, so nobody new is added */
       : { email: email, consent: true, join: true, code: true, source: (AppState.route && AppState.route.name) || "", next: back || "/newsletter",
-          heard: heard, heardOther: heardOther });
+          heard: heard, heardOther: heardOther, turnstileToken: turnstileToken });
     if (joinBtn) joinBtn.disabled = false;
     if (!sent || !sent.ok){ toast(JOIN_ERRORS[sent && sent.error] || "We could not reach the sign-up just now. Check your connection and try again.", "bad"); return; }
     if (member && sent.status === "needs_consent"){
@@ -35690,7 +35788,7 @@ async function handleSubmit(form, act){
     }
     form.reset();
     /* a Sign in for a portal page (the top bar's goes to the portal itself) opens that page once the code is right */
-    openModal(newsletterCodeHTML(email, game, member && !!back), null, "modal--narrow");
+    openModal(newsletterCodeHTML(email, game, member && !!back, member, back), null, "modal--narrow");
     const codeBox = $("#ml-code"); if (codeBox) codeBox.focus();
     return;
   }

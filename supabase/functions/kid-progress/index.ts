@@ -444,6 +444,13 @@ Deno.serve(async (req) => {
     if (action === "child_remove") {
       const child = await ownChild(who.id, body.id);
       if (!child) return fail("not_found");
+      /* AF9 (owner, 2026-11-29): removing a child removes everything kept for that child. The progress tables go with
+         the child row (cascade), but Art Space pictures and Sound Space songs belong to the family and only name the
+         child, so they are deleted here first; if that fails, nothing is removed and the grown-up can try again. */
+      for (const table of ["art_projects", "sound_projects"]) {
+        const { error: savesErr } = await db.from(table).delete().eq("subscriber_id", who.id).eq("child_id", child.id);
+        if (savesErr) throw new Error(savesErr.message);
+      }
       const { error } = await db.from("children").delete().eq("id", child.id).eq("subscriber_id", who.id);
       if (error) throw new Error(error.message);
       return json({ ok: true });
