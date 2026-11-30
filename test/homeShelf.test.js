@@ -56,9 +56,10 @@ describe("For Grown-Ups in the top bar", () => {
 describe("the fade behind the corner avatars on phones", () => {
   it("is clear at the top and light paper at the bottom, full width above the bottom bar, and never catches a tap", () => {
     expect(html).toContain(`root.innerHTML = '<div class="corner-fade" aria-hidden="true"></div>'`);
-    expect(html).toContain("pointer-events:none; background:linear-gradient(180deg, rgba(250,244,230,0) 0%, rgba(250,244,230,.82) 62%, rgba(250,244,230,.96) 100%);");
+    // clear above the avatars, solid paper by their bottom edge (the row sits 8px above the bar), solid to the bar's line
+    expect(html).toContain("pointer-events:none; background:linear-gradient(180deg, rgba(250,244,230,0) 0%, var(--paper) calc(100% - 8px), var(--paper) 100%);");
     expect(html).toMatch(/\.corner-fade\{ display:none; \}\n@media \(max-width:767px\)\{/);   // phones only
-    expect(html).toContain("height:92px; z-index:940;");   // under back to top (950) and the avatars (960)
+    expect(html).toContain("height:80px; z-index:940;");   // under back to top (950) and the avatars (960)
   });
 });
 
