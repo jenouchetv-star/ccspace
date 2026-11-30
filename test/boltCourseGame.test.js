@@ -30,13 +30,17 @@ describe("the game file", () => {
     for (const f of ["cover/poster.webp", "cover/loop.mp4"]) expect(existsSync(new URL("../assets/games/bolt-course/art/" + f, import.meta.url)), f).toBe(true);
     expect(html).toMatch(/prefers-reduced-motion: reduce\)"\)\.matches\)\{\s*if \(!v\.src\)/);   // no looping clip for reduced motion
   });
-  it("plays background music that fits each world (owner, 2026-11-30), from the site's sound kit", () => {
-    const worlds = JSON.parse(read("assets/games/bolt-course/music/sources.json"));
-    for (const w of new Set(GAME.LEVELS.map((l) => l.world))) {
-      expect(existsSync(new URL("../assets/games/bolt-course/music/" + w + ".mp3", import.meta.url)), w).toBe(true);
-      expect(worlds[w] && worlds[w].page, w).toMatch(/^https:\/\/pixabay\.com\/music\//);
-    }
+  it("plays the owner's background music in every world (owner, 2026-11-30: \"use this song for now\"), from the site's sound kit", () => {
+    const tracks = JSON.parse(read("assets/games/bolt-course/music/sources.json"));
+    expect(html).toContain('const MUSIC_DEFAULT = "time-lapse";');
+    expect(tracks["time-lapse"].page).toBe("https://pixabay.com/music/ambient-time-lapse-618598/");
+    expect(existsSync(new URL("../assets/games/bolt-course/music/time-lapse.mp3", import.meta.url))).toBe(true);
     expect(html).toContain("CCSSound.samples({ [name]: { src: \"/assets/games/bolt-course/music/\" + file + \".mp3\", loop: true, music: true");
+  });
+  it("after climbing to the flag's height and falling below it, Bolt names the ways over the gap (owner, 2026-11-30)", () => {
+    expect(html).toContain('fellGap: "I fell into the gap! Try a Jump or Rocket burst right at the edge."');
+    expect(html).toContain("bolt.x > level.goal.x ? SAY.past : fellBelowGoal() || SAY.short");
+    expect(html).toMatch(/function fellBelowGoal\(\)\{[\s\S]*?end\.y <= level\.goal\.y[\s\S]*?a\.at\.y <= level\.goal\.y/);
   });
   it("every art file the manifest names is there", () => {
     const man = JSON.parse(read("assets/games/bolt-course/art/manifest.json"));
