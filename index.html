@@ -5038,6 +5038,13 @@ details.more > .more__body{ padding:4px 20px 22px; display:flex; flex-direction:
 #main > .finder:first-child{ padding-bottom:clamp(28px,3.6vw,48px); }
 .game__top{ display:flex; align-items:center; gap:10px 12px; flex-wrap:wrap; margin-bottom:14px; }
 .game__top .crumb{ margin:0 auto 0 0; }
+/* on a phone the players and device chips take the line under the crumb, so Share is just its icon at the end of
+   that line instead of a line of its own (device label added 2026-11-30) */
+@media (max-width:767px){
+  .game__top .crumb{ flex-basis:100%; }
+  .game__sharelbl{ display:none; }
+  .game__share{ margin-left:auto; padding-inline:10px; }
+}
 .game__head{ display:flex; align-items:center; justify-content:space-between; gap:6px 16px; flex-wrap:wrap; }
 .game__head h1{ margin-right:auto; }
 .game__launch{ display:flex; align-items:center; gap:6px; margin:0 0 .5em; font-size:.82rem; font-weight:700; color:var(--ink-mute); white-space:nowrap; }
@@ -6847,6 +6854,20 @@ const titleCase = s => String(s).charAt(0).toUpperCase() + String(s).slice(1);
 
 /** Lucide icon placeholder; hydrated by drawIcons(). */
 const ic = (name, cls) => '<i data-lucide="' + E(name) + '" class="' + (cls || "i") + '"></i>';
+
+/* The one device label a game or a Digital Activity carries, set in admin (draft E; owner, 2026-11-30: "show device
+   label in the details page for the games", "for the games and digital activities"). Shown beside the other chips at
+   the top of its page; a record without one (an away-from-the-screen card game) shows nothing. */
+const DEVICE_LABELS = [
+  { id:"phones", icon:"smartphone", label:"Works on phones" },
+  { id:"screen", icon:"monitor", label:"Best on a tablet or computer" },
+  { id:"camera", icon:"camera", label:"Needs a camera" },
+  { id:"tv", icon:"tv", label:"Big screen + phones" }
+];
+function deviceChipHTML(rec){
+  const d = rec && DEVICE_LABELS.find(x => x.id === rec.device);
+  return d ? '<span class="chip chip--ink">' + ic(d.icon) + ' ' + E(d.label) + '</span>' : "";
+}
 
 /* Real brand marks Lucide doesn't carry (it only bundles a handful of the
    most common ones - youtube/instagram/facebook, not tiktok/amazon) -
@@ -14071,6 +14092,7 @@ function activityAppHTML(a){
   return '<section class="section"><div class="shell" style="max-width:860px">'
     + '<div class="crumb no-print"><a href="#/create/tech">' + E(createCrumbLabel("tech")) + '</a>' + ic("chevron-right") + '<span>' + E(a.title) + '</span></div>'
     + '<div class="tagrow" style="margin-bottom:14px"><span class="chip chip--ink">' + ic("monitor") + ' ' + E(typeMeta(a.type).label) + '</span>'
+    + deviceChipHTML(a)
     + (a.status === "draft" ? '<span class="chip chip--sun">' + ic("eye-off") + ' Draft</span>' : "")
     + '<time class="chip chip--ghost" datetime="' + E(String(a.createdAt || "").slice(0, 10)) + '">' + E(portalDate(String(a.createdAt || "").slice(0, 10))) + '</time></div>'
     + '<h1 style="font-size:clamp(2rem,4.6vw,3.2rem)">' + nameHTML(a.title) + '</h1>'
@@ -14085,6 +14107,7 @@ function viewActivity(id){
   if (a.kind === "members"){
     return '<section class="section"><div class="shell" style="max-width:860px">'
       + '<div class="crumb no-print"><a href="#/create/tech">' + E(createCrumbLabel("tech")) + '</a>' + ic("chevron-right") + '<span>' + E(a.title) + '</span></div>'
+      + (deviceChipHTML(a) ? '<div class="tagrow" style="margin-bottom:14px">' + deviceChipHTML(a) + '</div>' : "")
       + '<h1 style="font-size:clamp(2rem,4.6vw,3.2rem)">' + E(a.title) + '</h1><p class="lede">' + E(a.summary) + '</p>'
       + membersPoster({ title: a.title, portalSlug: a.portalSlug, cover: a.image, p1: typeMeta(a.type).p1, p2: typeMeta(a.type).p2 }, a.type === "computer" ? "activity" : "lesson")
       + '</div></section>';
@@ -14105,6 +14128,7 @@ function viewActivity(id){
     + '<div>'
     + '<div class="tagrow" style="margin-bottom:14px">'
     + '<span class="chip chip--ink">' + E(t.label) + '</span>'
+    + deviceChipHTML(a)
     + '</div>'
     + '<h1 style="font-size:clamp(2rem,4.6vw,3.3rem)">' + quEditable("activity-title", a.id, E(a.title)) + '</h1>'
     + '<p class="lede">' + quEditable("activity-summary", a.id, E(a.summary)) + '</p>'
@@ -14885,7 +14909,8 @@ function viewGame(id){
     + '<div class="game__top">'
     + '<div class="crumb"><a href="' + (g.interactive ? "#/play/online" : "#/play/offline") + '">Play: ' + (g.interactive ? "Online" : "Offline") + ' Games</a>' + ic("chevron-right") + '<span>' + nameHTML(g.title) + '</span></div>'
     + '<span class="chip chip--ink">' + ic("users") + " " + E(playersLabel(g.players)) + '</span>'
-    + '<button type="button" class="btn btn--sm btn--paper no-print" data-act="share" data-url="' + E(location.origin + "/play/" + g.id) + '" data-title="' + E(g.title) + '">' + ic("share-2") + ' Share</button></div>'
+    + deviceChipHTML(g)
+    + '<button type="button" class="btn btn--sm btn--paper no-print game__share" aria-label="Share" data-act="share" data-url="' + E(location.origin + "/play/" + g.id) + '" data-title="' + E(g.title) + '">' + ic("share-2") + '<span class="game__sharelbl"> Share</span></button></div>'
     /* the title, and when the game launched on the site at the far right of it (owner, 2026-11-17) */
     + '<div class="game__head"><h1 style="font-size:clamp(2rem,4.6vw,3.2rem)">' + nameHTML(g.title) + '</h1>'
     + (g.launchedAt ? '<p class="game__launch">' + ic("rocket") + ' Launched ' + E(portalDate(g.launchedAt)) + '</p>' : "") + '</div>'
@@ -21463,6 +21488,7 @@ function castInOrder(){
 }
 
 const characterOptions = () => db.list("characters").map(c => ({ value:c.slug, label:c.name }));
+const deviceLabelOptions = () => [{ value:"", label:"None" }].concat(DEVICE_LABELS.map(d => ({ value:d.id, label:d.label })));
 
 /* Records that only hold shared wording: the generic page fields (heading, intro, picture...) do nothing there. */
 const NO_PAGE_TOP = ["site"];
@@ -21515,6 +21541,7 @@ const FIELDS = {
     { key:"title", label:"Title", type:"text", wide:true },
     { key:"summary", label:"Summary", type:"textarea", wide:true, help:"One or two sentences. Shown on cards and in search." },
     { key:"type", label:"Kind of making", type:"select", options:() => opt(TYPES) },
+    { key:"device", label:"Device label", type:"select", options:deviceLabelOptions, help:"For Digital Activities: shown at the top of the activity’s page. Leave as None for crafts." },
     { key:"character", label:"Character", type:"select", options:characterOptions },
     { key:"ageMin", label:"Age from", type:"number" },
     { key:"ageMax", label:"Age to", type:"number" },
@@ -21550,6 +21577,7 @@ const FIELDS = {
     { key:"cover", label:"Cover photo", type:"media", wide:true },
     { key:"icon", label:"Icon name", type:"text", help:"Any Lucide icon name." },
     { key:"players", label:"Players", type:"text" },
+    { key:"device", label:"Device label", type:"select", options:deviceLabelOptions, help:"Shown on the game’s page beside Players. Leave as None for a card game played away from the screen." },
     { key:"minutes", label:"Minutes", type:"number" },
     { key:"ageMin", label:"Age from", type:"number" },
     { key:"ageMax", label:"Age to", type:"number" },
