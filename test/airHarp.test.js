@@ -183,7 +183,8 @@ describe("on the Digital Activities page (owner, 2026-11-20: moved there from th
   it("a shared link to it shows the poster in an activity's words, where a subscriber tries it right there", () => {
     expect(fn("viewActivity")).toContain('membersPoster({ title: a.title, portalSlug: a.portalSlug, cover: a.image, p1: typeMeta(a.type).p1, p2: typeMeta(a.type).p2 }, a.type === "computer" ? "activity" : "lesson")');
     const poster = fn("membersPoster");
-    expect(poster).toContain('(act ? ic("wand-sparkles") + \' Try it\' : ic("play") + \' Play \' + nameHTML(g.title))');
+    /* games say "Play now" (owner, 2026-11-30) */
+    expect(poster).toContain('(act ? ic("wand-sparkles") + \' Try it\' : ic("play") + \' Play now\')');
     /* a child sees "A grown-up can unlock this", and the activity's words reach the grown-up box (draft D, 2026-11-29) */
     expect(poster).toContain("' A grown-up can unlock this</button>'");
     expect(poster).toContain('data-act="lock-open"');
