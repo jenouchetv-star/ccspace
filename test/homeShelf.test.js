@@ -1,7 +1,7 @@
 // Home page touches from 2026-11-29: the game poster shelf under the hero (owner: "update this to show the game
 // posters like pbskids"), For Grown-Ups opening its menu instead of a page, and no black dividers between sections.
 import { describe, it, expect } from "vitest";
-import { readFileSync } from "node:fs";
+import { readFileSync, existsSync } from "node:fs";
 
 const html = readFileSync(new URL("../index.html", import.meta.url), "utf8").replace(/\r\n/g, "\n");
 const home = html.split("function viewHome(")[1].split("\n}\n")[0];
@@ -130,6 +130,26 @@ describe("Creative Space Studio on the home page", () => {
     expect(html).not.toContain(".studiopair__shot--sound{");
     const app = studio.split("const studioApp = ")[1].split(";\n")[0];
     expect(app.indexOf('class="studiointro__shot')).toBeLessThan(app.indexOf('class="studiointro__line"'));
+  });
+});
+
+describe("the crew lineup on the home page", () => {
+  const crew = home.split('if (on("characters")){')[1].split("\n  }\n")[0];
+  it("shows every friend waving, spaced out, cheering when pointed at, each opening their own page", () => {
+    expect(crew).toContain('<ul class="lineup">');
+    expect(crew).toContain('pic("wave", \' alt="\' + E(c.name) + \', waving hello"\') + pic("cheer", \' alt="" aria-hidden="true"\')');
+    expect(crew).toContain('<a class="lineup__kid" href="#/characters/\' + E(c.slug) + \'">');
+    expect(html).toContain("display:flex; justify-content:center; align-items:flex-start; gap:clamp(10px,1.8vw,28px); }");   // spaced, no overlap
+    expect(html).toContain(".lineup__kid:hover .lineup__pose--cheer, .lineup__kid:focus-visible .lineup__pose--cheer{ opacity:1; }");
+    for (const k of ["chike", "zech", "yuna", "corey", "stacey", "kylah", "mateo", "averi"]) for (const p of ["wave", "cheer"]) {
+      expect(existsSync(new URL("../assets/characters/poses/web/" + k + "-" + p + ".webp", import.meta.url))).toBe(true);
+    }
+  });
+  it("sizes each friend by their own height, feet to head, with Zech, Corey and Averi shorter", () => {
+    const table = html.split("const HOME_LINEUP = {")[1].split("};")[0];
+    for (const k of ["zech", "corey", "averi"]) expect(table).toMatch(new RegExp(k + ":\\s+\\{ tall:\\.9,"));
+    for (const k of ["chike", "yuna", "stacey", "kylah", "mateo"]) expect(table).toMatch(new RegExp(k + ":\\s+\\{ tall:1,"));
+    expect(crew).toContain("style=\"height:calc(var(--body) * ' + kid.tall + ' * ' + kid[pose] + ')\"");
   });
 });
 

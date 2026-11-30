@@ -2297,6 +2297,33 @@ body.qu-panel-open .nav__drawer-cta .btn--teal{ max-width:calc((100% - 10px)/2 -
 .artintro__title img{ width:40px; height:40px; flex:none; }
 .artintro__title .chip{ font-size:.8rem; }
 .artintro__lead{ margin:0 0 6px; font-size:clamp(1.2rem,1.9vw,1.45rem); font-weight:800; line-height:1.3; }
+/* The crew on the home page, standing in a spaced-out row, every friend waving; pointing at one (or tabbing to them)
+   swaps in their cheering pose. --body is a full-height friend's height, feet to the top of the head; each picture
+   sizes itself from it (see HOME_LINEUP). Everyone's feet sit on the same line. Phones get two rows of four. */
+.lineup{ --body:clamp(180px,19vw,290px); list-style:none; margin:clamp(18px,3vw,34px) 0 0; padding:0;
+  display:flex; justify-content:center; align-items:flex-start; gap:clamp(10px,1.8vw,28px); }
+.lineup > li{ position:relative; flex:0 0 auto; }
+.lineup__kid{ display:flex; flex-direction:column; align-items:center; text-decoration:none; color:var(--ink); }
+.lineup__fig{ position:relative; display:block; width:calc(var(--body) * .46); height:calc(var(--body) * 1.1); }
+.lineup__pose{ position:absolute; left:50%; bottom:0; width:auto; max-width:none; transform:translateX(-50%);
+  transition:opacity .22s var(--mo-ease-out, ease-out); }
+.lineup__pose--cheer{ opacity:0; }
+.lineup__kid:hover .lineup__pose--wave, .lineup__kid:focus-visible .lineup__pose--wave{ opacity:0; }
+.lineup__kid:hover .lineup__pose--cheer, .lineup__kid:focus-visible .lineup__pose--cheer{ opacity:1; }
+.lineup__name{ position:relative; margin-top:-8px; padding:4px 14px; background:var(--paper-card); border:var(--line); border-radius:999px;
+  box-shadow:var(--hard-xs); font-weight:800; font-size:.95rem; white-space:nowrap; }
+.lineup__does{ margin-top:8px; max-width:clamp(84px,6.9vw,100px); text-align:center; font-size:.8rem; line-height:1.3; color:var(--ink-mute); text-wrap:balance; }
+@media (hover:hover){ .lineup__kid:hover .lineup__name{ background:#FFF; } }
+.lineup__card{ width:150px; }
+@media (max-width:767px){
+  .lineup{ --body:clamp(130px,36vw,175px); flex-wrap:wrap; gap:18px 0; }
+  .lineup > li{ flex:0 0 25%; }
+  .lineup__fig{ width:100%; }
+  .lineup__name{ font-size:.82rem; padding:3px 10px; }
+  .lineup__does{ display:none; }
+}
+@media (prefers-reduced-motion: reduce){ .lineup__pose{ transition:none; } }
+
 /* Creative Space Studio on the home page: the heading centered on top, then Art Space and Sound Space side by side,
    each picture with its app's line under it, then the buttons (owner, 2026-11-29) */
 .studiointro__head{ text-align:center; max-width:760px; margin:0 auto 30px; }
@@ -10849,6 +10876,22 @@ function activityCard(a){
     + '</div></article>';
 }
 
+/* The home page's lineup (owner, 2026-11-29: "make them all wave, space them out, change their pose on hover"; "Zech,
+   Corey, and Averi are shorter than the other characters"). Every friend waves, and cheers when pointed at. Each
+   picture (assets/characters/poses/web, cut from the pose library) is drawn so the friend's own height, feet to the
+   top of the head, comes out right: `tall` is that friend's height next to the others, and each pose's number is how
+   much taller the whole picture is than the friend (raised arms reach above the head). */
+const HOME_LINEUP = {
+  chike:  { tall:1,   wave:1.008, cheer:1.004 },
+  zech:   { tall:.9,  wave:1.019, cheer:1.037 },
+  yuna:   { tall:1,   wave:1.017, cheer:1.048 },
+  corey:  { tall:.9,  wave:1.008, cheer:1.002 },
+  stacey: { tall:1,   wave:1.021, cheer:1.046 },
+  kylah:  { tall:1,   wave:1.043, cheer:1.091 },
+  mateo:  { tall:1,   wave:1.006, cheer:1.064 },
+  averi:  { tall:.9,  wave:1.026, cheer:1.064 }
+};
+
 function characterCard(c, compact){
   const t = typeMeta(c.type);
   return '<article class="char' + (compact ? ' char--sm' : '') + '" data-act="go" data-hash="#/characters/' + E(c.slug) + '" tabindex="0" role="link" style="--p1:' + t.p1 + ';--p2:' + t.p2 + '">'
@@ -13130,7 +13173,19 @@ function viewHome(){
           + '<h2>' + headingHTML(sec.heading, sec.highlight, sec.tone) + '</h2>'
           + copyText(sec.lede, { cls:"lede" })) + '</div>'
       + '<a class="btn btn--cyan" href="#/characters">' + ic("arrow-right") + ' About the Characters</a></div>'
-      + '<div class="scrollrow" style="--fade-bg:var(--paper-2)"><div class="grid char-grid grid--scroll">' + chars.map(c => characterCard(c)).join("") + '</div></div>'
+      /* the whole crew standing in a row, each in a pose, overlapping a little, a name tag at their feet and what they
+         love to do under it; each one opens their own page (owner, 2026-11-29: "show the standing/posing character. feel
+         free to let them overlap each other slightly"). A friend without a pose yet keeps the card. */
+      + '<ul class="lineup">' + chars.map(c => {
+          const kid = HOME_LINEUP[c.slug];
+          if (!kid) return '<li class="lineup__card">' + characterCard(c, true) + '</li>';
+          const pic = (pose, extra) => '<img class="lineup__pose lineup__pose--' + pose + '" src="assets/characters/poses/web/' + E(c.slug) + '-' + pose + '.webp"'
+            + ' style="height:calc(var(--body) * ' + kid.tall + ' * ' + kid[pose] + ')" height="480" loading="lazy"' + extra + '>';
+          return '<li><a class="lineup__kid" href="#/characters/' + E(c.slug) + '">'
+            + '<span class="lineup__fig">' + pic("wave", ' alt="' + E(c.name) + ', waving hello"') + pic("cheer", ' alt="" aria-hidden="true"') + '</span>'
+            + '<span class="lineup__name">' + E(c.name) + '</span>'
+            + '<span class="lineup__does">' + E(c.strength) + '</span></a></li>';
+        }).join("") + '</ul>'
       + '</div></section>';
   }
 

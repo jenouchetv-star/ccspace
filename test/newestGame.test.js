@@ -8,12 +8,12 @@ const sql = readFileSync(new URL("../supabase/doodle-dash-intro.sql", import.met
 const INTRO = "Draw your own level, then run and jump through it. Share a six-character code to play in the same world as a friend.";
 
 describe("the Newest game section", () => {
-  it("now introduces Art Space instead of a game, with Open and Details", () => {
+  it("now introduces Creative Space Studio (Art Space and Sound Space) instead of a game", () => {
     const block = html.split('if (on("newgame")){')[1].split("\n  }\n")[0];
-    expect(block).toContain('src="assets/studio/art-space-home.jpg"');
+    expect(block).toContain('studioApp("assets/studio/art-space-home.jpg"');
     expect(block).toContain('<span class="eyebrow">New in Creative Space Studio</span>');
     expect(block).toContain('href="#/create/studio">Creative Space Studio</a>');   /* the Studio page (no icon) */
-    expect(block).toContain('data-act="open-mailing-list" data-next="/create/studio/art"');   /* Subscribe, for someone not on the list */
+    expect(block).toContain('data-act="open-mailing-list" data-next="/create/studio"');   /* Join free, for someone without a family account */
     expect(block).not.toContain("Featured game");
     expect(existsSync(new URL("../assets/studio/art-space-home.jpg", import.meta.url))).toBe(true);
     expect(html).toContain('{ key:"intro", label:"Home page intro", type:"textarea"');
