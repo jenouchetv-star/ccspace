@@ -25,7 +25,7 @@ describe("the game poster shelf", () => {
     expect(html).toContain("position:absolute; left:0; right:0; bottom:0; z-index:1; text-align:center;");
     expect(shelf).toContain('data-full="\' + E(g.cover.src) + \'"');   // a missing small copy falls back to the full picture
     expect(shelf).toContain('g.kind === "members" && !portalHasAccess()');   // signed-in families see no badge
-    expect(shelf).toContain('<span class="chip chip--members gposter__badge">'' + ic("lock") + '' Free account</span>');
+    expect(shelf).toContain('<span class="chip chip--members gposter__badge">\' + ic("lock") + \' Free account</span>');
   });
   it("every game poster is the same cream card with tight corners (owner: one color, less curve)", () => {
     expect(shelf).not.toContain("TINTS");

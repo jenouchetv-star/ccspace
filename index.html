@@ -5264,6 +5264,23 @@ img.av-svg{ display:block; width:100%; height:100%; object-fit:cover; }
 .pr-check h1{ font-size:clamp(1.8rem,4vw,2.4rem); margin:4px 0 8px; }
 .pr-check > p{ color:var(--ink-soft); margin:0 0 18px; }
 .pr-check__q{ font-size:1.6rem; font-weight:800; margin:0 0 12px; }
+/* A locked game, for a child (draft D): Chike's note, the grown-up check, then the family account panel */
+.modal--lock{ max-width:440px; }
+.lockgate{ position:relative; padding:64px clamp(22px,4vw,30px) clamp(22px,4vw,30px); text-align:center; }   /* room above for the close button */
+.lockgate h2{ font-size:clamp(1.25rem,2.6vw,1.5rem); margin:0 0 10px; }
+.lockgate p{ margin:0 0 14px; }
+.lockgate__x{ position:absolute; top:8px; right:8px; }
+.lockgate__who{ display:flex; flex-direction:column; align-items:center; gap:12px; margin:6px 0 18px; }
+.lockgate__who img{ width:72px; height:72px; border-radius:50%; border:var(--line); background:var(--paper-card); }
+.lockgate__who h2{ margin:0; }
+.lockgate__btns{ display:flex; flex-direction:column; gap:10px; }
+.lockgate__lbl{ font-size:.75rem; font-weight:800; letter-spacing:.1em; text-transform:uppercase; color:var(--label); margin:0 0 6px !important; }
+.lockgate__go{ margin-top:6px; }
+.lockgate__signin{ margin:12px 0 0 !important; font-size:.92rem; color:var(--ink-mute); }
+.linkbtn{ background:none; border:0; padding:0; font:inherit; font-weight:800; color:var(--cyan-deep); text-decoration:underline; text-underline-offset:3px; cursor:pointer; }
+.lockgate__trust{ list-style:none; display:flex; flex-wrap:wrap; justify-content:center; gap:6px 14px; margin:14px 0 0; padding:0; font-size:.82rem; font-weight:700; color:var(--ink-soft); }
+.lockgate__trust li{ display:inline-flex; align-items:center; gap:5px; }
+.lockgate__trust svg{ width:15px; height:15px; color:var(--leaf, #2E7D4F); }
 /* the 4 answers to tap: big, even targets in one row, two by two on a narrow phone */
 .pr-check__choices{ display:grid; grid-template-columns:repeat(4, 1fr); gap:12px; margin-bottom:12px; }
 .pr-check__choice{ justify-content:center; font-size:1.5rem; font-weight:800; min-height:64px; }
@@ -14057,11 +14074,62 @@ function membersPoster(g, what){
         /* a subscriber plays right here: the game's code is fetched for them and opens in the game stage */
         ? '<button type="button" class="btn btn--lg btn--sun" data-act="members-play" data-slug="' + E(g.portalSlug || "") + '" data-title="' + E(g.title) + '"'
           + (g.id ? ' data-game-id="' + E(g.id) + '"' : "") + '>' + (act ? ic("wand-sparkles") + ' Try it' : ic("play") + ' Play ' + nameHTML(g.title)) + '</button>'
-        : '<button type="button" class="btn btn--lg btn--sun" data-act="open-mailing-list" data-next="/newsletter/' + E(slug) + '" data-game="' + E(g.title) + '"' + w + '>' + ic("lock") + (act ? ' Join free to try it' : ' Join free to play') + '</button>'
-          + '<button type="button" class="btn btn--sm btn--paper" data-act="open-mailing-list" data-member data-next="/newsletter/' + E(slug) + '" data-game="' + E(g.title) + '"' + w + '>' + ic("log-in") + ' Have an account? Sign in</button>')
+        /* a child who taps a locked game is not shown the joining pitch: the button says a grown-up can unlock it, and
+           opens Chike's note (draft D, owner, 2026-11-29: "Approve") */
+        : '<button type="button" class="btn btn--lg btn--paper" data-act="lock-open" data-slug="' + E(g.portalSlug || "") + '" data-game="' + E(g.title) + '"' + w + '>'
+          + ic("lock") + ' A grown-up can unlock this</button>')
     + '</div>'
     + (sub ? "" : '<span class="gameposter__note gameposter__note--wrap">' + E(slotText("templates/game", "membersNote")) + '</span>')
     + '</div>';
+}
+
+/* A locked game, for a child (draft D, owner, 2026-11-29: "Approve"): first Chike says a grown-up can unlock it, with
+   Ask a grown-up and Find another game. Ask a grown-up opens the same grown-up check the progress report uses (tap the
+   answer to a times-table question); only after it does the free family account panel, with Join free and Sign in,
+   appear. Nothing is remembered: the next locked game asks again. */
+const LockState = { step:"kid", slug:"", game:"", what:"", check:null, missed:false };
+function lockModalHTML(){
+  const S = LockState, thing = S.what === "activity" ? "activity" : "game";
+  const close = '<button type="button" class="btn btn--ghost btn--icon lockgate__x" data-act="close-modal" aria-label="Close">' + ic("x", "i-lg") + '</button>';
+  if (S.step === "check"){
+    if (!S.check) S.check = grownUpQuestion(Math.random);
+    return '<div class="lockgate lockgate--check" role="group" aria-labelledby="lock-title">' + close
+      + '<p class="lockgate__lbl">A quick grown-up check</p>'
+      + '<h2 id="lock-title">Grown-ups only</h2>'
+      + '<p>Tap the answer to see how to unlock this ' + thing + '.</p>'
+      + '<p class="pr-check__q" id="lock-q">' + S.check.a + ' &times; ' + S.check.b + ' =</p>'
+      + '<div class="pr-check__choices" role="group" aria-labelledby="lock-q">'
+      + S.check.choices.map(n => '<button type="button" class="btn btn--paper pr-check__choice" data-act="lock-pick" data-n="' + n + '">' + n + '</button>').join("")
+      + '</div>'
+      + (S.missed ? '<p class="pr-msg" role="status">Not quite. Here is a new one.</p>' : "")
+      + '<div class="lockgate__go"><button type="button" class="btn btn--ghost" data-act="close-modal">Cancel</button></div>'
+      + '</div>';
+  }
+  if (S.step === "join"){
+    const next = "/newsletter/" + encodeURIComponent(S.slug), wa = S.what ? ' data-what="' + E(S.what) + '"' : "";
+    return '<div class="lockgate lockgate--join" role="group" aria-labelledby="lock-title">' + close
+      + '<h2 id="lock-title">Unlock this ' + thing + ' with a free family account</h2>'
+      + '<p>It takes one email and about a minute. You also get a progress report for up to ' + PROGRESS_MAX_CHILDREN
+      + ' children and Creative Space Studio, free during the beta.</p>'
+      + '<button type="button" class="btn btn--sun btn--block" data-act="open-mailing-list" data-next="' + E(next) + '" data-game="' + E(S.game) + '"' + wa + '>' + ic("mail") + ' Join free</button>'
+      + '<p class="lockgate__signin">Already have an account? <button type="button" class="linkbtn" data-act="open-mailing-list" data-member data-next="' + E(next) + '" data-game="' + E(S.game) + '"' + wa + '>Sign in</button></p>'
+      + '<ul class="lockgate__trust"><li>' + ic("shield-check") + ' No ads</li><li>' + ic("key-round") + ' No password</li><li>' + ic("user") + ' No child accounts</li></ul>'
+      + '</div>';
+  }
+  return '<div class="lockgate lockgate--kid" role="group" aria-labelledby="lock-title">' + close
+    + '<div class="lockgate__who"><img src="assets/characters/chike-avatar.webp" alt="" width="64" height="64">'
+    + '<h2 id="lock-title">A grown-up can unlock this ' + thing + '.</h2></div>'
+    + '<div class="lockgate__btns">'
+    + '<button type="button" class="btn btn--sun btn--block" data-act="lock-ask">' + ic("users") + ' Ask a grown-up</button>'
+    + '<a class="btn btn--paper btn--block" href="#/play" data-act="close-modal">' + ic("gamepad-2") + ' Find another game</a>'
+    + '</div></div>';
+}
+function lockModalShow(){
+  const body = document.querySelector("#modal-root [data-modal-body]");
+  if (body){ body.innerHTML = lockModalHTML(); drawIcons(); rootAssetPaths($("#modal-root")); }
+  else { openModal(lockModalHTML(), null, "modal--lock"); rootAssetPaths($("#modal-root")); }
+  const first = document.querySelector("#modal-root .lockgate .btn--sun, #modal-root .pr-check__choice");
+  if (first) first.focus({ preventScroll: true });
 }
 
 /**
@@ -34937,6 +35005,19 @@ const ACTIONS = {
   "studio-stage": (el) => {
     const s = STUDIO_APPS.find(x => x.id === el.getAttribute("data-id"));
     if (s && s.path) openStudioStage(s);
+  },
+  /* a locked game, for a child: Chike's note, then the grown-up check, then Join free (draft D) */
+  "lock-open": (el) => {
+    Object.assign(LockState, { step:"kid", slug: el.getAttribute("data-slug") || "", game: el.getAttribute("data-game") || "",
+      what: el.getAttribute("data-what") || "", check:null, missed:false });
+    lockModalShow();
+  },
+  "lock-ask": () => { LockState.step = "check"; LockState.check = null; LockState.missed = false; lockModalShow(); },
+  "lock-pick": (el) => {
+    const n = Number(el.getAttribute("data-n"));
+    if (LockState.check && n === LockState.check.answer){ LockState.step = "join"; LockState.check = null; LockState.missed = false; }
+    else { LockState.check = grownUpQuestion(Math.random); LockState.missed = true; }
+    lockModalShow();
   },
   "open-mailing-list": (el) => {
     AppState.navOpen = false;

@@ -184,7 +184,10 @@ describe("on the Digital Activities page (owner, 2026-11-20: moved there from th
     expect(fn("viewActivity")).toContain('membersPoster({ title: a.title, portalSlug: a.portalSlug, cover: a.image, p1: typeMeta(a.type).p1, p2: typeMeta(a.type).p2 }, a.type === "computer" ? "activity" : "lesson")');
     const poster = fn("membersPoster");
     expect(poster).toContain('(act ? ic("wand-sparkles") + \' Try it\' : ic("play") + \' Play \' + nameHTML(g.title))');
-    expect(poster).toContain("(act ? ' Join free to try it' : ' Join free to play')");
+    /* a child sees "A grown-up can unlock this", and the activity's words reach the grown-up box (draft D, 2026-11-29) */
+    expect(poster).toContain("' A grown-up can unlock this</button>'");
+    expect(poster).toContain('data-act="lock-open"');
+    expect(poster).toContain("' + w + '>'");   /* data-what="activity" rides along */
   });
   it("the activity editor can point a card at a portal game as well as a lesson", () => {
     expect(index).toContain('{ key:"portalSlug", label:"Subscriber’s Portal lesson or game", type:"select", wide:true, options:() => [{ value:"", label:"Choose a portal entry..." }].concat(db.list("portalEntries").filter(e => e.layout === "lesson" || e.layout === "game" || String(e.aiPrompt || "").trim())');
