@@ -138,6 +138,7 @@ describe("the family account games send their answers too (owner, 2026-11-28: st
 
   it("their pages say what they count toward", () => {
     expect(site).toContain('"game-math-runner": ["math"], "game-robo-math-buddy": ["math"], "game-remote-lunar-salvage": ["science", "engineering"],');
-    expect(site).toContain('"game-bolt-course": ["technology"] };');
+    expect(site).toContain('"game-bolt-course": ["technology"],');
+    expect(site).toContain('"game-star-catcher": ["math", "reading", "science"] };');
   });
 });
