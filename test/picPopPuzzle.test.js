@@ -83,7 +83,7 @@ describe("Pic-a-Puzzle", () => {
     const lesson = index.split("function membersActivityCard(")[1].split("\nfunction ")[0];
     expect(lesson).toContain(`(game ? 'Create a free family account to try this activity.' : 'Create a free family account to see this lesson.')`);
     const game = index.split("function gameCard(")[1].split("\nfunction ")[0];
-    expect(game).toContain(`(g.kind === "members" && !portalHasAccess() ? '<b class="card__join">Create a free family account to play.</b>' : E(g.summary))`);
+    expect(game).toContain(`? '<b class="card__join">Create a free family account to play.</b><span class="card__sum--phone">' + E(g.summary) + '</span>'`);   // phones show the summary instead (2026-11-29)
   });
 
   it("is AI Lesson 04's example, with the kid-friendly prompt and the same Word to know", () => {
