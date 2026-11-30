@@ -131,6 +131,21 @@
         .lp__try p{margin:0;font-size:2.75cqw;line-height:1.45;font-weight:500}
         /* Let's find out what you learned! (owner, 2026-11-23; docs/mockups/book-quiz-draft.html): the page after the
            green page, 3 questions at the child's grade, answers in big ink-outlined buttons, sized by the page (cqw) */
+        /* "You may also like:" on the last right-hand page (owner, 2026-11-30) */
+        .morepage{container-type:size;background-color:#E6F0F2;background-image:radial-gradient(circle,rgba(30,52,62,.09) 1px,transparent 1.2px);background-size:8px 8px}
+        .mp{position:absolute;inset:0;padding:7cqw 7cqw 8cqw;display:flex;flex-direction:column;gap:3.4cqw;font-family:'Poppins',sans-serif;color:#1E2226}
+        .mp__title{margin:0;font-size:6.4cqw;font-weight:800;line-height:1.15}
+        .mp__list{display:flex;flex-direction:column;gap:3cqw;flex:1;min-height:0}
+        .mp__card{flex:1;min-height:0;display:grid;grid-template-columns:42% 1fr;grid-template-rows:auto 1fr;column-gap:3.6cqw;align-items:start;
+          text-decoration:none;color:#1E2226;background:#FFFBF3;border:3px solid #1E2226;border-radius:12px;overflow:hidden;padding:0 3cqw 0 0;
+          box-shadow:3px 3px 0 #1E2226;transition:transform .12s ease-out, box-shadow .12s ease-out}
+        .mp__card:hover{background:#fff}
+        .mp__card:active{transform:translate(3px,3px);box-shadow:0 0 0 #1E2226}
+        .mp__pic{grid-row:1 / span 2;align-self:stretch;border-right:3px solid #1E2226;overflow:hidden}
+        .mp__pic img{display:block;width:100%;height:100%;object-fit:cover}
+        .mp__kind{margin-top:3cqw;justify-self:start;font-size:2.6cqw;font-weight:800;letter-spacing:.08em;text-transform:uppercase;background:#F2C230;border-radius:999px;padding:.6cqw 2.2cqw}
+        .mp__card b{margin-top:1.6cqw;font-size:4.2cqw;line-height:1.2}
+        @media (prefers-reduced-motion: reduce){ .mp__card{transition:none} .mp__card:active{transform:none} }
         .quizpage{container-type:size;background-color:#FFF6E2;background-image:radial-gradient(circle,rgba(196,102,26,.12) 1px,transparent 1.3px);background-size:8px 8px}
         .qz{position:absolute;inset:0;padding:6cqw 6cqw 9cqw;display:flex;flex-direction:column;gap:2.6cqw;font-family:'Poppins',sans-serif;color:#1E2226;text-align:left}
         .qz__label{display:flex;align-items:center;gap:1.6cqw;color:#8F4A12;font-weight:800;font-size:2.7cqw;letter-spacing:.12em;text-transform:uppercase}
@@ -700,6 +715,11 @@
     if (page && page.learnPage && LEARN) return learnPageHTML(LEARN, faceId, pageNum);
     if (page && page.quizPage) return '<div class="page-content quizpage" id="' + faceId + '"><div class="qz" aria-live="polite"></div>'
       + (pageNum > 1 ? '<div class="page-number">' + (pageNum - 1) + '</div>' : '') + '</div>';
+    /* the page that would be blank at the very end: something else to read, watch or play (owner, 2026-11-30: "This
+       blank page doesn't look right. Perhaps add a link to other ebooks, videos, and games in a section called 'You
+       may also like:'"); filled in by fillMorePage() once the book is on screen */
+    if (page && page.morePage) return '<div class="page-content morepage" id="' + faceId + '"><div class="mp">'
+      + '<h2 class="mp__title">You may also like:</h2><div class="mp__list" data-more></div></div></div>';
     /* The cover (page 1) isn't counted - it carries no number at all, and
        the first real content page starts the visible count over at 1,
        the standard picture-book convention. */
@@ -929,9 +949,39 @@ document.addEventListener('DOMContentLoaded', async function () {
     return;
   }
 
+  /* an even count would end on an empty right-hand page: put "You may also like:" there instead */
+  if (pages.length % 2 === 0) pages.push({ morePage: true });
+
   document.title = story.title || "Story";
   document.getElementById('thumbnail-title').innerHTML = '<b>' + window.CCS_READER.esc(story.title || "Story") + '</b>';
   bookPagesEl.innerHTML = window.CCS_READER.buildPapers(pages);
+  fillMorePage();
+
+  /** "You may also like:": one more book (the first on the Books page that isn't this one), the newest episode and a
+      game (a new one first), each opening on the main site. Nothing shows if they can't be loaded. */
+  async function fillMorePage(){
+    const box = document.querySelector('[data-more]');
+    if (!box) return;
+    const esc = window.CCS_READER.esc, hdr = { headers: { apikey: SUPABASE_ANON_KEY, Authorization: 'Bearer ' + SUPABASE_ANON_KEY } };
+    const get = (q) => fetch(SUPABASE_URL + '/rest/v1/' + q, hdr).then(r => r.ok ? r.json() : []).catch(() => []);
+    const [books, vids, games] = await Promise.all([
+      get('stories?select=id,title:data->>title,order:data->order,card:data->card&data->>status=eq.published'),
+      get('videos?select=id,title:data->>title,ep:data->>episode,yt:data->>youtubeId&data->>status=eq.published'),
+      get('games?select=id,title:data->>title,kind:data->>kind,cover:data->cover,order:data->order,badge:data->>badge&data->>status=eq.published')
+    ]);
+    const num = (v, d) => (typeof v === "number" ? v : d);
+    const book = books.filter(b => b.id !== storyId && b.card && b.card.src).sort((a, b) => num(a.order, 1e9) - num(b.order, 1e9))[0];
+    const vid = vids.filter(v => /^[\w-]{11}$/.test(v.yt || "")).sort((a, b) => (parseInt(b.ep, 10) || 0) - (parseInt(a.ep, 10) || 0))[0];
+    const game = games.filter(g => (g.kind === "embed" || g.kind === "members") && g.cover && g.cover.src)
+      .sort((a, b) => (b.badge === "New") - (a.badge === "New") || num(a.order, 99) - num(b.order, 99))[0];
+    const src = (s) => /^https?:|^\//.test(s) ? s : '/' + s;
+    const card = (kind, href, pic, title) => '<a class="mp__card" href="' + esc(href) + '" target="_top">'
+      + '<span class="mp__pic"><img src="' + esc(pic) + '" alt="" loading="lazy"></span>'
+      + '<span class="mp__kind">' + kind + '</span><b>' + esc(title) + '</b></a>';
+    box.innerHTML = (book ? card("Book", "/stories/" + book.id, src(book.card.src), book.title) : "")
+      + (vid ? card("Episode " + esc(vid.ep || ""), "/watch/" + vid.id, "https://i.ytimg.com/vi/" + vid.yt + "/mqdefault.jpg", vid.title) : "")
+      + (game ? card("Game", "/play/" + game.id, src(game.cover.src), game.title) : "");
+  }
   window.CCS_READER.preloadPageFlip();   // fetch the page-turn sound now, so the first turn isn't silent
 
   const papers = document.querySelectorAll('.paper');
