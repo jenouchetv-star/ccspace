@@ -1,5 +1,6 @@
 // Draft D (owner, 2026-11-29: "Approve"): a child who taps a locked game sees "A grown-up can unlock this", not the
-// joining pitch. Ask a grown-up opens the progress report's grown-up check; only after it does Join free appear.
+// joining pitch. Ask a grown-up opens the progress report's grown-up check; the right answer opens the Join box itself
+// (owner, 2026-11-29: a panel in between "adds another unnecessary layer for the parent to unlock a game").
 import { describe, it, expect } from "vitest";
 import { readFileSync } from "node:fs";
 
@@ -24,17 +25,14 @@ describe("a locked game, for a child", () => {
     const m = fn("lockModalHTML");
     expect(m).toContain("S.check = grownUpQuestion(Math.random)");
     expect(m).toContain("Tap the answer to see how to unlock this ' + thing + '.");
-    expect(html).toContain('if (LockState.check && n === LockState.check.answer){ LockState.step = "join";');
-    expect(html).toContain("else { LockState.check = grownUpQuestion(Math.random); LockState.missed = true; }");
+    expect(html).toContain("LockState.check = grownUpQuestion(Math.random); LockState.missed = true;");
   });
-  it("only after the check: the family account panel with Join free, Sign in and the promises", () => {
-    const join = fn("lockModalHTML").split('if (S.step === "join"){')[1].split("\n  }\n")[0];
-    expect(join).toContain("Unlock this ' + thing + ' with a free family account</h2>");
-    expect(join).toContain("progress report for up to ' + PROGRESS_MAX_CHILDREN");
-    expect(join).toContain('data-act="open-mailing-list" data-next="\' + E(next) + \'"');
-    expect(join).toContain("Already have an account?");
-    expect(join).toContain("No ads");
-    expect(join).toContain("No password");
-    expect(join).toContain("No child accounts");
+  it("the right answer opens the Join box for this game straight away, with Sign in on it, and no panel in between", () => {
+    const pick = html.split('"lock-pick": (el) => {')[1].split("\n  },\n")[0];
+    expect(pick).toContain("if (LockState.check && n === LockState.check.answer){");
+    expect(pick).toContain('const next = "/newsletter/" + encodeURIComponent(S.slug);');
+    expect(pick).toContain('openModal(mailingListModal(next, S.game, false, S.what), null, "modal--narrow");');
+    expect(fn("lockModalHTML")).not.toContain('S.step === "join"');
+    expect(fn("mailingListModal")).toContain("Already have an account?");
   });
 });

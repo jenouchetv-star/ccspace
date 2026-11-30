@@ -5311,10 +5311,15 @@ img.av-svg{ display:block; width:100%; height:100%; object-fit:cover; }
 .pr-check__q{ font-size:1.6rem; font-weight:800; margin:0 0 12px; }
 /* A locked game, for a child (draft D): Chike's note, the grown-up check, then the family account panel */
 .modal--lock{ max-width:440px; }
-.lockgate{ position:relative; padding:64px clamp(22px,4vw,30px) clamp(22px,4vw,30px); text-align:center; }   /* room above for the close button */
+.lockgate{ position:relative; padding:60px clamp(22px,4vw,32px) clamp(24px,4vw,32px); text-align:center; overflow:hidden; }   /* room above for the close button */
+.lockgate h2:focus, .lockgate h2:focus-visible{ outline:none; box-shadow:none; }   /* the title takes focus when the box opens, so no answer looks picked already */
+.modal.modal--lock{ padding:0; }   /* the box's own padding is .lockgate's, so the close button sits in the corner */
+/* the four answers always fit in one row, however narrow the box (owner, 2026-11-29: "the modal looks off") */
+.lockgate .pr-check__choices{ grid-template-columns:repeat(4, minmax(0,1fr)); gap:10px; margin:4px 0 14px; }
+.lockgate .pr-check__choice{ min-width:0; padding:0; min-height:58px; font-size:1.35rem; }
 .lockgate h2{ font-size:clamp(1.25rem,2.6vw,1.5rem); margin:0 0 10px; }
-.lockgate p{ margin:0 0 14px; }
-.lockgate__x{ position:absolute; top:8px; right:8px; }
+.lockgate p{ margin:0 0 14px; text-wrap:balance; }
+.lockgate__x{ position:absolute; top:12px; right:12px; }
 .lockgate__who{ display:flex; flex-direction:column; align-items:center; gap:12px; margin:6px 0 18px; }
 .lockgate__who img{ width:72px; height:72px; border-radius:50%; border:var(--line); background:var(--paper-card); }
 .lockgate__who h2{ margin:0; }
@@ -14212,7 +14217,7 @@ function lockModalHTML(){
     if (!S.check) S.check = grownUpQuestion(Math.random);
     return '<div class="lockgate lockgate--check" role="group" aria-labelledby="lock-title">' + close
       + '<p class="lockgate__lbl">A quick grown-up check</p>'
-      + '<h2 id="lock-title">Grown-ups only</h2>'
+      + '<h2 id="lock-title" tabindex="-1">Grown-ups only</h2>'
       + '<p>Tap the answer to see how to unlock this ' + thing + '.</p>'
       + '<p class="pr-check__q" id="lock-q">' + S.check.a + ' &times; ' + S.check.b + ' =</p>'
       + '<div class="pr-check__choices" role="group" aria-labelledby="lock-q">'
@@ -14222,20 +14227,9 @@ function lockModalHTML(){
       + '<div class="lockgate__go"><button type="button" class="btn btn--ghost" data-act="close-modal">Cancel</button></div>'
       + '</div>';
   }
-  if (S.step === "join"){
-    const next = "/newsletter/" + encodeURIComponent(S.slug), wa = S.what ? ' data-what="' + E(S.what) + '"' : "";
-    return '<div class="lockgate lockgate--join" role="group" aria-labelledby="lock-title">' + close
-      + '<h2 id="lock-title">Unlock this ' + thing + ' with a free family account</h2>'
-      + '<p>It takes one email and about a minute. You also get a progress report for up to ' + PROGRESS_MAX_CHILDREN
-      + ' children and Creative Space Studio, free during the beta.</p>'
-      + '<button type="button" class="btn btn--sun btn--block" data-act="open-mailing-list" data-next="' + E(next) + '" data-game="' + E(S.game) + '"' + wa + '>' + ic("mail") + ' Join free</button>'
-      + '<p class="lockgate__signin">Already have an account? <button type="button" class="linkbtn" data-act="open-mailing-list" data-member data-next="' + E(next) + '" data-game="' + E(S.game) + '"' + wa + '>Sign in</button></p>'
-      + '<ul class="lockgate__trust"><li>' + ic("shield-check") + ' No ads</li><li>' + ic("key-round") + ' No password</li><li>' + ic("user") + ' No child accounts</li></ul>'
-      + '</div>';
-  }
   return '<div class="lockgate lockgate--kid" role="group" aria-labelledby="lock-title">' + close
     + '<div class="lockgate__who"><img src="assets/characters/chike-avatar.webp" alt="" width="64" height="64">'
-    + '<h2 id="lock-title">A grown-up can unlock this ' + thing + '.</h2></div>'
+    + '<h2 id="lock-title" tabindex="-1">A grown-up can unlock this ' + thing + '.</h2></div>'
     + '<div class="lockgate__btns">'
     + '<button type="button" class="btn btn--sun btn--block" data-act="lock-ask">' + ic("users") + ' Ask a grown-up</button>'
     + '<a class="btn btn--paper btn--block" href="#/play" data-act="close-modal">' + ic("gamepad-2") + ' Find another game</a>'
@@ -14245,7 +14239,8 @@ function lockModalShow(){
   const body = document.querySelector("#modal-root [data-modal-body]");
   if (body){ body.innerHTML = lockModalHTML(); drawIcons(); rootAssetPaths($("#modal-root")); }
   else { openModal(lockModalHTML(), null, "modal--lock"); rootAssetPaths($("#modal-root")); }
-  const first = document.querySelector("#modal-root .lockgate .btn--sun, #modal-root .pr-check__choice");
+  /* every step starts on its title, not on a button or an answer (a focused one looked already chosen) */
+  const first = document.querySelector("#modal-root .lockgate #lock-title");
   if (first) first.focus({ preventScroll: true });
 }
 
@@ -35176,8 +35171,18 @@ const ACTIONS = {
   "lock-ask": () => { LockState.step = "check"; LockState.check = null; LockState.missed = false; lockModalShow(); },
   "lock-pick": (el) => {
     const n = Number(el.getAttribute("data-n"));
-    if (LockState.check && n === LockState.check.answer){ LockState.step = "join"; LockState.check = null; LockState.missed = false; }
-    else { LockState.check = grownUpQuestion(Math.random); LockState.missed = true; }
+    /* the right answer goes straight to the Join box for this game, which has Sign in too (owner, 2026-11-29: a panel
+       in between "adds another unnecessary layer for the parent to unlock a game") */
+    if (LockState.check && n === LockState.check.answer){
+      const S = LockState;
+      S.check = null; S.missed = false; S.step = "kid";
+      const next = "/newsletter/" + encodeURIComponent(S.slug);
+      if (portalIsAdmin()){ closeModal(); navigate("#" + next); return; }
+      openModal(mailingListModal(next, S.game, false, S.what), null, "modal--narrow");
+      rootAssetPaths($("#modal-root"));
+      return;
+    }
+    LockState.check = grownUpQuestion(Math.random); LockState.missed = true;
     lockModalShow();
   },
   "open-mailing-list": (el) => {
