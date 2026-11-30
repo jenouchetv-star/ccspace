@@ -32,9 +32,22 @@ describe("the game poster shelf", () => {
     expect(shelf).not.toContain("--tile");
     expect(html).toContain("background:var(--paper-card); color:var(--ink); text-decoration:none;\n  border:var(--line); border-radius:12px;");
   });
-  it("All games is the site's blue card (owner: \"blue card\")", () => {
-    expect(html).toContain(".gposter--all{ background:var(--cyan); color:var(--paper);");
-    expect(html).toContain(".gposter--all:active{ background-color:var(--cyan-deep); }");
+  it("All games wears the games' loading-screen blue (owner: \"use the same blue gradient from the games loading page\")", () => {
+    const loader = readFileSync(new URL("../games/word-quest.html", import.meta.url), "utf8");
+    const glow = "radial-gradient(ellipse at 50% 42%,#1f3f86 0,#0f1d45 52%,#081028 100%)";
+    expect(loader).toContain(glow);
+    expect(html).toContain(".gposter--all{ background:" + glow.replace(/,(?=\S)/g, ", ") + "; color:var(--paper);");
+  });
+  it("an arrow is switched off at its end of the row and back on when there are cards to slide to", () => {
+    expect(shelf).toContain('data-dir="-1" aria-label="Earlier games" disabled>');
+    const fn = html.split("function gshelfArrows(")[1].split("\n}\n")[0];
+    expect(fn).toContain("prev.disabled = row.scrollLeft <= 8;");
+    expect(fn).toContain("next.disabled = row.scrollLeft >= end;");
+    expect(html).toContain('if (ev.target && ev.target.classList && ev.target.classList.contains("gshelf__row")) gshelfArrows(ev.target);');
+    expect(html).toContain(".gshelf__arrow:disabled{ opacity:.4; box-shadow:none; cursor:default; }");
+  });
+  it("the arrows are white buttons (owner: \"white buttons\")", () => {
+    expect(html).toContain("background:#FFFFFF; border:var(--line); border-radius:10px; box-shadow:var(--hard-sm);   /* white");
   });
   it("arrows page a full row on a computer; phones swipe", () => {
     expect(shelf).toContain('data-act="gshelf-page" data-dir="-1" aria-label="Earlier games"');
