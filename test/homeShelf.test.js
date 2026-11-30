@@ -53,8 +53,11 @@ describe("no black dividers between sections", () => {
   it("public sections and the footer lose their top and bottom lines; the admin side keeps its own", () => {
     expect(html).toContain("body:not(.is-admin) #main > section, body:not(.is-admin) #main > .strip, body:not(.is-admin) .foot{ border-top:0 !important; border-bottom:0 !important; }");
   });
-  it("the picture hero is plain paper, the same as the shelf under it", () => {
+  it("the picture hero is plain paper, and the shelf under it is the slightly deeper warm band", () => {
     expect(html).toContain(".hero--scene .hero__veil{ display:none; }");
-    expect(html).toContain(".gshelf{ position:relative; isolation:isolate; background:var(--paper); padding:8px 0 26px; }");
+    expect(html).toContain(".gshelf{ position:relative; isolation:isolate; background:var(--paper-warm); padding:30px 0 28px; }");
+  });
+  it("the space above the posters matches the space below them, shadow included", () => {
+    expect(html).toContain("list-style:none; margin:0; padding:8px 8px 14px 4px;");   // 30 + 8 above = 28 + (14 - 4) below
   });
 });
