@@ -89,6 +89,13 @@ describe("the three newest episodes", () => {
   });
 });
 
+describe("even spacing on the home page", () => {
+  it("every section under the hero, except the game shelf, has 80px above and below (less on a phone)", () => {
+    expect(html).toContain("#main:has(> .hero) > section.section{ padding-top:clamp(52px,5.6vw,80px); padding-bottom:clamp(52px,5.6vw,80px); }");
+    expect(shelf).not.toContain('class="gshelf band-grad section');   // the shelf isn't a .section, so it keeps its own room
+  });
+});
+
 describe("the fade behind the corner avatars on phones", () => {
   it("is clear at the top and light paper at the bottom, full width above the bottom bar, and never catches a tap", () => {
     expect(html).toContain(`root.innerHTML = '<div class="corner-fade" aria-hidden="true"></div>'`);
