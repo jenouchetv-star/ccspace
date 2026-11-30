@@ -15,7 +15,9 @@ describe("draft A: the phone's bottom bar and More sheet", () => {
   it("More opens a sheet of tiles above the bar, led by a wide Videos tile, without the bar's own sections", () => {
     expect(html).toContain('.nav__links .nav__link[data-sec="create"], .nav__links .nav__link[data-sec="stories"], .nav__links .nav__link[data-sec="play"]{ display:none; }');
     expect(html).toContain('.nav__links .nav__link[data-sec="watch"]{ grid-column:1 / -1;');
-    expect(html).toContain("background:color-mix(in srgb, var(--tile) 16%, var(--paper-card));");   // each tile keeps a colored ground
+    // the tiles match the Home page's tiles: cream card, ink outline, a tilted pastel picture square (owner: match the branding)
+    expect(html).toContain("border:var(--line); border-radius:var(--r-lg); background:var(--paper-card);");
+    expect(html).toContain("color:var(--ink); box-shadow:var(--hard-xs); transform:rotate(-4deg); }");
   });
   it("a tap on the dimmed page, or Escape, only closes the sheet", () => {
     expect(html).toContain('if (ev.target.closest && ev.target.closest("#nav-links, .bottom-nav")) return;');
