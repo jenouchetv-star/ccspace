@@ -302,7 +302,8 @@ export const LEVELS_NOTE = "These levels show how practice is going this week. T
 export const MIN_EVIDENCE = 5;
 /** How many weeks back the report can go (the server returns 26 weeks). */
 export const REPORT_WEEKS = 26;
-const TREND_WEEKS = 8;
+/** All time's progress chart: one point a day for the last 30 days. */
+const TREND_DAYS_ALL = 30;
 
 /** A subject's status from its answers in the period: fewer than 5, not enough evidence; under 60% on their own,
     developing; 85% or more on their own from 2 or more sources, consistently demonstrated; otherwise practicing. */
@@ -467,18 +468,24 @@ export function parentReport({ answerRows, days, progress, now, weekOffset = 0, 
     answered: totals.n,
   };
 
-  /* progress over time: % on their own per week for the 8 weeks ending with the period, a gap when under 5 answers */
-  const end = period.all ? weekPeriod(nowMs, 0) : period;
-  const weeks = [];
-  for (let i = TREND_WEEKS - 1; i >= 0; i--) weeks.push(periodAt(nowMs, end.offset + i));
+  /* progress over time, day by day (owner, 2026-11-30: "show me the daily progress chart instead of weekly";
+     docs/mockups/report-daily-chart-draft.html): % on their own on each of the week's 7 days (all time: the last 30
+     days), a point for every day with at least one answer, and how many answers it is based on */
+  const end = new Date(period.all ? weekPeriod(nowMs, 0).to : period.to);   // the day after the last one shown
+  const today = dayKey(nowMs), dayList = [];
+  for (let i = period.all ? TREND_DAYS_ALL : 7; i >= 1; i--) {
+    const from = new Date(end.getFullYear(), end.getMonth(), end.getDate() - i).getTime();
+    const to = new Date(end.getFullYear(), end.getMonth(), end.getDate() - i + 1).getTime();
+    dayList.push({ from, to, key: dayKey(from) });
+  }
   const trend = {
-    weeks: weeks.map((w) => ({ from: w.from, current: w.offset === 0 })),
+    days: dayList.map((d) => ({ from: d.from, key: d.key, today: d.key === today })),
     series: subjects.map((s) => ({
       id: s.id, label: s.label,
-      points: weeks.map((w) => {
-        const ws = rows.filter((r) => r.s === s.id && r.ms >= w.from && r.ms < w.to);
-        const own = ws.filter((r) => r.c && r.h === 0).length;
-        return { n: ws.length, own: ws.length >= MIN_EVIDENCE ? pctOf(own, ws.length) : null };
+      points: dayList.map((d) => {
+        const ds = rows.filter((r) => r.s === s.id && r.ms >= d.from && r.ms < d.to);
+        const own = ds.filter((r) => r.c && r.h === 0).length;
+        return { n: ds.length, own: ds.length ? pctOf(own, ds.length) : null };
       }),
     })).filter((s) => s.points.some((p) => p.own !== null)),
   };

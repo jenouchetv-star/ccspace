@@ -5662,6 +5662,7 @@ img.av-svg{ display:block; width:100%; height:100%; object-fit:cover; }
 .rp-tchart .nm{ font:700 13px var(--font, "Plus Jakarta Sans"), sans-serif; fill:var(--ink); }
 .rp-tchart .pv{ font:800 12px var(--font, "Plus Jakarta Sans"), sans-serif; fill:#fff; }
 .rp-tchart .hit{ fill:transparent; cursor:crosshair; }
+.rp-tchart .cnt{ font:700 11px var(--font, "Plus Jakarta Sans"), sans-serif; fill:var(--rp-slate); }
 .rp-tip{ position:absolute; pointer-events:none; background:#fff; color:var(--ink); border:2px solid var(--ink); box-shadow:3px 3px 0 var(--ink); font-size:.88rem; line-height:1.5; padding:10px 14px; border-radius:12px; white-space:nowrap; transform:translate(-50%, calc(-100% - 16px)); opacity:0; transition:opacity .12s ease-out; z-index:2; }
 .rp-tip b{ display:block; margin-bottom:4px; }
 .rp-tip div{ display:flex; align-items:center; gap:8px; }
@@ -18357,6 +18358,8 @@ function weekCalHTML(days, today){
     + days.map(d => '<span class="rp-week__d' + (d.on ? " on" : "") + (d.key === today ? " is-today" : "") + '"><small>' + d.letter + '</small><b>' + at(d.key).getDate() + '</b></span>').join("")
     + '</div></div>';
 }
+/** A day of the progress chart, as words: "Mon, Nov 24" (long: "Monday, Nov 24"). */
+function rpDayName(d, long){ return new Date(d.from).toLocaleDateString("en-US", { weekday: long ? "long" : "short", month: "short", day: "numeric" }); }
 /** One child's report: the switcher (two or more children), then the report sheet with its four tabs. */
 function progressReportHTML(){
   const S = ProgressState, kids = S.children || [];
@@ -18430,14 +18433,15 @@ function progressReportHTML(){
         + weekCalHTML(G.week, dayKey(Date.now())))
     + '<ul><li>' + G.completed + ' completed</li><li>' + G.inProgress + ' started or picked up again</li><li>' + G.answered + ' questions answered</li></ul></div>'
     + '</div></div>';
-  const trend = rep.trend.series.length ? '<div class="rp-block"><h3>Progress over time <span class="rp-meta">Percent correct on their own, week by week</span></h3>'
+  /* day by day (owner, 2026-11-30: "show me the daily progress chart instead of weekly"; docs/mockups/report-daily-chart-draft.html) */
+  const trend = rep.trend.series.length ? '<div class="rp-block"><h3>Progress over time <span class="rp-meta">Percent correct on their own, day by day</span></h3>'
     + '<div class="rp-tpanel"><p class="rp-thead" id="rp-thead"></p><ul class="rp-tkey" id="rp-tkey" aria-label="Show or hide a subject"></ul>'
     + '<div class="rp-tchart" id="rp-tchart"><div class="rp-tip" id="rp-ttip"></div></div>'
-    + '<p class="rp-tnote rp-meta"><span><i class="rp-rl rp-rl--cons"></i>85% and up: doing it well</span><span><i class="rp-rl rp-rl--prac"></i>60 to 84%: practicing</span><span><i class="rp-rl rp-rl--dev"></i>Under 60%: getting started</span><span><i class="rp-gap"></i>Too few questions that week</span></p></div>'
-    + '<details class="rp-ttable"><summary>Show the numbers as a table</summary><div><table class="rp-tbl"><thead><tr><th>Week of</th>'
+    + '<p class="rp-tnote rp-meta"><span><i class="rp-rl rp-rl--cons"></i>85% and up: doing it well</span><span><i class="rp-rl rp-rl--prac"></i>60 to 84%: practicing</span><span><i class="rp-rl rp-rl--dev"></i>Under 60%: getting started</span><span><i class="rp-gap"></i>No questions that day</span></p></div>'
+    + '<details class="rp-ttable"><summary>Show the numbers as a table</summary><div><table class="rp-tbl"><thead><tr><th>Day</th>'
     + rep.trend.series.map(s => '<th>' + E(s.label) + '</th>').join("") + '</tr></thead><tbody>'
-    + rep.trend.weeks.map((w, i) => '<tr><td>' + E(new Date(w.from).toLocaleDateString("en-US", { month: "short", day: "numeric" })) + '</td>'
-      + rep.trend.series.map(s => '<td>' + (s.points[i].own === null ? '<span class="rp-meta">Too few</span>' : s.points[i].own + '%') + '</td>').join("") + '</tr>').join("")
+    + rep.trend.days.map((d, i) => '<tr><td>' + E(d.today ? "Today" : rpDayName(d, false)) + '</td>'
+      + rep.trend.series.map(s => { const p = s.points[i]; return '<td>' + (p.own === null ? '<span class="rp-meta">None</span>' : p.own + '% <span class="rp-meta">(' + Math.round(p.own * p.n / 100) + ' of ' + p.n + ')</span>') + '</td>'; }).join("") + '</tr>').join("")
     + '</tbody></table></div></details></div>' : "";
   const tiles = '<div class="rp-block"><h3>STEAMM Subjects' + weekWord + ' <span class="rp-meta">Select one for details</span></h3>'
     + '<p class="rp-meta rp-levelnote">' + E(LEVELS_NOTE) + '</p><ul class="rp-glance">'
@@ -18544,23 +18548,33 @@ function progressReportHTML(){
   return switcher + '<article class="rp-sheet">' + head + panel("sum", summary) + panel("subj", bySubject) + panel("log", log) + panel("method", method) + '</article>';
 }
 
-/** The progress chart (docs/mockups/progress-report-draft-8.html): one line per rated subject, % correct on their own,
-    drawn at its real width once the Summary is on screen, again when the window or the shown lines change. */
+/** The progress chart (docs/mockups/report-daily-chart-draft.html; owner, 2026-11-30: "show me the daily progress chart
+    instead of weekly"): one line per subject, % correct on their own on each day with answers, drawn at its real width
+    once the Summary is on screen, again when the window or the shown lines change. */
 function progressDrawTrend(){
   const box = document.getElementById("rp-tchart"), S = ProgressState, tr = S.trend;
   if (!box || !tr || !box.offsetParent) return;
   const hidden = S.trendHidden || (S.trendHidden = new Set());
   const series = tr.series.filter(s => !hidden.has(s.id));
   const W = Math.max(280, box.clientWidth), narrow = W < 620;
-  const H = narrow ? 270 : 360, L = 58, R = narrow ? 12 : 200, Tp = 14, B = 38, iw = W - L - R, ih = H - Tp - B, Y0 = 20;
-  const n = tr.weeks.length, x = i => L + i * iw / (n - 1), y = v => Tp + ih * (1 - (v - Y0) / (100 - Y0));
-  const wkLabel = (w, i) => (w.current && i === n - 1) ? "This week" : new Date(w.from).toLocaleDateString("en-US", { month: "short", day: "numeric" });
+  const n = tr.days.length, month = n > 7, counts = !month && !narrow;
+  /* the scale starts at 0%: a single day can be 0% (one question, missed), and it must sit on the chart, not under it */
+  const H = narrow ? 270 : 360, L = 58, R = narrow ? 12 : 200, Tp = 14, B = 38, iw = W - L - R, ih = H - Tp - B, Y0 = 0;
+  const x = i => L + i * iw / (n - 1), y = v => Tp + ih * (1 - (v - Y0) / (100 - Y0));
+  /* under the chart: every day of a week ("Mon 24"), the Mondays of a month ("Nov 24"), and Today at the end */
+  const dayLabel = (d, i) => {
+    if (d.today && i === n - 1) return "Today";
+    const t = new Date(d.from);
+    if (!month) return narrow && i % 2 ? "" : t.toLocaleDateString("en-US", { weekday: "short" }) + " " + t.getDate();
+    if (t.getDay() !== 1 || i > n - 4) return "";
+    return t.toLocaleDateString("en-US", { month: "short", day: "numeric" });
+  };
   /* the takeaway line and the subject pills */
-  const change = s => { const k = s.points.findIndex(p => p.own !== null), l = [...s.points].reverse().find(p => p.own !== null); return { from: s.points[k].own, to: l.own, since: wkLabel(tr.weeks[k], k) }; };
+  const change = s => { const k = s.points.findIndex(p => p.own !== null), l = [...s.points].reverse().find(p => p.own !== null); return { from: s.points[k].own, to: l.own, since: rpDayName(tr.days[k], false) }; };
   const best = tr.series.map(s => Object.assign({ s }, change(s))).sort((a, b) => (b.to - b.from) - (a.to - a.from))[0];
   const thead = document.getElementById("rp-thead");
-  if (thead) thead.textContent = best.to > best.from ? best.s.label + " climbed the most, from " + best.from + "% to " + best.to + "% on their own since the week of " + best.since + "."
-    : "Percent correct on their own, by subject, for the last " + n + " weeks.";
+  if (thead) thead.textContent = best.to > best.from ? best.s.label + " climbed the most, from " + best.from + "% to " + best.to + "% on their own since " + best.since + "."
+    : "Percent correct on their own, by subject, each day from " + rpDayName(tr.days[0], false) + " to " + (tr.days[n - 1].today ? "today" : rpDayName(tr.days[n - 1], false)) + ".";
   const key = document.getElementById("rp-tkey");
   if (key) key.innerHTML = tr.series.map(s => { const c = change(s), d = c.to - c.from;
     return '<li><button type="button" data-act="progress-trend-line" data-id="' + s.id + '" aria-pressed="' + !hidden.has(s.id) + '" style="--c:' + RP_SUBJECT[s.id].line + '"><span class="dot"></span><b>' + E(s.label) + '</b><span class="now">' + c.to + '%</span>'
@@ -18577,17 +18591,17 @@ function progressDrawTrend(){
     for (let i = 0; i < P.length - 1; i++){ const h = dx[i] / 3; d += "C" + (P[i][0] + h).toFixed(1) + "," + (P[i][1] + t[i] * h).toFixed(1) + " " + (P[i + 1][0] - h).toFixed(1) + "," + (P[i + 1][1] - t[i + 1] * h).toFixed(1) + " " + P[i + 1][0].toFixed(1) + "," + P[i + 1][1].toFixed(1); }
     return d;
   };
-  let g = '<svg width="' + W + '" height="' + H + '" viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="Percent correct on their own by week. The same numbers are in the table below.">'
+  let g = '<svg width="' + W + '" height="' + H + '" viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="Percent correct on their own by day. The same numbers are in the table below.">'
     + '<rect class="hcol" x="0" y="' + Tp + '" width="' + (iw / (n - 1)) + '" height="' + ih + '" rx="8" fill="#E6F1F8" visibility="hidden"/>'
     + '<rect x="' + (L - 12) + '" y="' + y(100) + '" width="6" height="' + (y(85) - y(100)) + '" rx="3" fill="#2F6B2C"/>'
     + '<rect x="' + (L - 12) + '" y="' + (y(85) + 2) + '" width="6" height="' + (y(60) - y(85) - 4) + '" rx="3" fill="#F2C230"/>'
     + '<rect x="' + (L - 12) + '" y="' + (y(60) + 2) + '" width="6" height="' + (y(Y0) - y(60) - 2) + '" rx="3" fill="#1273B0"/>';
-  for (const v of [Y0, 40, 60, 85, 100]) g += '<text class="ax" x="' + (L - 20) + '" y="' + (y(v) + 4) + '" text-anchor="end">' + v + '%</text>';
-  for (const v of [40, 100]) g += '<line x1="' + L + '" x2="' + (L + iw) + '" y1="' + y(v) + '" y2="' + y(v) + '" stroke="#E9EFF3"/>';
+  for (const v of [Y0, 30, 60, 85, 100]) g += '<text class="ax" x="' + (L - 20) + '" y="' + (y(v) + 4) + '" text-anchor="end">' + v + '%</text>';
+  for (const v of [30, 100]) g +='<line x1="' + L + '" x2="' + (L + iw) + '" y1="' + y(v) + '" y2="' + y(v) + '" stroke="#E9EFF3"/>';
   for (const v of [60, 85]) g += '<line x1="' + L + '" x2="' + (L + iw) + '" y1="' + y(v) + '" y2="' + y(v) + '" stroke="#9DB3C2" stroke-width="1.25" stroke-dasharray="5 5"/>';
   g += '<line x1="' + L + '" x2="' + (L + iw) + '" y1="' + y(Y0) + '" y2="' + y(Y0) + '" stroke="#C3D2DB" stroke-width="1.5"/>';
-  tr.weeks.forEach((w, i) => { const lastI = i === n - 1; if (narrow && !(lastI || i === 0 || i === 4)) return;
-    g += '<text class="ax' + (lastI ? " now" : "") + '" x="' + x(i) + '" y="' + (H - 12) + '" text-anchor="' + (i === 0 ? "start" : lastI ? "end" : "middle") + '">' + E(wkLabel(w, i)) + '</text>'; });
+  tr.days.forEach((d, i) => { const lastI = i === n - 1, t = dayLabel(d, i); if (!t) return;
+    g += '<text class="ax' + (lastI && d.today ? " now" : "") + '" x="' + x(i) + '" y="' + (H - 12) + '" text-anchor="' + (i === 0 ? "start" : lastI ? "end" : "middle") + '">' + E(t) + '</text>'; });
   const lastOf = s => { for (let i = n - 1; i >= 0; i--) if (s.points[i].own !== null) return i; return -1; };
   const ends = series.map(s => ({ id: s.id, y: y(s.points[lastOf(s)].own) })).sort((a, b) => a.y - b.y);
   for (let k = 1; k < ends.length; k++) if (ends[k].y - ends[k - 1].y < 26) ends[k].y = ends[k - 1].y + 26;
@@ -18600,18 +18614,22 @@ function progressDrawTrend(){
     for (let k = 1; k < known.length; k++) if (known[k][1] - known[k - 1][1] > 1) g += '<line x1="' + x(known[k - 1][1]) + '" y1="' + y(known[k - 1][0]) + '" x2="' + x(known[k][1]) + '" y2="' + y(known[k][0]) + '" stroke="' + c + '" stroke-width="2.5" stroke-dasharray="1 6" stroke-linecap="round"/>';
     for (const sg of segs) g += '<path d="' + smooth(sg) + '" fill="none" stroke="' + c + '" stroke-width="3.5" stroke-linejoin="round" stroke-linecap="round"/>';
     const li = lastOf(s);
-    known.forEach(([v, i]) => { if (i !== li) g += '<circle cx="' + x(i) + '" cy="' + y(v) + '" r="4" fill="#fff" stroke="' + c + '" stroke-width="2.5"/>'; });
+    known.forEach(([v, i]) => { if (i !== li) g += '<circle cx="' + x(i) + '" cy="' + y(v) + '" r="' + (month ? 3.5 : 4.5) + '" fill="#fff" stroke="' + c + '" stroke-width="2.5"/>'; });
+    /* how many questions each day's point is based on, under it (a week on a wide screen) */
+    if (counts) known.forEach(([v, i]) => { g += '<text class="cnt" x="' + x(i) + '" y="' + (v < 15 ? y(v) - 11 : y(v) + 21) + '" text-anchor="middle">' + s.points[i].n + '</text>'; });
     const lv = s.points[li].own, lx = x(li), ly = y(lv);
     g += '<circle cx="' + lx + '" cy="' + ly + '" r="7" fill="' + c + '" stroke="#fff" stroke-width="2.5"/>';
     const e = ends.find(q => q.id === s.id);
     if (!narrow && e){
       const tx = L + iw + 18;
-      if (Math.abs(e.y - ly) > 1 || lx < L + iw) g += '<path d="M' + (lx + 8) + ',' + ly + ' L' + (tx - 4) + ',' + e.y + '" stroke="' + c + '" stroke-width="1.5" fill="none"/>';
+      /* a short tie to the label only from a point on the last day: a long line from an earlier day would look like
+         answers on the days in between */
+      if (lx >= L + iw - 1 && Math.abs(e.y - ly) > 1) g += '<path d="M' + (lx + 8) + ',' + ly + ' L' + (tx - 4) + ',' + e.y + '" stroke="' + c + '" stroke-width="1.5" fill="none"/>';
       g += '<rect x="' + tx + '" y="' + (e.y - 11) + '" width="44" height="22" rx="11" fill="' + c + '"/><text class="pv" x="' + (tx + 22) + '" y="' + (e.y + 4) + '" text-anchor="middle">' + lv + '%</text><text class="nm" x="' + (tx + 52) + '" y="' + (e.y + 4.5) + '">' + E(s.label) + '</text>';
     }
     g += '</g>';
   }
-  tr.weeks.forEach((w, i) => g += '<rect class="hit" data-i="' + i + '" x="' + (x(i) - iw / (2 * (n - 1))) + '" y="' + Tp + '" width="' + iw / (n - 1) + '" height="' + ih + '"/>');
+  tr.days.forEach((d, i) => g += '<rect class="hit" data-i="' + i + '" x="' + (x(i) - iw / (2 * (n - 1))) + '" y="' + Tp + '" width="' + iw / (n - 1) + '" height="' + ih + '"/>');
   g += '</svg>';
   const tip = document.getElementById("rp-ttip");
   box.innerHTML = g; tip.classList.remove("on"); box.appendChild(tip);
@@ -18622,8 +18640,8 @@ function progressDrawTrend(){
     col.setAttribute("x", px - iw / (2 * (n - 1))); col.setAttribute("visibility", "visible");
     const top = Math.min(...series.filter(s => s.points[i].own !== null).map(s => y(s.points[i].own)).concat([y(60)]));
     tip.style.left = Math.min(Math.max(px, 130), W - 130) + "px"; tip.style.top = top + "px";
-    tip.innerHTML = '<b>' + E(i === n - 1 && tr.weeks[i].current ? "This week" : "Week of " + wkLabel(tr.weeks[i], i)) + '</b>'
-      + series.map(s => '<div><i style="background:' + RP_SUBJECT[s.id].line + '"></i>' + E(s.label) + '<em>' + (s.points[i].own === null ? "too few" : s.points[i].own + "%") + '</em></div>').join("");
+    tip.innerHTML = '<b>' + E(tr.days[i].today ? "Today" : rpDayName(tr.days[i], true)) + '</b>'
+      + series.map(s => { const p = s.points[i]; return '<div><i style="background:' + RP_SUBJECT[s.id].line + '"></i>' + E(s.label) + '<em>' + (p.own === null ? "no questions" : Math.round(p.own * p.n / 100) + " of " + p.n) + '</em></div>'; }).join("");
     tip.classList.add("on");
   };
   box.onmouseleave = () => { tip.classList.remove("on"); col.setAttribute("visibility", "hidden"); };

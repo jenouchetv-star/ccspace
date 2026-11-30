@@ -102,12 +102,26 @@ describe("the report", () => {
     expect(r.engagement).toMatchObject({ activeDays: 5, completed: 2, answered: 27 });
   });
 
-  it("draws the trend only for subjects with a rated week, with a gap when a week has under 5 answers", () => {
+  /* owner, 2026-11-30: "show me the daily progress chart instead of weekly" (docs/mockups/report-daily-chart-draft.html) */
+  it("draws the trend day by day: the 7 days of the week, a point for every day with an answer", () => {
+    expect(r.trend.days.map((d) => d.key)).toEqual(["2026-11-17", "2026-11-18", "2026-11-19", "2026-11-20", "2026-11-21", "2026-11-22", "2026-11-23"]);
+    expect(r.trend.days.map((d) => d.today)).toEqual([false, false, false, false, false, false, true]);
     expect(r.trend.series.map((s) => s.id)).toEqual(["science", "math", "reading"]);
-    const sci = r.trend.series[0].points;
-    expect(sci).toHaveLength(8);
-    expect(sci[7]).toEqual({ n: 12, own: 92 });
-    expect(sci[6]).toEqual({ n: 1, own: null });
+    const [sci, math, read] = r.trend.series.map((s) => s.points);
+    expect(sci[0]).toEqual({ n: 0, own: null });
+    expect(sci[5]).toEqual({ n: 6, own: 83 });    // 5 of 6 on their own
+    expect(sci[6]).toEqual({ n: 6, own: 100 });
+    expect(math[2]).toEqual({ n: 6, own: 67 });   // 4 on their own, 1 after a hint, 1 missed
+    expect(math[4]).toEqual({ n: 1, own: 0 });    // one answer still makes a point
+    expect(read[0]).toEqual({ n: 4, own: 75 });
+  });
+  it("all time shows every day of the last 30 days", () => {
+    const all = parentReport({ answerRows: rows, now: NOW, span: "all" });
+    expect(all.trend.days).toHaveLength(30);
+    expect(all.trend.days[0].key).toBe("2026-10-25");
+    expect(all.trend.days[29]).toMatchObject({ key: "2026-11-23", today: true });
+    const sci = all.trend.series.find((s) => s.id === "science").points;
+    expect(sci[all.trend.days.findIndex((d) => d.key === "2026-11-12")]).toEqual({ n: 1, own: 100 });
   });
 
   it("opens with a plain sentence", () => {
@@ -125,11 +139,13 @@ describe("the report", () => {
     expect(all.engagement.week).toEqual([]);
   });
 
-  it("never repeats a week in the trend, even 25 weeks back", () => {
+  it("never repeats a day in the trend, even 25 weeks back, and only the real today is today", () => {
     const far = parentReport({ answerRows: rows, now: NOW, weekOffset: 25 });
-    const froms = far.trend.weeks.map((w) => w.from);
-    expect(new Set(froms).size).toBe(8);
+    const froms = far.trend.days.map((d) => d.from);
+    expect(new Set(froms).size).toBe(7);
     expect(froms).toEqual([...froms].sort((a, b) => a - b));
+    expect(far.trend.days.some((d) => d.today)).toBe(false);
+    expect(far.trend.days[6].key).toBe(dayKey(weekPeriod(NOW, 25).to - 12 * 3600 * 1000));
   });
 
   it("still works with nothing at all", () => {
