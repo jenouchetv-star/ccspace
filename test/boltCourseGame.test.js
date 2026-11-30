@@ -146,3 +146,19 @@ describe("owner's look rules for the game (2026-11-30)", () => {
     expect(html).toContain("fl.poleX[fi]");
   });
 });
+
+/* level 5 test (owner, 2026-11-30: "test bolt's level 5 and fix the bugs"): on a phone held sideways (about 844 x 390) a
+   level with more than 10 slots wrapped its program into 3 rows over the course, and Play and Step went off screen */
+describe("phones held sideways", () => {
+  const short = (html.match(/@media \(max-height: ?520px\)\{([\s\S]*?)\n\}/) || [])[1] || "";
+  it("have their own compact layout", () => {
+    expect(short, "a max-height:520px block").not.toBe("");
+  });
+  it("keep the program on one row that swipes sideways, even on levels with many slots", () => {
+    expect(short).toMatch(/\.slots, \.slots\.wrap\{[^}]*flex-wrap:nowrap[^}]*overflow-x:auto/);
+  });
+  it("keep Play and the other controls on screen beside the program", () => {
+    expect(short).toMatch(/\.ctl\{[^}]*height:\s*4\dpx/);
+    expect(short).toMatch(/\.speed\{\s*display:none/);
+  });
+});

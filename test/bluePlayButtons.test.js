@@ -16,7 +16,7 @@ const GAMES = {
   "supabase/private-games/matching-suits.html": ["bAgain"],
   "supabase/private-games/chikes-gravity-four.html": ["wAgain"],
   "supabase/private-games/pic-pop-puzzle.html": ["again"],
-  "supabase/private-games/bolt-course.html": ["playBtn", "againBtn"],
+  "supabase/private-games/bolt-course.html": ["playBtn", "againBtn", "startBtn", "nextBtn"],
   "supabase/private-games/hands-free-builder.html": ["win-again"],
 };
 
