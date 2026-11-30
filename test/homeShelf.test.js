@@ -115,6 +115,24 @@ describe("the books band (it took the arcade promo's place)", () => {
   });
 });
 
+describe("Creative Space Studio on the home page", () => {
+  const studio = home.split('if (on("newgame")){')[1].split("\n  }\n")[0];
+  it("is the whole Studio, naming both apps as Beta, with a picture of each", () => {
+    expect(studio).toContain("Creative Space Studio</h2>");
+    expect(studio).toContain('"assets/studio/art-studio-icon.svg", "Art Space",');
+    expect(studio).toContain('"assets/studio/sound-space-icon.svg", "Sound Space",');
+    expect(studio).toContain('<span class="chip chip--ink">Beta</span>');
+    expect(studio).toContain('studioApp("assets/studio/art-space-home.jpg"');
+    expect(studio).toContain('studioApp("assets/studio/sound-space-preview-light.jpg"');   // Sound Space in light mode
+  });
+  it("puts the two apps side by side, not overlapping, each line under its own picture", () => {
+    expect(html).toContain(".studiointro__apps{ list-style:none; margin:0; padding:0; display:grid; grid-template-columns:repeat(2,minmax(0,1fr));");
+    expect(html).not.toContain(".studiopair__shot--sound{");
+    const app = studio.split("const studioApp = ")[1].split(";\n")[0];
+    expect(app.indexOf('class="studiointro__shot')).toBeLessThan(app.indexOf('class="studiointro__line"'));
+  });
+});
+
 describe("the home page's order", () => {
   it("hero, game shelf, books, newest episodes, finder, Art Space, then the featured Amazon book", () => {
     const at = (k) => home.indexOf('if (on("' + k + '"))');
