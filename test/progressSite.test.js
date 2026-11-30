@@ -415,7 +415,7 @@ describe("who's playing, and recording what a child finishes", () => {
   // owner, 2026-11-29: one row in the corner, left to right: the name tag, the child's avatar, Chike's tour button
   it("the corner is one row: who's creating, the picked child's avatar, then Chike", () => {
     expect(body("renderTourRoot")).toContain("paintWhoSlots();");
-    expect(body("renderTourRoot")).toContain(`root.innerHTML = '<div class="corner-row">' + cornerWhoHTML(kid) + chike + '</div>'`);
+    expect(body("renderTourRoot")).toContain(`+ '<div class="corner-row">' + cornerWhoHTML(kid) + chike + '</div>'`);
     expect(html).toContain(".corner-row{ position:fixed; right:18px; bottom:8px; z-index:960; display:flex; align-items:center; gap:10px; }");
     const who = body("cornerWhoHTML");
     expect(who).toContain('class="tour-avatar tour-avatar--kid" data-act="who-open"');

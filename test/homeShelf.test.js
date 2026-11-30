@@ -53,6 +53,15 @@ describe("For Grown-Ups in the top bar", () => {
   });
 });
 
+describe("the fade behind the corner avatars on phones", () => {
+  it("is clear at the top and light paper at the bottom, full width above the bottom bar, and never catches a tap", () => {
+    expect(html).toContain(`root.innerHTML = '<div class="corner-fade" aria-hidden="true"></div>'`);
+    expect(html).toContain("pointer-events:none; background:linear-gradient(180deg, rgba(250,244,230,0) 0%, rgba(250,244,230,.82) 62%, rgba(250,244,230,.96) 100%);");
+    expect(html).toMatch(/\.corner-fade\{ display:none; \}\n@media \(max-width:767px\)\{/);   // phones only
+    expect(html).toContain("height:92px; z-index:940;");   // under back to top (950) and the avatars (960)
+  });
+});
+
 describe("no black dividers between sections", () => {
   it("public sections and the footer lose their top and bottom lines; the admin side keeps its own", () => {
     expect(html).toContain("body:not(.is-admin) #main > section, body:not(.is-admin) #main > .strip, body:not(.is-admin) .foot{ border-top:0 !important; border-bottom:0 !important; }");
