@@ -1,4 +1,4 @@
-/* Float the Board: the AR page (/ar/float-the-board/). Owner, 2026-11-30: "build it" (host Chike, Corey drops in to
+/* Circuit Explorer: the AR page (/ar/float-the-board/). Owner, 2026-11-30: "build it" (host Chike, Corey drops in to
    cheer; Engineering; "Make it float"; Save a picture on; a "Join free" line for visitors on the activity page).
    Spec docs/superpowers/specs/2026-11-30-float-the-board-design.md; look docs/mockups/float-the-board, parts 3-11.
 
@@ -625,11 +625,11 @@ async function savePicture() {
   x.drawImage(r.domElement, 0, 40);
   x.fillStyle = "#1E2226"; x.font = "800 64px 'Plus Jakarta Sans', system-ui, sans-serif"; x.textAlign = "center";
   x.fillText(S.name ? S.name + " lit it up!" : "I lit it up!", size / 2, 120);
-  x.font = "700 34px 'Plus Jakarta Sans', system-ui, sans-serif"; x.fillText("Float the Board, Chike's Creative Space", size / 2, size - 60);
+  x.font = "700 34px 'Plus Jakarta Sans', system-ui, sans-serif"; x.fillText("Circuit Explorer, Chike's Creative Space", size / 2, size - 60);
   r.dispose();
   c.toBlob((blob) => {
     if (!blob) return;
-    const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = "float-the-board.png";
+    const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = "circuit-explorer.png";
     document.body.appendChild(a); a.click(); a.remove();
     setTimeout(() => URL.revokeObjectURL(a.href), 4000);
   }, "image/png");
@@ -652,7 +652,7 @@ function topBar(opts = {}) {
   if (PREVIEW) return "";
   return '<div class="artop">'
     + '<button class="rb" type="button" data-act="' + (opts.back || "leave") + '" aria-label="' + (opts.back ? "Back" : "Close") + '">' + ic(opts.back ? "arrow-left" : "x") + '</button>'
-    + (opts.title ? '<span class="ttl">Float the Board</span>' : "")
+    + (opts.title ? '<span class="ttl">Circuit Explorer</span>' : "")
     + (S.band ? '<span class="pill">' + ic("graduation-cap") + ' ' + E(BAND_LABEL[S.band]) + '</span>' : '<span class="pill" style="visibility:hidden"></span>')
     + (opts.pause ? '<button class="rb" type="button" data-act="pause" aria-label="Pause">' + ic("pause") + '</button>' : "")
     + '</div>';
