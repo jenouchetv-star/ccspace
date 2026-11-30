@@ -64,7 +64,44 @@ self.addEventListener("activate", (event) => {
    forcing a reload no one asked for. */
 self.addEventListener("message", (event) => {
   if (event.data === "SKIP_WAITING") self.skipWaiting();
+  /* Float the Board's AR page asks once it has opened: its page and files are kept for the next time (a classroom's
+     patchy wifi). The list is this worker's own; the page only says when. */
+  if (event.data === "CACHE_AR") event.waitUntil(cacheArFiles());
 });
+
+/* Float the Board (/ar/float-the-board/): the page, its card, its code, the board, the card picture, the voice and the
+   vendored libraries it loads, kept in this version's runtime cache after the first visit. */
+const AR_PAGE = "/ar/float-the-board/";
+const AR_FILES = [
+  AR_PAGE, AR_PAGE + "card.html",
+  "/assets/ar/float-the-board/app.js", "/assets/ar/float-the-board/layout.js", "/assets/ar/float-the-board/report.js",
+  "/assets/ar/float-the-board/gate.js", "/assets/lib/floatBoard.js", "/assets/lib/progress.js",
+  "/assets/ar/float-the-board/board.glb", "/assets/ar/float-the-board/target.mind", "/assets/ar/float-the-board/target.png",
+  "/assets/ar/float-the-board/sticker.svg",
+  "/assets/characters/poses/web/chike-wave.webp", "/assets/characters/poses/web/corey-cheer.webp",
+  "/assets/vendor/three/0.160.0/three.module.min.js", "/assets/vendor/three/0.160.0/addons/loaders/GLTFLoader.js",
+  "/assets/vendor/three/0.160.0/addons/utils/BufferGeometryUtils.js", "/assets/vendor/three/0.160.0/addons/renderers/CSS3DRenderer.js",
+  "/assets/vendor/mind-ar/1.2.5/mindar-image-three.prod.js", "/assets/vendor/mind-ar/1.2.5/controller-mGt1s8dJ.js",
+  "/assets/vendor/mind-ar/1.2.5/ui-fBadYuor.js", "/assets/vendor/model-viewer/3.5.0/model-viewer.min.js",
+  "/assets/vendor/qrcode-generator/1.4.4/qrcode.js",
+  ...["power", "ground", "resistor", "led", "button", "strip"].flatMap((p) => ["", "g23-", "g45-"].map((b) => "/assets/ar/float-the-board/voice/" + b + p + ".mp3")),
+  ...["quiz-k1", "quiz-g23", "quiz-g45", "challenge", "hint-power", "hint-resistor", "hint-led", "hint-ground", "hint-button"].map((k) => "/assets/ar/float-the-board/voice/" + k + ".mp3")
+];
+async function cacheArFiles(){
+  const cache = await caches.open(RUNTIME_CACHE);
+  for (const url of AR_FILES){
+    try { if (!(await cache.match(url))) { const res = await fetch(url); if (res && res.ok) await cache.put(url, res); } }
+    catch (err) { /* a file that can't come now is fetched the next time it is needed */ }
+  }
+}
+/* the AR page: always the newest from the network; with no signal, the copy kept above (whatever its ?k= code) */
+async function arNavigation(request){
+  try { return await fetch(request); }
+  catch (err) {
+    const kept = await caches.match(new URL(request.url).pathname.replace(/index\.html$/, ""), { ignoreSearch: true });
+    return kept || Response.error();
+  }
+}
 
 function isStaticAsset(url){
   return /^\/(assets|games|books)\//.test(url.pathname)
@@ -171,9 +208,12 @@ self.addEventListener("fetch", (event) => {
   if (request.mode === "navigate" && sameOrigin && isStaticAsset(url)) return;
 
   /* The standalone pages (/tv, the TV screen for Play on your TV; /join, which opens the Join box; /play/controller,
-     a game's join page) are their own documents, not the app shell: hand them to the network untouched, so none is ever
-     stored under INDEX_URL. */
-  if (request.mode === "navigate" && sameOrigin && /^\/(tv|join|play\/controller)(\/|$)/.test(url.pathname)) return;
+     a game's join page; /ar/..., Float the Board's AR page) are their own documents, not the app shell: none is ever
+     stored under INDEX_URL. The AR page keeps a copy of its own for when there is no signal (arNavigation). */
+  if (request.mode === "navigate" && sameOrigin && /^\/(tv|join|play\/controller|ar)(\/|$)/.test(url.pathname)) {
+    if (/^\/ar\//.test(url.pathname)) event.respondWith(arNavigation(request));
+    return;
+  }
 
   if (request.mode === "navigate" && sameOrigin) {
     event.respondWith(networkFirstNavigation(request));
