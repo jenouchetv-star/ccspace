@@ -29,6 +29,10 @@ describe("the game poster shelf", () => {
     expect(shelf).not.toContain("--tile");
     expect(html).toContain("background:var(--paper-card); color:var(--ink); text-decoration:none;\n  border:var(--line); border-radius:12px;");
   });
+  it("All games is the site's blue card (owner: \"blue card\")", () => {
+    expect(html).toContain(".gposter--all{ background:var(--cyan); color:var(--paper);");
+    expect(html).toContain(".gposter--all:active{ background-color:var(--cyan-deep); }");
+  });
   it("arrows page a full row on a computer; phones swipe", () => {
     expect(shelf).toContain('data-act="gshelf-page" data-dir="-1" aria-label="Earlier games"');
     expect(shelf).toContain('data-act="gshelf-page" data-dir="1" aria-label="More games"');
