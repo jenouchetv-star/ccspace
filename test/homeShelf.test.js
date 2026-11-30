@@ -147,7 +147,7 @@ describe("the crew lineup on the home page", () => {
   });
   it("sizes each friend by their own height, feet to head, with Zech, Corey and Averi shorter", () => {
     const table = html.split("const HOME_LINEUP = {")[1].split("};")[0];
-    for (const k of ["zech", "corey", "averi"]) expect(table).toMatch(new RegExp(k + ":\\s+\\{ tall:\\.9,"));
+    for (const k of ["zech", "corey", "averi"]) expect(table).toMatch(new RegExp(k + ":\\s+\\{ tall:\\.85,"));   // clearly shorter (owner asked twice)
     for (const k of ["chike", "yuna", "stacey", "kylah", "mateo"]) expect(table).toMatch(new RegExp(k + ":\\s+\\{ tall:1,"));
     expect(crew).toContain("style=\"height:calc(var(--body) * ' + kid.tall + ' * ' + kid[pose] + ')\"");
   });
