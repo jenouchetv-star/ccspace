@@ -1,0 +1,55 @@
+// Home page touches from 2026-11-29: the game poster shelf under the hero (owner: "update this to show the game
+// posters like pbskids"), For Grown-Ups opening its menu instead of a page, and no black dividers between sections.
+import { describe, it, expect } from "vitest";
+import { readFileSync } from "node:fs";
+
+const html = readFileSync(new URL("../index.html", import.meta.url), "utf8").replace(/\r\n/g, "\n");
+const home = html.split("function viewHome(")[1].split("\n}\n")[0];
+const shelf = home.split('if (on("strip")){')[1].split("\n  }\n")[0];
+
+describe("the game poster shelf", () => {
+  it("takes the place of the scrolling promises band", () => {
+    expect(shelf).toContain('<section class="gshelf" aria-label="Games">');
+    expect(shelf).not.toContain("strip__track");
+  });
+  it("leads with All games, then every online game in the Play page's order", () => {
+    expect(shelf).toContain("onlineGames().slice().sort(playOrder)");
+    expect(shelf.indexOf('href="#/play">')).toBeLessThan(shelf.indexOf("shelf.map("));
+    expect(shelf).toContain("<b>All games</b>");
+  });
+  it("each poster opens its game, shows its name and cover, and marks family-account games with a lock", () => {
+    expect(shelf).toContain('href="#/play/\' + E(g.id) + \'"');
+    expect(shelf).toContain('<b class="gposter__name">\' + nameHTML(g.title) + \'</b>');
+    expect(shelf).toContain('data-full="\' + E(g.cover.src) + \'"');   // a missing small copy falls back to the full picture
+    expect(shelf).toContain('g.kind === "members"');
+    expect(shelf).toContain('<span class="sr-only">Free with a family account</span>');
+  });
+  it("arrows page a full row on a computer; phones swipe", () => {
+    expect(shelf).toContain('data-act="gshelf-page" data-dir="-1" aria-label="Earlier games"');
+    expect(shelf).toContain('data-act="gshelf-page" data-dir="1" aria-label="More games"');
+    expect(html).toContain('"gshelf-page": (el) => {');
+    expect(html).toContain('behavior: calm ? "auto" : "smooth"');   // reduced motion jumps instead of gliding
+    expect(html).toContain(".gshelf__row li{ flex:0 0 calc((100% - 6 * 16px) / 7); scroll-snap-align:start; }");
+    expect(html).toMatch(/@media \(max-width:767px\)\{\n  \.gshelf__arrow\{ display:none; \}/);
+  });
+});
+
+describe("For Grown-Ups in the top bar", () => {
+  it("opens its menu on a computer instead of going to the Parent & Teacher Guide", () => {
+    expect(html).toContain('const GROWN_MENU_WIDE = window.matchMedia("(min-width:1081px)");');
+    expect(html).toContain('const word = ev.target.closest && ev.target.closest(".nav__item--grown > .nav__link");');
+    expect(html).toContain("ev.preventDefault(); ev.stopPropagation();");
+    expect(html).toContain('body:not(.qu-panel-open) .nav__item--grown.is-open .nav__menu{ opacity:1; visibility:visible; transform:none; }');
+    expect(html).toContain(`(grown ? ' aria-haspopup="true" aria-expanded="false"' : "")`);
+  });
+});
+
+describe("no black dividers between sections", () => {
+  it("public sections and the footer lose their top and bottom lines; the admin side keeps its own", () => {
+    expect(html).toContain("body:not(.is-admin) #main > section, body:not(.is-admin) #main > .strip, body:not(.is-admin) .foot{ border-top:0 !important; border-bottom:0 !important; }");
+  });
+  it("the picture hero is plain paper, the same as the shelf under it", () => {
+    expect(html).toContain(".hero--scene .hero__veil{ display:none; }");
+    expect(html).toContain(".gshelf{ position:relative; isolation:isolate; background:var(--paper); padding:8px 0 26px; }");
+  });
+});
