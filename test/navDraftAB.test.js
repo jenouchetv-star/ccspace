@@ -12,9 +12,10 @@ describe("draft A: the phone's bottom bar and More sheet", () => {
     expect(labels).toEqual(["Home", "Games", "Create", "Books"]);
     expect(fn("bottomNav")).toContain("<span>More</span>");
   });
-  it("More opens a sheet of tiles above the bar, led by a wide Videos tile, without the bar's own sections", () => {
+  it("More opens a sheet of tiles above the bar, two even rows of three, without the bar's own sections", () => {
     expect(html).toContain('.nav__links .nav__link[data-sec="create"], .nav__links .nav__link[data-sec="stories"], .nav__links .nav__link[data-sec="play"]{ display:none; }');
-    expect(html).toContain('.nav__links .nav__link[data-sec="watch"]{ grid-column:1 / -1;');
+    expect(html).not.toContain('.nav__links .nav__link[data-sec="watch"]{ grid-column:1 / -1;');   // owner: "make the tiles balanced"
+    expect(html).toContain(".nav__links .nav__drawer-cta .btn, .nav__links .nav__drawer-cta .nav__drawer-signin{ flex:1 1 0; max-width:none; }");
     // the tiles match the Home page's tiles: cream card, ink outline, a tilted pastel picture square (owner: match the branding)
     expect(html).toContain("border:var(--line); border-radius:var(--r-lg); background:var(--paper-card);");
     expect(html).toContain("color:var(--ink); box-shadow:var(--hard-xs); transform:rotate(-4deg); }");
