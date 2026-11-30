@@ -781,23 +781,23 @@
         .mq-digits {
             display: flex;
             justify-content: center;
-            gap: 4px;
+            gap: 3px;
             margin: 2px 0 8px;
         }
         .mq-digits span {
             display: flex;
             align-items: center;
             justify-content: center;
-            width: 2ch;
+            width: 1.8ch;
             height: 1.6em;
-            font-size: clamp(1.3rem, 4.4vh, 1.8rem);
+            font-size: clamp(1.2rem, 4vh, 1.6rem);
             font-weight: 800;
             font-variant-numeric: tabular-nums;
             background: var(--butter);
             border: 2px solid var(--ink);
             border-radius: 8px;
         }
-        .mq-digits span:nth-child(3) { margin-right: 8px; }
+        .mq-digits span:nth-child(4) { margin-right: 8px; }
         .mq-join { display: flex; gap: 8px; align-items: stretch; }
         .mq-join-label { display: block; margin: 0 0 4px; font-size: .88rem; font-weight: 800; }
         .mq-join input {
@@ -807,7 +807,7 @@
             padding: 6px 10px;
             font-size: 1.25rem;
             font-weight: 800;
-            letter-spacing: .12em;
+            letter-spacing: .06em;
             text-transform: uppercase;
             color: var(--ink);
             background: var(--paper);
@@ -1078,7 +1078,7 @@
             <div class="mq-room-two">
                 <section>
                     <h3>Make a room</h3>
-                    <p id="makeHelp">You get a 6-character code to share.</p>
+                    <p id="makeHelp">You get an 8-character code to share.</p>
                     <button type="button" id="makeBtn" class="mq-sun">Make a room code</button>
                     <div id="mine" hidden>
                         <p>Share code:</p>
@@ -1092,7 +1092,7 @@
                     <form id="joinForm" autocomplete="off">
                         <label class="mq-join-label" for="joinCode">Room code</label>
                         <div class="mq-join">
-                            <input id="joinCode" type="text" inputmode="text" maxlength="7" placeholder="ABC 234" autocapitalize="characters" spellcheck="false" autocomplete="off">
+                            <input id="joinCode" type="text" inputmode="text" maxlength="9" placeholder="ABCD 2345" autocapitalize="characters" spellcheck="false" autocomplete="off">
                             <button type="submit" id="joinBtn">Join</button>
                         </div>
                     </form>
@@ -1299,17 +1299,29 @@
             return { grid, cols, rows, cellSize, lanterns, forestSeed };
         }
 
-        // --- Room codes: 6 letters and numbers, no I, O, 0 or 1 (the same as Pathbuilder) ---
-        const CODE_L = "ABCDEFGHJKLMNPQRSTUVWXYZ", CODE_D = "23456789", CODE_A = CODE_L + CODE_D;
-        function genCode(u) {
-            let n = (u >>> 0) % 1073741824, s = "";
-            for (let i = 0; i < 6; i++) { s += CODE_A[n & 31]; n >>>= 5; }
-            if (!/[2-9]/.test(s)) s = s.slice(0, 3) + CODE_D[(u >>> 0) % 8] + s.slice(4);
-            if (!/[A-Z]/.test(s)) s = CODE_L[(u >>> 0) % 24] + s.slice(1);
-            return s;
+        // --- Room codes: 8 letters and numbers, no I, O, 0 or 1 (the same as Pathbuilder and Doodle Dash) ---
+        /* BEGIN room-safety (security review SEC-14: longer codes, rooms that close, short messages) */
+        const ROOM_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";   /* no I, O, 0 or 1, so nothing looks alike */
+        const ROOM_CODE_LEN = 8;                                     /* 32^8 codes: 40 bits, made by crypto */
+        const ROOM_MAX_MS = 3 * 60 * 60 * 1000;                      /* a room takes new players for 3 hours */
+        const ROOM_MSG_MAX = 512;                                    /* a message longer than this is ignored */
+        function makeRoomCode(){
+          const b = crypto.getRandomValues(new Uint8Array(ROOM_CODE_LEN));
+          let c = ""; for (let i = 0; i < b.length; i++) c += ROOM_ALPHABET[b[i] & 31];
+          return c;
         }
-        function cleanCode(s) { const d = String(s == null ? "" : s).toUpperCase().replace(/[^A-Z0-9]/g, ""); return d.length === 6 && [...d].every(c => CODE_A.includes(c)) ? d : ""; }
-        function fmtCode(c) { return c.slice(0, 3) + " " + c.slice(3); }
+        function readRoomCode(s){
+          const c = String(s == null ? "" : s).toUpperCase().replace(/[\s-]+/g, "");
+          return c.length === ROOM_CODE_LEN && /^[A-HJ-NP-Z2-9]+$/.test(c) ? c : null;
+        }
+        function formatRoomCode(c){ return c.slice(0, 4) + " " + c.slice(4); }
+        function roomClosed(madeAt, now){ return !(madeAt > 0) || now - madeAt >= ROOM_MAX_MS; }
+        function msgTooBig(p, max){ let n; try { n = JSON.stringify(p).length; } catch (e){ return true; } return !(n <= (max || ROOM_MSG_MAX)); }
+        function clampNum(v, lo, hi, d){ v = Number(v); return Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : d; }
+        /* END room-safety */
+        function genCode() { return makeRoomCode(); }
+        function cleanCode(s) { return readRoomCode(s) || ""; }
+        function fmtCode(c) { return formatRoomCode(c); }
 
         // --- The race: who wins each forest ---
         // A race is { g: which game this is, level, seed, winner: null | 0 (host) | 1 (guest), score: [host wins, guest wins] }.
@@ -1613,7 +1625,7 @@
         let raceMeDone = false;     // I reached the cabin in this forest
         let raceNoteShown = false;  // the "the clock keeps going" note, shown at the first race lantern
         let quizCloseTimer = 0;     // the wizard card closes itself after the answer
-        const MP = { sb: null, ch: null, code: '', host: false, id: Math.random().toString(36).slice(2, 10), pres: {}, meta: null, hb: 0, cfgWait: null, waitMsg: null };
+        const MP = { sb: null, ch: null, code: '', host: false, id: Math.random().toString(36).slice(2, 10), pres: {}, meta: null, hb: 0, cfgWait: null, waitMsg: null, madeAt: 0, ever: {}, closed: false };
         // the friend's explorer: drawn see-through where their screen says they are
         const ghost = { on: false, c: 0, x: 0, y: 0, f: 1, walk: 0, moving: false, buf: [] };
 
@@ -3279,7 +3291,7 @@
         }
 
         // =====================================================================
-        // RACE A FRIEND: a 6-character room code, two players per room.
+        // RACE A FRIEND: an 8-character room code, two players per room.
         // Rooms are live only (Supabase Realtime broadcast, as in Pathbuilder):
         // no accounts, no names, no chat, nothing saved. Each player walks
         // their own explorer through the same maze; the friend shows as a
@@ -3330,19 +3342,21 @@
         async function dropChannel(ch) { try { if (MP.sb && ch) await MP.sb.removeChannel(ch); } catch (e) {} }
         async function makeRoom() {
             for (let i = 0; i < 8; i++) {
-                const code = genCode(crypto.getRandomValues(new Uint32Array(1))[0]);
+                const code = genCode();
                 const ch = await openRoom(code); MP.ch = ch; MP.pres = {}; MP.meta = null; mpSend({ t: 'who' }); await sleep(900);
                 if (others().length) { MP.ch = null; await dropChannel(ch); continue; }   // someone already has this code: pick another
-                MP.code = code; MP.host = true; MP.meta = { host: true, at: Date.now() }; hello(); startBeat(); roomUi(); return code;
+                MP.code = code; MP.host = true; MP.madeAt = Date.now(); MP.ever = {}; MP.meta = { host: true, at: Date.now() }; hello(); startBeat(); roomUi(); return code;
             }
             throw new Error('busy');
         }
         async function joinRoom(code) {
-            const ch = await openRoom(code); MP.ch = ch; MP.code = code; MP.host = false; MP.pres = {}; MP.meta = null;
+            const ch = await openRoom(code); MP.ch = ch; MP.code = code; MP.host = false; MP.pres = {}; MP.meta = null; MP.closed = false;
             mpSend({ t: 'who' }); await sleep(700);
+            if (MP.closed) { await leaveRoom(); throw new Error('closed'); }   // the room is over 3 hours old
             if (others().length >= 2) { await leaveRoom(); throw new Error('full'); }
             MP.meta = { host: false, at: Date.now() }; hello(); startBeat();
-            for (let t = 0; t < 30 && !others().length; t++) { if (t === 3 && MP.waitMsg) MP.waitMsg(); await sleep(t < 1 ? 900 : 1000); }
+            for (let t = 0; t < 30 && !others().length && !MP.closed; t++) { if (t === 3 && MP.waitMsg) MP.waitMsg(); await sleep(t < 1 ? 900 : 1000); }
+            if (MP.closed) { await leaveRoom(); throw new Error('closed'); }
             if (!others().length) { await leaveRoom(); throw new Error('empty'); }
             if (race) return;                                   // the host already sent the forest
             const got = new Promise((ok, no) => { MP.cfgWait = ok; setTimeout(() => no(new Error('nocfg')), 9000); });
@@ -3358,8 +3372,28 @@
         }
         window.addEventListener('pagehide', () => { if (MP.ch) mpSend({ t: 'bye' }); });
 
+        // every message from the other screen is checked first: not too long, a plain sender id, and numbers in range
+        const MSG_NUMS = { g: [0, 1e6], lv: [0, 99], sd: [0, 2147483647], x: [-1e4, 1e4], y: [-1e4, 1e4], f: [-1, 1], c: [0, 99], tm: [0, 359999], w: [0, 1] };
+        function cleanMsg(p) {
+            if (!p || typeof p !== 'object' || Array.isArray(p) || msgTooBig(p)) return null;
+            if (typeof p.i !== 'string' || !/^[\w-]{1,40}$/.test(p.i) || typeof p.t !== 'string') return null;
+            for (const k in MSG_NUMS) if (k in p) { if (typeof p[k] !== 'number' || !Number.isFinite(p[k])) return null; p[k] = clampNum(p[k], MSG_NUMS[k][0], MSG_NUMS[k][1], 0); }
+            if ('g' in p) p.g = Math.floor(p.g);
+            if ('s' in p && !(Array.isArray(p.s) && p.s.length === 2)) delete p.s;
+            if (p.s) p.s = [clampNum(p.s[0], 0, 99, 0) | 0, clampNum(p.s[1], 0, 99, 0) | 0];
+            if (p.m && typeof p.m === 'object') p.m = { host: !!p.m.host, at: clampNum(p.m.at, 0, 1e15, 0), c: clampNum(p.m.c, 0, 99, 0) };
+            else delete p.m;
+            return p;
+        }
         function onMsg(p) {
+            p = cleanMsg(p);
             if (!p || p.i === MP.id) return;
+            if (p.t === 'closed') { if (p.to === MP.id && !MP.host) MP.closed = true; return; }
+            // the room maker lets nobody new in once the room is 3 hours old; a friend already here keeps racing
+            if (MP.host && !MP.ever[p.i]) {
+                if (roomClosed(MP.madeAt, Date.now())) { if (p.t === 'who' || p.t === 'hi') mpSend({ t: 'closed', to: p.i }); return; }
+                if (p.t === 'who' || p.t === 'hi') MP.ever[p.i] = 1;
+            }
             const known = MP.pres[p.i] && performance.now() - MP.pres[p.i].seen < PRES_TTL;
             if (p.t === 'hi') {
                 MP.pres[p.i] = { m: p.m, seen: performance.now() };
@@ -3725,7 +3759,7 @@
             const b = $id('makeBtn'), help = $id('makeHelp');
             b.disabled = true; $id('joinMsg').textContent = ''; help.classList.remove('is-bad');
             help.textContent = 'Making a room…';
-            try { await makeRoom(); help.textContent = 'You get a 6-character code to share.'; }
+            try { await makeRoom(); help.textContent = 'You get an 8-character code to share.'; }
             catch (e) {
                 await leaveRoom();
                 help.className = 'mq-msg is-bad';
@@ -3741,15 +3775,15 @@
             catch (e) { toast('Tell your friend: ' + fmtCode(MP.code)); }
         });
         $id('joinCode').addEventListener('input', (e) => {
-            const d = e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6);
-            e.target.value = d.length > 3 ? d.slice(0, 3) + ' ' + d.slice(3) : d;
+            const d = e.target.value.toUpperCase().replace(/[^A-HJ-NP-Z2-9]/g, '').slice(0, 8);
+            e.target.value = d.length > 4 ? d.slice(0, 4) + ' ' + d.slice(4) : d;
         });
         $id('joinForm').addEventListener('submit', async (e) => {
             e.preventDefault();
             const input = $id('joinCode'), btn = $id('joinBtn'), msg = $id('joinMsg');
             const code = cleanCode(input.value);
             msg.className = 'mq-msg';
-            if (!code) { msg.className = 'mq-msg is-bad'; msg.textContent = 'Type the 6 letters and numbers your friend gave you.'; input.focus(); return; }
+            if (!code) { msg.className = 'mq-msg is-bad'; msg.textContent = 'Type the 8 letters and numbers your friend gave you.'; input.focus(); return; }
             if (MP.ch) await leaveRoom();   // a room of my own made first: leave it to join theirs
             btn.disabled = true; msg.textContent = 'Looking for room ' + fmtCode(code) + '…';
             MP.waitMsg = () => { msg.textContent = 'Waiting for your friend to open room ' + fmtCode(code) + '… keep this page open.'; };
@@ -3757,7 +3791,8 @@
             catch (err) {
                 await leaveRoom();
                 msg.className = 'mq-msg is-bad';
-                msg.textContent = err.message === 'full' ? 'Room ' + fmtCode(code) + ' already has 2 players. Ask your friend for a new code, or make your own room.'
+                msg.textContent = err.message === 'closed' ? 'That room is closed now. Ask your friend to make a new room.'
+                    : err.message === 'full' ? 'Room ' + fmtCode(code) + ' already has 2 players. Ask your friend for a new code, or make your own room.'
                     : err.message === 'empty' ? 'Nobody is in room ' + fmtCode(code) + ' right now. Check the code, and ask your friend to keep Maze Quest open.'
                     : err.message === 'nocfg' ? 'Found the room, but the race did not arrive. Try again.'
                     : 'Could not reach the room. Check your internet and try again.';

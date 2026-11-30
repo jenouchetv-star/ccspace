@@ -26,7 +26,7 @@
   .center{ justify-content:center; align-items:center; text-align:center; gap:14px; overflow:auto; }
   h1{ margin:0; font-size:26px; line-height:1.1; letter-spacing:-.02em; }
   p{ margin:0; color:var(--ink-soft); font-size:15px; line-height:1.5; max-width:380px; }
-  .code{ font:800 32px/1 "Plus Jakarta Sans", system-ui, sans-serif; letter-spacing:.2em; text-align:center; width:9.5ch; padding:12px 10px; border-radius:14px; border:3px solid var(--ink); background:#fff; color:var(--ink); -webkit-user-select:text; user-select:text; }
+  .code{ font:800 28px/1 "Plus Jakarta Sans", system-ui, sans-serif; letter-spacing:.12em; text-align:center; width:13ch; max-width:100%; box-sizing:border-box; padding:12px 10px; border-radius:14px; border:3px solid var(--ink); background:#fff; color:var(--ink); -webkit-user-select:text; user-select:text; }
   .code:focus{ outline:3px solid var(--blue); outline-offset:2px; }
   .btn{ display:inline-flex; align-items:center; justify-content:center; gap:8px; min-height:48px; padding:0 18px; border:3px solid var(--ink); border-radius:999px; background:var(--card); font-weight:800; font-size:15px; color:var(--ink); box-shadow:3px 3px 0 var(--ink); cursor:pointer; touch-action:manipulation; }
   .btn:active{ transform:translate(2px,2px); box-shadow:1px 1px 0 var(--ink); }
@@ -55,12 +55,12 @@
 </head>
 <body>
 
-<!-- 1: join, by the QR code's link or by typing the six numbers -->
+<!-- 1: join, by the QR code's link or by typing the 8 letters and numbers -->
 <section class="screen center" id="vJoin">
   <div class="face"><img src="/assets/characters/yuna-pose-wave.png" alt=""></div>
   <h1>Write with Yuna</h1>
-  <p>Type the six numbers on the big screen, then tap Connect.</p>
-  <input class="code" id="code" inputmode="numeric" autocomplete="off" maxlength="7" placeholder="000000" aria-label="Room code">
+  <p>Type the 8 letters and numbers on the big screen, then tap Connect.</p>
+  <input class="code" id="code" type="text" inputmode="text" autocapitalize="characters" autocomplete="off" spellcheck="false" maxlength="9" placeholder="ABCD 2345" aria-label="Room code, 8 letters and numbers">
   <button class="btn btn--blue" id="bJoin" type="button">Connect</button>
   <div class="msg" id="joinMsg" role="status"></div>
 </section>
@@ -83,7 +83,39 @@
 <script>
 "use strict";
 /* BEGIN pure */
-function readCode(s){ const d = String(s || "").replace(/\D/g, ""); return /^[1-9]\d{5}$/.test(d) ? d : null; }
+/* BEGIN room-safety (security review SEC-14: longer codes, rooms that close, short messages) */
+const ROOM_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";   /* no I, O, 0 or 1, so nothing looks alike */
+const ROOM_CODE_LEN = 8;                                     /* 32^8 codes: 40 bits, made by crypto */
+const ROOM_MAX_MS = 3 * 60 * 60 * 1000;                      /* a room takes new players for 3 hours */
+const ROOM_MSG_MAX = 131072;                                 /* a message longer than this is ignored */
+function makeRoomCode(){
+  const b = crypto.getRandomValues(new Uint8Array(ROOM_CODE_LEN));
+  let c = ""; for (let i = 0; i < b.length; i++) c += ROOM_ALPHABET[b[i] & 31];
+  return c;
+}
+function readRoomCode(s){
+  const c = String(s == null ? "" : s).toUpperCase().replace(/[\s-]+/g, "");
+  return c.length === ROOM_CODE_LEN && /^[A-HJ-NP-Z2-9]+$/.test(c) ? c : null;
+}
+function formatRoomCode(c){ return c.slice(0, 4) + " " + c.slice(4); }
+function roomClosed(madeAt, now){ return !(madeAt > 0) || now - madeAt >= ROOM_MAX_MS; }
+function msgTooBig(p, max){ let n; try { n = JSON.stringify(p).length; } catch (e){ return true; } return !(n <= (max || ROOM_MSG_MAX)); }
+function clampNum(v, lo, hi, d){ v = Number(v); return Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : d; }
+/* END room-safety */
+/** What is typed in the code box: room letters only, upper case, a space after the first 4 ("ABCD 2345"). */
+function typedCode(s){
+  const c = String(s || "").toUpperCase().replace(/[^A-HJ-NP-Z2-9]/g, "").slice(0, ROOM_CODE_LEN);
+  return c.length > 4 ? c.slice(0, 4) + " " + c.slice(4) : c;
+}
+/** The writing as sent to the big screen: very long writing loses every other point until it fits, so the sealed
+    message stays under the big screen's ROOM_MSG_MAX (sealing adds about a third). The ends of each stroke stay. */
+const INK_SEND_MAX = 90000;
+function fitInk(strokes, max){
+  let s = strokes;
+  while (JSON.stringify(s).length > (max || INK_SEND_MAX) && s.some(st => st.length > 2))
+    s = s.map(st => st.length > 2 ? st.filter((p, i) => i % 2 === 0 || i === st.length - 1) : st);
+  return s;
+}
 const PHASES = ["wait", "watch", "trace", "own", "result"];
 const isNum = (n) => typeof n === "number" && Number.isFinite(n) && Math.abs(n) < 100000;
 const isPt = (p) => Array.isArray(p) && p.length === 2 && isNum(p[0]) && isNum(p[1]);
@@ -180,8 +212,8 @@ async function connect(code){
 }
 function joinErr(t){ show("vJoin"); $("joinMsg").className = "msg err"; $("joinMsg").textContent = t; $("bJoin").disabled = false; }
 async function join(){
-  const code = readCode($("code").value);
-  if (!code){ joinErr("The code is the six numbers on the big screen."); return; }
+  const code = readRoomCode($("code").value);
+  if (!code){ joinErr("The code is the 8 letters and numbers on the big screen."); return; }
   if (code !== qr) P.fp = "";   /* a typed code for a different room has no fingerprint to check */
   if (!window.crypto || !crypto.subtle){ joinErr("This browser can't connect privately. Try another browser."); return; }
   $("bJoin").disabled = true; $("joinMsg").className = "msg"; $("joinMsg").textContent = "Connecting";
@@ -190,9 +222,9 @@ async function join(){
   try { await connect(code); } catch (_e){ joinErr("Couldn't connect. Check the internet and try again."); return; }
   const hk = await hostKey();
   try { P.key = hk ? await MSC.key(P.kp.privateKey, hk) : null; } catch (_e){ P.key = null; }
-  if (!P.key){ joinErr("No big screen is using that code. Check the six numbers."); return; }
+  if (!P.key){ joinErr("No room with that code. Check the big screen."); return; }
   await send({ t: "join" });
-  setTimeout(() => { if (!P.heard) joinErr("No big screen answered. Check the six numbers."); }, 7000);
+  setTimeout(() => { if (!P.heard) joinErr("No big screen answered. Check the code on the big screen."); }, 7000);
   clearInterval(P.beat);
   P.beat = setInterval(() => {
     send({ t: "beat" });
@@ -216,6 +248,7 @@ async function onMsg(p){
   if (p.t === "gone"){ $("stat").classList.remove("ok"); $("statTxt").textContent = "The big screen closed"; return; }
   if (!P.pk || p.to !== P.pk) return;
   if (p.t === "full"){ P.heard = true; joinErr("Another phone or tablet is already writing for this screen."); return; }
+  if (p.t === "closed"){ P.heard = true; clearInterval(P.beat); joinErr("That room is closed now. Make a new room on the big screen: tap Try it on a phone or a tablet."); return; }
   if (p.t === "you" && P.key && p.box){
     const m = await MSC.open(P.key, p.box);
     if (!m || !(Number(m.v) > P.lastV)) return;   /* only the big screen can seal these; skip any that arrive late */
@@ -337,20 +370,20 @@ const writing = () => P.view && (P.view.phase === "trace" || P.view.phase === "o
   const end = (e) => { if (INK.cur && e.pointerId === INK.cur.id){ sendCur(true); INK.cur = null; paintInk(); } };
   svg.addEventListener("pointerup", end); svg.addEventListener("pointercancel", end); svg.addEventListener("lostpointercapture", end);
 })();
-$("bUndo").onclick = () => { if (INK.cur) return; INK.strokes.pop(); paintInk(); send({ t: "set", seq: P.seq, ink: INK.strokes }); buzz(10); };
+$("bUndo").onclick = () => { if (INK.cur) return; INK.strokes.pop(); paintInk(); send({ t: "set", seq: P.seq, ink: fitInk(INK.strokes) }); buzz(10); };
 $("bClear").onclick = () => { if (INK.cur) return; INK.strokes = []; paintInk(); send({ t: "set", seq: P.seq, ink: [] }); buzz(10); };
-$("bDone").onclick = () => { if (INK.cur || !INK.strokes.length) return; send({ t: "done", seq: P.seq, ink: INK.strokes }); buzz(25); };
+$("bDone").onclick = () => { if (INK.cur || !INK.strokes.length) return; send({ t: "done", seq: P.seq, ink: fitInk(INK.strokes) }); buzz(25); };
 $("bReady").onclick = () => { send({ t: "go", seq: P.seq, what: "trace" }); buzz(15); };
 $("bRetry").onclick = () => { send({ t: "go", seq: P.seq, what: "again" }); buzz(15); };
 $("bNext").onclick = () => { send({ t: "go", seq: P.seq, what: "next" }); buzz(15); };
 
 /* ---------- join: from the QR code's link (?room=CODE&k=FINGERPRINT), or by typing the code ---------- */
-$("code").addEventListener("input", (e) => { const d = e.target.value.replace(/\D/g, "").slice(0, 6); e.target.value = d; });
+$("code").addEventListener("input", (e) => { e.target.value = typedCode(e.target.value); });
 $("code").addEventListener("keydown", (e) => { if (e.key === "Enter") $("bJoin").click(); });
 $("bJoin").onclick = () => join();
-const qs = new URLSearchParams(location.search), qr = readCode(qs.get("room")) || "";
+const qs = new URLSearchParams(location.search), qr = readRoomCode(qs.get("room")) || "";
 const qk = qs.get("k") || ""; if (/^[A-Za-z0-9_-]{16}$/.test(qk)) P.fp = qk;
-if (qr){ $("code").value = qr; join(); }
+if (qr){ $("code").value = formatRoomCode(qr); join(); }
 else $("code").focus();
 </script>
 </body>

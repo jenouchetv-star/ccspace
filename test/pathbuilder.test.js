@@ -15,22 +15,36 @@ const count = (t, v) => t.flat().filter(x => x === v).length;
 const SEEDS = Array.from({ length:40 }, (_, i) => 100 + i * 37);
 
 describe("room codes", () => {
-  it("always make six letters and numbers, with at least one of each", () => {
-    for (let i = 0; i < 4000; i++) {
-      const c = R.genCode((i * 2654435761) >>> 0);
-      expect(c).toMatch(/^[A-HJ-NP-Z2-9]{6}$/);          // no I, O, 0 or 1: they look alike
-      expect(c).toMatch(/[A-Z]/);
-      expect(c).toMatch(/[2-9]/);
+  it("always make eight letters and numbers from crypto, never I, O, 0 or 1", () => {
+    const seen = new Set();
+    for (let i = 0; i < 2000; i++) {
+      const c = R.genCode();
+      expect(c).toMatch(/^[A-HJ-NP-Z2-9]{8}$/);          // no I, O, 0 or 1: they look alike
+      seen.add(c);
     }
+    expect(seen.size).toBe(2000);
+    expect(page).toContain("crypto.getRandomValues(new Uint8Array(ROOM_CODE_LEN))");
   });
   it("clean up what a player types and reject anything else", () => {
-    expect(R.cleanCode("abc 234")).toBe("ABC234");
-    expect(R.cleanCode("a-b-c-2-3-4")).toBe("ABC234");
-    expect(R.cleanCode("ABC23")).toBe("");
-    expect(R.cleanCode("ABC2345")).toBe("");
-    expect(R.cleanCode("ABCO12")).toBe("");
+    expect(R.cleanCode("abcd 2345")).toBe("ABCD2345");
+    expect(R.cleanCode("a-b-c-d-2-3-4-5")).toBe("ABCD2345");
+    expect(R.cleanCode("ABCD234")).toBe("");
+    expect(R.cleanCode("ABCD23456")).toBe("");
+    expect(R.cleanCode("ABCO1234")).toBe("");
+    expect(R.cleanCode("ABC234")).toBe("");            // an old 6-character code no longer reads
     expect(R.cleanCode(null)).toBe("");
-    expect(R.fmtCode("ABC234")).toBe("ABC 234");
+    expect(R.fmtCode("ABCD2345")).toBe("ABCD 2345");
+  });
+  it("let nobody new in 3 hours after the room was made, and tell them kindly", () => {
+    expect(page).toContain("MP.madeAt = Date.now()");
+    expect(page).toContain("roomClosed(MP.madeAt, Date.now())");
+    expect(page).toContain('mpSend({ t:"closed", to:p.i })');
+    expect(page).toContain("That room is closed now. Ask your friend to make a new room.");
+  });
+  it("ignore a message that is too long or has fields that make no sense, and never queue up too many moves", () => {
+    expect(page).toMatch(/function cleanMsg\(p\)\{\s+if \(!p \|\| typeof p !== "object" \|\| Array\.isArray\(p\) \|\| msgTooBig\(p\)\) return null;/);
+    expect(page).toMatch(/function onMsg\(p\)\{\s+p = cleanMsg\(p\);/);
+    expect(page).toContain("if (inbox.length < 64) inbox.push(p);");
   });
 });
 
@@ -283,13 +297,13 @@ describe("the page", () => {
 });
 
 describe("playing together", () => {
-  it("is a 6-character room code like Doodle Dash, over Supabase Realtime, with nothing saved", () => {
+  it("is an 8-character room code like Doodle Dash, over Supabase Realtime, with nothing saved", () => {
     expect(page).toContain('sb.channel("pathbuilder-room-" + code');
     expect(page).toContain("Rooms are live only");
     expect(page).toContain("persistSession:false");
     expect(page).toContain('Make a room code');
     expect(page).toContain('Join a friend');
-    expect(page).toContain('maxlength="7"');
+    expect(page).toContain('maxlength="9"');
     expect(page).not.toMatch(/\.from\(["']/);                        // no table reads or writes
   });
   it("loads the realtime library only when two players want it", () => {
@@ -376,10 +390,10 @@ describe("the How to Play box asks 1 player or 2", () => {
     expect(intro).toContain('<div class="go" id="goPair" hidden>');
     expect(intro).not.toContain("Let’s go!");
   });
-  it("shows a 6-character code field with a Join button for 2 players", () => {
+  it("shows an 8-character code field with a Join button for 2 players", () => {
     const pair = intro.split('id="goPair"')[1];
     expect(pair).toContain('id="introCode"');
-    expect(pair).toContain('maxlength="7"');
+    expect(pair).toContain('maxlength="9"');
     expect(pair).toContain('type="submit" class="cy" id="introJoinBtn">Join</button>');
   });
   it("swaps the two with the toggle and uses the same join as the room box", () => {
@@ -510,7 +524,7 @@ describe("its place on the Play page", () => {
     expect(g).toContain('path:"games/pathbuilder.html"');
     expect(g).toContain('kind:"embed"');
     expect(g).toContain('cover:{ src:"assets/games/pathbuilder.jpg"');
-    expect(g).toContain("6-character code");
+    expect(g).toContain("8-character code");
     expect(g).toContain('badge:"New"');
     expect(g).toContain("order:0");                                  // first on the list of online games
   });

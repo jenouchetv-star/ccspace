@@ -35,7 +35,7 @@
   #tableView{position:fixed;inset:0;width:100%;height:100%;border:0;z-index:50;background:#1a0b3a}
   label{font-weight:900;font-size:13px;color:#d9ccff;letter-spacing:.06em;text-transform:uppercase}
   input{width:100%;background:var(--cream);color:var(--ink);border:3px solid var(--ink);border-radius:14px;padding:12px 14px;font:900 22px Nunito}
-  input.code{letter-spacing:.3em;text-align:center;font-family:"Baloo 2";font-size:34px;color:var(--plum);text-transform:uppercase}
+  input.code{letter-spacing:.12em;text-align:center;font-family:"Baloo 2";font-size:30px;color:var(--plum);text-transform:uppercase}
   input:focus{outline:3px solid var(--sun);outline-offset:2px}
   .hint{font-size:13px;font-weight:700;color:#bfb0e6;margin-top:-6px}
   .big{width:100%;font:900 20px Nunito;background:var(--sun);color:var(--ink);border:3px solid var(--ink);border-radius:18px;padding:14px;box-shadow:4px 4px 0 var(--ink);cursor:pointer}
@@ -126,8 +126,8 @@
   <section id="vJoin">
     <div style="display:flex;flex-direction:column;gap:12px">
       <label for="code">Room code</label>
-      <input id="code" class="code" maxlength="4" autocomplete="off" autocapitalize="characters" spellcheck="false" inputmode="text" placeholder="ABCD">
-      <div class="hint">The 4 letters on the big screen. Scanning the code fills this in.</div>
+      <input id="code" class="code" maxlength="9" autocomplete="off" autocapitalize="characters" spellcheck="false" inputmode="text" placeholder="ABCD 2345">
+      <div class="hint">The 8 letters and numbers on the big screen. Scanning the code fills this in.</div>
       <label for="name">Your name</label>
       <input id="name" maxlength="16" autocomplete="off" placeholder="Leave empty to be Player 2, Player 3...">
       <div class="hint">Your first name or a nickname, or leave it empty to be Player and your seat number.</div>
@@ -194,6 +194,27 @@
 <iframe id="tableView" title="The table" sandbox="allow-scripts" hidden></iframe>
 <script>
 const $ = (id) => document.getElementById(id);
+/* BEGIN room-safety (security review SEC-14: longer codes, rooms that close, short messages) */
+const ROOM_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";   /* no I, O, 0 or 1, so nothing looks alike */
+const ROOM_CODE_LEN = 8;                                     /* 32^8 codes: 40 bits, made by crypto */
+const ROOM_MAX_MS = 3 * 60 * 60 * 1000;                      /* a room takes new players for 3 hours */
+const ROOM_MSG_MAX = 1024;                                   /* a message longer than this is ignored */
+function makeRoomCode(){
+  const b = crypto.getRandomValues(new Uint8Array(ROOM_CODE_LEN));
+  let c = ""; for (let i = 0; i < b.length; i++) c += ROOM_ALPHABET[b[i] & 31];
+  return c;
+}
+function readRoomCode(s){
+  const c = String(s == null ? "" : s).toUpperCase().replace(/[\s-]+/g, "");
+  return c.length === ROOM_CODE_LEN && /^[A-HJ-NP-Z2-9]+$/.test(c) ? c : null;
+}
+function formatRoomCode(c){ return c.slice(0, 4) + " " + c.slice(4); }
+function roomClosed(madeAt, now){ return !(madeAt > 0) || now - madeAt >= ROOM_MAX_MS; }
+function msgTooBig(p, max){ let n; try { n = JSON.stringify(p).length; } catch (e){ return true; } return !(n <= (max || ROOM_MSG_MAX)); }
+function clampNum(v, lo, hi, d){ v = Number(v); return Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : d; }
+/* END room-safety */
+/* the room code as typed so far: only letters and numbers from the code alphabet, a space after the first 4 */
+function typedCode(v){ const c = String(v || "").toUpperCase().replace(/[^A-HJ-NP-Z2-9]/g, "").slice(0, ROOM_CODE_LEN); return c.length > 4 ? formatRoomCode(c) : c; }
 const SB_URL = "https://wdctkfhwygwwulipwnys.supabase.co";
 const SB_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6IndkY3RrZmh3eWd3d3VsaXB3bnlzIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODgwMTUzNjUsImV4cCI6MjEwMzU5MTM2NX0.5KraVohURHNDx-n0mb6o3egJPf1KkpecBSz8fMRlQcI";
 const RANKS = ["A","2","3","4","5","6","7","8","9","10","J","Q","K"];
@@ -278,9 +299,9 @@ async function connect(code){
   });
 }
 async function join(rejoin){
-  const code = $("code").value.replace(/[^a-z]/gi, "").toUpperCase();
+  const code = readRoomCode($("code").value);
   if (code !== qr) P.fp = "";   /* a typed code for a different room has no fingerprint to check */
-  if (code.length !== 4){ $("joinErr").hidden = false; $("joinErr").textContent = "The room code is 4 letters. It's on the big screen."; return; }
+  if (!code){ $("joinErr").hidden = false; $("joinErr").textContent = "The room code is 8 letters and numbers. It's on the big screen."; return; }
   if (!window.crypto || !crypto.subtle){ $("joinErr").hidden = false; $("joinErr").textContent = "This browser can't join privately. Try another browser."; return; }
   P.code = code; P.hk = ""; P.key = null; P.lastV = 0;
   await myKeys(code);
@@ -291,13 +312,13 @@ async function join(rejoin){
   P.heard = false;
   const hk = await hostKey();
   try { P.key = hk ? await MSC.key(P.kp.privateKey, hk) : null; } catch (_e){ P.key = null; }
-  if (!P.key){ show("vJoin"); $("joinErr").hidden = false; $("joinErr").textContent = "No table answered with code " + code + ". Check the letters on the big screen."; return; }
+  if (!P.key){ show("vJoin"); $("joinErr").hidden = false; $("joinErr").textContent = "No room with the code " + formatRoomCode(code) + ". Check the big screen."; return; }
   await send({ t: rejoin ? "hi" : "join", name });
   if (rejoin) await send({ t: "join", name });
-  setTimeout(() => { if (!P.heard){ show("vJoin"); $("joinErr").hidden = false; $("joinErr").textContent = "No table answered with code " + code + ". Check the letters on the big screen."; } }, 7000);
+  setTimeout(() => { if (!P.heard){ show("vJoin"); $("joinErr").hidden = false; $("joinErr").textContent = "No room with the code " + formatRoomCode(code) + ". Check the big screen."; } }, 7000);
 }
 $("bJoin").onclick = () => { sfx("click"); join(false); };
-$("code").addEventListener("input", (e) => { e.target.value = e.target.value.replace(/[^a-z]/gi, "").toUpperCase().slice(0, 4); });
+$("code").addEventListener("input", (e) => { e.target.value = typedCode(e.target.value); });
 [$("code"), $("name")].forEach(el => el.addEventListener("keydown", (e) => { if (e.key === "Enter") $("bJoin").click(); }));
 
 async function onMsg(p){
@@ -309,11 +330,12 @@ async function onMsg(p){
     P.hk = p.hk; if (P.hostWait){ const w = P.hostWait; P.hostWait = null; w(P.hk); }
     return;
   }
-  if (p.t === "closed" || ((p.t === "full" || p.t === "late") && p.to === P.pk)) hideTable();
+  if (p.t === "closed" || ((p.t === "full" || p.t === "late" || p.t === "expired") && p.to === P.pk)) hideTable();
   if (p.t === "closed"){ show("vWait"); $("waitMsg").textContent = "The table screen closed. Join again when it's back."; return; }
   if (!P.pk || p.to !== P.pk) return;
   P.heard = true;
   if (p.t === "full"){ show("vJoin"); $("joinErr").hidden = false; $("joinErr").textContent = "That table is full (4 players). Ask for the next game!"; return; }
+  if (p.t === "expired"){ show("vJoin"); $("joinErr").hidden = false; $("joinErr").textContent = "That room is closed now. Make a new room on the big screen."; return; }
   if (p.t === "late"){ show("vWait"); $("waitMsg").textContent = "This game has already started. You can join the next one when they press New players."; return; }
   if (p.t === "you" && P.key && p.box){
     const m = await MSC.open(P.key, p.box);
@@ -498,7 +520,7 @@ function cleanTable(m, v){
   if (pub.chosen && typeof pub.chosen === "object") Object.keys(pub.chosen).forEach(k => { const i = seatNum(k), c = pub.chosen[k]; if (i >= 0) chosen[i] = isCard(c) ? c : null; });
   const said = pub.said && typeof pub.said === "object" ? pub.said : {};
   return Object.assign({}, v, { log, pub: {
-    n: num(pub.n, 1e9), round: num(pub.round, 1e9), phase: PHASES.includes(pub.phase) ? pub.phase : v.phase, code: /^[A-Z]{4}$/.test(pub.code) ? pub.code : "",
+    n: num(pub.n, 1e9), round: num(pub.round, 1e9), phase: PHASES.includes(pub.phase) ? pub.phase : v.phase, code: readRoomCode(pub.code) || "",
     seats: (Array.isArray(pub.seats) ? pub.seats : []).slice(0, 4).map(s => ({ name: plain(s && s.name, 24) || "Player", bot: !!(s && s.bot), away: !!(s && s.away), count: num(s && s.count, 52), shuffled: !!(s && s.shuffled) })),
     pile: num(pub.pile, 52), turn: seatNum(pub.turn), first: seatNum(pub.first), winner: seatNum(pub.winner),
     statePhase: PHASES.includes(pub.statePhase) ? pub.statePhase : "",
@@ -527,10 +549,10 @@ document.addEventListener("visibilitychange", () => { if (!document.hidden && P.
 addEventListener("pagehide", () => { if (P.pk) post({ t: "bye", pk: P.pk }); });
 
 /* opened from the QR code: the room is in the link; if I sat at this table before, rejoin my seat */
-const qs = new URLSearchParams(location.search), qr = (qs.get("room") || "").replace(/[^a-z]/gi, "").toUpperCase().slice(0, 4);
+const qs = new URLSearchParams(location.search), qr = readRoomCode(qs.get("room")) || "";
 const qk = qs.get("k") || ""; if (/^[A-Za-z0-9_-]{16}$/.test(qk)) P.fp = qk;
 $("name").value = load("ms-name") || "";
-if (qr){ $("code").value = qr; if (load("ms-key-" + qr)) join(true); else $("name").focus(); }
+if (qr){ $("code").value = formatRoomCode(qr); if (load("ms-key-" + qr)) join(true); else $("name").focus(); }
 else $("code").focus();
 </script>
 </body>

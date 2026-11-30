@@ -33,7 +33,9 @@
   Players join on a phone, tablet or computer at /games/matching-suits-player.html?room=CODE (Supabase Realtime broadcast,
   channel "matchingsuits-CODE"), or add robots here.
     player -> table: join {pid, name} | hi {pid} | reveal {pid} | drop {pid, rank} | pass {pid} | bye {pid}
-    table -> player: host | seat {pid, seat, name} | full {pid} | late {pid} | you {pid, ...their view}
+    table -> player: host | seat {pid, seat, name} | full {pid} | late {pid} | expired {pid} | you {pid, ...their view}
+  Room safety (security review SEC-14): CODE is 8 letters and numbers made by crypto, new players can join for 3 hours
+  after the room is made (expired after that; seated devices keep playing), and a message over 1 KB is ignored.
 -->
 <style>
   :root{ --ink:#1E2226; --sun:#FFD23F; --cream:#FFFBF3; --plum:#7A4A86; --red:#D7263D; --slate:#2B3445; }
@@ -88,7 +90,7 @@
   .panel[hidden]{display:none}
   .lobby{right:24px;top:84px;width:310px;text-align:center}
   .lobby h3{margin:0 0 2px;font-family:"Baloo 2";font-size:21px}
-  .lobby .code{font-family:"Baloo 2";font-weight:800;font-size:48px;letter-spacing:.18em;color:var(--plum);line-height:1.05}
+  .lobby .code{font-family:"Baloo 2";font-weight:800;font-size:36px;letter-spacing:.08em;color:var(--plum);line-height:1.05;white-space:nowrap}
   .lobby .qr{width:156px;height:156px;margin:8px auto;border:3px solid var(--ink);border-radius:10px;padding:6px;background:#fff;display:grid;place-items:center;font-size:12px;font-weight:800;color:#556}
   .lobby .qr svg{width:100%;height:100%}
   .lobby p{margin:6px 0 0;font-size:13px;font-weight:700;color:#4b5563;line-height:1.4}
@@ -192,10 +194,10 @@
   /* phones (owner, 2026-11-27): the whole title fits, and the join panel is a compact card along the bottom, the code and
      its words beside the QR, so the table and its seats show above it; Chike's tip waits while it is up */
   @media (max-width: 760px){
-    .top{padding:10px 12px;gap:8px} .marq{font-size:19px;padding:0 10px;white-space:nowrap;border-width:2px} .pill{padding:4px 9px;font-size:12px;gap:5px} .pill b{font-size:15px}
+    .top{padding:10px 12px;gap:8px} .marq{font-size:19px;padding:0 10px;white-space:nowrap;border-width:2px} .pill{padding:4px 9px;font-size:12px;gap:5px} .pill b{font-size:15px;letter-spacing:.04em;white-space:nowrap}
     .lobby{left:10px;right:10px;top:auto;bottom:10px;width:auto;transform:none;padding:12px;display:grid;grid-template-columns:104px 1fr;column-gap:12px;row-gap:8px;text-align:left;align-items:center;max-height:calc(100% - 140px);overflow:auto}
     .lobby h3{grid-column:2;font-size:18px;margin:0}
-    .lobby .code{grid-column:2;font-size:32px;letter-spacing:.14em}
+    .lobby .code{grid-column:2;font-size:24px;letter-spacing:.05em}
     .lobby .qr{grid-column:1;grid-row:1 / span 3;width:104px;height:104px;margin:0;padding:4px;box-sizing:border-box}
     .lobby p{grid-column:2;margin:0;font-size:12px}
     .lobby #bHere,.lobby .here,.lobby .row{grid-column:1 / -1;margin:0}
@@ -220,12 +222,12 @@
   if (document.readyState === "complete") done(); else window.addEventListener("load", done);
   setTimeout(function(){ hide(); }, 9000); })();</script>
 <div class="ui">
-  <div class="top"><!-- no logo here: the site's bar above the game already shows it (owner, 2026-11-17) --><span class="marq" id="marq">Stack 'Em Up!</span><span class="sp"></span><span class="pill">Room <b id="roomTop">----</b></span><span id="soundSlot" class="live"></span></div>
+  <div class="top"><!-- no logo here: the site's bar above the game already shows it (owner, 2026-11-17) --><span class="marq" id="marq">Stack 'Em Up!</span><span class="sp"></span><span class="pill">Room <b id="roomTop">---- ----</b></span><span id="soundSlot" class="live"></span></div>
   <div class="banner" id="banner" hidden></div>
   <div class="feed" id="feedBox" hidden><h4>What just happened</h4><div id="feed"></div></div>
   <div class="panel lobby" id="lobby">
     <h3>Join the game</h3>
-    <div class="code" id="roomCode">----</div>
+    <div class="code" id="roomCode">---- ----</div>
     <div class="qr" id="qr">Getting a room ready</div>
     <p>Scan with a phone or tablet, or go to <b id="joinUrl">chikescreativespace.com/join</b> on another computer and type the code.</p>
     <button class="btn sun wide" id="bHere" type="button">+ Play on this screen</button>
@@ -382,8 +384,25 @@ function standings(s){
   return s.players.map((p, i) => ({ id: p.id, name: p.name, left: p.hand.length, i }))
     .sort((a, b) => (a.i === s.winner ? -1 : b.i === s.winner ? 1 : a.left - b.left || a.i - b.i));
 }
-const CODE_LETTERS = "ABCDEFGHJKLMNPQRSTUVWXYZ";
-function roomCode(rand){ let c = ""; for (let i = 0; i < 4; i++) c += CODE_LETTERS[Math.floor(rand() * CODE_LETTERS.length)]; return c; }
+/* BEGIN room-safety (security review SEC-14: longer codes, rooms that close, short messages) */
+const ROOM_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";   /* no I, O, 0 or 1, so nothing looks alike */
+const ROOM_CODE_LEN = 8;                                     /* 32^8 codes: 40 bits, made by crypto */
+const ROOM_MAX_MS = 3 * 60 * 60 * 1000;                      /* a room takes new players for 3 hours */
+const ROOM_MSG_MAX = 1024;                                   /* a message longer than this is ignored */
+function makeRoomCode(){
+  const b = crypto.getRandomValues(new Uint8Array(ROOM_CODE_LEN));
+  let c = ""; for (let i = 0; i < b.length; i++) c += ROOM_ALPHABET[b[i] & 31];
+  return c;
+}
+function readRoomCode(s){
+  const c = String(s == null ? "" : s).toUpperCase().replace(/[\s-]+/g, "");
+  return c.length === ROOM_CODE_LEN && /^[A-HJ-NP-Z2-9]+$/.test(c) ? c : null;
+}
+function formatRoomCode(c){ return c.slice(0, 4) + " " + c.slice(4); }
+function roomClosed(madeAt, now){ return !(madeAt > 0) || now - madeAt >= ROOM_MAX_MS; }
+function msgTooBig(p, max){ let n; try { n = JSON.stringify(p).length; } catch (e){ return true; } return !(n <= (max || ROOM_MSG_MAX)); }
+function clampNum(v, lo, hi, d){ v = Number(v); return Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : d; }
+/* END room-safety */
 function playerName(name, seat){ const n = String(name || "").replace(/\s+/g, " ").trim().slice(0, 16).trim(); return n || "Player " + (seat + 1); }   /* no name: Player 1, Player 2... (owner, 2026-11-17) */
 /* a face-down card turned by r shows the top of its logo toward (-sin r, -cos r). The screen's camera sits at the front
    (+z), so a card whose logo would point at the camera is turned half round instead: same spot on the felt, logo the
@@ -788,15 +807,16 @@ function joinUrl(){ return new URL("/games/matching-suits-player.html?room=" + G
 async function makeRoom(){
   if (!window.crypto || !crypto.subtle){ $("qr").textContent = "This browser can't make a private room. You can still play against the computer."; return false; }
   NET.kp = await MSC.pair(); NET.hk = await MSC.pub(NET.kp); NET.fp = await MSC.fp(NET.hk); NET.keys = {}; NET.lastN = {};
-  const rand = () => crypto.getRandomValues(new Uint32Array(1))[0] / 4294967296;
   for (let i = 0; i < 6; i++){
-    const code = roomCode(rand);
+    const code = makeRoomCode();
     try {
       const r = await openRoom(code);
       NET.ch = r.ch; send({ t: "host", hk: NET.hk });
       await wait(700);
       if (r.taken()){ try { await NET.sb.removeChannel(r.ch); } catch (_e) {} NET.ch = null; continue; }
-      G.code = code; $("roomCode").textContent = code; $("roomTop").textContent = code;
+      /* new players can join for 3 hours from now (security review SEC-14); anyone already seated keeps playing */
+      NET.madeAt = Date.now();
+      G.code = code; $("roomCode").textContent = formatRoomCode(code); $("roomTop").textContent = formatRoomCode(code);
       $("joinUrl").textContent = new URL("/join", document.baseURI).host + "/join";
       showQR();
       setInterval(() => send({ t: "host", hk: NET.hk }), 4000);
@@ -821,11 +841,12 @@ function seatOf(pk){ return G.seats.findIndex(s => s && s.pk === pk); }
 const PK_RE = /^[A-Za-z0-9+/]{86}[A-Za-z0-9+/=]{2}$/;
 function keyFor(pk){ return NET.keys[pk] || (NET.keys[pk] = MSC.key(NET.kp.privateKey, pk).catch(() => null)); }
 async function onMsg(p){
-  if (!p || typeof p.t !== "string") return;
+  /* a real message from a device is a few hundred letters; anything far bigger is ignored (security review SEC-14) */
+  if (!p || typeof p !== "object" || msgTooBig(p) || typeof p.t !== "string") return;
   if (p.t === "ping"){ if (NET.hk) send({ t: "host", hk: NET.hk }); return; }
   if (typeof p.pk !== "string" || !PK_RE.test(p.pk) || !NET.kp) return;
   if (p.t === "bye"){ const i = seatOf(p.pk); if (i >= 0){ G.seats[i].away = true; paintSeats(); } return; }
-  if (p.t !== "s" || !p.box) return;
+  if (p.t !== "s" || !p.box || typeof p.box.iv !== "string" || typeof p.box.d !== "string") return;
   const key = await keyFor(p.pk); if (!key) return;
   const m = await MSC.open(key, p.box);
   /* each message carries a number that only goes up, so an old one can't be sent again */
@@ -835,19 +856,22 @@ async function onMsg(p){
 }
 function onMove(pk, p){
   const i = seatOf(pk);
+  if (typeof p.name !== "string") p.name = ""; else p.name = p.name.slice(0, 40);   /* playerName trims it to 16 */
   if (p.t === "join" || p.t === "hi"){
-    if (i >= 0){ G.seats[i].away = false; if (p.t === "join" && typeof p.name === "string" && p.name && G.phase === "lobby"){ G.seats[i].name = playerName(p.name, i); } paintSeats(); tell(i); return; }
+    if (i >= 0){ G.seats[i].away = false; if (p.t === "join" && p.name && G.phase === "lobby"){ G.seats[i].name = playerName(p.name, i); } paintSeats(); tell(i); return; }
     if (p.t === "hi") return;
+    /* a room takes new players for 3 hours; a seated device that comes back still gets its seat (above) */
+    if (roomClosed(NET.madeAt, Date.now())){ send({ t: "expired", to: pk }); return; }
     if (G.phase !== "lobby"){ send({ t: "late", to: pk }); return; }
     const free = G.seats.length < 4 ? G.seats.length : -1;
     if (free < 0){ send({ t: "full", to: pk }); return; }
-    G.seats.push({ id: "p" + pk.slice(0, 10), pk, name: playerName(typeof p.name === "string" ? p.name : "", free), bot: false, out: 0 });
+    G.seats.push({ id: "p" + pk.slice(0, 10), pk, name: playerName(p.name, free), bot: false, out: 0 });
     sfx("pop", { volume: .6 });
     news(nm(free) + " joined.");
     lobbyChanged(); tell(free); return;
   }
   if (i < 0) return;
-  if (p.t === "reveal" && G.phase === "race") reveal(i, typeof p.card === "string" ? p.card : null);
+  if (p.t === "reveal" && G.phase === "race") reveal(i, typeof p.card === "string" && p.card.length <= 3 ? p.card : null);
   if (p.t === "newhand" && G.phase === "race" && !G.revealed[i]) redeal(i);
   if (p.t === "drop" && G.phase === "play" && RANKS.includes(p.rank)) act(i, { t: "drop", rank: p.rank });
   if (p.t === "pass" && G.phase === "play") act(i, { t: "pass" });
@@ -1333,7 +1357,7 @@ function viewGot(mine){
 /* opening partway through (or between games): build the table from the summary */
 function viewSync(pub, mine){
   G.round++; finishMoves(); VQ.synced = true; VQ.lastN = pub.n | 0; VQ.queue = Promise.resolve(); VQ.pending = 0;
-  G.code = pub.code || ""; $("roomTop").textContent = G.code;
+  G.code = readRoomCode(pub.code) || ""; $("roomTop").textContent = G.code ? formatRoomCode(G.code) : "";
   G.seats = (pub.seats || []).map((s, k) => ({ id: "s" + k, name: s.name, bot: s.bot, away: s.away, local: k === VQ.me }));
   G.phase = pub.phase; G.busy = false; G.redealing = {}; G.raceWinner = pub.raceWinner; G.viewFirst = -1;
   G.revealed = {}; (pub.revealed || []).forEach(k => { G.revealed[k] = true; }); G.chosen = Object.assign({}, pub.chosen || {});

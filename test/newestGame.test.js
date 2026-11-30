@@ -5,7 +5,7 @@ import { readFileSync, existsSync } from "node:fs";
 
 const html = readFileSync(new URL("../index.html", import.meta.url), "utf8");
 const sql = readFileSync(new URL("../supabase/doodle-dash-intro.sql", import.meta.url), "utf8");
-const INTRO = "Draw your own level, then run and jump through it. Share a six-character code to play in the same world as a friend.";
+const INTRO = "Draw your own level, then run and jump through it. Share an eight-character code to play in the same world as a friend.";
 
 describe("the Newest game section", () => {
   it("now introduces Creative Space Studio (Art Space and Sound Space) instead of a game", () => {

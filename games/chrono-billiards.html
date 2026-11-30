@@ -232,13 +232,13 @@ body{
 .dialog-btns .row{display:flex;gap:10px}
 .dialog-btns .row > *{flex:1}
 /* the Play a friend dialog */
-.code{margin:6px 0 8px;font-family:var(--arcade) !important;font-size:clamp(2.2rem,9vw,3rem);letter-spacing:.08em;background:#fff;border:3px solid var(--ink);border-radius:18px;padding:6px 12px;font-variant-numeric:tabular-nums;user-select:all;-webkit-user-select:all}
+.code{margin:6px 0 8px;font-family:var(--arcade) !important;font-size:clamp(1.6rem,7.5vw,2.6rem);letter-spacing:.06em;white-space:nowrap;background:#fff;border:3px solid var(--ink);border-radius:18px;padding:6px 12px;font-variant-numeric:tabular-nums;user-select:all;-webkit-user-select:all}
 .or-line{display:flex;align-items:center;gap:10px;color:var(--muted);font-weight:800;margin:14px 0 6px}
 .or-line::before,.or-line::after{content:"";flex:1;border-top:3px dashed rgba(30,34,38,.2)}
 .join{display:flex;flex-direction:column;gap:8px;text-align:left}
 .join label{font-weight:800}
 .join .row{display:flex;gap:10px}
-.join input{flex:1;min-width:0;font:inherit;font-family:var(--arcade);font-size:1.5rem;letter-spacing:.1em;text-align:center;padding:6px 10px;border:3px solid var(--ink);border-radius:14px;background:#fff;color:var(--ink);user-select:text;-webkit-user-select:text}
+.join input{flex:1;min-width:0;font:inherit;font-family:var(--arcade);font-size:clamp(1.1rem,5vw,1.5rem);letter-spacing:.06em;text-align:center;padding:6px 10px;border:3px solid var(--ink);border-radius:14px;background:#fff;color:var(--ink);user-select:text;-webkit-user-select:text}
 .join input:focus-visible{outline:3px solid var(--ink);outline-offset:2px;box-shadow:0 0 0 6px var(--sun)}
 /* moving through the menus with a game controller: the same two-tone focus ring the keyboard gets */
 body.pad-nav button:focus,body.pad-nav input:focus{outline:3px solid var(--ink) !important;outline-offset:2px !important;box-shadow:0 0 0 6px var(--sun) !important}
@@ -518,7 +518,7 @@ body.pad-nav button:focus,body.pad-nav input:focus{outline:3px solid var(--ink) 
         <form class="join" id="join-form" novalidate>
           <label for="join-code">Got a code from a friend? Type it here.</label>
           <div class="row">
-            <input id="join-code" type="text" inputmode="numeric" autocomplete="off" maxlength="7" placeholder="123 456" aria-describedby="room-msg">
+            <input id="join-code" type="text" inputmode="text" autocapitalize="characters" autocomplete="off" spellcheck="false" maxlength="9" placeholder="ABCD 2345" aria-describedby="room-msg">
             <button type="submit" class="ghost" id="join-btn">Join</button>
           </div>
         </form>
@@ -809,17 +809,39 @@ function trickStars(used, balls){ return used <= balls ? 3 : used <= balls + 2 ?
 
 /* ---------- two players: one table of 9 balls, take turns, most balls wins ---------- */
 const TWO_PLAYER_BALLS = 9;
-/* a room code is 6 digits that never starts with 0, shown as "482 913" */
-function makeCode(n){ return String(100000 + (Math.abs(Math.floor(n)) % 900000)); }
-function readCode(s){ const d = String(s || "").replace(/\s+/g, ""); return /^\d{6}$/.test(d) ? d : null; }
-function formatCode(c){ return c.slice(0, 3) + " " + c.slice(3); }
+/* a room code is 8 letters and numbers, shown as "ABCD 2345" */
+/* BEGIN room-safety (security review SEC-14: longer codes, rooms that close, short messages) */
+const ROOM_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";   /* no I, O, 0 or 1, so nothing looks alike */
+const ROOM_CODE_LEN = 8;                                     /* 32^8 codes: 40 bits, made by crypto */
+const ROOM_MAX_MS = 3 * 60 * 60 * 1000;                      /* a room takes new players for 3 hours */
+const ROOM_MSG_MAX = 1024;                                   /* a message longer than this is ignored */
+function makeRoomCode(){
+  const b = crypto.getRandomValues(new Uint8Array(ROOM_CODE_LEN));
+  let c = ""; for (let i = 0; i < b.length; i++) c += ROOM_ALPHABET[b[i] & 31];
+  return c;
+}
+function readRoomCode(s){
+  const c = String(s == null ? "" : s).toUpperCase().replace(/[\s-]+/g, "");
+  return c.length === ROOM_CODE_LEN && /^[A-HJ-NP-Z2-9]+$/.test(c) ? c : null;
+}
+function formatRoomCode(c){ return c.slice(0, 4) + " " + c.slice(4); }
+function roomClosed(madeAt, now){ return !(madeAt > 0) || now - madeAt >= ROOM_MAX_MS; }
+function msgTooBig(p, max){ let n; try { n = JSON.stringify(p).length; } catch (e){ return true; } return !(n <= (max || ROOM_MSG_MAX)); }
+function clampNum(v, lo, hi, d){ v = Number(v); return Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : d; }
+/* END room-safety */
+/* what a typed code box shows: only the code's letters and numbers, in capitals, a space after the first 4 */
+function typedRoomCode(s){
+  const c = String(s == null ? "" : s).toUpperCase().replace(/[^A-HJ-NP-Z2-9]/g, "").slice(0, ROOM_CODE_LEN);
+  return c.length > 4 ? c.slice(0, 4) + " " + c.slice(4) : c;
+}
 /* sink a ball and you shoot again; a miss, or the white ball falling in, passes the turn */
 function twoPlayerTurn(turn, pocketed, scratch){ return pocketed > 0 && !scratch ? turn : 1 - turn; }
 function winnerOf(sc){ return sc[0] > sc[1] ? 0 : sc[1] > sc[0] ? 1 : -1; }
 /* the table as whole numbers (hundredths of a millimeter), to send to the other screen */
 function packBalls(world){ return world.balls.map(b => [Math.round(b.x * 1e5), Math.round(b.z * 1e5), b.alive ? 1 : 0]); }
 function unpackBalls(world, arr){
-  arr.forEach((a, i) => { const b = world.balls[i]; if (!b) return; b.x = a[0] / 1e5; b.z = a[1] / 1e5; b.alive = !!a[2]; b.vx = 0; b.vz = 0; });
+  /* only well-formed balls on the table are taken: a broken message can't throw a ball off into nowhere */
+  arr.forEach((a, i) => { const b = world.balls[i]; if (!b || !Array.isArray(a)) return; b.x = clampNum(a[0], -TABLE.L * 1e5, TABLE.L * 1e5, b.x * 1e5) / 1e5; b.z = clampNum(a[1], -TABLE.L * 1e5, TABLE.L * 1e5, b.z * 1e5) / 1e5; b.alive = !!a[2]; b.vx = 0; b.vz = 0; });
 }
 
 /* ---------- a game controller: the stick points the shot, the right trigger (or holding A) sets the speed ---------- */
@@ -1676,7 +1698,9 @@ function renderScene(v, world, o){
   }
 
   /* ============================================================
-     PLAY A FRIEND: a 6-digit room code, two players per room.
+     PLAY A FRIEND: an 8-character room code, two players per room.
+     A room takes a friend for 3 hours after it was made ("closed" says so);
+     every message longer than ROOM_MSG_MAX, or not shaped like ours, is ignored.
      Rooms are live only (Supabase Realtime broadcast, as in Maze Quest and
      Pathbuilder): no accounts, no names, no chat, nothing saved.
      Both screens hold the same table. A shot is sent as its angle and speed,
@@ -1696,7 +1720,7 @@ function renderScene(v, world, o){
   const SB_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6IndkY3RrZmh3eWd3d3VsaXB3bnlzIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODgwMTUzNjUsImV4cCI6MjEwMzU5MTM2NX0.5KraVohURHNDx-n0mb6o3egJPf1KkpecBSz8fMRlQcI";
   const PRES_TTL = 12000;    /* a friend not heard from for 12 seconds has gone */
   const sleep = (ms) => new Promise(r => setTimeout(r, ms));
-  const MP = { sb:null, ch:null, id:Array.from(crypto.getRandomValues(new Uint32Array(2))).join("-"), code:"", host:false, pres:{}, hb:0, aimAt:0, aimT:0, syncWait:null, full:false };
+  const MP = { sb:null, ch:null, id:Array.from(crypto.getRandomValues(new Uint32Array(2))).join("-"), code:"", host:false, madeAt:0, pres:{}, hb:0, aimAt:0, aimT:0, syncWait:null, full:false, closed:false };
 
   function sbLoad(){ return window.supabase ? Promise.resolve() : new Promise((ok, no) => { const s = document.createElement("script"); s.src = "../assets/vendor/supabase.js"; s.onload = ok; s.onerror = () => no(new Error("load")); document.head.appendChild(s); }); }
   async function sbClient(){
@@ -1727,43 +1751,49 @@ function renderScene(v, world, o){
   async function dropChannel(ch){ try { if (MP.sb && ch) await MP.sb.removeChannel(ch); } catch (e){} }
   async function makeRoom(){
     for (let i = 0; i < 8; i++){
-      const code = makeCode(crypto.getRandomValues(new Uint32Array(1))[0]);
+      const code = makeRoomCode();
       const ch = await openChannel(code);
-      MP.ch = ch; MP.pres = {}; MP.full = false;
+      MP.ch = ch; MP.pres = {}; MP.full = false; MP.closed = false;
       mpSend({ t:"who" }); await sleep(900);
-      if (others().length || MP.full){ mpSend({ t:"bye" }); MP.ch = null; await dropChannel(ch); continue; }   /* someone already has this code: pick another */
-      MP.code = code; MP.host = true; hello(); startBeat();
+      if (others().length || MP.full || MP.closed){ mpSend({ t:"bye" }); MP.ch = null; await dropChannel(ch); continue; }   /* someone already has this code: pick another */
+      MP.code = code; MP.host = true; MP.madeAt = Date.now(); hello(); startBeat();
       return code;
     }
     throw new Error("busy");
   }
   async function joinRoom(code){
     const ch = await openChannel(code);
-    MP.ch = ch; MP.code = code; MP.host = false; MP.pres = {}; MP.full = false;
+    MP.ch = ch; MP.code = code; MP.host = false; MP.madeAt = 0; MP.pres = {}; MP.full = false; MP.closed = false;
     mpSend({ t:"who" });
-    for (let k = 0; k < 6 && !others().length && !MP.full; k++) await sleep(500);
+    for (let k = 0; k < 6 && !others().length && !MP.full && !MP.closed; k++) await sleep(500);
     if (MP.full){ await leaveRoom(); throw new Error("full"); }
+    if (MP.closed){ await leaveRoom(); throw new Error("closed"); }
     if (!others().length){ await leaveRoom(); throw new Error("empty"); }
     hello(); startBeat();
     const got = new Promise((ok, no) => { MP.syncWait = ok; setTimeout(() => no(new Error("nosync")), 9000); });
     mpSend({ t:"need" });
-    try { await got; } catch (e){ await leaveRoom(); throw e; }
+    try { await got; } catch (e){ await leaveRoom(); throw MP.closed ? new Error("closed") : e; }
   }
   async function leaveRoom(){
     const ch = MP.ch;
     if (ch) mpSend({ t:"bye" });
     clearInterval(MP.hb); clearTimeout(MP.aimT);
-    MP.pres = {}; MP.ch = null; MP.code = ""; MP.host = false; MP.syncWait = null;
+    MP.pres = {}; MP.ch = null; MP.code = ""; MP.host = false; MP.madeAt = 0; MP.syncWait = null;
     await dropChannel(ch);
   }
   window.addEventListener("pagehide", () => { if (MP.ch) mpSend({ t:"bye" }); });
 
   function onMsg(p){
-    if (!p || typeof p !== "object" || p.i === MP.id) return;
+    /* a message that is too long, or not shaped like ours, is ignored (security review SEC-14) */
+    if (!p || typeof p !== "object" || msgTooBig(p)) return;
+    if (typeof p.i !== "string" || !/^\d{1,10}-\d{1,10}$/.test(p.i) || typeof p.t !== "string" || p.i === MP.id) return;
     const known = !!MP.pres[p.i] && performance.now() - MP.pres[p.i].seen < PRES_TTL;
     if (p.t === "full"){ if (p.to === MP.id) MP.full = true; return; }
+    if (p.t === "closed"){ if (p.to === MP.id) MP.closed = true; return; }
     if (!known){
       if (p.t !== "who" && p.t !== "hi") return;
+      /* the room stops taking new players 3 hours after it was made; whoever is already playing stays */
+      if (MP.host && roomClosed(MP.madeAt, Date.now())){ mpSend({ t:"closed", to:p.i }); return; }
       /* a third player: the room already has two, so say so and keep them out */
       if (others().length >= 1){ if (p.t === "who"){ hello(); mpSend({ t:"full", to:p.i }); } return; }
       MP.pres[p.i] = { seen:performance.now() };
@@ -1793,7 +1823,7 @@ function renderScene(v, world, o){
   }
   function setupDuo(p, seat){
     st.mode = "duo";
-    st.duo = { g:p.g | 0, n:0, seat, grade:GRADES[p.gr] ? p.gr : "K", hints:!!p.h, seed:(p.sd >>> 0) || 1,
+    st.duo = { g:p.g | 0, n:0, seat, grade:GRADE_ORDER.includes(p.gr) ? p.gr : "K", hints:!!p.h, seed:(p.sd >>> 0) || 1,
       sc:[[], []], turn:p.tu ? 1 : 0, over:false, remote:{ on:false, deg:0, level:0 }, remotePred:null, pending:null };
     st.world = makeWorld(st.duo.grade, TWO_PLAYER_BALLS, st.duo.seed);
     st.sinking = []; st.aim.on = false; st.pred = null; st.strike = null; st.paused = false; st.dragging = false;
@@ -1815,7 +1845,7 @@ function renderScene(v, world, o){
   }
   /* take the table from the other screen; the turn only changes hands if it really changed */
   function applySync(p, fresh){
-    const d = st.duo, clean = (a) => Array.isArray(a) ? a.map(n => n | 0).filter(n => n > 0 && n <= TWO_PLAYER_BALLS) : [];
+    const d = st.duo, clean = (a) => Array.isArray(a) ? a.slice(0, TWO_PLAYER_BALLS).map(n => n | 0).filter(n => n > 0 && n <= TWO_PLAYER_BALLS) : [];
     if (Array.isArray(p.b) && p.b.length === st.world.balls.length) unpackBalls(st.world, p.b);
     const turn = p.tu ? 1 : 0, over = !!p.ov, changed = fresh || turn !== d.turn || over !== d.over || (p.n | 0) !== d.n;
     d.n = p.n | 0; d.sc = [clean(p.sc && p.sc[0]), clean(p.sc && p.sc[1])]; d.turn = turn; d.over = over; d.pending = null;
@@ -1918,7 +1948,7 @@ function renderScene(v, world, o){
     $("make-room").disabled = true; $("join-btn").disabled = true; roomMsg("Making a room...", true);
     try {
       const code = await makeRoom();
-      $("room-code").textContent = formatCode(code);
+      $("room-code").textContent = formatRoomCode(code);
       $("room-code").setAttribute("aria-label", "Room code " + code.split("").join(" "));
       $("room-pick").hidden = true; $("room-wait").hidden = false; roomMsg("", false);
       S("start");
@@ -1928,17 +1958,16 @@ function renderScene(v, world, o){
     }
   });
   $("join-code").addEventListener("input", (e) => {
-    const d = e.target.value.replace(/\D/g, "").slice(0, 6);
-    e.target.value = d.length > 3 ? d.slice(0, 3) + " " + d.slice(3) : d;
+    e.target.value = typedRoomCode(e.target.value);
   });
   $("join-form").addEventListener("submit", async (e) => {
     e.preventDefault();
-    const code = readCode($("join-code").value);
-    if (!code){ roomMsg("Type the 6 numbers from your friend.", false); $("join-code").focus(); return; }
-    $("join-btn").disabled = true; $("make-room").disabled = true; roomMsg("Joining room " + formatCode(code) + "...", true);
+    const code = readRoomCode($("join-code").value);
+    if (!code){ roomMsg("Type the 8 letters and numbers from your friend.", false); $("join-code").focus(); return; }
+    $("join-btn").disabled = true; $("make-room").disabled = true; roomMsg("Joining room " + formatRoomCode(code) + "...", true);
     try { await joinRoom(code); }
     catch (err){
-      roomMsg(err.message === "full" ? "That room already has two players." : err.message === "empty" ? "No room with that code. Check the numbers with your friend." : NET_ERR, false);
+      roomMsg(err.message === "full" ? "That room already has two players." : err.message === "closed" ? "That room is closed now. Ask your friend to make a new room." : err.message === "empty" ? "No room with that code. Check the letters and numbers with your friend." : NET_ERR, false);
       $("join-btn").disabled = false; $("make-room").disabled = false;
     }
   });

@@ -8,7 +8,7 @@ import { readFileSync, existsSync } from "node:fs";
 const page = readFileSync(new URL("../games/chrono-billiards.html", import.meta.url), "utf8");
 const block = page.split("/* BEGIN pure */")[1].split("/* END pure */")[0];
 const R = new Function(
-  block + "; return { TABLE, PHYS, GRADES, GRADE_ORDER, MODES, MAX_LEVEL, CUE_SPOT, makeRng, norm360, degOf, dirOf, railAngle, levelFromDistance, speedOf, stopDistance, speedAfter, pocketsFor, wallOpen, rackBalls, makeWorld, shoot, stepWorld, isMoving, predictShot, bankDeg, pocketPoints, nextCombo, rackSize, trickShots, trickStars, respotCue, TWO_PLAYER_BALLS, makeCode, readCode, formatCode, twoPlayerTurn, winnerOf, packBalls, unpackBalls };"
+  block + "; return { TABLE, PHYS, GRADES, GRADE_ORDER, MODES, MAX_LEVEL, CUE_SPOT, makeRng, norm360, degOf, dirOf, railAngle, levelFromDistance, speedOf, stopDistance, speedAfter, pocketsFor, wallOpen, rackBalls, makeWorld, shoot, stepWorld, isMoving, predictShot, bankDeg, pocketPoints, nextCombo, rackSize, trickShots, trickStars, respotCue, TWO_PLAYER_BALLS, makeRoomCode, readRoomCode, formatRoomCode, typedRoomCode, roomClosed, msgTooBig, ROOM_MSG_MAX, ROOM_MAX_MS, twoPlayerTurn, winnerOf, packBalls, unpackBalls };"
 )();
 
 /* a table with just the balls we place, for exact shots */
@@ -219,14 +219,34 @@ describe("scoring", () => {
 });
 
 describe("two players", () => {
-  it("make 6-digit room codes that never start with 0, and read a typed code with or without spaces", () => {
-    for (const n of [0, 1, 99999, 123456, 899999, 900000, 4294967295]) expect(R.makeCode(n)).toMatch(/^[1-9]\d{5}$/);
-    expect(R.readCode(" 482 913 ")).toBe("482913");
-    expect(R.readCode("482913")).toBe("482913");
-    expect(R.readCode("48291")).toBe(null);
-    expect(R.readCode("4829135")).toBe(null);
-    expect(R.readCode("48a913")).toBe(null);
-    expect(R.formatCode("482913")).toBe("482 913");
+  it("make 8-character room codes from crypto (no I, O, 0 or 1), and read a typed code with or without spaces, in any case", () => {
+    const seen = new Set();
+    for (let k = 0; k < 200; k++){ const c = R.makeRoomCode(); expect(c).toMatch(/^[A-HJ-NP-Z2-9]{8}$/); seen.add(c); }
+    expect(seen.size).toBe(200);
+    expect(R.readRoomCode(" abcd 2345 ")).toBe("ABCD2345");
+    expect(R.readRoomCode("ABCD2345")).toBe("ABCD2345");
+    expect(R.readRoomCode("ABCD234")).toBe(null);
+    expect(R.readRoomCode("ABCD23456")).toBe(null);
+    expect(R.readRoomCode("ABCD0345")).toBe(null);
+    expect(R.readRoomCode("482913")).toBe(null);
+    expect(R.formatRoomCode("ABCD2345")).toBe("ABCD 2345");
+    expect(R.typedRoomCode("abcd2")).toBe("ABCD 2");
+    expect(R.typedRoomCode("ab-c!o1d23456789")).toBe("ABCD 2345");
+  });
+  it("a room takes a new friend for 3 hours, and a message longer than the limit is ignored", () => {
+    expect(R.roomClosed(1000, 1000 + R.ROOM_MAX_MS - 1)).toBe(false);
+    expect(R.roomClosed(1000, 1000 + R.ROOM_MAX_MS)).toBe(true);
+    expect(R.roomClosed(0, 5)).toBe(true);
+    const world = R.makeWorld("5", R.TWO_PLAYER_BALLS, 7);
+    const sync = { t:"sync", g:99, n:999, gr:"5", h:1, sd:4294967295, b:R.packBalls(world), sc:[[1,2,3,4,5],[6,7,8,9]], tu:1, ov:0, i:"4294967295-4294967295" };
+    expect(R.msgTooBig(sync)).toBe(false);
+    expect(JSON.stringify(sync).length).toBeLessThan(R.ROOM_MSG_MAX / 2);
+    expect(R.msgTooBig({ t:"sync", b:"x".repeat(R.ROOM_MSG_MAX) })).toBe(true);
+  });
+  it("keeps a broken ball list on the table", () => {
+    const world = R.makeWorld("K", R.TWO_PLAYER_BALLS, 3);
+    R.unpackBalls(world, world.balls.map(() => ["x", 1e12, 1]));
+    for (const b of world.balls){ expect(Number.isFinite(b.x)).toBe(true); expect(Math.abs(b.z)).toBeLessThanOrEqual(R.TABLE.L); }
   });
   it("keep the turn after sinking a ball, and pass it on a miss or when the white ball falls in", () => {
     expect(R.twoPlayerTurn(0, 1, false)).toBe(0);
@@ -288,7 +308,7 @@ describe("its place on the Play page", () => {
   it("tells families it can be played with a friend online, and about the Hints switch", () => {
     const row = JSON.parse(sql.split("$j$")[1]);
     expect(row.players).toBe("1, or 2 online (share a code)");
-    expect(row.rules.join(" ")).toContain("6-digit code");
+    expect(row.rules.join(" ")).toContain("room code (8 letters and numbers)");
     expect(row.rules.join(" ")).toContain("Turn Hints off");
     expect(index).toContain('players:"1, or 2 online (share a code)"');
   });
@@ -311,9 +331,13 @@ describe("the page", () => {
     expect(page).toContain('id="hints-btn"');
     expect(page).toContain("if (hints && o.aim && o.aim.on) drawGuide(");
   });
-  it("lets a friend join with a 6-digit code, and asks for nothing else: no names, no chat", () => {
+  it("lets a friend join with an 8-character code, and asks for nothing else: no names, no chat", () => {
     expect(page).toContain('data-mode="duo"');
-    expect(page).toMatch(/<input[^>]*id="join-code"[^>]*inputmode="numeric"/);
+    expect(page).toMatch(/<input[^>]*id="join-code"[^>]*inputmode="text"[^>]*autocapitalize="characters"[^>]*maxlength="9"[^>]*placeholder="ABCD 2345"/);
+    expect(page).toContain('if (MP.host && roomClosed(MP.madeAt, Date.now())){ mpSend({ t:"closed", to:p.i }); return; }');
+    expect(page).toContain('throw MP.closed ? new Error("closed") : e;');
+    expect(page).toContain("That room is closed now. Ask your friend to make a new room.");
+    expect(page).toContain("msgTooBig(p)) return;");
     expect((page.match(/<input\b/g) || []).length).toBe(1);
     expect(page).not.toMatch(/<textarea/);
     expect(page).toContain("'chronobilliards-room-' + code");

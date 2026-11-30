@@ -61,22 +61,35 @@ describe("the seeded maze", () => {
 });
 
 describe("room codes", () => {
-  it("always make six letters and numbers, with at least one of each", () => {
-    for (let i = 0; i < 4000; i++) {
-      const c = R.genCode((i * 2654435761) >>> 0);
-      expect(c).toMatch(/^[A-HJ-NP-Z2-9]{6}$/);   // no I, O, 0 or 1: they look alike
-      expect(c).toMatch(/[A-Z]/);
-      expect(c).toMatch(/[2-9]/);
+  it("always make eight letters and numbers from crypto, never I, O, 0 or 1", () => {
+    const seen = new Set();
+    for (let i = 0; i < 2000; i++) {
+      const c = R.genCode();
+      expect(c).toMatch(/^[A-HJ-NP-Z2-9]{8}$/);   // no I, O, 0 or 1: they look alike
+      seen.add(c);
     }
+    expect(seen.size).toBe(2000);
+    expect(page).toContain("crypto.getRandomValues(new Uint8Array(ROOM_CODE_LEN))");
   });
   it("clean up what a player types and reject anything else", () => {
-    expect(R.cleanCode("abc 234")).toBe("ABC234");
-    expect(R.cleanCode("a-b-c-2-3-4")).toBe("ABC234");
-    expect(R.cleanCode("ABC23")).toBe("");
-    expect(R.cleanCode("ABC2345")).toBe("");
-    expect(R.cleanCode("ABCO12")).toBe("");
+    expect(R.cleanCode("abcd 2345")).toBe("ABCD2345");
+    expect(R.cleanCode("a-b-c-d-2-3-4-5")).toBe("ABCD2345");
+    expect(R.cleanCode("ABCD234")).toBe("");
+    expect(R.cleanCode("ABCD23456")).toBe("");
+    expect(R.cleanCode("ABCO1234")).toBe("");
+    expect(R.cleanCode("ABC234")).toBe("");   // an old 6-character code no longer reads
     expect(R.cleanCode(null)).toBe("");
-    expect(R.fmtCode("ABC234")).toBe("ABC 234");
+    expect(R.fmtCode("ABCD2345")).toBe("ABCD 2345");
+  });
+  it("shuts the door on new players 3 hours after the room was made, and tells them so", () => {
+    expect(page).toContain("MP.madeAt = Date.now()");
+    expect(page).toContain("roomClosed(MP.madeAt, Date.now())");
+    expect(page).toContain("mpSend({ t: 'closed', to: p.i })");
+    expect(page).toContain("That room is closed now. Ask your friend to make a new room.");
+  });
+  it("ignores a message that is too long before reading any of it", () => {
+    expect(page).toMatch(/function cleanMsg\(p\) \{\s+if \(!p \|\| typeof p !== 'object' \|\| Array\.isArray\(p\) \|\| msgTooBig\(p\)\) return null;/);
+    expect(page).toMatch(/function onMsg\(p\) \{\s+p = cleanMsg\(p\);/);
   });
 });
 

@@ -9,8 +9,8 @@ import { readFileSync, existsSync } from "node:fs";
 const game = readFileSync(new URL("../supabase/private-games/remote-lunar-salvage.html", import.meta.url), "utf8");
 const remote = readFileSync(new URL("../games/lunar-salvage-remote.html", import.meta.url), "utf8");
 const pure = (src) => src.split("/* BEGIN pure */")[1].split("/* END pure */")[0];
-const S = new Function(pure(game) + "; return { MOON_G, EARTH_G, LIFT_KG, SCRAP_TOTAL, ARM, ROVER, TRENCH, BRIDGE, WORLD, ROT_STEP, SNAP, MATERIALS, PART_TYPES, TARGET_ACCEPTS, NOTES, STEPS, angDiff, angDiffMod, earthFeelKg, fallTime, formatTime, magnetCheck, clawCheck, scanChips, bestTool, groundHeight, overTrench, onBridgeDeck, canDriveTo, driveStep, armLocal, toWorld, minPitchFor, fitCheck, currentStep, makeCode, readCode, aimArm, boxTopAt, circleTopAt, footprintPts, ROVER_SOLIDS, LASER, raySphere, CONTEST, contestPoints, contestWinner, inBase, pickBonus, WORLDS, worldById, stepIndex, SAVE_NAME, defaultSave, mergeSave, combineSaves, gradeBand, NOTE_DOODLES, SCAN, scanRange, SCANNABLE, DRILL, drillStep, drillFind, toolsFor, MISSIONS, SAT_STEPS, BOARD_STEPS, FLIGHT, flightPhase, BRIEFS, QUIZ_BANKS, QUIZ_PICS, starsForWorld, setTerrain, HEAT, heatStep, heaterTakes, nextWorldId, HOSE, hoseArc, waterStep, WIND, gustAt, childPlayGrade, playGrade };")();
-const T = new Function(pure(remote) + "; return { wrapDeg, shapeAxis, learnLR, learnFB, tiltAxes, readCode };")();
+const S = new Function(pure(game) + "; return { MOON_G, EARTH_G, LIFT_KG, SCRAP_TOTAL, ARM, ROVER, TRENCH, BRIDGE, WORLD, ROT_STEP, SNAP, MATERIALS, PART_TYPES, TARGET_ACCEPTS, NOTES, STEPS, angDiff, angDiffMod, earthFeelKg, fallTime, formatTime, magnetCheck, clawCheck, scanChips, bestTool, groundHeight, overTrench, onBridgeDeck, canDriveTo, driveStep, armLocal, toWorld, minPitchFor, fitCheck, currentStep, makeRoomCode, readRoomCode, formatRoomCode, roomClosed, msgTooBig, ROOM_MSG_MAX, ROOM_MAX_MS, aimArm, boxTopAt, circleTopAt, footprintPts, ROVER_SOLIDS, LASER, raySphere, CONTEST, contestPoints, contestWinner, inBase, pickBonus, WORLDS, worldById, stepIndex, SAVE_NAME, defaultSave, mergeSave, combineSaves, gradeBand, NOTE_DOODLES, SCAN, scanRange, SCANNABLE, DRILL, drillStep, drillFind, toolsFor, MISSIONS, SAT_STEPS, BOARD_STEPS, FLIGHT, flightPhase, BRIEFS, QUIZ_BANKS, QUIZ_PICS, starsForWorld, setTerrain, HEAT, heatStep, heaterTakes, nextWorldId, HOSE, hoseArc, waterStep, WIND, gustAt, childPlayGrade, playGrade };")();
+const T = new Function(pure(remote) + "; return { wrapDeg, shapeAxis, learnLR, learnFB, tiltAxes, readRoomCode, typedCode, makeRoomCode };")();
 
 describe("the science is real", () => {
   it("uses the real gravity of the Moon and Earth", () => {
@@ -194,11 +194,34 @@ describe("the mission", () => {
 });
 
 describe("the phone remote", () => {
-  it("room codes are six digits with no leading zero, read the same on both sides", () => {
-    for (const n of [0, 1, 899999, 123456789]) expect(S.makeCode(n)).toMatch(/^[1-9]\d{5}$/);
-    expect(S.readCode("58 83 44")).toBe("588344");
-    expect(S.readCode("012345")).toBe(null);
-    expect(T.readCode("588344")).toBe("588344");
+  it("room codes are 8 letters and numbers from crypto (no I, O, 0 or 1), read the same on both sides", () => {
+    for (let i = 0; i < 50; i++) expect(S.makeRoomCode()).toMatch(/^[A-HJ-NP-Z2-9]{8}$/);
+    expect(T.makeRoomCode()).toMatch(/^[A-HJ-NP-Z2-9]{8}$/);
+    expect(S.readRoomCode("abcd 2345")).toBe("ABCD2345");
+    expect(S.formatRoomCode("ABCD2345")).toBe("ABCD 2345");
+    expect(S.readRoomCode("588344")).toBe(null);
+    expect(S.readRoomCode("ABCD 0345")).toBe(null);
+    expect(T.readRoomCode("ABCD2345")).toBe("ABCD2345");
+    expect(T.typedCode("abcd2345x")).toBe("ABCD 2345");
+    expect(T.typedCode("ab-i0o1c")).toBe("ABC");
+    expect(game).toContain("const code = makeRoomCode();");
+    expect(remote).toMatch(/<input[^>]*id="code"[^>]*maxlength="9"[^>]*placeholder="ABCD 2345"/);
+    expect(remote).not.toContain('inputmode="numeric"');
+  });
+  it("a room takes new phones for 3 hours, and a phone already driving keeps going", () => {
+    const now = Date.now();
+    expect(S.roomClosed(now - 1000, now)).toBe(false);
+    expect(S.roomClosed(now - S.ROOM_MAX_MS, now)).toBe(true);
+    expect(game).toContain('if (!RM.known[p.i] && cTeamOf(p.i) === null && RM.phoneId !== p.i && roomClosed(RM.madeAt, Date.now())){');
+    expect(game).toContain('rmSend({ t: "closed", to: p.i });');
+    expect(remote).toContain('"That room is closed now. Make a new room on the big screen."');
+  });
+  it("ignores long messages from a phone (the real ones are about 150 characters)", () => {
+    expect(S.ROOM_MSG_MAX).toBe(512);
+    const real = { t: "in", lr: -0.123, jx: -0.123, jy: -0.123, go: 1, bk: 1, mag: 1, fire: 1, r: 0.5, i: "4294967295-4294967295" };
+    expect(S.msgTooBig(real)).toBe(false);
+    expect(S.msgTooBig({ t: "b", b: "x".repeat(600) })).toBe(true);
+    expect(game).toContain("!RM.ch || msgTooBig(p) ||");
   });
   it("both pages use the same room channel", () => {
     expect(game).toContain('"lunarsalvage-remote-" + code');

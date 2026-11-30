@@ -228,6 +228,30 @@ describe("the game page", () => {
     expect(html).toContain("Number.isInteger(col) || col < 0 || col >= COLS");
     expect(html).toContain("m.i === NET.id");
     expect(html).toContain('"g4-room-"');
-    expect(html).toMatch(/\\d\{6\}/);
+    expect(html).toContain('msgTooBig(m) || typeof m.i !== "string" || !/^[0-9a-f]{16}$/.test(m.i)');
+  });
+
+  it("uses an 8-character match code from crypto, closes a waiting code after 3 hours, and ignores long messages (SEC-14)", () => {
+    const block = html.slice(html.indexOf("/* BEGIN room-safety"), html.indexOf("/* END room-safety */"));
+    const typed = html.slice(html.indexOf("function typedRoomCode("), html.indexOf("\n}\n", html.indexOf("function typedRoomCode(")) + 3);
+    const R = new Function(block + typed + "; return { makeRoomCode, readRoomCode, formatRoomCode, roomClosed, msgTooBig, typedRoomCode, ROOM_MAX_MS, ROOM_MSG_MAX };")();
+    for (let k = 0; k < 50; k++) expect(R.makeRoomCode()).toMatch(/^[A-HJ-NP-Z2-9]{8}$/);
+    expect(R.readRoomCode("abcd 2345")).toBe("ABCD2345");
+    expect(R.readRoomCode("123456")).toBe(null);
+    expect(R.typedRoomCode("abc-d23 4 5 6")).toBe("ABCD 2345");
+    expect(R.roomClosed(1, 1 + R.ROOM_MAX_MS)).toBe(true);
+    expect(R.roomClosed(1, R.ROOM_MAX_MS)).toBe(false);
+    /* the biggest real message: the whole board as moves */
+    const state = { t: "state", round: 999, moves: Array(42).fill(6), scores: [99, 99], i: "0123456789abcdef" };
+    expect(R.msgTooBig(state)).toBe(false);
+    expect(R.msgTooBig({ t: "move", col: 1, n: 1, pad: "x".repeat(R.ROOM_MSG_MAX) })).toBe(true);
+    /* the screens */
+    expect(html).toMatch(/<input class="field" id="oCode" type="text" inputmode="text" autocapitalize="characters"[^>]*maxlength="9" placeholder="ABCD 2345">/);
+    expect(html).toContain("const code = makeRoomCode();");
+    expect(html).toContain('$("codeShow").textContent = formatRoomCode(code);');
+    expect(html).toContain("const code = readRoomCode($(\"oCode\").value);");
+    expect(html).toContain('late ? { t: "closed", to: m.i }');
+    expect(html).toContain("That room is closed now. Ask your friend to make a new room.");
+    expect(html).not.toMatch(/6-digit|6 digits/);
   });
 });

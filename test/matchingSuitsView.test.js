@@ -19,7 +19,7 @@ describe("the phone's copy of the table", () => {
   });
   it("can't open a room or start a game: the room code and the lobby buttons are left out", () => {
     expect((table.match(/\/\*HOST-ONLY-START\*\//g) || []).length).toBe((table.match(/\/\*HOST-ONLY-END\*\//g) || []).length);
-    for (const s of ["function makeRoom", "function openRoom", "function showQR", "function joinUrl", '$("bStart").onclick', '$("bBot").onclick', '$("bHere").onclick', '$("bAgain").onclick', '$("bNewRoom").onclick', "HOST-ONLY-START"])
+    for (const s of ["function makeRoom()", "function openRoom", "function showQR", "function joinUrl", '$("bStart").onclick', '$("bBot").onclick', '$("bHere").onclick', '$("bAgain").onclick', '$("bNewRoom").onclick', "HOST-ONLY-START"])
       expect(view.includes(s), s).toBe(false);
   });
   it("computer players only move on the table screen; on a phone their moves come from the log", () => {
@@ -55,7 +55,7 @@ describe("the phone page", () => {
   it("passes the table frame only well-formed data (security review: a typed code can't check the table's key)", () => {
     expect(player).toContain("const v = cleanView(m); if (v){ paint(v); toTable(cleanTable(m, v)); }");
     const fn = player.split("function cleanTable(m, v){")[1].split("\n}\n")[0];
-    for (const s of ["isCard", "isRank", "seatNum", "plain(", "asText", "/^[A-Z]{4}$/", "/^[a-z-]{1,20}$/"]) expect(fn, s).toContain(s);
+    for (const s of ["isCard", "isRank", "seatNum", "plain(", "asText", "readRoomCode(pub.code)", "/^[a-z-]{1,20}$/"]) expect(fn, s).toContain(s);
     expect(table).toContain("G.feed = (pub.feed || []).slice(0, 3).map(t => esc(t));");   // plain text, escaped before it is drawn
   });
   it("keeps the simple card view one tap away (Cards only, Show the table)", () => {

@@ -5,7 +5,7 @@ import { readFileSync, existsSync } from "node:fs";
 
 const game = readFileSync(new URL("../supabase/private-games/matching-suits.html", import.meta.url), "utf8").replace(/\r\n/g, "\n");
 const pure = game.split("/* BEGIN pure */")[1].split("/* END pure */")[0];
-const M = new Function(pure + "; return { RANKS, rankOf, suitOf, rankValue, newDeck, shuffle, seeded, deal, firstPlayer, placeHearts, startGame, legalRanks, onTable, startsNew, canPass, canShuffle, reshuffle, drop, pass, botMove, standings, roomCode, playerName };")();
+const M = new Function(pure + "; return { RANKS, rankOf, suitOf, rankValue, newDeck, shuffle, seeded, deal, firstPlayer, placeHearts, startGame, legalRanks, onTable, startsNew, canPass, canShuffle, reshuffle, drop, pass, botMove, standings, makeRoomCode, readRoomCode, formatRoomCode, roomClosed, msgTooBig, ROOM_MSG_MAX, playerName };")();
 
 /* a game with chosen hands, for exact checks */
 function fixed(hands, pile){
@@ -326,8 +326,34 @@ describe("computer players (owner, 2026-11-17: character names, picked at random
 });
 
 describe("joining", () => {
-  it("room codes are 4 letters without I or O", () => {
-    for (let i = 0; i < 200; i++) expect(M.roomCode(M.seeded(i))).toMatch(/^[A-HJ-NP-Z]{4}$/);
+  it("room codes are 8 letters and numbers from crypto, without I, O, 0 or 1 (security review SEC-14)", () => {
+    const seen = new Set();
+    for (let i = 0; i < 200; i++){ const c = M.makeRoomCode(); expect(c).toMatch(/^[A-HJ-NP-Z2-9]{8}$/); seen.add(c); }
+    expect(seen.size).toBe(200);
+    expect(game).toContain("const code = makeRoomCode();");
+    expect(game).not.toContain("Math.random() * CODE");
+    expect(M.readRoomCode(" abcd 2345 ")).toBe("ABCD2345");
+    expect(M.readRoomCode("ABCD")).toBe(null);
+    expect(M.readRoomCode("ABCD2340")).toBe(null);   // 0 is never in a code
+    expect(M.formatRoomCode("ABCD2345")).toBe("ABCD 2345");
+  });
+  it("a room takes new players for 3 hours, and seated players who come back keep their seat", () => {
+    const t = 1_800_000_000_000;
+    expect(M.roomClosed(t, t + 1000)).toBe(false);
+    expect(M.roomClosed(t, t + 3 * 3600 * 1000)).toBe(true);
+    expect(M.roomClosed(undefined, t)).toBe(true);
+    const move = game.split("function onMove(pk, p){")[1].split("\n}\n")[0];
+    expect(move.indexOf("if (i >= 0){ G.seats[i].away = false;")).toBeLessThan(move.indexOf('if (roomClosed(NET.madeAt, Date.now())){ send({ t: "expired", to: pk }); return; }'));
+    expect(game).toContain("NET.madeAt = Date.now();");
+    const player = readFileSync(new URL("../games/matching-suits-player.html", import.meta.url), "utf8");
+    expect(player).toContain('"That room is closed now. Make a new room on the big screen."');
+  });
+  it("the table ignores an oversized message from a device and caps the fields it uses", () => {
+    expect(game).toContain("if (!p || typeof p !== \"object\" || msgTooBig(p) || typeof p.t !== \"string\") return;");
+    expect(M.ROOM_MSG_MAX).toBe(1024);
+    expect(M.msgTooBig({ t: "s", pk: "x".repeat(88), box: { iv: "y".repeat(16), d: "z".repeat(200) } })).toBe(false);
+    expect(M.msgTooBig({ t: "s", box: { d: "z".repeat(2000) } })).toBe(true);
+    expect(game).toContain('if (typeof p.name !== "string") p.name = ""; else p.name = p.name.slice(0, 40);');
   });
   it("on your own device you are \"You\"; on the big screen too, when it's just you and the computer", () => {
     const player = readFileSync(new URL("../games/matching-suits-player.html", import.meta.url), "utf8");
@@ -379,7 +405,7 @@ describe("the table screen", () => {
   });
   it("only acts on sealed moves it can open, and never the same one twice", () => {
     const on = game.split("async function onMsg(p){")[1].split("\n}\n")[0];
-    expect(on).toContain('if (p.t !== "s" || !p.box) return;');
+    expect(on).toContain('if (p.t !== "s" || !p.box || typeof p.box.iv !== "string" || typeof p.box.d !== "string") return;');
     expect(on).toContain("const m = await MSC.open(key, p.box);");
     expect(on).toContain("!(Number(m.n) > (NET.lastN[p.pk] || 0))");
   });

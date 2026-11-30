@@ -16,7 +16,7 @@
   .center{justify-content:center;align-items:center;text-align:center;gap:14px;overflow:auto}
   h1{margin:0;font-size:24px}
   p{margin:0;color:var(--soft);font-size:15px;line-height:1.5;max-width:420px}
-  .code{font:800 34px/1 ui-monospace,SFMono-Regular,Menlo,monospace;letter-spacing:.2em;text-align:center;width:9.5ch;padding:12px 10px;border-radius:14px;border:1px solid var(--line);background:#0e1730;color:#fff}
+  .code{font:800 30px/1 ui-monospace,SFMono-Regular,Menlo,monospace;letter-spacing:.12em;text-align:center;width:11.5ch;max-width:100%;box-sizing:border-box;padding:12px 10px;border-radius:14px;border:1px solid var(--line);background:#0e1730;color:#fff}
   .code:focus{outline:2px solid var(--cyan)}
   .cta{all:unset;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:8px;min-width:200px;padding:14px 22px;border-radius:14px;font-size:17px;font-weight:700;box-sizing:border-box;text-align:center}
   .cta.blue{background:var(--blue);color:#fff}
@@ -118,8 +118,8 @@
 <!-- 1: join -->
 <section class="screen center" id="sJoin">
   <h1>Remote Lunar Mission Controller</h1>
-  <p>Type the room code shown on the big screen, then tap Connect.</p>
-  <input class="code" id="code" inputmode="numeric" autocomplete="off" maxlength="6" placeholder="000000" aria-label="Room code">
+  <p>Type the 8 letters and numbers on the big screen, then tap Connect.</p>
+  <input class="code" id="code" type="text" inputmode="text" autocapitalize="characters" autocomplete="off" spellcheck="false" maxlength="9" placeholder="ABCD 2345" aria-label="Room code, 8 letters and numbers">
   <button class="cta blue" id="bJoin">Connect</button>
   <div class="msg" id="joinMsg" role="status"></div>
 </section>
@@ -211,7 +211,30 @@ function tiltAxes(cal, beta, gamma, range){
   const lrRaw = cal.lr === "g" ? dg : db, fbRaw = cal.lr === "g" ? db : dg;
   return { lr: shapeAxis(lrRaw * cal.lrS / range), fb: shapeAxis(fbRaw * (cal.fbS || 1) / range) };
 }
-function readCode(s){ const d = String(s || "").replace(/\D/g, ""); return /^[1-9]\d{5}$/.test(d) ? d : null; }
+/* BEGIN room-safety (security review SEC-14: longer codes, rooms that close, short messages) */
+const ROOM_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";   /* no I, O, 0 or 1, so nothing looks alike */
+const ROOM_CODE_LEN = 8;                                     /* 32^8 codes: 40 bits, made by crypto */
+const ROOM_MAX_MS = 3 * 60 * 60 * 1000;                      /* a room takes new players for 3 hours */
+const ROOM_MSG_MAX = 512;                                    /* a message longer than this is ignored */
+function makeRoomCode(){
+  const b = crypto.getRandomValues(new Uint8Array(ROOM_CODE_LEN));
+  let c = ""; for (let i = 0; i < b.length; i++) c += ROOM_ALPHABET[b[i] & 31];
+  return c;
+}
+function readRoomCode(s){
+  const c = String(s == null ? "" : s).toUpperCase().replace(/[\s-]+/g, "");
+  return c.length === ROOM_CODE_LEN && /^[A-HJ-NP-Z2-9]+$/.test(c) ? c : null;
+}
+function formatRoomCode(c){ return c.slice(0, 4) + " " + c.slice(4); }
+function roomClosed(madeAt, now){ return !(madeAt > 0) || now - madeAt >= ROOM_MAX_MS; }
+function msgTooBig(p, max){ let n; try { n = JSON.stringify(p).length; } catch (e){ return true; } return !(n <= (max || ROOM_MSG_MAX)); }
+function clampNum(v, lo, hi, d){ v = Number(v); return Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : d; }
+/* END room-safety */
+/** What is typed in the code box: room letters only, upper case, a space after the first 4 ("ABCD 2345"). */
+function typedCode(s){
+  const c = String(s || "").toUpperCase().replace(/[^A-HJ-NP-Z2-9]/g, "").slice(0, ROOM_CODE_LEN);
+  return c.length > 4 ? c.slice(0, 4) + " " + c.slice(4) : c;
+}
 /* END pure */
 
 const $ = (id) => document.getElementById(id);
@@ -223,7 +246,7 @@ const buzz = (ms) => { try { navigator.vibrate && navigator.vibrate(ms); } catch
 /* ---------- connection: the same Supabase Realtime room the game opened ---------- */
 const SB_URL = "https://wdctkfhwygwwulipwnys.supabase.co";
 const SB_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6IndkY3RrZmh3eWd3d3VsaXB3bnlzIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODgwMTUzNjUsImV4cCI6MjEwMzU5MTM2NX0.5KraVohURHNDx-n0mb6o3egJPf1KkpecBSz8fMRlQcI";
-const C = { sb: null, ch: null, code: "", id: Array.from(crypto.getRandomValues(new Uint32Array(2))).join("-"), hostSeen: 0, hb: 0, sendT: 0, kicked: false };
+const C = { sb: null, ch: null, code: "", closed: false, id: Array.from(crypto.getRandomValues(new Uint32Array(2))).join("-"), hostSeen: 0, hb: 0, sendT: 0, kicked: false };
 const S = { m: "drive", held: false, test: false, paused: false, r: 0.2, step: "", mag: false, firing: false, tools: ["drive", "arm", "magnet", "laser"], launch: false };
 function loadOne(src){ return new Promise((ok, no) => { const s = document.createElement("script"); s.src = src; s.onload = ok; s.onerror = () => no(new Error("load")); document.head.appendChild(s); }); }
 function loadSb(){ return window.supabase ? Promise.resolve() : loadOne("/assets/vendor/supabase.js").catch(() => loadOne("https://unpkg.com/@supabase/supabase-js@2.112.4/dist/umd/supabase.js")); }
@@ -238,9 +261,10 @@ async function connect(code){
     const to = setTimeout(() => no(new Error("timeout")), 9000);
     ch.subscribe((s) => { if (s === "SUBSCRIBED"){ clearTimeout(to); ok(); } else if (s === "CHANNEL_ERROR" || s === "TIMED_OUT"){ clearTimeout(to); no(new Error(s)); } });
   });
-  C.ch = ch; C.code = code; C.hostSeen = 0; C.kicked = false;
+  C.ch = ch; C.code = code; C.hostSeen = 0; C.kicked = false; C.closed = false;
   send({ t: "who" });
-  for (let k = 0; k < 10 && !C.hostSeen && !C.kicked; k++) await new Promise(r => setTimeout(r, 400));
+  for (let k = 0; k < 10 && !C.hostSeen && !C.kicked && !C.closed; k++) await new Promise(r => setTimeout(r, 400));
+  if (C.closed) throw new Error("closed");
   if (C.kicked) throw new Error("full");
   if (!C.hostSeen) throw new Error("nohost");
   send({ t: "hi" });
@@ -262,6 +286,7 @@ function onMsg(p){
     else $("joinMsg").textContent = "Another phone is already driving this rover.";
     return;
   }
+  if (p.t === "closed" && p.to === C.id){ C.closed = true; return; }
   if (p.t === "gone"){ $("statTxt").textContent = "The game closed"; $("stat").classList.remove("ok"); return; }
   if (p.t === "st"){
     /* in the Rover Contest each phone gets its own messages */
@@ -385,11 +410,11 @@ addEventListener("pagehide", () => send({ t: "bye" }));
 
 /* ---------- join ---------- */
 const q = new URLSearchParams(location.search).get("c");
-if (readCode(q)) $("code").value = readCode(q);
-$("code").addEventListener("input", (e) => { e.target.value = e.target.value.replace(/\D/g, "").slice(0, 6); });
+if (readRoomCode(q)) $("code").value = formatRoomCode(readRoomCode(q));
+$("code").addEventListener("input", (e) => { e.target.value = typedCode(e.target.value); });
 $("bJoin").onclick = async () => {
-  const code = readCode($("code").value);
-  if (!code){ $("joinMsg").textContent = "The code is the six numbers on the big screen."; return; }
+  const code = readRoomCode($("code").value);
+  if (!code){ $("joinMsg").textContent = "The code is the 8 letters and numbers on the big screen."; return; }
   /* iPhones ask before sharing tilt; this tap is when they may ask */
   await askMotion();
   $("joinMsg").className = "msg"; $("joinMsg").textContent = "Connecting";
@@ -408,7 +433,7 @@ $("bJoin").onclick = async () => {
     startCal();
   } catch (e){
     $("joinMsg").className = "msg err";
-    $("joinMsg").textContent = e.message === "nohost" ? "No game is using that code. Check the six numbers on the big screen." : e.message === "full" ? "Another phone is already driving this rover." : "Couldn't connect. Check the phone's internet and try again.";
+    $("joinMsg").textContent = e.message === "nohost" ? "No room with that code. Check the big screen." : e.message === "closed" ? "That room is closed now. Make a new room on the big screen." : e.message === "full" ? "Another phone is already driving this rover." : "Couldn't connect. Check the phone's internet and try again.";
   }
   $("bJoin").disabled = false;
 };

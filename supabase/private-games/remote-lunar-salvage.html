@@ -558,6 +558,7 @@
   .slot.mid .box{width:150px;height:150px;background:#fff;border-radius:12px;display:flex;align-items:center;justify-content:center;margin:0 auto 6px;color:#334;font-size:12px}
   .slot.mid .box svg{width:136px;height:136px}
   .slot.mid .code{font-size:24px}
+  #roomCode{font-size:clamp(22px,6vw,30px);white-space:nowrap}
   .howto{display:flex;flex-wrap:wrap;gap:6px;margin:4px 0 2px}
   .cresults{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:10px}
   .cres{border-radius:14px;padding:12px;border:2px solid var(--line)}
@@ -716,7 +717,7 @@
     <h2>Drive with your phone</h2>
     <p>Scan this code with the phone's camera, or open the link and type the code. Tilt the phone like a steering wheel to drive.</p>
     <div class="qr"><div class="box" id="qrBox"><span class="small" style="color:#334">Making a code</span></div>
-      <div><div class="small">Room code</div><div class="code" id="roomCode">------</div><div class="small" id="phoneStatus" style="margin-top:10px">Getting a room ready</div></div></div>
+      <div><div class="small">Room code</div><div class="code" id="roomCode">---- ----</div><div class="small" id="phoneStatus" style="margin-top:10px">Getting a room ready</div></div></div>
     <div class="url" id="remoteUrl"></div>
     <div class="row2"><button class="cta blue" data-close="ovPhone" id="bPhoneDone">Done</button><button class="cta line" id="bPhoneOff" hidden>Disconnect the phone</button></div>
   </div>
@@ -748,7 +749,7 @@
     <p>Each player scans the code with their own phone. The first phone drives the Blue rover, the next one drives Gold. No phones? Blue drives with W A S D and Gold with the arrow keys.</p>
     <div class="slots">
       <div class="slot blue"><b>BLUE ROVER</b><span id="slotBlue"></span></div>
-      <div class="slot mid"><div class="box" id="lobbyQr">Making a code</div><div class="code" id="lobbyCode">------</div></div>
+      <div class="slot mid"><div class="box" id="lobbyQr">Making a code</div><div class="code" id="lobbyCode">---- ----</div></div>
       <div class="slot gold"><b>GOLD ROVER</b><span id="slotGold"></span></div>
     </div>
     <div class="howto"><span class="chip yes"><i></i>Magnet: steel 1, meteorite 5</span><span class="chip yes"><i></i>Claw: aluminum 2, glass 3</span><span class="chip warn"><i></i>Laser: cracks boulders</span><span class="chip"><i></i>Drive into your base ring to score</span></div>
@@ -1395,9 +1396,26 @@ function raySphere(o, d, c, r){
 }
 /* a world's three stars: its missions done, every one of its field notes, and all of Chike's questions right */
 function starsForWorld(r){ return { mission: !!r.mission, notes: r.notesTotal > 0 && r.notesFound >= r.notesTotal, quiz: r.quizRight >= 3 }; }
-/* six digits, never a leading 0 (the same as the site's two-player rooms) */
-function makeCode(n){ return String(100000 + (Math.abs(Math.floor(n)) % 900000)); }
-function readCode(s){ const d = String(s || "").replace(/\D/g, ""); return /^[1-9]\d{5}$/.test(d) ? d : null; }
+/* the phone room's code: 8 letters and numbers (the phone messages are all tiny: who, hi, in, b, mode, quiz, about 150 characters at most) */
+/* BEGIN room-safety (security review SEC-14: longer codes, rooms that close, short messages) */
+const ROOM_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";   /* no I, O, 0 or 1, so nothing looks alike */
+const ROOM_CODE_LEN = 8;                                     /* 32^8 codes: 40 bits, made by crypto */
+const ROOM_MAX_MS = 3 * 60 * 60 * 1000;                      /* a room takes new players for 3 hours */
+const ROOM_MSG_MAX = 512;                                    /* a message longer than this is ignored */
+function makeRoomCode(){
+  const b = crypto.getRandomValues(new Uint8Array(ROOM_CODE_LEN));
+  let c = ""; for (let i = 0; i < b.length; i++) c += ROOM_ALPHABET[b[i] & 31];
+  return c;
+}
+function readRoomCode(s){
+  const c = String(s == null ? "" : s).toUpperCase().replace(/[\s-]+/g, "");
+  return c.length === ROOM_CODE_LEN && /^[A-HJ-NP-Z2-9]+$/.test(c) ? c : null;
+}
+function formatRoomCode(c){ return c.slice(0, 4) + " " + c.slice(4); }
+function roomClosed(madeAt, now){ return !(madeAt > 0) || now - madeAt >= ROOM_MAX_MS; }
+function msgTooBig(p, max){ let n; try { n = JSON.stringify(p).length; } catch (e){ return true; } return !(n <= (max || ROOM_MSG_MAX)); }
+function clampNum(v, lo, hi, d){ v = Number(v); return Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : d; }
+/* END room-safety */
 /* ---------- the Rover Contest: two rovers race to bring salvage home ---------- */
 const CONTEST = {
   secs: 180,
@@ -4133,15 +4151,17 @@ function frame(now){
 addEventListener("resize", () => { camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); renderer.setSize(innerWidth, innerHeight); });
 
 /* ============================================================
-   Phone remote: the phone opens /games/lunar-salvage-remote.html and joins a
-   six-digit room over Supabase Realtime broadcast, the same way the site's
+   Phone remote: the phone opens /games/lunar-salvage-remote.html and joins an
+   8-character room over Supabase Realtime broadcast, the same way the site's
    two-player games do. Nothing is saved; no names.
      phone -> game:  who | hi | in {lr, fb, go, bk, mag, r} | b {b} | mode {m} | bye
-     game  -> phone: host | full {to} | st {m, held, test, paused, done, step}
+     game  -> phone: host | full {to} | closed {to} | st {m, held, test, paused, done, step}
+   A room takes new phones for 3 hours (roomClosed); a phone already in it keeps driving. Any message longer
+   than ROOM_MSG_MAX is ignored.
    ============================================================ */
 const SB_URL = "https://wdctkfhwygwwulipwnys.supabase.co";
 const SB_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6IndkY3RrZmh3eWd3d3VsaXB3bnlzIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODgwMTUzNjUsImV4cCI6MjEwMzU5MTM2NX0.5KraVohURHNDx-n0mb6o3egJPf1KkpecBSz8fMRlQcI";
-const RM = { sb: null, ch: null, code: "", phoneId: null, seen: 0, id: Array.from(crypto.getRandomValues(new Uint32Array(2))).join("-"), busy: false };
+const RM = { sb: null, ch: null, code: "", madeAt: 0, known: {}, phoneId: null, seen: 0, id: Array.from(crypto.getRandomValues(new Uint32Array(2))).join("-"), busy: false };
 function loadScript(src){ return new Promise((ok, no) => { const s = document.createElement("script"); s.src = src; s.onload = ok; s.onerror = () => no(new Error("load " + src)); document.head.appendChild(s); }); }
 async function rmClient(){
   if (RM.sb) return RM.sb;
@@ -4167,20 +4187,30 @@ async function openPhone(){
   await ensureRoom();
   paintPhone();
 }
+/* a phone heard from in the last few seconds, in the mission or the contest */
+function rmPhoneLive(){
+  const live = (id, seen) => id && performance.now() - seen < 4500;
+  return live(RM.phoneId, RM.seen) || live(CT.teams.blue.id, CT.teams.blue.seen) || live(CT.teams.gold.id, CT.teams.gold.seen);
+}
 async function ensureRoom(){
+  /* after 3 hours a room takes no new phones, so with no phone driving, the next phone box makes a new room */
+  if (RM.ch && !RM.busy && roomClosed(RM.madeAt, Date.now()) && !rmPhoneLive()){
+    const old = RM.ch; RM.ch = null; RM.code = ""; RM.phoneId = null;
+    try { await RM.sb.removeChannel(old); } catch (_e) {}
+  }
   if (RM.ch) return;
   if (RM.busy){ while (RM.busy) await new Promise(r => setTimeout(r, 150)); return; }
   RM.busy = true;
   $("phoneStatus").textContent = "Getting a room ready";
   try {
     for (let i = 0; i < 6; i++){
-      const code = makeCode(crypto.getRandomValues(new Uint32Array(1))[0]);
+      const code = makeRoomCode();
       const r = await rmOpen(code);
       RM.ch = r.ch;
       rmSend({ t: "who" });
       await new Promise(ok => setTimeout(ok, 700));
       if (r.taken()){ try { await RM.sb.removeChannel(r.ch); } catch (_e) {} RM.ch = null; continue; }
-      RM.code = code;
+      RM.code = code; RM.madeAt = Date.now(); RM.known = {};
       break;
     }
     if (!RM.ch) throw new Error("busy");
@@ -4194,9 +4224,9 @@ async function ensureRoom(){
 }
 function remoteUrl(){ return new URL("/games/lunar-salvage-remote.html?c=" + RM.code, document.baseURI).href; }
 async function showQR(){
-  $("roomCode").textContent = RM.code;
+  $("roomCode").textContent = formatRoomCode(RM.code);
   const url = remoteUrl();
-  $("remoteUrl").textContent = url.replace(/\?c=\d+$/, "");
+  $("remoteUrl").textContent = url.replace(/\?c=[A-Z0-9]+$/, "");
   try {
     if (!window.qrcode) await loadScript("https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js");
     const qr = window.qrcode(0, "M"); qr.addData(url); qr.make();
@@ -4212,14 +4242,21 @@ function paintPhone(){
 }
 $("bPhoneOff").onclick = () => { rmSend({ t: "full", to: RM.phoneId, bye: 1 }); RM.phoneId = null; paintPhone(); radio("The phone is disconnected."); };
 function rmMsg(p){
-  if (!p || p.i === RM.id || !RM.ch) return;
+  if (!p || p.i === RM.id || !RM.ch || msgTooBig(p) || typeof p.t !== "string" || typeof p.i !== "string" || p.i.length > 40) return;
+  if ((p.b != null && (typeof p.b !== "string" || p.b.length > 16)) || (p.m != null && (typeof p.m !== "string" || p.m.length > 16))) return;
+  /* after 3 hours a new phone can't join; a phone that has already driven here (or is driving now) still gets back in */
+  if (p.t === "host") return;
+  if (!RM.known[p.i] && cTeamOf(p.i) === null && RM.phoneId !== p.i && roomClosed(RM.madeAt, Date.now())){
+    if (p.t === "who") rmSend({ t: "closed", to: p.i });
+    return;
+  }
   if (p.t === "who"){ rmSend({ t: "host" }); if (CT.on ? (!cTeamOf(p.i) && !cFreeSlot()) : (RM.phoneId && RM.phoneId !== p.i && performance.now() - RM.seen < 4500)) rmSend({ t: "full", to: p.i }); return; }
   if (p.t === "host") return;
   if (CT.on) return contestMsg(p);
   if (!RM.phoneId || performance.now() - RM.seen > 4500){
     if (p.t !== "hi" && p.t !== "in") return;
     const fresh = RM.phoneId !== p.i;
-    RM.phoneId = p.i;
+    RM.phoneId = p.i; RM.known[p.i] = 1;
     if (fresh){ paintPhone(); sfx("good"); radio("Phone connected. Tilt it like a steering wheel and hold Go."); if (!G.started) startGame(); noteDevice("phone"); setTimeout(() => closeOv("ovPhone"), 1500); }
   }
   if (p.i !== RM.phoneId) return;
@@ -4805,7 +4842,7 @@ function enterContest(){
   $("ctTime").textContent = formatTime(CT.t);
   cShowBonus();
   openOv("ovLobby"); paintLobby();
-  ensureRoom().then(() => { $("lobbyQr").innerHTML = $("qrBox").innerHTML; $("lobbyCode").textContent = RM.code.replace(/(\d{3})(\d{3})/, "$1 $2"); paintLobby(); });
+  ensureRoom().then(() => { $("lobbyQr").innerHTML = $("qrBox").innerHTML; $("lobbyCode").textContent = formatRoomCode(RM.code); paintLobby(); });
 }
 function paintLobby(){
   for (const team of ["blue", "gold"]){
@@ -4913,7 +4950,7 @@ function contestMsg(p){
     if (p.t !== "hi" && p.t !== "in") return;
     team = cFreeSlot();
     if (!team){ rmSend({ t: "full", to: p.i }); return; }
-    CT.teams[team].id = p.i;
+    CT.teams[team].id = p.i; RM.known[p.i] = 1;
     sfx("good"); cSay(TEAM[team].name + " has a driver!", 2500);
     paintLobby();
   }

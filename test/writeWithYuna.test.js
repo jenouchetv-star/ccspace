@@ -10,9 +10,9 @@ const read = (p) => readFileSync(new URL("../" + p, import.meta.url), "utf8").re
 const game = read("games/write-with-yuna.html");
 const pad = read("games/write-with-yuna-pad.html");
 const pure = game.split("/* BEGIN pure */")[1].split("/* END pure */")[0];
-const W = new Function(pure + "; return { MODELS, PUNCT, parseStroke, letterModel, layoutText, resample, pathLen, viewBoxFor, decorFor, compareStrokes, scoreWriting, TIPS, FIXED, GRADES, levelOf, gradeFrom, itemsFor, answerFor, lineKey, allLines, touchOnly, startChoices, roomCode, readCode, cleanName, cleanInk };")();
+const W = new Function(pure + "; return { MODELS, PUNCT, parseStroke, letterModel, layoutText, resample, pathLen, viewBoxFor, decorFor, compareStrokes, scoreWriting, TIPS, FIXED, GRADES, levelOf, gradeFrom, itemsFor, answerFor, lineKey, allLines, touchOnly, startChoices, makeRoomCode, readRoomCode, formatRoomCode, roomClosed, msgTooBig, ROOM_MSG_MAX, ROOM_MAX_MS, cleanName, cleanInk };")();
 const padPure = pad.split("/* BEGIN pure */")[1].split("/* END pure */")[0];
-const PD = new Function(padPure + "; return { readCode, cleanView, padView };")();
+const PD = new Function(padPure + "; return { readRoomCode, formatRoomCode, typedCode, fitInk, INK_SEND_MAX, ROOM_MSG_MAX, cleanView, padView };")();
 
 const UPPER = "ABCDEFGHIJKLMNOPQRSTUVWXYZ".split(""), LOWER = "abcdefghijklmnopqrstuvwxyz".split("");
 const strokesOf = (text, style) => W.layoutText(text, style).strokes.map(s => s.pts);
@@ -265,10 +265,43 @@ describe("where to write", () => {
     expect(game).toContain(">Back<");
     expect(game).toContain("Or go to <span id=\"joinHost\">chikescreativespace.com/write</span> and type");
   });
-  it("rooms have 6-digit codes, and the pad reads them", () => {
-    for (let i = 0; i < 50; i++) expect(W.roomCode(Math.random)).toMatch(/^[1-9]\d{5}$/);
-    expect(W.roomCode(() => 0)).toBe("100000"); expect(W.roomCode(() => 0.9999999)).toBe("999999");
-    expect(PD.readCode("482 915")).toBe("482915"); expect(PD.readCode("012345")).toBeNull(); expect(PD.readCode("12345")).toBeNull();
+  it("rooms have 8-character codes from crypto (no I, O, 0 or 1), and the pad reads them", () => {
+    for (let i = 0; i < 50; i++) expect(W.makeRoomCode()).toMatch(/^[A-HJ-NP-Z2-9]{8}$/);
+    expect(game).toContain("const code = makeRoomCode();");
+    expect(game).toContain('$("roomCode").textContent = formatRoomCode(NET.code);');
+    expect(PD.readRoomCode("abcd 2345")).toBe("ABCD2345"); expect(PD.readRoomCode("482915")).toBeNull(); expect(PD.readRoomCode("ABCD 1345")).toBeNull();
+    expect(PD.formatRoomCode("ABCD2345")).toBe("ABCD 2345");
+    expect(PD.typedCode("abcd2345zz")).toBe("ABCD 2345"); expect(PD.typedCode("o0i1ab")).toBe("AB");
+    expect(pad).toMatch(/<input[^>]*id="code"[^>]*inputmode="text"[^>]*autocapitalize="characters"[^>]*maxlength="9"[^>]*placeholder="ABCD 2345"/);
+    expect(pad).toContain("Type the 8 letters and numbers on the big screen, then tap Connect.");
+    expect(pad).toContain('qr = readRoomCode(qs.get("room"))');
+  });
+  it("a room takes a new phone for 3 hours; the phone already writing keeps going, and a new one hears it is closed", () => {
+    const now = Date.now();
+    expect(W.roomClosed(now - 60000, now)).toBe(false);
+    expect(W.roomClosed(now - W.ROOM_MAX_MS, now)).toBe(true);
+    expect(game).toContain('if (!NET.known[pk] && roomClosed(NET.madeAt, Date.now())){ send({ t: "closed", to: pk }); return; }');
+    expect(game).toContain("if (NET.code && !G.linked && roomClosed(NET.madeAt, Date.now())) closeRoom();");
+    expect(pad).toContain('if (p.t === "closed"){');
+    expect(pad).toContain("That room is closed now.");
+  });
+  it("the big screen ignores a message over 128 KB; the pad thins very long writing so a real Done always fits", () => {
+    expect(W.ROOM_MSG_MAX).toBe(131072); expect(PD.ROOM_MSG_MAX).toBe(131072);
+    expect(game).toContain('if (!p || typeof p.t !== "string" || msgTooBig(p)) return;');
+    /* a letter: 3 strokes of 100 points is about 4 KB once sealed */
+    const stroke = (n, x) => Array.from({ length: n }, (_, k) => [r(x + k * 0.9), r(50 + Math.sin(k) * 40)]);
+    const r = (v) => Math.round(v * 10) / 10;
+    const letter = [stroke(100, 0), stroke(100, 20), stroke(100, 40)];
+    expect(PD.fitInk(letter)).toEqual(letter);
+    /* the most the pad can hold (80 strokes of 800 points) is thinned to fit, ends kept */
+    const huge = Array.from({ length: 80 }, (_, i) => stroke(800, i * 10));
+    const fit = PD.fitInk(huge);
+    expect(JSON.stringify(fit).length).toBeLessThanOrEqual(PD.INK_SEND_MAX);
+    expect(fit[0][0]).toEqual(huge[0][0]); expect(fit[0][fit[0].length - 1]).toEqual(huge[0][799]);
+    /* sealed (AES-GCM, base64 adds a third) with the envelope, it stays under the big screen's limit */
+    const sealedLen = Math.ceil((JSON.stringify({ t: "done", seq: 1, ink: fit, n: 1e15 }).length + 16) / 3) * 4 + 200;
+    expect(sealedLen).toBeLessThan(W.ROOM_MSG_MAX);
+    expect(pad).toContain('send({ t: "done", seq: P.seq, ink: fitInk(INK.strokes) })');
   });
   it("joins like Stack 'Em Up: a broadcast room, a sealed link and the key's fingerprint in the QR link", () => {
     for (const f of [game, pad]){

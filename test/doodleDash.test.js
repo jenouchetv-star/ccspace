@@ -12,28 +12,41 @@ const { genCode, cleanCode, fmtCode, splitChunks, leaderOf, seatOf, fmtTime } = 
 )();
 
 describe("room codes", () => {
-  it("always make a six character code with at least one letter and one number", () => {
-    for (let i = 0; i < 5000; i++) {
-      const u = (i * 2654435761) >>> 0;
-      const c = genCode(u);
-      expect(c).toMatch(/^[A-HJ-NP-Z2-9]{6}$/); // no I, O, 0 or 1: they look alike
-      expect(c).toMatch(/[A-Z]/);
-      expect(c).toMatch(/[2-9]/);
+  it("always make an eight character code from crypto, with no letters that look alike", () => {
+    const seen = new Set();
+    for (let i = 0; i < 2000; i++) {
+      const c = genCode();
+      expect(c).toMatch(/^[A-HJ-NP-Z2-9]{8}$/); // no I, O, 0 or 1: they look alike
+      seen.add(c);
     }
-    for (const u of [0, 1, 4294967295, -1]) expect(genCode(u)).toMatch(/^[A-HJ-NP-Z2-9]{6}$/);
+    expect(seen.size).toBe(2000);
+    expect(page).toContain("crypto.getRandomValues(new Uint8Array(ROOM_CODE_LEN))");
   });
 
   it("clean up what a player types, in any case, and reject anything else", () => {
-    expect(cleanCode("abc 234")).toBe("ABC234");
-    expect(cleanCode("a-b-c-2-3-4")).toBe("ABC234");
-    expect(cleanCode("ABC23")).toBe("");
-    expect(cleanCode("ABC2345")).toBe("");
-    expect(cleanCode("ABCO12")).toBe(""); // O, 0, I and 1 are never in a code
+    expect(cleanCode("abcd 2345")).toBe("ABCD2345");
+    expect(cleanCode("a-b-c-d-2-3-4-5")).toBe("ABCD2345");
+    expect(cleanCode("ABCD234")).toBe("");
+    expect(cleanCode("ABCD23456")).toBe("");
+    expect(cleanCode("ABCO1234")).toBe(""); // O, 0, I and 1 are never in a code
+    expect(cleanCode("ABC234")).toBe(""); // an old 6-character code no longer reads
     expect(cleanCode(null)).toBe("");
   });
 
   it("show the code in two easy to read groups", () => {
-    expect(fmtCode("ABC234")).toBe("ABC 234");
+    expect(fmtCode("ABCD2345")).toBe("ABCD 2345");
+  });
+
+  it("let nobody new in 3 hours after the room was made, and tell them kindly", () => {
+    expect(page).toContain("MP.madeAt=Date.now()");
+    expect(page).toContain("roomClosed(MP.madeAt,Date.now())");
+    expect(page).toContain("mpSend({t:'closed',to:p.i})");
+    expect(page).toContain("That room is closed now. Ask your friend to make a new room.");
+  });
+
+  it("ignore a message that is too long, with a larger limit only for level pieces", () => {
+    expect(page).toContain("if(!p||typeof p!=='object'||msgTooBig(p,p.t==='lv'?LV_MSG_MAX:ROOM_MSG_MAX))return;");
+    expect(page).toContain("LV_MSG_MAX=32768,LV_MAX_PARTS=40");
   });
 });
 
