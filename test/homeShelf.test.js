@@ -93,6 +93,37 @@ describe("the three newest episodes", () => {
   });
 });
 
+describe("the books band (it took the arcade promo's place)", () => {
+  const fn = html.split("function newBooksPromoHTML(")[1].split("\n}\n")[0];
+  it("shows the owner's three picks (Kiyah, Stacey, Averi) as the Books page's cards, filling a missing one with the newest", () => {
+    expect(home).toContain('if (on("gravityfour")) html += newBooksPromoHTML();');
+    expect(html).toContain('const HOME_BOOKS = ["story-drawing-nobody-understood", "story-song-in-the-rain", "story-slowest-dancer"];');
+    expect(fn).toContain('db.list("stories").filter(s => s.status === "published" && findBook(s.id))');
+    expect(fn).toContain('.sort((a, b) => String(b.createdAt || "").localeCompare(String(a.createdAt || "")) || rank(a) - rank(b))');
+    expect(fn).toContain("const books = picks.concat(rest).slice(0, 3);");
+    expect(fn).toContain("books.map(s => storyCard(s))");
+  });
+  it("ends its intro with what every story teaches (owner: \"include the learning at the end\")", () => {
+    expect(fn).toContain("Every story ends with something to learn, like being brave and nervous at the same time.</p>");
+  });
+  it("tells families about Read to me, with All books beside the heading", () => {
+    expect(fn).toContain('<span class="g4pill">\' + ic("volume-2") + \' Read to me</span>');
+    expect(fn).toContain('<h2 id="books-title">New books to read together</h2>');
+    expect(fn).toContain("tap <b>Read to me</b> and the book reads itself aloud, page by page, so early readers can follow along.");
+    expect(fn).not.toContain("—");   // no em dashes in copy
+    expect(fn).toContain('href="#/stories">All books');
+  });
+});
+
+describe("the home page's order", () => {
+  it("hero, game shelf, books, newest episodes, finder, Art Space, then the featured Amazon book", () => {
+    const at = (k) => home.indexOf('if (on("' + k + '"))');
+    const seq = ["hero", "strip", "gravityfour", "videos", "finder", "newgame", "book"].map(at);
+    seq.forEach(i => expect(i).toBeGreaterThan(0));
+    expect(seq).toEqual(seq.slice().sort((a, b) => a - b));
+  });
+});
+
 describe("even spacing on the home page", () => {
   it("every section under the hero, except the game shelf, has 80px above and below (less on a phone)", () => {
     expect(html).toContain("#main:has(> .hero) > section.section{ padding-top:clamp(52px,5.6vw,80px); padding-bottom:clamp(52px,5.6vw,80px); }");

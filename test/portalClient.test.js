@@ -600,7 +600,8 @@ describe("the new games band on the home page", () => {
   });
 
   it("is a homepage module the admin can switch off, sitting right under the promise strip", () => {
-    expect(home).toContain('if (on("gravityfour")) html += newGamesPromoHTML();');
+    /* the spot now shows the newest books with Read to me (owner, 2026-11-29); the arcade band is kept, unused */
+    expect(home).toContain('if (on("gravityfour")) html += newBooksPromoHTML();');
     expect(home.indexOf('on("strip")')).toBeLessThan(home.indexOf('on("gravityfour")'));
     expect(home.indexOf('on("gravityfour")')).toBeLessThan(home.indexOf('on("videos")'));
     const seed = body("seedHomepage");

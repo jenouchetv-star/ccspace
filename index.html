@@ -2299,6 +2299,11 @@ body.qu-panel-open .nav__drawer-cta .btn--teal{ max-width:calc((100% - 10px)/2 -
 .artintro__lead{ margin:0 0 6px; font-size:clamp(1.2rem,1.9vw,1.45rem); font-weight:800; line-height:1.3; }
 /* The Gravity 4 invitation under the hero: the members-only game, and what else the mailing list opens up. */
 .g4band{ border-bottom:var(--line); background:linear-gradient(180deg,#EAF6FB 0%,#D3ECF7 100%); }
+/* the books band on the home page: the heading and Read to me note on the left, All books on the right, three books under */
+.bookband{ background:linear-gradient(180deg,#EAF6FB 0%,#D3ECF7 100%); }
+.bookband__head{ display:flex; align-items:flex-end; justify-content:space-between; gap:20px; margin-bottom:26px; flex-wrap:wrap; }
+.bookband__head h2{ margin:0 0 .25em; }
+.bookband__head .lede{ margin:0; max-width:60ch; }
 .g4promo{ display:grid; grid-template-columns:minmax(0,1.1fr) minmax(0,.9fr); gap:clamp(24px,3.6vw,52px); align-items:center; }
 .g4pill{
   display:inline-flex; align-items:center; gap:7px; margin-bottom:14px;
@@ -12826,6 +12831,31 @@ function pwaInstallCard(){
 
 /** The home page's news band: eight games got an arcade makeover. It sends visitors to the Play page, and invites
     them to join the mailing list, which also unlocks the subscribers-only game. */
+/* The home page's books band (owner, 2026-11-29: "update this to show the latest ebooks and also mention the read to
+   me feature"). It took the arcade promo's place (newGamesPromoHTML is kept, unused, in case it comes back). The
+   three books are the owner's picks ("replace with Kiyah's Garden of Tiny Clues, Stacey and the Sound of Sunshine, and
+   Averi's Brave First Step"), as the same cards the Books page shows, each with Read and Read to me. A pick that isn't
+   published is filled by the newest book not already shown. */
+const HOME_BOOKS = ["story-drawing-nobody-understood", "story-song-in-the-rain", "story-slowest-dancer"];
+function newBooksPromoHTML(){
+  const rank = (s) => (typeof s.order === "number" ? s.order : 1e9);
+  const readable = db.list("stories").filter(s => s.status === "published" && findBook(s.id));
+  const picks = HOME_BOOKS.map(id => readable.find(s => s.id === id)).filter(Boolean);
+  const rest = readable.filter(s => picks.indexOf(s) < 0)
+    .sort((a, b) => String(b.createdAt || "").localeCompare(String(a.createdAt || "")) || rank(a) - rank(b));
+  const books = picks.concat(rest).slice(0, 3);
+  if (!books.length) return "";
+  return '<section class="section bookband" aria-labelledby="books-title"><div class="shell">'
+    + '<div class="bookband__head"><div>'
+    + '<span class="g4pill">' + ic("volume-2") + ' Read to me</span>'
+    + '<h2 id="books-title">New books to read together</h2>'
+    /* and each story ends with what it teaches (owner, 2026-11-29: "include the learning at the end") */
+    + '<p class="lede">Turn the pages yourself, or tap <b>Read to me</b> and the book reads itself aloud, page by page, so early readers can follow along. Every story ends with something to learn, like being brave and nervous at the same time.</p>'
+    + '</div><a class="btn btn--paper btn--sm" href="#/stories">All books ' + ic("arrow-right") + '</a></div>'
+    + '<div class="grid g-3 grid--compact grid--books">' + books.map(s => storyCard(s)).join("") + '</div>'
+    + '</div></section>';
+}
+
 function newGamesPromoHTML(){
   /* its heading and text live on the home page's record, so Quick Update can change them */
   const homeRec = pageRec("home"), homeId = homeRec ? homeRec.id : null;
@@ -12955,27 +12985,8 @@ function viewHome(){
       + '</div></section>';
   }
 
-  /* The first section under the promise strip, above the new games band: an introduction to Art Space, the drawing and design app in
-     Creative Space Studio. (It used to feature the newest online game; the home module keeps its "newgame" kind.)
-     The picture is a real screenshot of the app with a painting made in it. */
-  if (on("newgame")){
-    html += '<section class="section section--tight newest artintro" style="border-bottom:var(--line)"><div class="shell">'
-      + '<div class="newest__grid newest__grid--flip">'
-      + '<div class="newest__player"><div class="embed"><a class="embed__facade" href="#/create/studio" aria-label="Art Space in Creative Space Studio">'
-      + '<img class="skel" src="assets/studio/art-space-home.jpg" alt="The Art Space editor: brushes and colors on the left, layers on the right, and a bright tiger face on a ring of jungle leaves on the page" width="1600" height="900" loading="lazy">'
-      + '<span class="embed__note">' + ic("palette") + ' Draws in your browser, free with a family account</span></a></div></div>'
-      + '<div><span class="eyebrow">New in Creative Space Studio</span>'
-      + '<h2 class="newest__title artintro__title"><img src="assets/studio/art-studio-icon.svg" alt="" width="40" height="40">Art Space <span class="chip chip--ink">Beta</span></h2>'
-      + '<p class="artintro__lead">Big ideas start with a little imagination.</p>'
-      + '<p class="lede">A drawing and design studio where kids can paint, blend colors, build posters, and explore mirror patterns and pixel art. Create something all your own, then print it or share it.</p>'
-      + '<div class="row" style="margin-top:18px">'
-      + '<a class="btn btn--cyan" href="#/create/studio">Creative Space Studio</a>'
-      + (portalIsSubscriber() ? "" : '<button type="button" class="btn btn--paper" data-act="open-mailing-list" data-next="/create/studio/art" data-game="Art Space">' + ic("mail") + ' Join free</button>')
-      + '</div></div>'
-      + '</div></div></section>';
-  }
-
-  if (on("gravityfour")) html += newGamesPromoHTML();
+  /* the module keeps its "gravityfour" kind, so it stays switched on and in place */
+  if (on("gravityfour")) html += newBooksPromoHTML();
 
   /* The three newest episodes side by side, each a picture with its episode number and length on it and the title and
      a one-line hook under it (owner, 2026-11-29: "show the last 3 episodes", like PBS KIDS' Video Picks). Each opens
@@ -13005,6 +13016,27 @@ function viewHome(){
 
   if (on("finder")){
     html += '<section class="section finder" id="finder"><div class="shell">' + finderPanel("home") + '</div></section>';
+  }
+
+  /* An introduction to Art Space, the drawing and design app in Creative Space Studio, just above the featured book
+     (owner, 2026-11-29: "move this section above the New book on Amazon"; it used to sit right under the hero, and
+     before that featured the newest online game, so the home module keeps its "newgame" kind). The picture is a real
+     screenshot of the app with a painting made in it. */
+  if (on("newgame")){
+    html += '<section class="section section--tight newest artintro" style="border-bottom:var(--line)"><div class="shell">'
+      + '<div class="newest__grid newest__grid--flip">'
+      + '<div class="newest__player"><div class="embed"><a class="embed__facade" href="#/create/studio" aria-label="Art Space in Creative Space Studio">'
+      + '<img class="skel" src="assets/studio/art-space-home.jpg" alt="The Art Space editor: brushes and colors on the left, layers on the right, and a bright tiger face on a ring of jungle leaves on the page" width="1600" height="900" loading="lazy">'
+      + '<span class="embed__note">' + ic("palette") + ' Draws in your browser, free with a family account</span></a></div></div>'
+      + '<div><span class="eyebrow">New in Creative Space Studio</span>'
+      + '<h2 class="newest__title artintro__title"><img src="assets/studio/art-studio-icon.svg" alt="" width="40" height="40">Art Space <span class="chip chip--ink">Beta</span></h2>'
+      + '<p class="artintro__lead">Big ideas start with a little imagination.</p>'
+      + '<p class="lede">A drawing and design studio where kids can paint, blend colors, build posters, and explore mirror patterns and pixel art. Create something all your own, then print it or share it.</p>'
+      + '<div class="row" style="margin-top:18px">'
+      + '<a class="btn btn--cyan" href="#/create/studio">Creative Space Studio</a>'
+      + (portalIsSubscriber() ? "" : '<button type="button" class="btn btn--paper" data-act="open-mailing-list" data-next="/create/studio/art" data-game="Art Space">' + ic("mail") + ' Join free</button>')
+      + '</div></div>'
+      + '</div></div></section>';
   }
 
   /* A single featured book. The module only says WHICH recommendation to
