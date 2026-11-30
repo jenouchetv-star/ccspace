@@ -76,7 +76,10 @@ describe("For Grown-Ups in the top bar", () => {
 describe("the three newest episodes", () => {
   const eps = home.split('if (on("videos")){')[1].split("\n  }\n")[0];
   it("shows the three newest published episodes, newest first, each opening its own page", () => {
-    expect(eps).toContain("const newest = latestVideos(3);");
+    expect(eps).toContain("const newest = latestVideos(3).map(v => {");
+    /* owner, 2026-11-30: KK's Ancient Pyramid shows as Zech's High-Altitude Adventure in this row */
+    expect(eps).toContain('const HOME_EP_SWAP = { "vide-mtk482jq-f": "vid-ep4" };');
+    expect(eps).toContain('return swap && swap.status === "published" ? swap : v;');
     const fn = html.split("function latestVideos(")[1].split("\n}\n")[0];
     expect(fn).toContain('.filter(v => v.status === "published" && isVideoId(v.youtubeId))');
     expect(fn).toContain(".sort((a,b) => b.episode - a.episode)");
