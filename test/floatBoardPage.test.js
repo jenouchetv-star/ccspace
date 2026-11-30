@@ -3,7 +3,7 @@
 // child's code or a signed-in device, quiet motion, the service worker letting the page load on its own.
 import { describe, it, expect, vi } from "vitest";
 import { readFileSync } from "node:fs";
-import { makeReporter } from "../assets/ar/float-the-board/report.js";
+import { makeReporter, reportedConcepts, followUpSummary } from "../assets/ar/float-the-board/report.js";
 import { makeGrownUpGate } from "../assets/ar/float-the-board/gate.js";
 
 const read = (p) => readFileSync(new URL("../" + p, import.meta.url), "utf8");
@@ -70,6 +70,14 @@ describe("the camera waits for a grown-up", () => {
     expect(fn).toContain('fallbackFrom("card"');
     expect(app).toContain("The camera is off for this site. You can still play without it.");
   });
+  it("a card start that is left or never finishes turns the camera off", () => {
+    const fn = app.split("function startCardAR(")[1].split("\nfunction ")[0];
+    /* the way out is known before the camera starts, so Play without the camera can always stop it */
+    expect(fn.indexOf("RUN = ")).toBeGreaterThan(-1);
+    expect(fn.indexOf("RUN = ")).toBeLessThan(fn.indexOf("mind.start()"));
+    expect(fn).toContain("Promise.race(");
+    expect(fn).toContain("if (RUN !== run)");
+  });
 });
 
 describe("one summary, only for a child", () => {
@@ -115,6 +123,28 @@ describe("one summary, only for a child", () => {
     expect(leave).toContain("challengeStarted");
     expect(leave).toContain("leaving: true");
   });
+  it("also sends when the tab is hidden (a phone often never says pagehide), and leaving uses sendBeacon", () => {
+    const hidden = app.split('addEventListener("visibilitychange"')[1].split("\n});")[0];
+    expect(hidden).toContain('document.visibilityState === "hidden"');
+    expect(hidden).toContain("challengeStarted");
+    expect(hidden).toContain("leaving: true");
+    expect(app.split("function post(")[1].split("\nfunction ")[0]).toContain("navigator.sendBeacon(");
+  });
+  it("after an early summary, the finish sends only what wasn't counted yet", () => {
+    const first = summary({ finished: false, quiz: null, concepts: {
+      power_ground: { solved: false, own: false, attempts: 1, hints: 0, seconds: 8 },
+      resistor: { solved: false, own: false, attempts: 0, hints: 0, seconds: 0 },
+      input_output: { solved: false, own: false, attempts: 0, hints: 0, seconds: 0 },
+    } });
+    const done = reportedConcepts(first);
+    expect(done).toEqual(["power_ground"]);
+    const later = followUpSummary(summary(), done, "1f8e2c1a-1b2c-4d5e-8f90-123456789abc");
+    expect(later.sessionId).toBe("1f8e2c1a-1b2c-4d5e-8f90-123456789abc");
+    expect(later.concepts.power_ground).toEqual({ solved: false, own: false, attempts: 0, hints: 0, seconds: 0 });
+    expect(later.concepts.resistor).toEqual(summary().concepts.resistor);
+    expect(later.quiz).toEqual(summary().quiz);
+    expect(later.finished).toBe(true);
+  });
 });
 
 describe("quiet, safe and kind", () => {
@@ -159,5 +189,20 @@ describe("the service worker", () => {
   it("keeps the page and its files after the first visit", () => {
     expect(sw).toContain('"CACHE_AR"');
     expect(app).toContain('"CACHE_AR"');
+  });
+  it("never keeps the voice clips itself (Safari plays a sound only from a ranged reply)", () => {
+    const list = sw.split("const AR_FILES = [")[1].split("\n];")[0];
+    expect(list).not.toContain(".mp3");
+    expect(list).not.toContain("voice/");
+  });
+});
+
+describe("big enough to tap", () => {
+  it("the part buttons, Listen and the note's close are at least 48px", () => {
+    const rule = (sel) => page.split("\n" + sel + "{")[1].split("}")[0];
+    expect(rule(".parts button")).toContain("min-height:48px");
+    expect(rule(".listen")).toContain("min-height:48px");
+    expect(rule(".note button")).toContain("min-width:48px");
+    expect(rule(".note button")).toContain("min-height:48px");
   });
 });

@@ -62,8 +62,8 @@
 //                 (validateArSummary, the same schema as assets/lib/floatBoard.js validateSummary; "invalid"). A code
 //                 that is unknown, expired or replaced is "invalid_code" and nothing is kept. Once per summary.sessionId
 //                 ("duplicate"); 10 an hour per child ("slow_down"). Keeps one game answer per idea the child reached
-//                 (game "float-the-board", qid the idea, subject engineering, level the band, right when solved before
-//                 any hint, tries, hints, seconds, and a plain question line for the parent) plus the finish question
+//                 (game "float-the-board", qid the idea, subject engineering, level the band, right when solved (a
+//                 hint is counted in hints, as "after a hint" on the report), tries, hints, seconds, and a plain question line for the parent) plus the finish question
 //                 (qid "quiz-<band>"); a finished session also marks the activity done (act-float-the-board).
 //
 // The pop quiz. A fact (nugget '<kind>:<itemId>:<part>') is eligible when the child finished its item, it has an
@@ -464,12 +464,16 @@ Deno.serve(async (req) => {
   }
 
   /** The child behind a live Float the Board link code ({ id, name, grade, grade_year }), or null: a code that is odd,
-   *  unknown, replaced by a newer one (deleted), expired, or for another activity. */
+   *  unknown, replaced by a newer one (deleted), expired, for another activity, or from a member no longer on the list
+   *  (like a session, a code stops at once when the family leaves). */
   async function arLinkChild(code: unknown) {
     if (typeof code !== "string" || !AR_CODE.test(code)) return null;
-    const { data, error } = await db.from("ar_links").select("child_id, activity, expires_at").eq("code_hash", await sha256Hex(code)).maybeSingle();
+    const { data, error } = await db.from("ar_links").select("subscriber_id, child_id, activity, expires_at").eq("code_hash", await sha256Hex(code)).maybeSingle();
     if (error) throw new Error(error.message);
     if (!data || data.activity !== AR_ACTIVITY || !(Date.parse(data.expires_at) > now)) return null;
+    const { data: sub, error: subError } = await db.from("subscribers").select("id, data").eq("id", data.subscriber_id).maybeSingle();
+    if (subError) throw new Error(subError.message);
+    if (!sub || sub.data?.status !== "published") return null;
     const { data: child, error: childError } = await db.from("children").select("id, name, grade, grade_year").eq("id", data.child_id).maybeSingle();
     if (childError) throw new Error(childError.message);
     return child ?? null;
@@ -493,7 +497,8 @@ Deno.serve(async (req) => {
     for (const id of AR_CONCEPTS) {
       const c = s.concepts[id], line = AR_LINES[id];
       if (!c.solved && c.attempts === 0) continue;                       // an idea never reached is not an answer
-      rows.push({ child_id: childId, game: AR_ACTIVITY, qid: id, subject: "engineering", level: s.band, correct: c.own,
+      // right when solved; a hint is kept in hints, so the report shows "after a hint" rather than a miss
+      rows.push({ child_id: childId, game: AR_ACTIVITY, qid: id, subject: "engineering", level: s.band, correct: c.solved,
         question: line.question, answer: line.answer, why: line.why, at: stamp,
         given: null, hints: c.hints, tries: Math.max(1, c.attempts), skill: line.skill, seconds: c.seconds });
     }

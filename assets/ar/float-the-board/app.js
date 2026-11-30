@@ -15,7 +15,7 @@ import {
 } from "/assets/lib/floatBoard.js";
 import { grownUpQuestion, playingFromStored, dayKey } from "/assets/lib/progress.js";
 import { W, SPOT, RING, PIN_LABELS, CURRENT_PATH } from "./layout.js";
-import { makeReporter } from "./report.js";
+import { makeReporter, reportedConcepts, followUpSummary } from "./report.js";
 import { makeGrownUpGate } from "./gate.js";
 
 /* ---- the page's settings ---- */
@@ -61,7 +61,18 @@ function call(body, opts = {}) {
   return fetch(FN, { method: "POST", keepalive: !!opts.keepalive, headers: { apikey: KEY, Authorization: "Bearer " + KEY, "Content-Type": "application/json" }, body: JSON.stringify(body) })
     .then((r) => r.json()).catch(() => ({ ok: false, error: "network" }));
 }
-function post(body, opts) { return call(body, opts); }
+/** The summary's call. Going away (pagehide, the tab hidden), it goes by navigator.sendBeacon as plain text, which needs
+    no preflight and still arrives after the page is gone (kid-progress reads the body as JSON whatever its type); the
+    public key rides in the address, as the beacon can't send headers. Else, or if the beacon is refused, a keepalive
+    call. */
+function post(body, opts = {}) {
+  if (opts.keepalive && navigator.sendBeacon) {
+    try {
+      if (navigator.sendBeacon(FN + "?apikey=" + KEY, new Blob([JSON.stringify(body)], { type: "text/plain" }))) return Promise.resolve({ ok: true, beacon: true });
+    } catch (_e) { /* the call below */ }
+  }
+  return call(body, opts);
+}
 
 /* ---- voice: Heart's recordings only, at 80% ---- */
 let VOICE_NOW = null;
@@ -308,37 +319,53 @@ async function startNocam(note) {
 
 /** The card: MindAR finds the printed picture and the board floats over it. If the camera can't start (no camera,
     the grown-up or the browser said no), it goes quietly to the no-camera activity with one calm line. */
+const CARD_START_MS = 20000;    /* a camera or tracker that hasn't started by then never will: no camera instead */
 async function startCardAR() {
   stopAll();
   S.path = "card"; S.found = false; S.note = "";
   goPlay();
-  let mind = null;
+  let mind = null, anchor = null;
+  /* the way out exists before the camera starts: "Play without the camera" (or leaving) while it is still starting
+     turns it off, and a start that finishes after that is turned off at once */
+  const killCamera = () => {
+    if (!mind) return;
+    try { mind.renderer.setAnimationLoop(null); } catch (_e) {}
+    try { mind.stop(); } catch (_e) {}
+    try { const v = mind.video; if (v && v.srcObject) v.srcObject.getTracks().forEach((t) => t.stop()); } catch (_e) {}
+    try { if (anchor && BOARD) anchor.group.remove(BOARD.holder); mind.renderer.dispose(); } catch (_e) {}
+  };
+  const run = { stop: killCamera };
+  RUN = run;
   try {
     await loadBoard();
+    if (RUN !== run) return;
     const { MindARThree } = await import("/assets/vendor/mind-ar/1.2.5/mindar-image-three.prod.js");
+    if (RUN !== run) return;
     const stage = $("stage");
     mind = new MindARThree({ container: stage, imageTargetSrc: BASE + "target.mind", uiLoading: "no", uiScanning: "no", uiError: "no", filterMinCF: 0.0001, filterBeta: 0.001 });
     addLights(mind.scene);
-    const anchor = mind.addAnchor(0);
+    anchor = mind.addAnchor(0);
     const B = BOARD;
     B.holder.rotation.set(Math.PI / 2, 0, 0); B.holder.scale.setScalar(0.8); B.holder.position.set(0, 0, 0.12);
     anchor.group.add(B.holder);
     anchor.onTargetFound = () => { S.found = true; render(); };
     anchor.onTargetLost = () => { S.found = false; render(); };
-    await mind.start();
+    let timer = 0;
+    await Promise.race([mind.start(), new Promise((_ok, no) => { timer = setTimeout(() => no(new Error("the camera took too long")), CARD_START_MS); })]);
+    clearTimeout(timer);
+    if (RUN !== run) { killCamera(); return; }
     S.playedPath = "card";
     const { renderer, scene, camera } = mind;
     renderer.setAnimationLoop((t) => { animateBoard(t); renderer.render(scene, camera); });
     stage.onclick = (ev) => { if (!S.found) return; const id = partAt(ndcOf(ev, renderer.domElement), camera); if (id) onPart(id); };
     const m = mind;
-    RUN = {
-      pause() { try { m.renderer.setAnimationLoop(null); m.stop(); } catch (_e) {} },
-      resume() { m.start().then(() => m.renderer.setAnimationLoop((t) => { animateBoard(t); m.renderer.render(m.scene, m.camera); })).catch(() => {}); },
-      stop() { try { m.renderer.setAnimationLoop(null); } catch (_e) {} try { m.stop(); } catch (_e) {} try { anchor.group.remove(B.holder); m.renderer.dispose(); } catch (_e) {} },
-    };
+    run.pause = () => { try { m.renderer.setAnimationLoop(null); m.stop(); } catch (_e) {} };
+    run.resume = () => { m.start().then(() => { if (RUN === run) m.renderer.setAnimationLoop((t) => { animateBoard(t); m.renderer.render(m.scene, m.camera); }); }).catch(() => {}); };
     render();
   } catch (_e) {
-    try { if (mind) { mind.renderer.setAnimationLoop(null); mind.renderer.dispose(); } } catch (_x) {}
+    killCamera();
+    if (RUN !== run) return;                                /* the child already picked another way */
+    RUN = null;
     if (fallbackFrom("card", "denied", CAPS) === "nocam") startNocam("The camera is off for this site. You can still play without it.");
   }
 }
@@ -517,8 +544,17 @@ function sendSummary({ leaving = false } = {}) {
   if (PREVIEW || !S.ch || !S.band) return "none";
   const Qz = QUIZ[S.band];
   const quiz = S.quiz && S.quiz.first !== null ? { qid: Qz.qid, given: S.quiz.first, correct: S.quiz.first === Qz.choices[Qz.answer] } : null;
-  const summary = buildSummary(S.ch, { band: S.band, path: S.playedPath || "nocam", sessionId: S.sessionId, quiz, finished: S.reachedFinish });
+  let summary = buildSummary(S.ch, { band: S.band, path: S.playedPath || "nocam", sessionId: S.sessionId, quiz, finished: S.reachedFinish });
+  /* a summary already went when the tab was hidden, and the child came back and finished: the finish goes once more,
+     as a new session holding only what wasn't counted yet (the quiz, the done mark, ideas reached since) */
+  if (REPORTER.sent && !leaving && S.reachedFinish && !S.followedUp && REPORTER.canSave) {
+    S.followedUp = true;
+    summary = followUpSummary(summary, S.counted || [], newId());
+    S.sessionId = summary.sessionId;
+    REPORTER = makeReporter({ code: S.codeDead ? "" : CODE, session: S.session, child: S.child, post });
+  }
   const r = REPORTER.send(summary, { leaving });
+  if (r.state === "sent" && !S.counted) S.counted = reportedConcepts(summary);
   if (r.state === "guest") S.saved = "guest";
   if (r.state === "sent") {
     S.saved = "saving";
@@ -534,6 +570,7 @@ function playAgain() {
   stopVoice();
   S.sessionId = newId(); REPORTER = makeReporter({ code: S.codeDead ? "" : CODE, session: S.session, child: S.child, post });
   S.ch = null; S.challengeStarted = false; S.reachedFinish = false; S.quiz = null; S.saved = ""; S.step = "explore"; S.sel = null; S.playMs = 0;
+  S.counted = null; S.followedUp = false;
   if (RUN && RUN.resume) RUN.resume();
   if (S.path) goPlay(); else startNocam();
 }
@@ -563,6 +600,11 @@ function keepGoing() { S.overlay = ""; S.playMs = 0; if (RUN && RUN.resume) RUN.
 window.addEventListener("pagehide", () => {
   if (PREVIEW || !S.challengeStarted) return;
   sendSummary({ leaving: true });
+});
+/* on a phone the usual way out is switching apps, and the browser may close the tab later without a pagehide: the
+   summary goes when the tab is hidden too (once; a finish after coming back sends only what is new, sendSummary) */
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "hidden" && !PREVIEW && S.challengeStarted) sendSummary({ leaving: true });
 });
 
 /* Save a picture: the board alone (never the camera picture), drawn here and saved on this device only */

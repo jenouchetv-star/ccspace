@@ -189,12 +189,13 @@ describe("ar_summary", () => {
     for (const x of rows) expect(x).toMatchObject({ child_id: A_CHILD, game: "float-the-board", subject: "engineering", level: "g23" });
     const by = Object.fromEntries(rows.map((x) => [x.qid, x]));
     expect(by.power_ground).toMatchObject({ correct: true, tries: 2, hints: 0, seconds: 40, question: "Connect power to ground through the LED", skill: "Power and ground" });
-    expect(by.resistor).toMatchObject({ correct: false, tries: 3, hints: 1, seconds: 95, question: "Put the resistor before the LED" });
+    /* solved after a hint: right, with the hint counted (the report shows it as "after a hint", not missed) */
+    expect(by.resistor).toMatchObject({ correct: true, tries: 3, hints: 1, seconds: 95, question: "Put the resistor before the LED" });
     expect(by.input_output).toMatchObject({ correct: true, tries: 1, seconds: 20, question: "Press the button to turn the LED on" });
     expect(by["quiz-g23"]).toMatchObject({ correct: true, question: "What does the resistor do?", answer: "Slows the electricity down", given: "Slows the electricity down" });
     expect(table("child_progress")).toEqual([expect.objectContaining({ child_id: A_CHILD, kind: "activity", item_id: "act-float-the-board", times: 1 })]);
     const days = table("child_days");
-    expect(days.find((d) => d.kind === "game")).toMatchObject({ item_id: "float-the-board", answers: 4, right_count: 3, day: "2026-11-30" });
+    expect(days.find((d) => d.kind === "game")).toMatchObject({ item_id: "float-the-board", answers: 4, right_count: 4, day: "2026-11-30" });
     expect(days.find((d) => d.kind === "activity")).toMatchObject({ item_id: "act-float-the-board", done: true });
   });
   it("left mid-challenge: only the ideas reached, and the activity is not marked done", async () => {
@@ -260,6 +261,16 @@ describe("ar_summary", () => {
     const { code } = await linkFor();
     expect((await call({ action: "ar_summary", code, summary: summary() })).ok).toBe(true);
     expect(table("child_game_answers").length).toBe(4);
+  });
+});
+
+describe("a code stops when the family leaves the list", () => {
+  it("ar_summary and ar_link_info give invalid_code once the member is no longer published", async () => {
+    const { code } = await linkFor();
+    db.tables.subscribers[0].data.status = "unsubscribed";
+    expect((await call({ action: "ar_summary", code, summary: summary() })).error).toBe("invalid_code");
+    expect((await call({ action: "ar_link_info", code })).error).toBe("invalid_code");
+    expect(table("child_game_answers").length).toBe(0);
   });
 });
 

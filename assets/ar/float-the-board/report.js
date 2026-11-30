@@ -10,6 +10,22 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const CODE = /^[0-9a-f]{32}$/;
 const localDay = () => { const d = new Date(); return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0"); };
 
+/** The ideas a sent summary already counted: the ones the child reached (solved, or tried). */
+export function reportedConcepts(summary) {
+  const c = (summary && summary.concepts) || {};
+  return Object.keys(c).filter((id) => c[id] && (c[id].solved || c[id].attempts > 0));
+}
+/** When a summary already went (the tab was hidden mid-challenge) and the child came back and finished: the finish
+    goes as a new session with only what wasn't counted yet, so nothing is counted twice and the quiz and the done
+    mark still arrive. Ideas already counted are sent as not reached (kid-progress keeps no row for those). */
+export function followUpSummary(summary, counted, sessionId) {
+  const concepts = {};
+  for (const [id, c] of Object.entries(summary.concepts)) {
+    concepts[id] = counted.includes(id) ? { solved: false, own: false, attempts: 0, hints: 0, seconds: 0 } : { ...c };
+  }
+  return { ...summary, sessionId, concepts };
+}
+
 export function makeReporter({ code = "", session = "", child = "", post, today = localDay } = {}) {
   const mode = CODE.test(String(code || "")) ? "code" : (String(session || "").length >= 20 && UUID.test(String(child || "")) ? "session" : "guest");
   let sent = false;

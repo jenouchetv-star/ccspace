@@ -89,4 +89,28 @@ describe("about N minutes on the report", () => {
     expect(html).toContain("aboutMinutes(it.seconds)");
     expect(fn("rpItem")).toContain("x.ar === id");
   });
+  it("one entry per day for Float the Board: its answers and its done mark are merged", () => {
+    const merge = new Function("return function rpMergeArItems(" + fn("rpMergeArItems") + ";")();
+    const arOf = (g) => (g === "float-the-board" ? "act-float-the-board" : "");
+    const items = [
+      { kind: "game", item: "float-the-board", done: false, answers: 4, right: 3, seconds: 300 },
+      { kind: "activity", item: "act-float-the-board", done: true, answers: 0, right: 0 },
+      { kind: "game", item: "word-quest", done: false, answers: 2, right: 2 },
+    ];
+    const out = merge(items, arOf);
+    expect(out.length).toBe(2);
+    expect(out[0]).toMatchObject({ kind: "game", item: "float-the-board", done: true, answers: 4, seconds: 300 });
+    expect(out[1].item).toBe("word-quest");
+    /* done only (no answers that day): the activity entry stays as it is */
+    expect(merge([{ kind: "activity", item: "act-float-the-board", done: true, answers: 0, right: 0 }], arOf).length).toBe(1);
+    expect(html.match(/rpMergeArItems\(/g).length).toBeGreaterThanOrEqual(3);
+  });
+});
+
+describe("one code at a time", () => {
+  it("two drawings of the page share one ar_link call", () => {
+    const paint = fn("arPaintQr");
+    expect(paint).toContain("AR_CODE_BUSY[childId]");
+    expect(html).toContain("const AR_CODE_BUSY = {};");
+  });
 });

@@ -14211,6 +14211,7 @@ function activityAppHTML(a){
    this device, the printable card, and the code to scan: a picked child's own code (kid-progress ar_link, 7 days, saved
    to that child) or the plain code anyone can play (nothing saved). The AR page itself is /ar/float-the-board/. ---- */
 const AR_CODE_KEY = "ccs_ar_code:";
+const AR_CODE_BUSY = {};
 /** The child "Who's creating today?" picked on this signed-in device, or null (a visitor, "Just me", nobody yet). */
 function arPickedChild(){
   const kids = ProgressState.children;
@@ -14287,10 +14288,18 @@ async function arPaintQr(force){
     let saved = null;
     try { saved = JSON.parse(localStorage.getItem(AR_CODE_KEY + childId) || "null"); } catch(_e){ saved = null; }
     if (force || !saved || !/^[0-9a-f]{32}$/.test(String(saved.code || "")) || !(Date.parse(saved.expires) - Date.now() > 86400000)){
-      const r = await kidCall("ar_link", { child: childId, activity: "float-the-board" });
-      if (!r || !r.ok || !r.code){ if (el.isConnected) el.innerHTML = '<p class="tiny" style="margin:0">The code could not be made just now. Try again in a minute.</p>'; return; }
-      saved = { code: r.code, expires: r.expires };
-      try { localStorage.setItem(AR_CODE_KEY + childId, JSON.stringify(saved)); } catch(_e){ /* made again next time */ }
+      /* one call per child at a time: two drawings of the page share it, so the code kept is never one a second call
+         already replaced */
+      if (!AR_CODE_BUSY[childId]){
+        AR_CODE_BUSY[childId] = kidCall("ar_link", { child: childId, activity: "float-the-board" }).then((r) => {
+          if (!r || !r.ok || !r.code) return null;
+          const made = { code: r.code, expires: r.expires };
+          try { localStorage.setItem(AR_CODE_KEY + childId, JSON.stringify(made)); } catch(_e){ /* made again next time */ }
+          return made;
+        }).finally(() => { delete AR_CODE_BUSY[childId]; });
+      }
+      saved = await AR_CODE_BUSY[childId];
+      if (!saved){ const box = document.getElementById("ar-qr"); if (box) box.innerHTML = '<p class="tiny" style="margin:0">The code could not be made just now. Try again in a minute.</p>'; return; }
     }
     link += "?k=" + saved.code;
   }
@@ -18158,6 +18167,22 @@ function rpItem(kind, id){
   const href = kind === "episode" ? "#/watch/" + rec.id : kind === "book" ? "#/stories/" + rec.id : kind === "activity" ? "#/activity/" + rec.id : "#/newsletter/" + (rec.slug || rec.id);
   return Object.assign(out, { title: rec.title || "", img: img || "", what: rec.summary || rec.blurb || rec.lede || "", href });
 }
+/** One entry per day for an activity that answers as a game (Float the Board: its answers come as the game
+    "float-the-board", its done mark as the activity act-float-the-board): the done mark joins the answers' entry.
+    arOf(gameId) is the activity's id for such a game, else "". */
+function rpMergeArItems(items, arOf){
+  const out = items.map(it => Object.assign({}, it));
+  for (const g of out){
+    const act = g.kind === "game" ? arOf(g.item) : "";
+    if (!act) continue;
+    const i = out.findIndex(x => x.kind === "activity" && x.item === act);
+    if (i < 0) continue;
+    g.done = g.done || out[i].done;
+    out.splice(i, 1);
+  }
+  return out;
+}
+const rpArOf = id => { const a = db.list("activities").find(x => x.ar && x.ar === id); return a ? a.id : ""; };
 const rpLink = (it, cls) => it.href ? '<a href="' + E(it.href) + '"' + (cls ? ' class="' + cls + '"' : "") + ' target="_blank" rel="noopener"' + (it.what ? ' title="' + E(it.what) + '"' : "") + '>' + E(it.title) + '</a>' : E(it.title);
 const rpGames = ids => progressAnd(ids.map(g => rpLink(rpItem("game", g))));
 /** A skill's name: what the game called it, else the game's own title. */
@@ -18201,7 +18226,7 @@ function progressPdfModel(){
       .sort((a, b) => b.r.ms - a.r.ms).slice(0, 12)
       .map(({ r, subject }) => ({ subject, from: titleOf(r.g), question: r.qt, gave: r.gv || "", answer: r.a, why: r.w || "", hinted: !!r.c })),
     days: dayKeys.map(k => ({ label: longDay(k + "T12:00:00", { weekday: "long" }),
-      items: rep.dayLog.get(k).map(it => {
+      items: rpMergeArItems(rep.dayLog.get(k), rpArOf).map(it => {
         const x = rpItem(it.kind, it.item) || { kind: "", title: it.item };
         const detail = it.answers > 0 ? it.right + " of " + it.answers + " right" : it.done ? (DONE[it.kind] || "finished") : "opened";
         return { title: x.title, detail: (x.kind ? x.kind + ", " : "") + detail };
@@ -18433,14 +18458,14 @@ function progressReportHTML(){
   let cal = ["S", "M", "T", "W", "T", "F", "S"].map(d => '<span class="rp-dow" aria-hidden="true">' + d + '</span>').join("");
   for (let i = 0; i < first.getDay(); i++) cal += "<span></span>";
   for (let d = 1; d <= last; d++){
-    const dt = new Date(cy, cm - 1, d), key = dayKey(dt), items = rep.dayLog.get(key) || [];
+    const dt = new Date(cy, cm - 1, d), key = dayKey(dt), items = rpMergeArItems(rep.dayLog.get(key) || [], rpArOf);
     const inWk = wk && dt.getTime() >= wk.from && dt.getTime() < wk.to;
     const cls = [inWk ? "wk" : "", inWk && (dt.getTime() === wk.from || dt.getDay() === 0) ? "wk-s" : "", inWk && (key === dayKey(wk.to - 86400000) || dt.getDay() === 6) ? "wk-e" : "",
       key > today ? "future" : (items.length ? "has" : "empty"), key === today ? "today" : ""].filter(Boolean).join(" ");
     cal += '<button type="button" class="' + cls + '" data-act="progress-day" data-day="' + key + '" aria-pressed="' + (key === day) + '"' + (key > today ? " disabled" : "")
       + ' aria-label="' + E(dt.toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric" })) + ': ' + (items.length ? items.length + " recorded" : "nothing recorded") + '">' + d + '<span class="d"></span></button>';
   }
-  const dayItems = (rep.dayLog.get(day) || []).map(it => Object.assign({ it }, rpItem(it.kind, it.item) || { kind: "", title: it.item, img: "", what: "", href: "" }));
+  const dayItems = rpMergeArItems(rep.dayLog.get(day) || [], rpArOf).map(it => Object.assign({ it }, rpItem(it.kind, it.item) || { kind: "", title: it.item, img: "", what: "", href: "" }));
   const dayDate = new Date(day + "T12:00:00");
   const dayQ = dayItems.reduce((n, x) => n + x.it.answers, 0);
   const entries = dayItems.length ? '<ul class="rp-entries">' + dayItems.map(x => {

@@ -59,5 +59,9 @@ On a real **older iPhone** and a **low-end Android phone or a Chromebook**:
       shows "Hi, <name>!", and the report shows Float the Board (Engineering, about N minutes, the three ideas and the quiz),
       and the activity marked done.
 - [ ] Make a new code: the old code no longer saves (the finish says "Played as a guest").
+- [ ] From a child's code, start the challenge, then switch to another app: the report shows the ideas reached (the
+      summary goes by sendBeacon as plain text with the public key in the address; if the function's gateway refuses
+      that, nothing breaks, but mid-challenge sessions won't reach the report: tell the builder).
+- [ ] On the iPhone, open the page a second time: the K-1 voice still plays.
 - [ ] It feels smooth (about 30 frames a second) and the voice plays at 80%.
 - [ ] The 5-minute break card shows after 5 minutes of play.

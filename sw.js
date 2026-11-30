@@ -69,8 +69,8 @@ self.addEventListener("message", (event) => {
   if (event.data === "CACHE_AR") event.waitUntil(cacheArFiles());
 });
 
-/* Float the Board (/ar/float-the-board/): the page, its card, its code, the board, the card picture, the voice and the
-   vendored libraries it loads, kept in this version's runtime cache after the first visit. */
+/* Float the Board (/ar/float-the-board/): the page, its card, its code, the board, the card picture and the vendored
+   libraries it loads, kept in this version's runtime cache after the first visit. */
 const AR_PAGE = "/ar/float-the-board/";
 const AR_FILES = [
   AR_PAGE, AR_PAGE + "card.html",
@@ -83,10 +83,11 @@ const AR_FILES = [
   "/assets/vendor/three/0.160.0/addons/utils/BufferGeometryUtils.js", "/assets/vendor/three/0.160.0/addons/renderers/CSS3DRenderer.js",
   "/assets/vendor/mind-ar/1.2.5/mindar-image-three.prod.js", "/assets/vendor/mind-ar/1.2.5/controller-mGt1s8dJ.js",
   "/assets/vendor/mind-ar/1.2.5/ui-fBadYuor.js", "/assets/vendor/model-viewer/3.5.0/model-viewer.min.js",
-  "/assets/vendor/qrcode-generator/1.4.4/qrcode.js",
-  ...["power", "ground", "resistor", "led", "button", "strip"].flatMap((p) => ["", "g23-", "g45-"].map((b) => "/assets/ar/float-the-board/voice/" + b + p + ".mp3")),
-  ...["quiz-k1", "quiz-g23", "quiz-g45", "challenge", "hint-power", "hint-resistor", "hint-led", "hint-ground", "hint-button"].map((k) => "/assets/ar/float-the-board/voice/" + k + ".mp3")
+  "/assets/vendor/qrcode-generator/1.4.4/qrcode.js"
 ];
+/* The voice clips are left out on purpose: Safari asks for sounds a piece at a time and plays one only from that kind
+   of reply, so a whole clip kept here would go silent on an iPhone. They come from the network, as the site's other
+   voices do. */
 async function cacheArFiles(){
   const cache = await caches.open(RUNTIME_CACHE);
   for (const url of AR_FILES){
