@@ -1552,6 +1552,32 @@ body.qu-panel-open .nav__drawer-cta .btn--teal{ max-width:calc((100% - 10px)/2 -
   .strip__track{ animation:none; flex-wrap:wrap; width:auto; justify-content:center; }
 }
 
+/* ============================================================ NEWEST EPISODES (home) */
+.eppicks__head{ display:flex; align-items:center; justify-content:space-between; gap:16px; margin-bottom:22px; }
+.eppicks__head h2{ margin:0; }
+.eppicks__row{ list-style:none; margin:0; padding:0; display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:clamp(16px,2.4vw,30px); }
+.eppick{ display:flex; flex-direction:column; gap:8px; text-decoration:none; color:var(--ink); text-align:center; }
+.eppick__pic{
+  position:relative; display:block; aspect-ratio:16/9; margin-bottom:4px; overflow:hidden; background:var(--slate);
+  border:var(--line); border-radius:14px; box-shadow:var(--hard-sm);
+  transition:transform .18s var(--mo-ease-press), box-shadow .18s var(--mo-ease-press);
+}
+.eppick__pic img{ position:absolute; inset:0; width:100%; height:100%; object-fit:cover; display:block; }
+.eppick__play{
+  position:absolute; left:50%; top:50%; transform:translate(-50%,-50%); width:50px; height:50px; display:grid; place-items:center;
+  background:rgba(255,251,243,.94); color:var(--ink); border:var(--line); border-radius:50%;
+}
+.eppick__play svg{ width:20px; height:20px; margin-left:3px; }
+.eppick__tag, .eppick__dur{ position:absolute; bottom:10px; padding:4px 10px; border-radius:999px; font-weight:800; font-size:.72rem; line-height:1.2; }
+.eppick__tag{ left:10px; background:var(--cyan); color:#FFF; letter-spacing:.06em; text-transform:uppercase; }
+.eppick__dur{ right:10px; background:rgba(30,34,38,.82); color:#FFF; }
+.eppick__title{ font-weight:800; font-size:1.08rem; line-height:1.2; }
+.eppick__hook{ font-size:.92rem; line-height:1.4; color:var(--ink-mute); display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; line-clamp:2; overflow:hidden; }
+@media (hover:hover){ .eppick:hover .eppick__pic{ transform:translate(-3px,-4px); box-shadow:var(--hard-lift); } }
+.eppick:active .eppick__pic{ transform:translate(3px,3px); box-shadow:1px 1px 0 var(--ink); }
+@media (max-width:767px){ .eppicks__row{ grid-template-columns:1fr; gap:22px; } }
+@media (prefers-reduced-motion: reduce){ .eppick__pic{ transition:none; } }
+
 /* ============================================================ GAME POSTER SHELF (home, under the hero) */
 /* the site's warm band, a shade deeper than the hero's cream, so the row of posters reads as its own strip without a
    line (owner, 2026-11-29: "give the game card row a slightly different color") */
@@ -10990,9 +11016,14 @@ function embed(v){
     "Newest episode" panel and the auto-updating new-episode announcement, so
     both always point at the same video without either going stale. */
 function latestPublishedVideo(){
+  return latestVideos(1)[0] || null;
+}
+/** The newest published episodes that have a video, newest first. */
+function latestVideos(n){
   return db.list("videos")
     .filter(v => v.status === "published" && isVideoId(v.youtubeId))
-    .sort((a,b) => b.episode - a.episode)[0] || null;
+    .sort((a,b) => b.episode - a.episode)
+    .slice(0, n);
 }
 
 /** A one-sentence hook for a video teaser, taken from the YouTube description
@@ -12938,20 +12969,29 @@ function viewHome(){
 
   if (on("gravityfour")) html += newGamesPromoHTML();
 
+  /* The three newest episodes side by side, each a picture with its episode number and length on it and the title and
+     a one-line hook under it (owner, 2026-11-29: "show the last 3 episodes", like PBS KIDS' Video Picks). Each opens
+     the episode's own page, where it plays. */
   if (on("videos")){
-    const latest = latestPublishedVideo();
-    if (latest){
-      html += '<section class="section section--tight newest" style="border-bottom:var(--line);background:var(--paper-2)"><div class="shell">'
-        + '<div class="newest__grid">'
-        + '<div><span class="eyebrow">Newest episode</span>'
-        + '<h2 class="newest__title">' + quEditable("newest-ep-title", latest.id, E(latest.title)) + '</h2>'
-        + '<p class="lede">' + quEditable("newest-ep-desc", latest.id, E(videoHook(latest))) + '</p>'
-        + '<div class="row" style="margin-top:20px">'
-        + '<a class="btn btn--cyan" href="#/watch/' + E(latest.id) + '">' + ic("play") + ' Watch the adventure</a>'
-        + '<a class="btn btn--paper" href="#/watch">All episodes ' + ic("arrow-right") + '</a>'
-        + '</div></div>'
-        + '<div class="newest__player">' + embed(latest) + '</div>'
-        + '</div></div></section>';
+    const newest = latestVideos(3);
+    if (newest.length){
+      html += '<section class="section section--tight eppicks" aria-labelledby="eppicks-title" style="background:var(--paper-2)"><div class="shell">'
+        + '<div class="eppicks__head"><h2 id="eppicks-title">Newest episodes</h2>'
+        + '<a class="btn btn--paper btn--sm" href="#/watch">All episodes ' + ic("arrow-right") + '</a></div>'
+        + '<ul class="eppicks__row">'
+        + newest.map(v => {
+            const pic = v.thumb && v.thumb.src ? thumbSrc(v.thumb.src) : "https://i.ytimg.com/vi/" + v.youtubeId + "/hqdefault.jpg";
+            return '<li><a class="eppick" href="#/watch/' + E(v.id) + '">'
+              + '<span class="eppick__pic"><img class="skel" src="' + E(pic) + '" alt="' + E((v.thumb && v.thumb.alt) || "") + '" loading="lazy">'
+              + '<span class="eppick__play">' + ic("play") + '</span>'
+              + '<span class="eppick__tag">Episode ' + E(v.episode) + '</span>'
+              + (v.duration ? '<span class="eppick__dur">' + E(v.duration) + '</span>' : "")
+              + '</span>'
+              + '<b class="eppick__title">' + E(v.title) + '</b>'
+              + '<span class="eppick__hook">' + E(videoHook(v)) + '</span>'
+              + '</a></li>';
+          }).join("")
+        + '</ul></div></section>';
     }
   }
 

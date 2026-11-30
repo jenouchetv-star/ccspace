@@ -69,6 +69,26 @@ describe("For Grown-Ups in the top bar", () => {
   });
 });
 
+describe("the three newest episodes", () => {
+  const eps = home.split('if (on("videos")){')[1].split("\n  }\n")[0];
+  it("shows the three newest published episodes, newest first, each opening its own page", () => {
+    expect(eps).toContain("const newest = latestVideos(3);");
+    const fn = html.split("function latestVideos(")[1].split("\n}\n")[0];
+    expect(fn).toContain('.filter(v => v.status === "published" && isVideoId(v.youtubeId))');
+    expect(fn).toContain(".sort((a,b) => b.episode - a.episode)");
+    expect(fn).toContain(".slice(0, n);");
+    expect(eps).toContain('<a class="eppick" href="#/watch/\' + E(v.id) + \'">');
+  });
+  it("each has its picture, episode number, length, title and a one-line hook, with All episodes beside the heading", () => {
+    expect(eps).toContain('<h2 id="eppicks-title">Newest episodes</h2>');
+    expect(eps).toContain('href="#/watch">All episodes');
+    expect(eps).toContain('<span class="eppick__tag">Episode \' + E(v.episode) + \'</span>');
+    expect(eps).toContain('<span class="eppick__dur">\' + E(v.duration) + \'</span>');
+    expect(eps).toContain('<span class="eppick__hook">\' + E(videoHook(v)) + \'</span>');
+    expect(html).toContain(".eppicks__row{ list-style:none; margin:0; padding:0; display:grid; grid-template-columns:repeat(3,minmax(0,1fr));");
+  });
+});
+
 describe("the fade behind the corner avatars on phones", () => {
   it("is clear at the top and light paper at the bottom, full width above the bottom bar, and never catches a tap", () => {
     expect(html).toContain(`root.innerHTML = '<div class="corner-fade" aria-hidden="true"></div>'`);
