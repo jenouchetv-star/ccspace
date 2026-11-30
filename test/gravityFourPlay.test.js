@@ -37,10 +37,12 @@ describe("Gravity 4 on the Play page", () => {
     expect(index).toContain(".gameposter--low{ place-items:end center; }");
     expect(index).toContain(".gameposter--low{ aspect-ratio:4/3; }");
   });
-  it("has Join free to play for someone new, and its own button for someone already subscribed", () => {
+  it("a child sees A grown-up can unlock this; Join and Sign in wait behind the grown-up check (draft D, 2026-11-29)", () => {
     const p = fn("membersPoster");
-    expect(p).toContain('data-act="open-mailing-list" data-next="/newsletter/\' + E(slug) + \'" data-game="\' + E(g.title) + \'"\' + w + \'>\' + ic("lock") + (act ? \' Join free to try it\' : \' Join free to play\') + \'</button>');
-    expect(p).toContain('data-act="open-mailing-list" data-member data-next="/newsletter/\' + E(slug) + \'" data-game="\' + E(g.title) + \'"\' + w + \'>\' + ic("log-in") + \' Have an account? Sign in</button>');
+    expect(p).toContain('data-act="lock-open" data-slug="\' + E(g.portalSlug || "") + \'" data-game="\' + E(g.title) + \'"\' + w + \'>\'');
+    const join = fn("lockModalHTML");
+    expect(join).toContain('data-act="open-mailing-list" data-next="\' + E(next) + \'" data-game="\' + E(S.game) + \'"\' + wa + \'>\' + ic("mail") + \' Join free</button>');
+    expect(join).toContain('data-act="open-mailing-list" data-member data-next="\' + E(next) + \'"');
   });
   it("opens the Join modal in the matching words: Play Chike's Gravity 4 to join, Welcome back! to get a code", () => {
     const modal = fn("mailingListModal");
@@ -69,7 +71,7 @@ describe("Gravity 4 on the Play page", () => {
     expect(modal).toContain("/^\\/newsletter(\\/[a-z0-9][a-z0-9-]{0,80})?$/i");   // the same rule the portal function uses
     const send = index.split('if (act === "newsletter-submit"){')[1].split("\n  }\n")[0];
     expect(send).toContain('next: back || "/newsletter"');
-    expect(index).toContain('data-act="open-mailing-list" data-next="/newsletter/\' + E(slug) + \'" data-game="\' + E(g.title) + \'"\' + w + \'>\' + ic("lock") + (act ? \' Join free to try it\' : \' Join free to play\')');   // the game's own page
+    expect(index).toContain('const next = "/newsletter/" + encodeURIComponent(S.slug)');   // the game's own page, after the grown-up check (draft D)
     expect(fn("portalNextPath")).toContain('"/newsletter/" + encodeURIComponent(r.params.id)');
   });
   it("can be set up from the admin games form, which insists on the portal game", () => {

@@ -3051,8 +3051,6 @@ body:has(.tour-card) .who-slot--corner, body.qu-panel-open .who-slot--corner, bo
 /* a picked child's avatar in Chike's place */
 .tour-avatar--kid .kid-av{ width:100%; height:100%; border:0; border-radius:50%; }
 .pbar__kid{ display:inline-flex; flex-direction:column; align-items:center; gap:6px; }
-/* in the Family Portal it sits under My Child's Progress, so the corner's copy steps aside there */
-body:has(.pbar .who-slot .tour-tag) .who-slot--corner{ display:none; }
 @media (max-width:767px){
   .who-slot--corner{ right:12px; }
   body.has-bottom-nav .who-slot--corner{ bottom:calc(8px + var(--bottom-nav-h, 0px) + 56px + 8px); }
@@ -4907,6 +4905,12 @@ details.more > .more__body{ padding:4px 20px 22px; display:flex; flex-direction:
   text-align:center; padding:56px 24px; border:3px dashed rgba(30,40,46,.28);
   border-radius:var(--r-lg); color:var(--ink-mute);
 }
+/* draft J: a picture, a friendly line and a clear next step, with no dashed box around it */
+.empty--pic{ border:0; padding:clamp(20px,4vw,44px) 16px; }
+.empty__pic{ display:block; width:min(300px,72%); height:auto; margin:0 auto 10px; }
+.empty__title{ font-size:clamp(1.35rem,2.6vw,1.8rem); margin:4px 0 8px; color:var(--ink); }
+.empty--pic p{ margin:0 auto; max-width:44ch; font-size:1.02rem; }
+.empty__actions{ justify-content:center; flex-wrap:wrap; gap:10px; margin-top:18px; }
 .divider{ height:var(--line-w); background:var(--ink); border-radius:2px; opacity:.16; margin:clamp(30px,4vw,48px) 0; }
 .crumb{ display:flex; align-items:center; gap:8px; font-size:.92rem; font-weight:800; color:var(--ink); margin-bottom:20px; flex-wrap:wrap; }
 /* the first section on a page sits right under the header: keep only a small gap above its crumb or heading */
@@ -12666,8 +12670,10 @@ function findCard(r){
     /* a library activity (art & craft or computer) opens its own page; a subscribers-only lesson's page is its join notice */
     + '<a class="btn btn--sm btn--cyan" href="' + E(a.href || ("#/find/" + a.id)) + '">'
     + ic("arrow-right") + ' ' + E(slotText("templates/finder", "startButton")) + '</a>'
-    + '<span class="btn btn--sm btn--ghost" aria-disabled="true" title="Coming with our own printables" aria-label="Printable guide coming soon">'
-    + ic("file-down") + '</span>'
+    /* no dead "coming soon" button (draft J): someone without a family account can ask to hear when the printable
+       guide is ready; a signed-in family will hear anyway, so for them there is nothing here */
+    + (portalHasAccess() ? "" : '<button type="button" class="btn btn--sm btn--paper" data-act="open-mailing-list" data-next="/newsletter">'
+        + ic("file-down") + ' Printable guide: tell me when it’s ready</button>')
     + '</div>'
     + '</article>';
 }
@@ -13626,9 +13632,7 @@ function viewCreate(sub){
     + '</button></div>'
     + '</div>'
     + (pageList.length ? '<div class="grid g-3 grid--compact">' + pageList.map(a => activityCard(a)).join("") + '</div>'
-        : '<div class="empty">' + ic("search-x","i-lg")
-          + '<p style="margin-top:12px">' + slot("create", "emptyList") + '</p>'
-          + '<button class="btn btn--sm btn--paper" data-act="cf-clear" style="margin-top:14px">' + ic("rotate-ccw") + ' Start the filter again</button></div>')
+        : noMatchesHTML("cf-clear", false))
     + (totalPages > 1
         ? '<nav class="pager" aria-label="Results pages">'
           + '<button class="btn btn--sm btn--ghost" data-act="cf-page" data-page="' + (page - 1) + '"' + (page <= 1 ? " disabled" : "") + '>' + ic("chevron-left") + ' Prev</button>'
@@ -13927,13 +13931,33 @@ function viewActivity(id){
     + '</div></section>';
 }
 
+/* Empty, error and "not found" screens (draft J, owner, 2026-11-29: "approve J"): a picture, a friendly line and one
+   clear next step. The pictures were made in Higgsfield in the site's cartoon style, with no character in them (owner:
+   "dont' use chike's character for the pages. rather use a proper empty state image", "use higgsfield for these"). */
+const EMPTY_PICS = { "no-matches":[640,540], "something-broke":[640,395], "not-found":[640,656], "coming-soon":[640,452] };
+function emptyStateHTML(o){
+  const wh = EMPTY_PICS[o.pic] || [640,480];
+  return '<div class="empty empty--pic">'
+    + '<img class="empty__pic" src="assets/empty/' + o.pic + '.webp" alt="" width="' + wh[0] + '" height="' + wh[1] + '" loading="lazy">'
+    + '<h2 class="empty__title">' + E(o.title) + '</h2>'
+    + (o.text ? '<p>' + E(o.text) + '</p>' : "")
+    + (o.actions ? '<div class="row empty__actions">' + o.actions + '</div>' : "")
+    + '</div>';
+}
+/** "Nothing matches yet": the same screen for every list a search or filter can empty (Games, Create, Books). */
+function noMatchesHTML(clearAct, surprise){
+  return emptyStateHTML({ pic:"no-matches", title:"Nothing matches yet",
+    text: surprise ? "Try another word, or tap Surprise me." : "Try another word, or fewer choices.",
+    actions: (surprise ? '<button type="button" class="btn btn--sm btn--sun" data-act="surprise-game">' + ic("shuffle") + ' Surprise me</button>' : "")
+      + '<button type="button" class="btn btn--sm btn--paper" data-act="' + clearAct + '">' + ic("rotate-ccw") + ' Start the filter again</button>' });
+}
+
 function notFound(what){
-  return '<section class="section"><div class="shell"><div class="empty">'
-    + ic("compass","i-lg")
-    + '<h2 style="margin-top:14px">' + slot("system", "notFoundTitle", { thing: what }) + '</h2>'
-    + '<p>' + slot("system", "notFoundText") + '</p>'
-    + '<a class="btn" href="#/">' + ic("home") + ' ' + E(slotText("system", "notFoundButton")) + '</a>'
-    + '</div></div></section>';
+  return '<section class="section"><div class="shell">'
+    + emptyStateHTML({ pic:"not-found", title:"That page wandered off", text:"Let’s find a game instead.",
+        actions:'<a class="btn btn--sun" href="#/play">' + ic("gamepad-2") + ' Find a game</a>'
+          + '<a class="btn btn--paper" href="#/">' + ic("home") + ' Home</a>' })
+    + '</div></section>';
 }
 
 /* ============================================================
@@ -13980,8 +14004,7 @@ function viewPlay(sub){
     + (list.length
         ? '<div class="grid grid--games">' + list.map(g => gameCard(g)).join("") + '</div>'
         : pool.length
-          ? '<div class="empty">' + ic("search-x","i-lg") + '<p style="margin-top:12px">No games match. Try another word or fewer filters.</p>'
-            + '<button class="btn btn--sm btn--paper" data-act="gf-clear" style="margin-top:14px">' + ic("rotate-ccw") + ' Start the filter again</button></div>'
+          ? noMatchesHTML("gf-clear", !offline)
           : '<div class="empty">' + slot("templates/game", "emptyList") + '</div>')
     + '</div></section>';
 }
@@ -14747,9 +14770,7 @@ function viewStories(){
     + '</div>'
     + gradeNoteHTML("books")
     + (list.length ? '<div class="grid g-3 grid--compact grid--books">' + list.map(s => storyCard(s)).join("") + '</div>'
-        : '<div class="empty">' + ic("search-x","i-lg")
-          + '<p style="margin-top:12px">' + slot("stories", "emptyList") + '</p>'
-          + '<button class="btn btn--sm btn--paper" data-act="sf-clear" style="margin-top:14px">' + ic("rotate-ccw") + ' Start the filter again</button></div>')
+        : noMatchesHTML("sf-clear", false))
     + '</div></div>'
     + '</div></section>';
 }
@@ -17060,8 +17081,9 @@ function portalReportLink(){
   const none = Array.isArray(kids) && kids.length === 0;
   return '<span class="pbar__kid"><a class="btn btn--sm btn--paper" href="#/newsletter/progress">'
     + (none ? ic("user-plus") + ' Add a child' : ic("sprout") + ' My Child’s Progress') + '</a>'
-    /* who's creating, just under the button (owner, 2026-11-27) */
-    + '<span class="who-slot">' + progressChipHTML() + '</span></span>';
+    /* who's creating lives in the bottom corner here too, beside the avatars (owner, 2026-11-29: "move this back to the
+       bottom"; it used to sit under this button) */
+    + '</span>';
 }
 function portalMemberBar(){
   return '<div class="pbar no-print"><span>' + ic("circle-check") + ' Signed in' + (PortalState.email ? ' as <b>' + E(PortalState.email) + '</b>' : "") + '</span>'
@@ -32648,10 +32670,13 @@ function render(){
   let body;
   try { body = renderRoute(AppState.route); }
   catch(err){
-    body = '<section class="section"><div class="shell"><div class="empty">'
-      + '<h2>Something in that view failed to draw</h2>'
-      + '<p class="tiny mute">' + E(err.message) + '</p>'
-      + '<a class="btn" href="#/">Back to home</a></div></div></section>';
+    /* a friendly screen with one way out (draft J); only an admin sees the technical message */
+    body = '<section class="section"><div class="shell">'
+      + emptyStateHTML({ pic:"something-broke", title:"Oops, this page tripped over its shoelaces",
+          text:"Tap Home to try again. We’ve been told about the problem.",
+          actions:'<a class="btn btn--sun" href="#/">' + ic("home") + ' Home</a>' })
+      + (isAdmin || portalIsAdmin() ? '<p class="tiny mute" style="text-align:center">' + E(err.message) + '</p>' : "")
+      + '</div></section>';
     /* Fire-and-forget: report the crash, but never let the report itself
        throw into a render that's already failing. Only the route PATTERN
        (AppState.route.name) is sent, never .params/.query - those can carry
@@ -35009,6 +35034,12 @@ const ACTIONS = {
   "studio-stage": (el) => {
     const s = STUDIO_APPS.find(x => x.id === el.getAttribute("data-id"));
     if (s && s.path) openStudioStage(s);
+  },
+  /* "Surprise me" on an empty games list (draft J): any online game, picked at random */
+  "surprise-game": () => {
+    const all = onlineGames();
+    if (!all.length) return;
+    navigate("#/play/" + all[Math.floor(Math.random() * all.length)].id);
   },
   /* a locked game, for a child: Chike's note, then the grown-up check, then Join free (draft D) */
   "lock-open": (el) => {

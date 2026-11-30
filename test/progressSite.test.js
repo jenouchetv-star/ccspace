@@ -423,8 +423,9 @@ describe("who's playing, and recording what a child finishes", () => {
     expect(who).toContain(`'<span class="who-slot--corner">' + tag + '</span>'`);
     const nav = html.split("function navBar(")[1].split("\nfunction ")[0];
     expect(nav).not.toContain("who-slot");
-    expect(body("portalReportLink")).toContain(`'<span class="who-slot">' + progressChipHTML() + '</span></span>'`);
-    expect(html).toContain("body:has(.pbar .who-slot .tour-tag) .who-slot--corner{ display:none; }");
+    /* the Family Portal too: who's creating stays in the bottom corner, not under My Child's Progress (owner, 2026-11-29) */
+    expect(body("portalReportLink")).not.toContain("who-slot");
+    expect(html).not.toContain("body:has(.pbar .who-slot .tour-tag) .who-slot--corner{ display:none; }");
     const chip = (session, playing, kids) => fn("progressChipHTML", "portalSavedSession", "ProgressState", "progressPlaying", "E")(
       () => session, { children: kids }, () => playing, esc)();
     expect(chip("", "c1", KIDS)).toBe("");
