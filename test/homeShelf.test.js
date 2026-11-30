@@ -9,7 +9,7 @@ const shelf = home.split('if (on("strip")){')[1].split("\n  }\n")[0];
 
 describe("the game poster shelf", () => {
   it("takes the place of the scrolling promises band", () => {
-    expect(shelf).toContain('<section class="gshelf" aria-label="Games">');
+    expect(shelf).toContain('<section class="gshelf band-grad" aria-label="Games">');
     expect(shelf).not.toContain("strip__track");
   });
   it("leads with All games, then every online game in the Play page's order", () => {
@@ -57,9 +57,10 @@ describe("no black dividers between sections", () => {
   it("public sections and the footer lose their top and bottom lines; the admin side keeps its own", () => {
     expect(html).toContain("body:not(.is-admin) #main > section, body:not(.is-admin) #main > .strip, body:not(.is-admin) .foot{ border-top:0 !important; border-bottom:0 !important; }");
   });
-  it("the picture hero is plain paper, and the shelf under it is a blue gradient band", () => {
+  it("the picture hero is plain paper, and the shelf under it is the site's branded gradient band", () => {
     expect(html).toContain(".hero--scene .hero__veil{ display:none; }");
-    expect(html).toContain(".gshelf{ position:relative; isolation:isolate; background:linear-gradient(180deg, #D3EAF7 0%, #A9D7F0 55%, #86C6EA 100%); padding:30px 0 28px; }");
+    expect(shelf).toContain('<section class="gshelf band-grad" aria-label="Games">');
+    expect(html).toContain(".gshelf{ position:relative; padding:30px 0 28px; }");   // no background of its own to fight .band-grad
   });
   it("the space above the posters matches the space below them, shadow included", () => {
     expect(html).toContain("list-style:none; margin:0; padding:8px 8px 14px 4px;");   // 30 + 8 above = 28 + (14 - 4) below
