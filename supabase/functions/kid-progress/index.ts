@@ -51,6 +51,21 @@
 //   seen          the signed-in member has a page of the site open: sets this session's portal_sessions.last_seen_at
 //                 to now, skipped when it was set less than 60 seconds ago (supabase/parent-sign-ins.sql). -> { ok }
 //
+// Float the Board (owner, 2026-11-30; supabase/ar-links.sql). Its AR page has no sign-in: a child's link code says whose
+// report a session goes to.
+//   ar_link       { child, activity: "float-the-board" } (family session) a new 128-bit code for that child, kept only
+//                 as its SHA-256, for 7 days; the child's older code for the activity is removed. 30 an hour per
+//                 member. -> { ok, code, expires }
+//   ar_link_info  { code } (no session) the start card's { ok, first_name, grade } for a live code, else
+//                 "invalid_code". 60 an hour per code.
+//   ar_summary    { code, summary } (no session) or { child, summary } (family session): one session's summary
+//                 (validateArSummary, the same schema as assets/lib/floatBoard.js validateSummary; "invalid"). A code
+//                 that is unknown, expired or replaced is "invalid_code" and nothing is kept. Once per summary.sessionId
+//                 ("duplicate"); 10 an hour per child ("slow_down"). Keeps one game answer per idea the child reached
+//                 (game "float-the-board", qid the idea, subject engineering, level the band, right when solved before
+//                 any hint, tries, hints, seconds, and a plain question line for the parent) plus the finish question
+//                 (qid "quiz-<band>"); a finished session also marks the activity done (act-float-the-board).
+//
 // The pop quiz. A fact (nugget '<kind>:<itemId>:<part>') is eligible when the child finished its item, it has an
 // approved question at the child's level (grade 0-1 k1, 2-3 g23, 4-6 g46) and the child has never been asked it, got
 // it wrong last time, or knows it and a review is due. Never asked come first, then reviews, then wrong before; inside
@@ -106,6 +121,63 @@ const DAY_KINDS = [...KINDS, "game"];
 /** The 20 avatars a child can have (supabase/child-avatars.sql; drawn by assets/lib/avatars.js, the same ids). */
 const AVATARS = ["robot", "racecar", "pencil", "rocket", "paintbrush", "guitar", "dinosaur", "planet", "lightbulb", "gear",
   "music", "microscope", "book", "telescope", "drum", "crayon", "magnet", "headphones", "airplane", "star"];
+
+/* ---- Float the Board: the summary schema, a copy of assets/lib/floatBoard.js validateSummary (keep them the same) ---- */
+const AR_ACTIVITY = "float-the-board";
+const AR_ACTIVITY_ITEM = "act-float-the-board";
+const AR_LINK_DAYS = 7;
+const AR_LINKS_PER_HOUR = 30;
+const AR_INFO_PER_HOUR = 60;
+const AR_SUMMARIES_PER_HOUR = 10;
+const AR_CODE = /^[0-9a-f]{32}$/;
+const AR_BANDS = ["k1", "g23", "g45"];
+const AR_PATHS = ["card", "surface", "view", "nocam"];
+const AR_CONCEPTS = ["power_ground", "resistor", "input_output"];
+const AR_LIMITS = { attempts: 50, hints: 20, seconds: 3600 };
+const AR_SESSION_ID = /^[A-Za-z0-9-]{16,64}$/;
+/** The finish question per band (assets/lib/floatBoard.js QUIZ): the question, the choices, the right one's index. */
+const AR_QUIZ: Record<string, { qid: string; q: string; choices: string[]; answer: number }> = {
+  k1: { qid: "quiz-k1", q: "Which part makes light?", choices: ["LED", "Button", "Resistor"], answer: 0 },
+  g23: { qid: "quiz-g23", q: "What does the resistor do?", choices: ["Slows the electricity down", "Makes the light brighter", "Turns the board on"], answer: 0 },
+  g45: { qid: "quiz-g45", q: "Current leaves GP15. Where does it have to end up?", choices: ["GND", "GP14", "The LED"], answer: 0 },
+};
+/** The plain lines a parent reads for each idea on the report (mockup part 12). */
+const AR_LINES: Record<string, { question: string; answer: string; why: string; skill: string }> = {
+  power_ground: { question: "Connect power to ground through the LED", answer: "Power, resistor, LED, then ground", why: "Electricity needs a full path, out of the board and back.", skill: "Power and ground" },
+  resistor: { question: "Put the resistor before the LED", answer: "The resistor goes before the LED", why: "A resistor slows electricity so the LED stays safe.", skill: "What a resistor does" },
+  input_output: { question: "Press the button to turn the LED on", answer: "Press the button (input), and the LED lights (output)", why: "The button is an input and the light is an output.", skill: "Input and output" },
+};
+type ArConcept = { solved: boolean; own: boolean; attempts: number; hints: number; seconds: number };
+type ArSummary = { sessionId: string; band: string; path: string; finished: boolean; concepts: Record<string, ArConcept>; quiz: { qid: string; given: string; correct: boolean } | null };
+const isObj = (v: unknown): v is Record<string, unknown> => v !== null && typeof v === "object" && !Array.isArray(v);
+const sameKeys = (o: Record<string, unknown>, keys: string[]) => Object.keys(o).length === keys.length && keys.every((k) => Object.prototype.hasOwnProperty.call(o, k));
+const wholeIn = (v: unknown, hi: number) => Number.isInteger(v) && (v as number) >= 0 && (v as number) <= hi;
+/** A summary as the page sends it, checked field by field; null when anything is off. */
+function validateArSummary(obj: unknown): ArSummary | null {
+  if (!isObj(obj) || !sameKeys(obj, ["sessionId", "band", "path", "finished", "concepts", "quiz"])) return null;
+  if (typeof obj.sessionId !== "string" || !AR_SESSION_ID.test(obj.sessionId)) return null;
+  if (typeof obj.band !== "string" || !AR_BANDS.includes(obj.band)) return null;
+  if (typeof obj.path !== "string" || !AR_PATHS.includes(obj.path)) return null;
+  if (typeof obj.finished !== "boolean") return null;
+  if (!isObj(obj.concepts) || !sameKeys(obj.concepts, AR_CONCEPTS)) return null;
+  const concepts: Record<string, ArConcept> = {};
+  for (const id of AR_CONCEPTS) {
+    const c = obj.concepts[id];
+    if (!isObj(c) || !sameKeys(c, ["solved", "own", "attempts", "hints", "seconds"])) return null;
+    if (typeof c.solved !== "boolean" || typeof c.own !== "boolean" || (c.own && !c.solved)) return null;
+    if (!wholeIn(c.attempts, AR_LIMITS.attempts) || !wholeIn(c.hints, AR_LIMITS.hints) || !wholeIn(c.seconds, AR_LIMITS.seconds)) return null;
+    concepts[id] = { solved: c.solved, own: c.own, attempts: c.attempts as number, hints: c.hints as number, seconds: c.seconds as number };
+  }
+  let quiz: ArSummary["quiz"] = null;
+  if (obj.quiz !== null) {
+    const q = obj.quiz, Q = AR_QUIZ[obj.band];
+    if (!isObj(q) || !sameKeys(q, ["qid", "given", "correct"])) return null;
+    if (q.qid !== Q.qid || typeof q.given !== "string" || !Q.choices.includes(q.given)) return null;
+    if (q.correct !== (q.given === Q.choices[Q.answer])) return null;
+    quiz = { qid: q.qid, given: q.given, correct: q.correct };
+  }
+  return { sessionId: obj.sessionId, band: obj.band, path: obj.path, finished: obj.finished, concepts, quiz };
+}
 
 async function sha256Hex(s: string) {
   const buf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(s));
@@ -356,20 +428,25 @@ Deno.serve(async (req) => {
     const since = new Date(now - REPORT_DAYS * DAY_MS).toISOString();
     // deno-lint-ignore no-explicit-any
     const out: any[] = [];
-    // before supabase/progress-days.sql is applied the new columns are missing: read without them rather than nothing
-    let columns = "id, game, qid, subject, skill, correct, hints, question, answer, given, why, at";
+    // before supabase/ar-links.sql (seconds) or supabase/progress-days.sql (skill, hints, given) is applied those
+    // columns are missing: read without them rather than nothing
+    const COLUMNS = [
+      "id, game, qid, subject, skill, correct, hints, question, answer, given, why, at, seconds",
+      "id, game, qid, subject, skill, correct, hints, question, answer, given, why, at",
+      "id, game, qid, subject, correct, question, answer, why, at",
+    ];
+    let pick = 0;
     for (let from = 0; out.length < MAX_ANSWER_ROWS; from += PAGE) {
-      let { data, error } = await db.from("child_game_answers").select(columns)
+      const read = () => db.from("child_game_answers").select(COLUMNS[pick])
         .eq("child_id", childId).gte("at", since).order("at", { ascending: false }).order("id", { ascending: false }).range(from, from + PAGE - 1);
-      if (error && /column/i.test(error.message) && columns.includes("skill")) {
-        columns = "id, game, qid, subject, correct, question, answer, why, at";
-        ({ data, error } = await db.from("child_game_answers").select(columns)
-          .eq("child_id", childId).gte("at", since).order("at", { ascending: false }).order("id", { ascending: false }).range(from, from + PAGE - 1));
-      }
+      let { data, error } = await read();
+      while (error && /column/i.test(error.message) && pick < COLUMNS.length - 1) { pick += 1; ({ data, error } = await read()); }
       if (error) throw new Error(error.message);
       for (const r of data ?? []) {
         const c = r.correct === true, h = Number(r.hints) || 0;
         const row: Record<string, unknown> = { g: r.game, q: r.qid, s: r.subject, k: r.skill ?? null, c, h, at: r.at };
+        // how long an idea took (Float the Board), for "about N minutes" on the report
+        if (Number(r.seconds) > 0) row.sec = Number(r.seconds);
         if (!c || h > 0) Object.assign(row, { qt: r.question ?? "", a: r.answer ?? "", gv: r.given ?? "", w: r.why ?? "" });
         if (out.length < MAX_ANSWER_ROWS) out.push(row);
       }
@@ -386,7 +463,90 @@ Deno.serve(async (req) => {
     return (data ?? []).map((d) => ({ day: d.day, kind: d.kind, item_id: d.item_id, done: d.done === true, answers: Number(d.answers) || 0, right_count: Number(d.right_count) || 0 }));
   }
 
+  /** The child behind a live Float the Board link code ({ id, name, grade, grade_year }), or null: a code that is odd,
+   *  unknown, replaced by a newer one (deleted), expired, or for another activity. */
+  async function arLinkChild(code: unknown) {
+    if (typeof code !== "string" || !AR_CODE.test(code)) return null;
+    const { data, error } = await db.from("ar_links").select("child_id, activity, expires_at").eq("code_hash", await sha256Hex(code)).maybeSingle();
+    if (error) throw new Error(error.message);
+    if (!data || data.activity !== AR_ACTIVITY || !(Date.parse(data.expires_at) > now)) return null;
+    const { data: child, error: childError } = await db.from("children").select("id, name, grade, grade_year").eq("id", data.child_id).maybeSingle();
+    if (childError) throw new Error(childError.message);
+    return child ?? null;
+  }
+
+  /** Keeps one Float the Board summary for a child (see ar_summary in the header). The child comes from the link code
+   *  or the family's session, never from the page. */
+  async function arSummary(childId: string, raw: unknown, day: unknown) {
+    const s = validateArSummary(raw);
+    if (!s) return fail("invalid");
+    const { data: allowed, error: rateError } = await db.rpc("rate_take", { p_bucket: "ar_summary", p_key: childId, p_max: AR_SUMMARIES_PER_HOUR, p_window_seconds: 3600 });
+    if (rateError) throw new Error(rateError.message);
+    if (allowed === false) return fail("slow_down");
+    const { error: onceError } = await db.from("ar_sessions").insert({ session_id: s.sessionId, child_id: childId });
+    if (onceError) {
+      if (onceError.code === "23505" || /duplicate/i.test(onceError.message)) return fail("duplicate");
+      throw new Error(onceError.message);
+    }
+    const stamp = nowDate.toISOString();
+    const rows: Record<string, unknown>[] = [];
+    for (const id of AR_CONCEPTS) {
+      const c = s.concepts[id], line = AR_LINES[id];
+      if (!c.solved && c.attempts === 0) continue;                       // an idea never reached is not an answer
+      rows.push({ child_id: childId, game: AR_ACTIVITY, qid: id, subject: "engineering", level: s.band, correct: c.own,
+        question: line.question, answer: line.answer, why: line.why, at: stamp,
+        given: null, hints: c.hints, tries: Math.max(1, c.attempts), skill: line.skill, seconds: c.seconds });
+    }
+    if (s.quiz) {
+      const Q = AR_QUIZ[s.band];
+      rows.push({ child_id: childId, game: AR_ACTIVITY, qid: Q.qid, subject: "engineering", level: s.band, correct: s.quiz.correct,
+        question: Q.q, answer: Q.choices[Q.answer], why: "", at: stamp, given: s.quiz.given, hints: 0, tries: 1, skill: "Quiz" });
+    }
+    for (const row of rows) {
+      let { error } = await db.from("child_game_answers").insert(row);
+      // before supabase/ar-links.sql (seconds) or supabase/progress-days.sql (given, hints, tries, skill): keep the answer
+      if (error && /column/i.test(error.message)) {
+        const { seconds: _s, ...noSeconds } = row;
+        ({ error } = await db.from("child_game_answers").insert(noSeconds));
+        if (error && /column/i.test(error.message)) {
+          const { given: _g, hints: _h, tries: _t, skill: _k, ...base } = noSeconds;
+          ({ error } = await db.from("child_game_answers").insert(base));
+        }
+      }
+      if (error) throw new Error(error.message);
+    }
+    const famDay = familyDay(day);
+    if (rows.length) await addToDay(childId, famDay, "game", AR_ACTIVITY, { answers: rows.length, right: rows.filter((r) => r.correct === true).length });
+    if (s.finished) {
+      const { data: old, error: oldError } = await db.from("child_progress").select("first_at, times").eq("child_id", childId).eq("kind", "activity").eq("item_id", AR_ACTIVITY_ITEM).maybeSingle();
+      if (oldError) throw new Error(oldError.message);
+      const { error } = await db.from("child_progress").upsert({
+        child_id: childId, kind: "activity", item_id: AR_ACTIVITY_ITEM, first_at: old?.first_at || stamp, last_at: stamp, times: Number(old?.times || 0) + 1,
+      }, { onConflict: "child_id,kind,item_id" });
+      if (error) throw new Error(error.message);
+      await addToDay(childId, famDay, "activity", AR_ACTIVITY_ITEM, { done: true });
+    }
+    return json({ ok: true });
+  }
+
   try {
+    // Float the Board's AR page has no sign-in: a link code stands in for the session, for these two only
+    if (action === "ar_link_info") {
+      const code = typeof body.code === "string" && AR_CODE.test(body.code) ? body.code : "";
+      if (!code) return fail("invalid_code");
+      const { data: allowed, error: rateError } = await db.rpc("rate_take", { p_bucket: "ar_link_info", p_key: await sha256Hex(code), p_max: AR_INFO_PER_HOUR, p_window_seconds: 3600 });
+      if (rateError) throw new Error(rateError.message);
+      if (allowed === false) return fail("slow_down");
+      const child = await arLinkChild(code);
+      if (!child) return fail("invalid_code");
+      return json({ ok: true, first_name: String(child.name ?? ""), grade: movedUpGrade(Number(child.grade), Number(child.grade_year), nowDate) });
+    }
+    if (action === "ar_summary" && body.code !== undefined && body.code !== null) {
+      const child = await arLinkChild(body.code);
+      if (!child) return fail("invalid_code");
+      return await arSummary(child.id, body.summary, body.day);
+    }
+
     const who = await member(body.session);
     if (!who) return fail("no_session");
 
@@ -504,6 +664,30 @@ Deno.serve(async (req) => {
       if (error) throw new Error(error.message);
       await addToDay(child.id, familyDay(body.day), "game", game, { answers: 1, right: body.correct ? 1 : 0 });
       return json({ ok: true });
+    }
+
+    if (action === "ar_link") {
+      const child = await ownChild(who.id, body.child);
+      if (!child) return fail("not_found");
+      if (body.activity !== AR_ACTIVITY) return fail("invalid");
+      const { data: allowed, error: rateError } = await db.rpc("rate_take", { p_bucket: "ar_link", p_key: who.id, p_max: AR_LINKS_PER_HOUR, p_window_seconds: 3600 });
+      if (rateError) throw new Error(rateError.message);
+      if (allowed === false) return fail("slow_down");
+      const bytes = crypto.getRandomValues(new Uint8Array(16));
+      const code = Array.from(bytes).map((b) => b.toString(16).padStart(2, "0")).join("");
+      const expires = new Date(now + AR_LINK_DAYS * DAY_MS).toISOString();
+      // a new code replaces the old one: whatever the old one was shared with stops counting at once
+      const { error: delError } = await db.from("ar_links").delete().eq("child_id", child.id).eq("activity", AR_ACTIVITY);
+      if (delError) throw new Error(delError.message);
+      const { error } = await db.from("ar_links").insert({ code_hash: await sha256Hex(code), subscriber_id: who.id, child_id: child.id, activity: AR_ACTIVITY, expires_at: expires });
+      if (error) throw new Error(error.message);
+      return json({ ok: true, code, expires });
+    }
+
+    if (action === "ar_summary") {
+      const child = await ownChild(who.id, body.child);
+      if (!child) return fail("not_found");
+      return await arSummary(child.id, body.summary, body.day);
     }
 
     if (action === "answered") {
