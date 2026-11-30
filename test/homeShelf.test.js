@@ -19,7 +19,10 @@ describe("the game poster shelf", () => {
   });
   it("each poster opens its game, shows its name and cover, and marks family-account games with a lock", () => {
     expect(shelf).toContain('href="#/play/\' + E(g.id) + \'"');
-    expect(shelf).toContain('<b class="gposter__name">\' + nameHTML(g.title) + \'</b>');
+    expect(shelf).toContain('<b class="gposter__name">\' + nameHTML(g.title) + \'</b></a></li>');   // the name comes after the picture
+    // the picture fills the card; the name sits across its bottom (owner, 2026-11-29)
+    expect(html).toContain(".gposter__pic{ position:absolute; inset:0; overflow:hidden; background:var(--slate); }");
+    expect(html).toContain("position:absolute; left:0; right:0; bottom:0; z-index:1; text-align:center;");
     expect(shelf).toContain('data-full="\' + E(g.cover.src) + \'"');   // a missing small copy falls back to the full picture
     expect(shelf).toContain('g.kind === "members"');
     expect(shelf).toContain('<span class="sr-only">Free with a family account</span>');
