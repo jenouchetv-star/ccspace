@@ -118,6 +118,74 @@ describe("Bolt is never stationary in mid-air", () => {
   });
 });
 
+/* Owner, 2026-11-30 (Level 5): "bolt is still running into thin air". Every sample of a move where Bolt is on his
+   feet or wheels (standing, walking, bumping, skidding, landing, crouching, switching mode) must have him on something:
+   a tile top, a ladder's top or a ramp's slope. Off a ledge he is falling (an arc), never still walking. */
+const GROUND_PHASES = ["stand", "walk", "bump", "skid", "land", "crouch", "mode"];
+export function thinAirProblems(level, r) {
+  const w = new B.World(level), out = [];
+  for (const a of r.actions) for (const p of a.path) if (GROUND_PHASES.includes(p.ph) && !B.onSurface(w, p)) {
+    out.push((level.id || "course") + " " + a.id + " (" + a.type + ") " + p.ph + " on thin air at " + p.x.toFixed(2) + "," + p.y.toFixed(2));
+    break;
+  }
+  return out;
+}
+
+describe("Bolt never walks on thin air", () => {
+  const ledge = course([{ type: "wall", x: 2, y: 6, heightFt: 2 }], { start: { x: 2, y: 4, facing: "right", mode: "legs" } });
+  it("walking off a ledge: he starts falling as his box leaves the edge, keeps his forward speed, and lands below", () => {
+    const e = end(ledge, ["walk"]), path = e.r.actions[0].path;
+    expect([e.x, e.y]).toEqual([3, 6]);
+    const off = path.findIndex((p) => p.x - B.PHYSICS.HW > 3 + 1e-6);   // the first sample with his whole box past the edge
+    expect(off).toBeGreaterThan(0);
+    expect(path.slice(off).every((p) => p.ph !== "walk")).toBe(true);
+    expect(path[off + 3].y).toBeGreaterThan(path[off].y);                  // already dropping
+    expect(Math.max(...path.map((p) => p.x))).toBeLessThanOrEqual(3.5 + 1e-9);
+    expect(thinAirProblems(ledge, e.r)).toEqual([]);
+  });
+  it("on wheels too, and walking into a pit still pops him back", () => {
+    const wh = end(ledge, [{ type: "mode", mode: "wheels" }, "walk"]);
+    expect([wh.x, wh.y]).toEqual([3, 6]);
+    expect(thinAirProblems(ledge, wh.r)).toEqual([]);
+    const pit = course([{ type: "gap", x: 3, width: 2 }]), p = end(pit, ["walk"]);
+    expect(p).toMatchObject({ x: 2, y: 6, reason: "fell" });
+    expect(thinAirProblems(pit, p.r)).toEqual([]);
+  });
+  it("rolling up a ramp is on the ramp (the debug overlay says grounded)", () => {
+    const lv = course([{ type: "ramp", x: 3, y: 6, length: 3, dir: "right" }]);
+    const e = end(lv, [{ type: "mode", mode: "wheels" }, "walk", "walk", "walk"]);
+    expect([e.x, e.y]).toEqual([5, 3]);
+    expect(thinAirProblems(lv, e.r)).toEqual([]);
+  });
+  it("Level 5 with the owner's program (Walk, Wheels x3, Walk x4, Rocket burst, Walk x2): off the shelf into the gap, down to the canyon floor", () => {
+    const l5 = LEVELS.find((l) => l.id === "w1-l5");
+    const blocks = ["walk", ...Array(3).fill({ type: "mode", mode: "wheels" }), "walk", "walk", "walk", "walk", "rocket", "walk", "walk"];
+    const e = end(l5, blocks);
+    expect(e.r.actions.map((a) => a.at.x + "," + a.at.y)).toEqual(["2,6", "2,6", "2,6", "2,6", "3,5", "4,4", "5,3", "6,3", "7,3", "8,3", "9,6"]);
+    expect(e.r.state).toBe("failed");
+    expect(thinAirProblems(l5, e.r)).toEqual([]);
+  });
+  it("in every level's sample, routes and trap", () => {
+    for (const lv of LEVELS) for (const blocks of [lv.sampleProgram.main, ...lv.routes.map((r) => r.blocks), lv.trap.blocks])
+      expect(thinAirProblems(lv, B.runAll(lv, prog(blocks.map(({ id, ...b }) => b)))), lv.id).toEqual([]);
+  });
+  it("in 1,000 random programs across every level (zero cases)", () => {
+    let seed = 20261130;
+    const rnd = () => ((seed = (seed * 1103515245 + 12345) >>> 0) / 4294967296);
+    const pick = (a) => a[Math.floor(rnd() * a.length)];
+    const problems = [];
+    for (let run = 0; run < 1000; run++) {
+      const lv = LEVELS[run % LEVELS.length];
+      const blocks = Array.from({ length: 1 + Math.floor(rnd() * 12) }, () => {
+        const t = pick(ALL);
+        return t === "fly" ? { type: t, feet: 1 + Math.floor(rnd() * 5) } : t === "mode" ? { type: t, mode: pick(["wheels", "legs"]) } : { type: t, dir: t === "ladder" ? "up" : "right" };
+      });
+      problems.push(...thinAirProblems(lv, B.runAll(lv, prog(blocks))));
+    }
+    expect(problems).toEqual([]);
+  });
+});
+
 describe("the physics doesn't depend on the frame rate", () => {
   const lv = course([{ type: "crate", x: 3, y: 6, heightFt: 2 }]);
   it("runs the same every time", () => {

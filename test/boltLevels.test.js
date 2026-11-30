@@ -3,7 +3,8 @@
 // the build if a level is unsolvable, can be finished with 1 or 2 abilities, has fewer than 2 routes with different
 // costs, has no tempting wrong solution, has no limit forcing a choice, or repeats another level's layout or pattern.
 import { describe, it, expect } from "vitest";
-import { LEVELS, validate, runBlocks, batteryUsed, solve } from "../scripts/bolt-solver.mjs";
+import { LEVELS, validate, runBlocks, batteryUsed, solve, B as Bolt } from "../scripts/bolt-solver.mjs";
+const { perform } = Bolt;
 
 const cost = (lv, blocks) => { const r = runBlocks(lv, blocks); return { won: r.state === "won", blocks: blocks.length, battery: batteryUsed(lv, r), r }; };
 const threeStars = (lv, c) => c.won && c.blocks <= lv.stars.maxBlocks && c.battery <= lv.stars.maxBattery;
@@ -52,6 +53,44 @@ describe("difficulty", () => {
       expect(lv.hints[1], lv.id).toMatch(/^Start like this: /);
       expect(lv.hints[1].split(",").length, lv.id).toBeLessThan(lv.sampleProgram.main.length);
     }
+  });
+});
+
+/* Owner, 2026-11-30: "review level 5. I don't think it works correctly." Its roof over the ramp (it stops a jump up the
+   ramp's steps, so only Wheels get up) was four floating blocks in a diagonal: drawn, they looked like a staircase into
+   the sky that nothing can reach. A roof hangs from the top of the course, so it is drawn as rock coming down. */
+describe("w1-l5 \"Roll Up the Ramp\"", () => {
+  const l5 = LEVELS.find((l) => l.id === "w1-l5");
+  const W = { type: "walk", dir: "right" }, wheels = { type: "mode", mode: "wheels" }, J = { type: "jump", dir: "right" };
+  it("every floating block is either somewhere Bolt can stand or a roof hanging from the top (never an out-of-reach step)", () => {
+    const stood = new Set();
+    const start = new Bolt.World(l5);
+    const seen = new Set(), key = (w) => [w.x, w.y, w.mode, w.battery].join("|");
+    let frontier = [start];
+    const moves = [W, wheels, { type: "mode", mode: "legs" }, J, { type: "rocket" }];
+    for (let d = 0; d < l5.maxSlots && frontier.length; d++) {
+      const next = [];
+      for (const w of frontier) for (const m of moves) {
+        const c = w.clone(), r = perform(Object.assign({ id: "s" }, m), c);
+        if (!r.ok) continue;
+        stood.add(c.x + "," + c.y);
+        if (!seen.has(key(c))) { seen.add(key(c)); next.push(c); }
+      }
+      frontier = next;
+    }
+    const floating = l5.obstacles.filter((o) => o.type === "wall" && o.y < l5.grid.height - 1);
+    for (const o of floating) {
+      const top = o.y - (o.heightFt || 1);
+      expect(stood.has(o.x + "," + top) || top < 0, "block " + o.x + "," + o.y).toBe(true);
+    }
+  });
+  it("the hint's start rolls Bolt to the top of the ramp; a jump up the ramp on legs bonks the roof", () => {
+    const hint = runBlocks(l5, [W, wheels, W, W, W]);
+    expect(hint.actions.map((a) => a.at.x + "," + a.at.y)).toEqual(["2,6", "2,6", "3,5", "4,4", "5,3"]);
+    expect(hint.world.mode).toBe("wheels");
+    expect(l5.hints[1]).toBe("Start like this: Walk right, Wheels on, Walk right, Walk right, Walk right. Then finish it!");
+    expect(runBlocks(l5, [W, J]).error.reason).toBe("ceiling");
+    expect(runBlocks(l5, [W, W]).error.reason).toBe("ramp_legs");
   });
 });
 

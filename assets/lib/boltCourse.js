@@ -84,6 +84,7 @@
       this.ground = new Set();
       for (let x = 0; x < this.w; x++) this.ground.add(x);
       this.ramps = new Map();      // "x,y" -> the ramp's rise direction (+1 right): where Bolt stands on a ramp tile
+      this.slopes = [];            // each ramp's slope line { x0, y0, x1, y1 } (feet positions, in tiles)
       this.stairs = new Set();     // "x,y" stair step tiles
       this.ladders = [];           // { x, top, bottom }
       for (const o of level.obstacles || []) this.place(o);
@@ -112,6 +113,9 @@
         const dir = o.dir === "left" ? -1 : 1;
         /* tile i of the ramp is i + 1 ft high: Bolt stands on it at o.y - (i + 1) */
         for (let i = 0; i < (o.length || 3); i++) { for (let j = 0; j <= i; j++) this.put(o.x + i * dir, o.y - j, "ramp"); this.ramps.set(this.key(o.x + i * dir, o.y - i - 1), dir); }
+        /* the slope Bolt rolls on (and the game draws): from the middle of the tile before it to the middle of its last tile */
+        const L = o.length || 3;
+        this.slopes.push({ x0: o.x + 0.5 - dir, y0: o.y + 1, x1: o.x + 0.5 + dir * (L - 1), y1: o.y + 1 - L });
         return;
       }
       if (o.type === "ladder") { this.ladders.push({ x: o.x, bottom: o.y, top: o.y - (o.heightFt || 3) + 1 }); return; }
@@ -220,6 +224,26 @@
     }
     return null;
   }
+  /** is there something under Bolt's box (a solid top or a ladder's top) with his feet at fy and his middle at cx? */
+  function footing(w, cx, fy) {
+    const ty = Math.round(fy);
+    for (let tx = Math.floor(cx - HW + EPS); tx <= Math.floor(cx + HW - EPS); tx++) if (solidCell(w, tx, ty) || w.ladderAt(tx, ty)) return true;
+    return false;
+  }
+  /** walked off an edge: fall with gravity, still moving forward at his walking speed until he is over the middle of
+      the next tile (so he lands where the step was going), then straight down */
+  function fallToward(b, tx) {
+    for (let i = 0; i < 900; i++) {
+      const left = tx - b.cx;
+      if (Math.abs(left) < 1e-9) b.vx = 0;
+      else if (Math.abs(b.vx * DT) >= Math.abs(left)) b.vx = left * HZ;   // the last bit of the step, exactly to the middle
+      const hit = tick(b, G_DOWN);
+      sample(b, "fall");
+      if (hit.land) return restTile(b.w, b.cx, b.fy);
+      if (b.fy > b.w.h + 1.6) { event(b, "pit"); return null; }
+    }
+    return null;
+  }
   /** the end of a move into a pit: he pops back where he stood before it (the checkpoint) */
   function respawn(w, from) {
     w.x = from.x; w.y = from.y;
@@ -297,10 +321,18 @@
           if (w.stairs.has(w.key(nx, w.y))) return fail("stairs_ahead", w.mode === "wheels" ? "Wheels can't climb stairs. Switch to legs!" : "Stairs! Use the Climb stairs block.");
           return fail("blocked", blockedMessage(w.level));
         }
-        glideTo(b, nx + 0.5, b.fy, WALK_TIME[w.mode], "walk", easeInOut);
-        if (w.supported(nx, w.y)) { w.moveTo(nx, w.y); w.state = "grounded"; return OK; }
+        /* a step along the ground; the moment his box is past the edge (nothing under it), gravity takes over and he
+           carries his walking speed into the fall: an arc, never a stride on thin air (owner, 2026-11-30, Level 5) */
+        const n = Math.max(1, Math.round(WALK_TIME[w.mode] * HZ)), x0 = b.cx, tx = nx + 0.5;
+        let offEdge = false;
+        for (let i = 1; i <= n; i++) {
+          const x = x0 + (tx - x0) * easeInOut(i / n);
+          if (!footing(w, x, b.fy)) { b.vx = (x - b.cx) * HZ; offEdge = true; break; }
+          b.cx = x; sample(b, "walk");
+        }
+        if (!offEdge) { w.moveTo(nx, w.y); w.state = "grounded"; return OK; }
         event(b, "takeoff");
-        const t = fall(b, G_DOWN, MAX_FALL, "fall");   // stepped off an edge: gravity takes him down
+        const t = fallToward(b, tx);   // stepped off an edge: gravity takes him down
         if (t) settleOnto(b, t);
         return finishOn(w, b, t, from);
       }
@@ -421,8 +453,12 @@
     const a = path[i], c = path[j];
     return { x: a.x + (c.x - a.x) * q, y: a.y + (c.y - a.y) * q, ph: (q < 0.5 ? a : c).ph, i };
   }
-  /** Is a path sample resting on something (feet exactly on a solid top, or on a ladder's top)? */
+  /** Is a path sample resting on something (feet exactly on a solid top, on a ladder's top, or on a ramp's slope)? */
   function onSurface(w, s) {
+    for (const r of w.slopes || []) {
+      if (s.x < Math.min(r.x0, r.x1) - EPS || s.x > Math.max(r.x0, r.x1) + EPS) continue;
+      if (Math.abs(r.y0 + (r.y1 - r.y0) * (s.x - r.x0) / (r.x1 - r.x0) - s.y) < 1e-3) return true;
+    }
     const fy = Math.round(s.y);
     if (Math.abs(s.y - fy) > 1e-3) return false;
     for (const tx of [Math.floor(s.x - HW + EPS), Math.floor(s.x), Math.floor(s.x + HW - EPS)]) if (solidCell(w, tx, fy) || w.ladderAt(tx, fy)) return true;
