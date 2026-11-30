@@ -357,6 +357,15 @@ function periodAt(now, k) {
   return { offset: k, from: from.getTime(), to: to.getTime() };
 }
 
+/** How long an activity took, for the report (Float the Board sends seconds per idea): "about N minutes", N the
+    seconds over 60 rounded, at least 1; "" when there is no time. */
+export function aboutMinutes(seconds) {
+  const s = Number(seconds);
+  if (!(s > 0)) return "";
+  const n = Math.max(1, Math.round(s / 60));
+  return "about " + n + (n === 1 ? " minute" : " minutes");
+}
+
 const pctOf = (a, n) => (n ? Math.round((a / n) * 100) : 0);
 const tallyKind = (r) => (r.c ? (r.h > 0 ? "hint" : "own") : "miss");
 
@@ -425,6 +434,7 @@ export function parentReport({ answerRows, days, progress, now, weekOffset = 0, 
     if (o.done) cur.done = true;
     if (o.answers > cur.answers) { cur.answers = o.answers; cur.right = o.right || 0; }
     if (o.own !== undefined) { cur.own = o.own; cur.hint = o.hint; }
+    if (o.seconds) cur.seconds = (cur.seconds || 0) + o.seconds;
     if (o.subjects) cur.subjects = REPORT_SUBJECTS.map((s) => s.id).filter((id) => o.subjects.has(id));
     m.set(id, cur);
   };
@@ -432,8 +442,9 @@ export function parentReport({ answerRows, days, progress, now, weekOffset = 0, 
   const byDayGame = new Map();
   for (const r of rows) {
     const key = dayKey(r.ms) + "|" + r.g;
-    const t = byDayGame.get(key) || { answers: 0, right: 0, own: 0, hint: 0, subjects: new Set() };
+    const t = byDayGame.get(key) || { answers: 0, right: 0, own: 0, hint: 0, seconds: 0, subjects: new Set() };
     t.subjects.add(r.s);
+    if (Number(r.sec) > 0) t.seconds += Number(r.sec);
     t.answers += 1; if (r.c) t.right += 1; if (r.c && r.h === 0) t.own += 1; if (r.c && r.h > 0) t.hint += 1;
     byDayGame.set(key, t);
   }

@@ -696,7 +696,8 @@ function panelHTML() {
   const st = S.step;
   if (PREVIEW) {
     if (S.sel) return '<div class="arpanel">' + partCardHTML(S.sel) + '</div>';
-    return '<div class="arpanel"><p class="t">' + ic("pointer") + ' Tap a part to learn</p>'
+    /* inside the activity page, its own heading already says "Tap a part to learn" */
+    return '<div class="arpanel">' + (window.self === window.top ? '<p class="t">' + ic("pointer") + ' Tap a part to learn</p>' : '<p class="small" style="margin:0 0 4px">Words for grades</p>')
       + '<div class="bands" role="group" aria-label="Words for" style="margin:6px 0 4px">' + [["k1", "K-1"], ["g23", "2-3"], ["g45", "4-5"]].map(([b, l]) => '<button type="button" data-act="band" data-band="' + b + '" aria-pressed="' + (S.band === b) + '">' + l + '<small>grades</small></button>').join("") + '</div>'
       + partsRow() + '</div>';
   }

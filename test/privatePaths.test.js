@@ -13,7 +13,7 @@ const topFolders = [...new Set(tracked.filter((f) => f.includes("/")).map((f) =>
 const topFiles = tracked.filter((f) => !f.includes("/"));
 
 // what the site itself serves
-const PUBLIC_FOLDERS = ["assets", "games", "books", "join", "play", "write", "tv"];   // join/: /join opens the Join box; play/: /play/controller, the short address on Stack 'Em Up!'s table screen; write/: Write with Yuna's /write address; tv/: the TV screen for Play on your TV (/tv)
+const PUBLIC_FOLDERS = ["assets", "games", "books", "join", "play", "write", "tv", "ar"];   // join/: /join opens the Join box; play/: /play/controller, the short address on Stack 'Em Up!'s table screen; write/: Write with Yuna's /write address; tv/: the TV screen for Play on your TV (/tv); ar/: Float the Board's AR page and printable card (/ar/float-the-board/)
 const PUBLIC_FILES = ["index.html", "sw.js", "offline.html", "manifest.webmanifest", "art-space.webmanifest","favicon.ico", "robots.txt", "sitemap.xml", "llms.txt",
   "_headers", "_redirects"];   // Pages reads these two and never serves them
 // served but harmless (no secrets, nothing members-only); listed so a new root file has to be decided on

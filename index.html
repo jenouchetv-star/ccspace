@@ -2033,6 +2033,33 @@ body.qu-panel-open .nav__drawer-cta .btn--teal{ max-width:calc((100% - 10px)/2 -
   gap:clamp(22px,3vw,40px); align-items:start;
 }
 @media (max-width:900px){ .detail__hero{ grid-template-columns:1fr; } }
+/* Float the Board (owner, 2026-11-30; docs/mockups/float-the-board part 1): the activity page with its 3D preview and the
+   code to scan. Boxes are still (no shadows); only buttons are pressable. */
+.arpage__hero{ display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1.05fr); gap:clamp(20px,3vw,36px); align-items:center; }
+.arpage__facts{ display:flex; flex-wrap:wrap; gap:6px 16px; font-size:.86rem; font-weight:700; color:#3E464C; margin:0 0 18px; }
+.arpage__facts span{ display:inline-flex; gap:6px; align-items:center; }
+.arpage__stage{ background:#FFFBF3; border:3px solid var(--ink); border-radius:16px; padding:10px 12px 12px; }
+.arpage__stage h2{ margin:0 0 8px; font-size:1rem; display:flex; align-items:center; gap:7px; }
+.arpage__stage iframe{ display:block; width:100%; height:540px; border:0; border-radius:12px; background:#F0E7D2; }
+/* finite cards: one fixed height for the row (the code box beside the two info boxes stacked), spare room above each
+   card's last block, never a card stretched by its neighbor; on phones the heights follow the content */
+.arpage__lower{ display:grid; grid-template-columns:minmax(0,380px) minmax(0,1fr); gap:16px; margin-top:28px; height:548px; }
+.arpage__side{ display:grid; grid-template-rows:minmax(0,1fr) minmax(0,1fr); gap:16px; min-height:0; }
+.arpage__lower .arbox{ height:100%; overflow:hidden; display:flex; flex-direction:column; }
+.arpage__lower .arbox > :last-child{ margin-top:auto; }
+.arbox{ border:3px solid var(--ink); border-radius:14px; background:#FFFBF3; padding:14px 16px; }
+.arbox h3{ margin:0 0 8px; font-size:1.05rem; display:flex; gap:8px; align-items:center; }
+.arbox ul{ margin:0; padding:0; list-style:none; display:flex; flex-direction:column; gap:10px; font-size:.9rem; }
+.arbox li{ display:flex; gap:10px; align-items:flex-start; }
+.arbox li b{ display:block; }
+.arqr{ text-align:center; }
+.arqr h3{ justify-content:center; }
+.arqr__code{ width:150px; height:150px; margin:6px auto 8px; border:3px solid var(--ink); border-radius:10px; background:#fff; padding:8px; display:grid; place-items:center; }
+.arqr__code svg{ width:100%; height:100%; display:block; }
+.arqr__say{ font-weight:800; font-size:1.05rem; margin:2px 0 4px; }
+.arqr__join{ margin-top:12px; padding:9px 12px; font-size:.84rem; border:3px dashed #B8AE98; border-radius:12px; font-size:.86rem; text-align:left; }
+.arqr__fold summary{ cursor:pointer; font-weight:800; min-height:48px; display:flex; align-items:center; justify-content:center; gap:6px; }
+@media (max-width:900px){ .arpage__hero, .arpage__lower{ grid-template-columns:1fr; } .arpage__lower, .arpage__lower .arbox{ height:auto; } .arpage__side{ grid-template-rows:auto; } .arpage__stage iframe{ height:480px; } }
 /* Character pages only - a portrait (4:5) photo reads as too large taking
    the same ~45% share of the row a 16:11 activity/game cover does. */
 .detail__hero--narrow-cover{ grid-template-columns:minmax(0,1.6fr) minmax(0,.7fr); }
@@ -14178,6 +14205,111 @@ function activityAppHTML(a){
     + hero + how + word + body
     + '</div></section>';
 }
+/* ---- Float the Board (owner, 2026-11-30: "build it"; spec docs/superpowers/specs/2026-11-30-float-the-board-design.md,
+   look docs/mockups/float-the-board part 1): a Digital Activity whose record carries ar: "float-the-board". Its page
+   has a tap-to-learn 3D preview (the AR page's ?preview=1: no camera, no challenge, nothing saved), "Make it float" on
+   this device, the printable card, and the code to scan: a picked child's own code (kid-progress ar_link, 7 days, saved
+   to that child) or the plain code anyone can play (nothing saved). The AR page itself is /ar/float-the-board/. ---- */
+const AR_CODE_KEY = "ccs_ar_code:";
+/** The child "Who's creating today?" picked on this signed-in device, or null (a visitor, "Just me", nobody yet). */
+function arPickedChild(){
+  const kids = ProgressState.children;
+  if (!portalSavedSession() || !Array.isArray(kids)) return null;
+  const id = recordTarget(true, progressPlaying(), kids);
+  if (!id || id === "ask") return null;
+  return kids.find(c => c && c.id === id) || null;
+}
+/** The box with the code to scan: state { child: { id, name } | null, visitor, phone }. On a phone it folds away. */
+function arQrBoxHTML(st){
+  const child = st && st.child ? st.child : null, visitor = !!(st && st.visitor);
+  const name = child ? E(child.name) : "";
+  const code = '<div class="arqr__code" id="ar-qr" data-qr="' + (child ? "child" : "plain") + '"' + (child ? ' data-child="' + E(child.id) + '"' : "")
+    + ' role="img" aria-label="' + (child ? "A code to scan: it opens Float the Board for " + name : "A code to scan: it opens Float the Board") + '"></div>';
+  const print = '<a class="btn btn--paper btn--sm" href="/ar/float-the-board/card.html" target="_blank" rel="noopener">' + ic("printer") + ' Print the card</a>';
+  const body = child
+    ? '<p class="tiny" style="margin:0">Playing as <b>' + name + '</b></p>' + code
+      + '<p class="arqr__say">Scan to play as ' + name + '</p>'
+      + '<p class="tiny mute" style="margin:0 auto;max-width:34ch">This code works for 7 days. What ' + name + ' plays from it is saved to ' + name + '&rsquo;s progress.</p>'
+      + '<div class="row" style="justify-content:center;margin-top:10px">' + print + '<button type="button" class="btn btn--ghost btn--sm" data-act="ar-new-code">Make a new code</button></div>'
+    : code + '<p class="arqr__say">Anyone can play. Nothing is saved.</p>'
+      + '<p class="tiny mute" style="margin:0 auto;max-width:34ch">Scan with a phone or tablet camera. This is the same code as on the printed card.</p>'
+      + '<div class="row" style="justify-content:center;margin-top:10px">' + print + '<a class="btn btn--sun btn--sm" href="/ar/float-the-board/">' + ic("scan-line") + ' Make it float</a></div>'
+      + (visitor ? '<div class="arqr__join"><b>Want it saved to your child&rsquo;s progress?</b> Create a free family account, pick your child, and you&rsquo;ll get a code just for them. '
+        + '<div style="margin-top:8px"><button type="button" class="btn btn--cyan btn--sm" data-act="open-mailing-list">' + ic("mail") + ' Join free</button></div></div>' : "");
+  const title = '<h3>' + ic("qr-code") + ' Play it on a phone</h3>';
+  return '<div class="arbox arqr">' + (st && st.phone
+    ? '<details class="arqr__fold"><summary>' + ic("qr-code") + ' Another phone? ' + (child ? "Show " + name + "&rsquo;s code" : "Show the code") + '</summary>' + body + '</details>'
+    : title + body) + '</div>';
+}
+function activityArHTML(a){
+  const kid = arPickedChild();
+  const g = progressPickedGrade();
+  const preview = "/ar/float-the-board/?preview=1" + (g !== null && g !== undefined ? "&grade=" + g : "");
+  const phone = !!(window.matchMedia && window.matchMedia("(max-width: 700px)").matches);
+  const learn = [["plug-zap", "Power and ground", "Electricity needs a full path, out and back."],
+    ["shield", "What a resistor does", "It slows electricity so the light stays safe."],
+    ["toggle-right", "Input and output", "Press a button (input), the light turns on (output)."]];
+  const ways = [["scan-line", "With the printed card", "Lay the card on a table. The board floats over it. iPhone and Android."],
+    ["move-3d", "On the table", "No card needed, on Android phones that can do it."],
+    ["pointer", "Without the camera", "Tap and turn the board on the screen. Every device, the whole activity."]];
+  const list = (xs) => '<ul>' + xs.map(([i, b, t]) => '<li>' + ic(i) + '<span><b>' + E(b) + '</b>' + E(t) + '</span></li>').join("") + '</ul>';
+  return '<section class="section"><div class="shell">'
+    + '<div class="crumb no-print"><a href="#/create/tech">' + E(createCrumbLabel("tech")) + '</a>' + ic("chevron-right") + '<span>' + E(a.title) + '</span></div>'
+    + '<div class="arpage__hero"><div>'
+    + '<div class="tagrow" style="margin-bottom:14px"><span class="chip chip--ink">' + ic("monitor") + ' ' + E(typeMeta(a.type).label) + '</span>'
+    + deviceChipHTML(a)
+    + (a.status === "draft" ? '<span class="chip chip--sun">' + ic("eye-off") + ' Draft</span>' : "") + '</div>'
+    + '<h1 style="font-size:clamp(2rem,4.6vw,3.2rem)">' + nameHTML(a.title) + '</h1>'
+    + '<p class="lede">' + E(a.summary) + '</p>'
+    + '<div class="arpage__facts"><span>' + ic("graduation-cap") + ' Grades K to 5</span><span>' + ic("clock-3") + ' About 6 minutes</span><span>' + ic("cog") + ' Engineering</span><span>' + ic("camera-off") + ' Camera optional</span></div>'
+    + '<div class="row no-print"><a class="btn btn--sun" href="/ar/float-the-board/">' + ic("scan-line") + ' Make it float</a>'
+    + '<a class="btn btn--paper" href="/ar/float-the-board/card.html" target="_blank" rel="noopener">' + ic("printer") + ' Print the card</a></div>'
+    + '</div>'
+    + '<div class="arpage__stage"><h2>' + ic("pointer") + ' Tap a part to learn</h2>'
+    + '<iframe src="' + E(preview) + '" title="Float the Board: tap a part of the board to learn what it does" loading="lazy"></iframe></div>'
+    + '</div>'
+    + '<div class="arpage__lower">'
+    + arQrBoxHTML({ child: kid ? { id: kid.id, name: kid.name } : null, visitor: !portalSavedSession(), phone })
+    + '<div class="arpage__side"><div class="arbox"><h3>' + ic("map") + ' Three ways to play</h3>' + list(ways) + '</div>'
+    + '<div class="arbox"><h3>' + ic("lightbulb") + ' What your child learns</h3>' + list(learn)
+    + '<p class="tiny mute" style="margin:12px 0 0">' + ic("video-off") + ' The camera picture stays on the phone. Nothing is recorded or sent.</p></div></div>'
+    + '</div>'
+    + '</div></section>';
+}
+/** Draws the code to scan once the page is on screen; a child's code is kept on this device until a day before it
+    runs out (Make a new code replaces it, and the old one stops counting). */
+async function arPaintQr(force){
+  const el = document.getElementById("ar-qr");
+  if (!el) return;
+  let link = location.origin + "/ar/float-the-board/";
+  if (el.getAttribute("data-qr") === "child"){
+    const childId = el.getAttribute("data-child") || "";
+    let saved = null;
+    try { saved = JSON.parse(localStorage.getItem(AR_CODE_KEY + childId) || "null"); } catch(_e){ saved = null; }
+    if (force || !saved || !/^[0-9a-f]{32}$/.test(String(saved.code || "")) || !(Date.parse(saved.expires) - Date.now() > 86400000)){
+      const r = await kidCall("ar_link", { child: childId, activity: "float-the-board" });
+      if (!r || !r.ok || !r.code){ if (el.isConnected) el.innerHTML = '<p class="tiny" style="margin:0">The code could not be made just now. Try again in a minute.</p>'; return; }
+      saved = { code: r.code, expires: r.expires };
+      try { localStorage.setItem(AR_CODE_KEY + childId, JSON.stringify(saved)); } catch(_e){ /* made again next time */ }
+    }
+    link += "?k=" + saved.code;
+  }
+  try { await progressLoadScript("/assets/vendor/qrcode-generator/1.4.4/qrcode.js"); } catch(_e){ return; }
+  const now = document.getElementById("ar-qr");
+  if (!now || !window.qrcode) return;
+  try { const q = window.qrcode(0, "M"); q.addData(link); q.make(); now.innerHTML = q.createSvgTag({ scalable: true, margin: 0 }); } catch(_e){ /* no code drawn */ }
+}
+/** After a page is drawn: the code on Float the Board's page, once the family's children are known. */
+let AR_KIDS_ASKED = false;
+function arAfterRender(){
+  if (!document.getElementById("ar-qr")) return;
+  if (portalSavedSession() && ProgressState.children === null && !AR_KIDS_ASKED){
+    AR_KIDS_ASKED = true;
+    progressKids().then(() => { if (document.getElementById("ar-qr")) rerender(); });
+    return;
+  }
+  arPaintQr(false);
+}
 function viewActivity(id){
   const a = db.find("activities", id);
   if (!a || (a.status !== "published" && !adminSeesAll())) return notFound("activity");
@@ -14191,6 +14323,7 @@ function viewActivity(id){
       + '</div></section>';
   }
   noteView(a.id, "activities");
+  if (a.ar === "float-the-board") return activityArHTML(a);
   if (activityAppPath(a)) return activityAppHTML(a);
   const t = typeMeta(a.type);
   const ch = db.list("characters").find(c => c.slug === a.character);
@@ -18013,7 +18146,8 @@ function rpItem(kind, id){
     if (iq){ const it = rpItem(iq[1], iq[2]); if (it) return it; }
     const g = db.list("games").find(x => x.slug === id || x.portalSlug === id || x.id === id || x.id === "game-" + id || String(x.path || "").endsWith("/" + id + ".html"));
     if (g) return Object.assign(out, { title: g.title, img: (g.cover && g.cover.src) || "", what: g.summary || "", href: "#/play/" + g.id });
-    const a = db.list("activities").find(x => String(x.appPath || "").endsWith("/" + id + ".html"));
+    /* Float the Board's answers name the activity by its ar id (game "float-the-board") */
+    const a = db.list("activities").find(x => x.ar === id) || db.list("activities").find(x => String(x.appPath || "").endsWith("/" + id + ".html"));
     if (a) return Object.assign(out, { kind: "Activity", title: a.title, img: (typeof a.image === "string" ? a.image : (a.image && a.image.src)) || "", what: a.summary || a.lede || "", href: "#/activity/" + a.id });
     return Object.assign(out, { title: id.replace(/-/g, " ").replace(/^./, c => c.toUpperCase()) });
   }
@@ -18315,7 +18449,7 @@ function progressReportHTML(){
     const subj = (it.subjects || []).map(id => (REPORT_SUBJECTS.find(s => s.id === id) || {}).label).filter(Boolean);
     return '<li class="rp-entry">' + (x.img ? '<img src="' + E(thumbSrc(x.img)) + '" alt="" loading="lazy">' : '<span class="rp-entry__blank" aria-hidden="true">' + ic("sparkles") + '</span>') + '<div>'
       + '<div class="rp-etop"><h4>' + (x.href ? '<a href="' + E(x.href) + '" target="_blank" rel="noopener">' + E(x.title) + ic("external-link") + '</a>' : E(x.title)) + '</h4>' + prog + '</div>'
-      + '<p class="rp-meta">' + E(x.kind) + (x.what ? '. ' + E(x.what) : "") + '</p></div>'
+      + '<p class="rp-meta">' + E(x.kind) + (it.seconds ? ', ' + E(aboutMinutes(it.seconds)) : "") + (x.what ? '. ' + E(x.what) : "") + '</p></div>'
       + '<dl class="rp-facts"><div><dt>Subject</dt><dd>' + (subj.length ? E(progressAnd(subj)) : '<span class="rp-none">None scored</span>') + '</dd></div>'
       + '<div><dt>Result</dt><dd>' + (scored ? it.right + ' of ' + it.answers + ' correct' + (it.hint ? '<span class="rp-meta">' + it.hint + ' after a hint</span>' : "") : '<span class="rp-none">Not scored</span>') + '</dd></div></dl></li>';
   }).join("") + '</ul>' : '<p class="rp-day-empty">Nothing was recorded on this day.</p>';
@@ -33301,6 +33435,7 @@ function render(){
   copilotRender();
   renderTourRoot();
   progressAfterRender();
+  arAfterRender();
   portalSync();
 
   applyPageSeo();
@@ -35624,6 +35759,8 @@ const ACTIONS = {
     LockState.check = grownUpQuestion(Math.random); LockState.missed = true;
     lockModalShow();
   },
+  /* Float the Board: a new code for the picked child (the old one stops counting) */
+  "ar-new-code": () => { arPaintQr(true); },
   "open-mailing-list": (el) => {
     AppState.navOpen = false;
     /* an admin never has to join: a Join button that leads to a subscribers-only lesson or game opens it straight away */
