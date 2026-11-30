@@ -23,6 +23,11 @@ describe("book 'You may also like' cards", () => {
     for (const p of ["//evil.example/play/x", "/admin", "/play/x?y=1", "javascript:alert(1)", "https://x.com/play/a"]) expect(ok.test(p), p).toBe(false);
     expect(block).toContain('closeGameStage();');
   });
+  it("a book card opens the book itself, not only its page", () => {
+    const i = html.indexOf('typeof d.ccsOpen !== "string"');
+    const after = html.slice(i, i + 1400);
+    expect(after).toContain('if (bookId && findBook(bookId)) setTimeout(() => ACTIONS["open-book"]');
+  });
   it("the book frame still has no top navigation", () => {
     expect(html).not.toMatch(/id="gamestage-frame"[^>]*allow-top-navigation/);
   });
