@@ -16,9 +16,14 @@ describe("draft A: the phone's bottom bar and More sheet", () => {
     expect(html).toContain('.nav__links .nav__link[data-sec="create"], .nav__links .nav__link[data-sec="stories"], .nav__links .nav__link[data-sec="play"]{ display:none; }');
     expect(html).not.toContain('.nav__links .nav__link[data-sec="watch"]{ grid-column:1 / -1;');   // owner: "make the tiles balanced"
     expect(html).toContain(".nav__links .nav__drawer-cta .btn, .nav__links .nav__drawer-cta .nav__drawer-signin{ flex:1 1 0; max-width:none; }");
-    // the tiles match the Home page's tiles: cream card, ink outline, a tilted pastel picture square (owner: match the branding)
+    // the tiles match the Home page's tiles: cream card, ink outline (owner: match the branding)
     expect(html).toContain("border:var(--line); border-radius:var(--r-lg); background:var(--paper-card);");
-    expect(html).toContain("color:var(--ink); box-shadow:var(--hard-xs); transform:rotate(-4deg); }");
+    // shorter tiles, and the picture is plain: no colored square, outline or shadow, a little room under it (owner, 2026-11-29)
+    expect(html).toContain("grid-column:span 2; margin:0; min-height:78px; padding:10px 6px 9px;");
+    expect(html).toContain(".nav__links .nav__link-icon{ width:24px; height:24px; padding:0; border:0; border-radius:0; background:none;\n    color:var(--ink); box-shadow:none; transform:none; margin-bottom:4px; }");
+    expect(html).not.toContain('.nav__links .nav__link[data-sec="watch"]{ --tile:');
+    // the buttons under the tiles: no line above them, room below them (owner, 2026-11-29)
+    expect(html).toContain(".nav__links .nav__drawer-cta{ grid-column:1 / -1; margin-top:6px; margin-bottom:12px; padding-top:0; border-top:0; }");
   });
   it("a tap on the dimmed page, or Escape, only closes the sheet", () => {
     expect(html).toContain('if (ev.target.closest && ev.target.closest("#nav-links, .bottom-nav")) return;');
