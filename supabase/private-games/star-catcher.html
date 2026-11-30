@@ -1,0 +1,1378 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Star Catcher</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet">
+<style id="ccsLoadCss">
+  /* the Chike's Creative Space loading screen (draft: docs/mockups/game-loader-draft.html) */
+  #ccsLoad{position:fixed;inset:0;z-index:2147483000;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:22px;padding:24px;box-sizing:border-box;margin:0;
+    background:radial-gradient(ellipse at 50% 42%,#1f3f86 0,#0f1d45 52%,#081028 100%);font-family:system-ui,-apple-system,"Segoe UI",sans-serif;
+    transition:opacity .45s cubic-bezier(.2,.7,.2,1),visibility 0s linear .45s}
+  #ccsLoad.gone{opacity:0;visibility:hidden;pointer-events:none}
+  #ccsLoad .ccsl-lg{display:block;width:min(320px,70vw);height:auto;opacity:0;transform:translateY(10px) scale(.96);animation:ccsLoadIn .7s cubic-bezier(.2,.7,.2,1) .05s forwards;filter:drop-shadow(0 8px 18px rgba(0,0,0,.45))}
+  #ccsLoad .ccsl-bar{width:min(240px,56vw);height:10px;border-radius:999px;background:rgba(255,255,255,.14);overflow:hidden;box-shadow:inset 0 0 0 2px rgba(0,0,0,.25)}
+  #ccsLoad .ccsl-bar i{display:block;height:100%;width:0;border-radius:999px;background:#ffd23f;animation:ccsLoadFill 2.4s cubic-bezier(.2,.7,.2,1) .2s forwards}
+  #ccsLoad.ready .ccsl-bar i{animation:none;width:100%;transition:width .3s cubic-bezier(.2,.7,.2,1)}
+  #ccsLoad .ccsl-gn{font-weight:800;font-size:16px;letter-spacing:.02em;line-height:1.3;color:#fff;text-align:center;opacity:0;animation:ccsLoadIn .6s cubic-bezier(.2,.7,.2,1) .25s forwards}
+  #ccsLoad .ccsl-gn small{display:block;font-weight:600;font-size:12px;letter-spacing:.12em;text-transform:uppercase;color:#9fb6e8;margin-bottom:4px}
+  @keyframes ccsLoadIn{to{opacity:1;transform:none}}
+  @keyframes ccsLoadFill{0%{width:0}100%{width:86%}}
+  @media (prefers-reduced-motion: reduce){ #ccsLoad .ccsl-lg,#ccsLoad .ccsl-gn{animation:none;opacity:1;transform:none} #ccsLoad .ccsl-bar i{animation:none;width:60%} #ccsLoad{transition:none} }
+</style>
+<!--
+  Star Catcher: a quiz catching game for K to 5th grade (Math, Reading and Writing, Science). Night sky over the
+  neighborhood park: answer stars drift down in lanes, and the child slides a rocket cart along the bottom to catch the
+  star with the right answer. A friend cheers and hints, by subject: Corey (Math), Yuna (Reading and Writing), Mateo
+  (Science), with the others taking a turn every other round. Taps and the mouse come first (tap or drag anywhere to slide the cart; the mouse steers
+  just by moving), the arrow keys move it one lane at a time, and a camera is only a small extra: the pointer
+  fingertip steers the cart (MediaPipe Hands, loaded only if the camera is turned on). No timer: a missed star comes
+  around again.
+  Sounds: no made-up beeps. Every effect goes through sfx(name), which plays a recorded file from SFX and does
+  nothing while its path is empty (waiting on the owner's pick). The only other sound is the question read aloud
+  (speechSynthesis at 80%) and the loader's logo sound.
+  Inside the site the game runs in a sealed frame: the camera comes through the page's camera relay (as in Air
+  Harp), answers go to the page as {ccsAnswer:{...}} for the grown-up's report, and the best scores are kept by the
+  page through {ccsSave:"get"|"set", game:"star-catcher"}. Opened on its own, it keeps its best scores itself and posts
+  nothing. The grade comes from window.CCS_GRADE or ?grade=N (0 = K ... 6, 6 plays as 5th).
+-->
+<style>
+  :root{
+    --ink:#1E2226; --sun:#F2C230; --cyan:#1273B0; --paper:#FAF4E6; --hi:#8FE3F0; --leaf:#3A7A37;
+    --card:#FFFBF3; --muted:#4D555C; --night:#0F1D45;
+    --ui:"Plus Jakarta Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+    --ease:cubic-bezier(.2,.7,.2,1);
+  }
+  *{ box-sizing:border-box; }
+  html,body{ margin:0; height:100%; }
+  body{ background:var(--night); color:var(--ink); font-family:var(--ui); font-weight:600; overflow:hidden; -webkit-font-smoothing:antialiased; }
+  button{ font:inherit; color:inherit; }
+  .hidden{ display:none !important; }
+  .sr{ position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0 0 0 0); white-space:nowrap; }
+  :focus-visible{ outline:4px solid var(--hi); outline-offset:3px; }
+  .box :focus-visible, .qcard :focus-visible, .bar :focus-visible{ outline-color:var(--cyan); }
+
+  .app{ display:flex; flex-direction:column; height:100%; height:100dvh; }
+  .bar{ display:flex; align-items:center; gap:10px; padding:10px 14px; background:var(--card); border-bottom:3px solid var(--ink); flex:none; min-width:0; }
+  .mark{ width:42px; height:42px; border-radius:12px; border:3px solid var(--ink); background:var(--night); display:grid; place-items:center; flex:none; }
+  .mark svg{ width:28px; height:28px; }
+  .ttl{ min-width:0; flex:1; }
+  .ttl h1{ margin:0; font-size:18px; font-weight:800; line-height:1.15; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .ttl p{ margin:0; font-size:13px; color:var(--muted); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .prog{ font-size:13px; font-weight:800; padding:6px 10px; border:3px solid var(--ink); border-radius:999px; background:var(--paper); white-space:nowrap; flex:none; }
+
+  .btn{ display:inline-flex; align-items:center; justify-content:center; gap:8px; min-height:44px; padding:0 16px; border:3px solid var(--ink); border-radius:12px;
+    background:var(--card); font-weight:800; font-size:15px; cursor:pointer; box-shadow:3px 3px 0 var(--ink); white-space:nowrap;
+    transition:transform .12s var(--ease), box-shadow .12s var(--ease), background-color .15s var(--ease); }
+  .btn:hover{ background:#fff; }
+  .btn:active{ transform:translate(2px,2px); box-shadow:1px 1px 0 var(--ink); }
+  .btn svg{ width:20px; height:20px; flex:none; }
+  .btn--sun{ background:var(--sun); } .btn--sun:hover{ background:#F6CF55; }
+  .btn--big{ min-height:58px; font-size:20px; width:100%; }
+  .btn--small{ min-height:44px; font-size:14px; }
+  .btn[disabled]{ opacity:.5; cursor:not-allowed; box-shadow:none; transform:none; }
+
+  /* ---------- the night sky stage ---------- */
+  .stage{ position:relative; flex:1; min-height:0; overflow:hidden; touch-action:none; background:var(--night); cursor:default; }
+  .stage:focus-visible{ outline:4px solid var(--hi); outline-offset:-6px; }
+  .stage canvas{ position:absolute; inset:0; width:100%; height:100%; display:block; pointer-events:none; }
+  #sky{ z-index:0; } #fx{ z-index:5; }
+  .friend{ position:absolute; left:10px; bottom:0; z-index:1; height:clamp(110px, 26%, 210px); width:auto; pointer-events:none; user-select:none; }
+  .field{ position:absolute; left:0; right:0; bottom:0; top:0; overflow:hidden; z-index:2; pointer-events:none; }
+  .tok{ position:absolute; left:0; top:0; will-change:transform; }
+  .tok::before{ content:""; position:absolute; left:50%; bottom:100%; width:12px; height:52px; transform:translateX(-50%); border-radius:6px;
+    background:linear-gradient(to bottom, rgba(143,227,240,0), rgba(143,227,240,.55)); }
+  .tok .pill{ position:relative; border:3px solid var(--ink); border-radius:16px; background:var(--bc); padding:14px 6px 9px; text-align:center;
+    font-weight:800; line-height:1.1; color:var(--ink); -webkit-hyphens:auto; hyphens:auto; overflow-wrap:break-word;
+    box-shadow:0 0 0 4px rgba(255,255,255,.16), 0 0 24px rgba(242,194,48,.5);
+    transition:transform .35s var(--ease), opacity .35s var(--ease); }
+  .tok .ico{ position:absolute; left:50%; top:-17px; width:30px; height:30px; transform:translateX(-50%); }
+  .tok.caught .pill{ transform:scale(.35); opacity:0; }
+  .tok.caught::before, .tok.fade::before, .tok.out::before{ opacity:0; }
+  .tok.fade .pill{ opacity:0; transform:scale(.8); transition:opacity .6s var(--ease), transform .6s var(--ease); }
+  .tok.out .pill{ opacity:0; transition:opacity .4s var(--ease); }
+  .tok.reading .pill{ outline:5px solid var(--sun); outline-offset:3px; }
+
+  .cart{ position:absolute; left:0; top:0; z-index:3; will-change:transform; pointer-events:none; }
+  .cart svg{ display:block; width:100%; height:auto; overflow:visible; }
+  .plus{ position:absolute; left:0; top:0; z-index:6; pointer-events:none; font-weight:800; font-size:22px; color:var(--sun);
+    -webkit-text-stroke:1px var(--ink); paint-order:stroke; transition:transform .9s var(--ease), opacity .9s var(--ease); }
+
+  /* ---------- the question card ---------- */
+  .qcard{ position:absolute; left:12px; right:12px; top:10px; margin:0 auto; max-width:780px; z-index:4; background:var(--card);
+    border:3px solid var(--ink); border-radius:14px; padding:10px 16px 12px; }
+  .qtop{ display:flex; align-items:center; justify-content:space-between; gap:6px 12px; flex-wrap:wrap; margin-bottom:6px; }
+  .dots{ display:flex; gap:5px; }
+  .dot{ width:13px; height:13px; border-radius:50%; border:2px solid var(--ink); background:#fff; display:inline-block; }
+  .dot.cur{ background:var(--hi); } .dot.first{ background:var(--leaf); } .dot.later{ background:var(--sun); }
+  .hud{ display:flex; align-items:center; gap:12px; font-size:14px; font-weight:800; }
+  .hud b{ font-size:16px; }
+  .streak{ display:flex; align-items:center; gap:4px; }
+  .streak i{ width:14px; height:10px; border-radius:4px; border:2px solid var(--ink); background:#fff; }
+  .streak i.on{ background:var(--sun); }
+  .camstat{ font-size:12.5px; font-weight:700; color:var(--muted); display:flex; align-items:center; gap:6px; }
+  .camstat i{ width:11px; height:11px; border-radius:50%; background:#C3C8CD; border:2px solid var(--ink); }
+  .camstat.on i{ background:var(--leaf); }
+  .qvis{ display:flex; justify-content:center; margin:2px 0 6px; }
+  .qvis svg{ max-width:100%; height:auto; }
+  .qtext{ margin:0; font-size:clamp(18px, 2.3vw, 24px); font-weight:800; line-height:1.3; }
+  .qrow{ display:flex; align-items:center; gap:10px 14px; margin-top:8px; }
+  .say{ display:flex; align-items:center; gap:10px; min-width:0; flex:1; }
+  .face{ width:46px; height:46px; border-radius:50%; border:3px solid var(--ink); background-color:#FFF0BF; background-repeat:no-repeat;
+    background-size:210% auto; background-position:50% 5%; flex:none; }
+  .say p{ margin:0; font-size:15px; font-weight:700; line-height:1.35; color:var(--ink); }
+  .say p b{ font-weight:800; }
+  .say p.good{ color:var(--leaf); }
+
+  /* ---------- start and results ---------- */
+  .overlay{ position:fixed; inset:0; z-index:50; display:flex; padding:16px; background:rgba(8,16,40,.55); overflow:auto; }
+  .box{ margin:auto; width:100%; max-width:580px; background:var(--paper); border:3px solid var(--ink); border-radius:14px; padding:22px; }
+  .boxhead{ display:flex; align-items:center; gap:12px; }
+  .box h2{ margin:0; font-size:26px; font-weight:800; line-height:1.2; }
+  .lede{ margin:10px 0 16px; font-size:16px; line-height:1.5; }
+  .field-set{ margin:0 0 14px; padding:0; border:0; min-width:0; }
+  .field-set legend{ font-weight:800; font-size:15px; margin:0 0 8px; padding:0; }
+  .pills{ display:flex; flex-wrap:wrap; gap:8px; }
+  .pill-btn{ min-height:44px; min-width:54px; padding:0 14px; border:3px solid var(--ink); border-radius:12px; background:var(--card); font-weight:800; font-size:15px;
+    cursor:pointer; box-shadow:3px 3px 0 var(--ink); transition:transform .12s var(--ease), box-shadow .12s var(--ease), background-color .15s var(--ease); }
+  .pill-btn:hover{ background:#fff; }
+  .pill-btn:active{ transform:translate(2px,2px); box-shadow:1px 1px 0 var(--ink); }
+  .pill-btn[aria-pressed="true"]{ background:var(--sun); }
+  .bestline{ margin:0 0 12px; font-size:14px; color:var(--muted); min-height:1.4em; }
+  .bestline b{ color:var(--ink); }
+  .camopt{ margin-top:14px; padding-top:12px; border-top:2px dashed #D9CFB8; }
+  .camopt p{ margin:8px 0 0; font-size:13px; line-height:1.45; color:var(--muted); display:flex; gap:8px; align-items:flex-start; }
+  .camopt p svg{ width:16px; height:16px; flex:none; margin-top:1px; }
+  .need{ font-size:14px; color:var(--muted); margin:10px 0 0; }
+  .row{ display:flex; gap:12px; flex-wrap:wrap; }
+  .bigstars{ display:flex; gap:10px; margin:14px 0 6px; }
+  .bigstars svg{ width:56px; height:56px; }
+  .score{ font-size:40px; font-weight:800; line-height:1.1; margin:6px 0 2px; display:flex; align-items:center; gap:12px; flex-wrap:wrap; }
+  .newbest{ font-size:12px; font-weight:800; letter-spacing:.06em; text-transform:uppercase; padding:6px 10px; border:3px solid var(--ink); border-radius:999px; background:var(--hi); }
+  .rdots{ display:flex; gap:6px; margin:10px 0 8px; flex-wrap:wrap; }
+  .rdots .dot{ width:18px; height:18px; }
+  .legend{ font-size:13px; color:var(--muted); margin:0 0 16px; display:flex; gap:14px; flex-wrap:wrap; }
+  .legend span{ display:inline-flex; align-items:center; gap:6px; }
+
+  @media (max-width:600px){
+    .bar{ padding:8px 10px; gap:8px; }
+    .bar > .mark, .ttl p, .prog .pl, .bar .btn .lbl{ display:none; }
+    .ttl h1{ font-size:16px; }
+    .bar .btn{ padding:0; width:44px; }
+    .qcard{ left:8px; right:8px; top:8px; padding:8px 10px 10px; }
+    .hud{ gap:8px; font-size:13px; }
+    .face{ width:40px; height:40px; }
+    .friend{ height:clamp(90px, 18%, 140px); }
+    .say p{ font-size:14px; }
+    .qrow .btn{ padding:0 12px; }
+    .box{ padding:18px; }
+    .box h2{ font-size:22px; }
+    .row .btn{ flex:1 1 auto; }
+  }
+  @media (prefers-reduced-motion: reduce){
+    .btn, .pill-btn{ transition:none; }
+    .tok .pill, .tok.fade .pill, .plus{ transition:opacity .2s linear; }
+    .tok.caught .pill, .tok.fade .pill{ transform:none; }
+  }
+</style>
+</head>
+<body>
+<div id="ccsLoad" role="status" aria-live="polite" data-name="Star Catcher"><img class="ccsl-lg" src="/assets/brand/logo.webp" alt="Chike's Creative Space"><div class="ccsl-bar"><i></i></div><div class="ccsl-gn"><small>Loading</small><b></b></div></div>
+<script id="ccsLoadJs">(function(){ var el = document.getElementById("ccsLoad"); if (!el) return; var t0 = Date.now(), gone = false, hold = 1000, snd = null; var b = el.querySelector(".ccsl-gn b"); if (b) b.textContent = el.getAttribute("data-name") || "";
+  /* the logo sound (owner's pick 1A, 2026-11-17): played a bit faster; quiet when sound is off on the site or the browser blocks it */
+  var on = true; try { on = localStorage.getItem("ccs-sound") !== "off"; } catch (e) { /* a sealed frame can't read the site's setting */ }
+  if (on){ try { snd = new Audio("/assets/games/loader/logo-intro.mp3"); snd.volume = 0.7; snd.playbackRate = 1.5; var p = snd.play(); if (p && p.then) p.then(function(){ hold = 1600; }, function(){ snd = null; }); } catch (e) { snd = null; } }
+  function fade(){ var a = snd; if (!a) return; var t = setInterval(function(){ a.volume = Math.max(0, a.volume - 0.07); if (a.volume <= 0){ clearInterval(t); a.pause(); } }, 90); }
+  function hide(){ if (gone) return; gone = true; el.className = "ready"; setTimeout(function(){ el.className = "ready gone"; fade(); setTimeout(function(){ if (el.parentNode) el.parentNode.removeChild(el); }, 500); }, 320); }
+  function done(){ setTimeout(function(){ setTimeout(hide, Math.max(0, hold - (Date.now() - t0))); }, 60); }
+  if (document.readyState === "complete") done(); else window.addEventListener("load", done);
+  setTimeout(function(){ hide(); }, 9000); })();</script>
+
+<div class="app" id="app">
+  <header class="bar">
+    <span class="mark" id="mark" aria-hidden="true"></span>
+    <div class="ttl"><h1>Star Catcher</h1><p id="sub">Catch the right answer</p></div>
+    <span class="prog" id="prog"><span class="pl">Question </span>1 of 10</span>
+    <button class="btn hidden" type="button" id="btn-cam"></button>
+    <button class="btn" type="button" id="btn-change" aria-label="Change subject"><span id="ic-change" aria-hidden="true"></span><span class="lbl">Change subject</span></button>
+  </header>
+  <main class="stage" id="stage" tabindex="0" aria-label="Night sky. Move the cart with the left and right arrow keys, or slide it with your finger or mouse.">
+    <canvas id="sky" aria-hidden="true"></canvas>
+    <img class="friend" id="friend" alt="" aria-hidden="true">
+    <div class="field" id="field" aria-hidden="true"></div>
+    <div class="cart" id="cart" aria-hidden="true"></div>
+    <canvas id="fx" aria-hidden="true"></canvas>
+    <section class="qcard" id="qcard" aria-label="Question">
+      <div class="qtop">
+        <div class="dots" id="dots" aria-hidden="true"></div>
+        <div class="hud">
+          <span>Score <b id="score">0</b></span>
+          <span class="streak" id="streak" aria-label="Streak 0"><span>Streak</span></span>
+          <span class="camstat hidden" id="camstat"><i></i><span id="camstat-t"></span></span>
+        </div>
+      </div>
+      <div class="qvis hidden" id="qvis"></div>
+      <p class="qtext" id="qtext"></p>
+      <div class="qrow">
+        <button class="btn" type="button" id="btn-listen"></button>
+        <div class="say"><span class="face" id="face" aria-hidden="true"></span><p id="say" role="status" aria-live="polite"></p></div>
+      </div>
+      <p class="sr" id="lanes" aria-live="polite"></p>
+    </section>
+  </main>
+</div>
+
+<div class="overlay" id="start" role="dialog" aria-modal="true" aria-labelledby="start-title">
+  <div class="box">
+    <div class="boxhead"><span class="mark" id="mark2" aria-hidden="true"></span><h2 id="start-title">Star Catcher</h2></div>
+    <p class="lede">Catch the star with the right answer. Slide the rocket cart with your finger or your mouse, or use the arrow keys. A friend from the neighborhood cheers you on.</p>
+    <fieldset class="field-set"><legend>Your grade</legend><div class="pills" id="grades"></div></fieldset>
+    <fieldset class="field-set"><legend>Subject</legend><div class="pills" id="subjects"></div></fieldset>
+    <p class="bestline" id="bestline"></p>
+    <button class="btn btn--sun btn--big" type="button" id="go">Play</button>
+    <p class="need" id="need">Pick your grade and a subject to start.</p>
+    <div class="camopt hidden" id="camopt">
+      <button class="btn btn--small" type="button" id="go-cam"></button>
+      <p id="camnote"></p>
+    </div>
+  </div>
+</div>
+
+<div class="overlay hidden" id="done" role="dialog" aria-modal="true" aria-labelledby="done-title">
+  <div class="box">
+    <div class="boxhead"><span class="mark" id="mark3" aria-hidden="true"></span><h2 id="done-title">Round clear!</h2></div>
+    <div class="bigstars" id="bigstars" role="img"></div>
+    <p class="score"><span id="final"></span><span class="newbest hidden" id="newbest">New best!</span></p>
+    <p class="lede" id="done-line" style="margin:4px 0 0"></p>
+    <div class="rdots" id="rdots" aria-hidden="true"></div>
+    <p class="legend" aria-hidden="true"><span><i class="dot first"></i>First try</span><span><i class="dot later"></i>After a few tries</span></p>
+    <div class="row">
+      <button class="btn btn--sun" type="button" id="again">Play again</button>
+      <button class="btn" type="button" id="change2">Change subject</button>
+    </div>
+  </div>
+</div>
+
+<script>
+(function(){
+  "use strict";
+  var $ = function(id){ return document.getElementById(id); };
+  var REDUCED = (function(){ try { return matchMedia("(prefers-reduced-motion: reduce)").matches; } catch (_e) { return false; } })();
+  /* inside the site (a sealed frame), answers and saves go to the page around the game; opened alone, nothing is posted */
+  var INSIDE = (function(){ try { return window.parent !== window; } catch (_e) { return true; } })();
+  var HAS_CAM = !!(navigator.mediaDevices);
+  var START_GRADE = (function(){
+    try {
+      var raw = window.CCS_GRADE != null ? window.CCS_GRADE : new URLSearchParams(location.search).get("grade");
+      var n = typeof raw === "number" ? raw : /^[0-6]$/.test(String(raw)) ? Number(raw) : NaN;
+      return Number.isInteger(n) && n >= 0 && n <= 6 ? Math.min(5, n) : null;   /* 6th grade plays as 5th */
+    } catch (_e) { return null; }
+  })();
+  var GRADES = [
+    { short:"K", name:"kindergarten", aria:"Kindergarten" }, { short:"1st", name:"1st grade" }, { short:"2nd", name:"2nd grade" },
+    { short:"3rd", name:"3rd grade" }, { short:"4th", name:"4th grade" }, { short:"5th", name:"5th grade" }
+  ];
+  var SUBJECTS = [ { id:"math", name:"Math" }, { id:"reading", name:"Reading and Writing" }, { id:"science", name:"Science" } ];
+  var GAME_ID = "star-catcher", ROUND = 10;
+
+  /* ---------------- sound effects: recorded files only, waiting on the owner's pick. An empty path plays nothing. ---------------- */
+  var SFX = { catch:"", combo:"", miss:"", clear:"" };
+  function sfx(name){
+    var src = SFX[name]; if (!src) return;
+    try { var a = new Audio(src); a.volume = 0.8; var p = a.play(); if (p && p.catch) p.catch(function(){}); } catch (_e) {}
+  }
+
+  /* ---------------- icons (drawn lines, no emojis) ---------------- */
+  var STAR_PATH = (function(){ var pts = []; for (var i = 0; i < 10; i++){ var r = i % 2 ? 4.6 : 10.5, a = -Math.PI / 2 + i * Math.PI / 5; pts.push((12 + r * Math.cos(a)).toFixed(2) + "," + (12.6 + r * Math.sin(a)).toFixed(2)); } return pts.join(" "); })();
+  function starSVG(fill){ return '<svg viewBox="0 0 24 24" aria-hidden="true"><polygon points="' + STAR_PATH + '" fill="' + fill + '" stroke="#1E2226" stroke-width="1.8" stroke-linejoin="round"/></svg>'; }
+  var ICONS = {
+    camera:'<path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"/><circle cx="12" cy="13" r="3"/>',
+    cameraOff:'<path d="M2 2l20 20"/><path d="M7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16"/><path d="M9.5 4h5L17 7h3a2 2 0 0 1 2 2v7.5"/><path d="M14.12 15.12a3 3 0 1 1-4.24-4.24"/>',
+    lock:'<rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>',
+    listen:'<path d="M4 9v6h4l5 4V5L8 9H4z"/><path d="M16.5 8.5a5 5 0 0 1 0 7"/><path d="M19 6a8.5 8.5 0 0 1 0 12"/>',
+    back:'<rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/>'
+  };
+  function icon(n){ return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + ICONS[n] + '</svg>'; }
+  ["mark", "mark2", "mark3"].forEach(function(id){ $(id).innerHTML = starSVG("#F2C230"); });
+  $("ic-change").innerHTML = icon("back");
+  $("btn-listen").innerHTML = icon("listen") + "<span>Listen</span>";
+  $("go-cam").innerHTML = icon("camera") + "<span>Got a camera? Steer with your hand</span>";
+  $("camnote").innerHTML = icon("lock") + "<span>The camera stays on this device. Nothing is recorded, saved or sent. Ask a grown-up before you turn on a camera.</span>";
+  if (HAS_CAM){ $("camopt").classList.remove("hidden"); $("btn-cam").classList.remove("hidden"); }
+
+  /* ---------------- little helpers ---------------- */
+  function ri(a, b){ return a + Math.floor(Math.random() * (b - a + 1)); }
+  function pick(a){ return a[Math.floor(Math.random() * a.length)]; }
+  function shuffle(a){ a = a.slice(); for (var i = a.length - 1; i > 0; i--){ var j = Math.floor(Math.random() * (i + 1)), t = a[i]; a[i] = a[j]; a[j] = t; } return a; }
+  function hash36(s){ var h = 2166136261 >>> 0; for (var i = 0; i < s.length; i++){ h ^= s.charCodeAt(i); h = Math.imul(h, 16777619) >>> 0; } return h.toString(36); }
+  function fmtN(n){ return Number(n).toLocaleString("en-US"); }
+  function gcd(a, b){ while (b){ var t = b; b = a % b; a = t; } return a; }
+  function lcm(a, b){ return a / gcd(a, b) * b; }
+  function fmtC(c){ return (c / 100).toFixed(2).replace(/0+$/, "").replace(/\.$/, ""); }   /* hundredths to "0.75" */
+  function clamp(v, a, b){ return Math.max(a, Math.min(b, v)); }
+
+  /* =====================================================================================================
+     MATH: made fresh for every round, per grade. Every wrong choice is a mistake a child really makes, and
+     never equal to the answer. An item: { key, q, a, wrongs, why, skill, vis?, report? }
+     ===================================================================================================== */
+  function item(key, q, a, wrongs, why, skill, extra){
+    extra = extra || {};
+    var A = typeof a === "number" ? fmtN(a) : String(a), seen = {}, W = [];
+    seen[A] = true;
+    wrongs.forEach(function(w){
+      if (w === null || w === undefined) return;
+      if (typeof w === "number" && (!isFinite(w) || w < 0)) return;
+      var s = typeof w === "number" ? fmtN(w) : String(w);
+      if (!seen[s]){ seen[s] = true; W.push(s); }
+    });
+    if (typeof a === "number" && extra.fill !== false){
+      [1, -1, 2, -2, 3, -3, 10, -10, 4, 5].forEach(function(d){
+        if (W.length >= 3) return; var v = a + d, s = fmtN(v);
+        if (v >= 0 && !seen[s]){ seen[s] = true; W.push(s); }
+      });
+    }
+    return { key:key, q:q, a:A, wrongs:W, why:why, skill:skill, vis:extra.vis || null, report:extra.report || null };
+  }
+  var SHAPES = [ { id:"star", one:"star", many:"stars" }, { id:"dot", one:"dot", many:"dots" }, { id:"square", one:"square", many:"squares" }, { id:"tri", one:"triangle", many:"triangles" } ];
+
+  function genK(){
+    var kind = pick(["count", "count", "count", "most", "after", "before", "add"]), n, s;
+    if (kind === "count"){
+      n = ri(3, 20); s = pick(SHAPES);
+      return item("k-count-" + n + "-" + s.id, "How many " + s.many + "?", n, [n - 1, n + 1, n + 2, n - 2], "Count each " + s.one + " one time. There are " + n + ".", "Count to 20",
+        { vis:{ t:"count", n:n, shape:s.id, label:n + " " + s.many }, report:"How many " + s.many + "? (a picture of " + n + " " + s.many + ")" });
+    }
+    if (kind === "most"){
+      var ans = ri(6, 20), ws = {};
+      while (Object.keys(ws).length < 3) ws[ri(Math.max(0, ans - 9), ans - 1)] = true;
+      var list = Object.keys(ws).map(Number).sort(function(x, y){ return x - y; });
+      return item("k-most-" + ans + "-" + list.join("-"), "Which number is the biggest?", ans, list, ans + " is the biggest. It comes last when you count.", "Compare numbers", { fill:false });
+    }
+    if (kind === "after"){ n = ri(1, 19); return item("k-after-" + n, "What number comes after " + n + "?", n + 1, [n, n + 2, n - 1, n + 3], "When you count, " + (n + 1) + " comes right after " + n + ".", "Number order"); }
+    if (kind === "before"){ n = ri(2, 20); return item("k-before-" + n, "What number comes before " + n + "?", n - 1, [n, n + 1, n - 2, n - 3], "When you count, " + (n - 1) + " comes right before " + n + ".", "Number order"); }
+    var a = ri(1, 5), b = ri(1, 5), sum = a + b;
+    return item("k-add-" + a + "-" + b, a + " + " + b + " = ?", sum, [sum + 1, sum - 1, sum + 2], a + " and " + b + " more make " + sum + ".", "Add within 10", { vis:{ t:"add", a:a, b:b, label:a + " dots and " + b + " stars" } });
+  }
+  function genG1(){
+    var kind = pick(["add", "add", "sub", "sub", "missing"]), a, b, s;
+    if (kind === "add"){ a = ri(2, 12); b = ri(1, Math.min(10, 20 - a)); s = a + b;
+      return item("g1-add-" + a + "-" + b, a + " + " + b + " = ?", s, [s + 1, s - 1, s + 2, s - 2], a + " plus " + b + " is " + s + ". Count on " + b + " from " + a + ".", "Add within 20"); }
+    if (kind === "sub"){ a = ri(6, 20); b = ri(1, Math.min(10, a - 1)); s = a - b;
+      return item("g1-sub-" + a + "-" + b, a + " − " + b + " = ?", s, [s + 1, s - 1, s + 2, a + b], "Start at " + a + " and count back " + b + " to get " + s + ".", "Subtract within 20"); }
+    a = ri(2, 10); var x = ri(1, 10), c = a + x;
+    return item("g1-miss-" + a + "-" + x, a + " + __ = " + c, x, [x + 1, x - 1, c, x + 2], a + " + " + x + " = " + c + ", so the missing number is " + x + ".", "Missing numbers");
+  }
+  function genG2(){
+    var kind = pick(["add", "add", "sub", "sub", "place"]), a, b, s;
+    if (kind === "add"){ a = ri(12, 78); b = ri(11, 99 - a); s = a + b;
+      var nc = (Math.floor(a / 10) + Math.floor(b / 10)) * 10 + (a % 10 + b % 10) % 10;   /* forgot to carry the ten */
+      return item("g2-add-" + a + "-" + b, a + " + " + b + " = ?", s, [nc, s + 10, s - 10, s + 1, s - 1], "Add the ones, then the tens: " + a + " + " + b + " = " + s + ".", "Add within 100"); }
+    if (kind === "sub"){ a = ri(31, 99); b = ri(11, a - 6); s = a - b;
+      var err = (Math.floor(a / 10) - Math.floor(b / 10)) * 10 + Math.abs(a % 10 - b % 10);   /* took the smaller digit from the bigger */
+      return item("g2-sub-" + a + "-" + b, a + " − " + b + " = ?", s, [err, s + 10, s - 10, s + 1], a + " take away " + b + " leaves " + s + ".", "Subtract within 100"); }
+    var digs = shuffle([1, 2, 3, 4, 5, 6, 7, 8, 9]).slice(0, 3), n = digs[0] * 100 + digs[1] * 10 + digs[2], p = ri(0, 2), d = digs[2 - p], ans = d * Math.pow(10, p);
+    return item("g2-place-" + n + "-" + p, "What is the value of the " + d + " in " + n + "?", ans, [d, d * 10, d * 100, d * 1000],
+      "The " + d + " is in the " + ["ones", "tens", "hundreds"][p] + " place, so it is worth " + fmtN(ans) + ".", "Place value", { fill:false });
+  }
+  function genG3(){
+    var kind = pick(["mul", "mul", "mulw", "div", "div", "round"]), a = ri(2, 10), b = ri(2, 10), p = a * b;
+    if (kind === "mul") return item("g3-mul-" + a + "-" + b, a + " × " + b + " = ?", p, [a * (b + 1), a * (b - 1), (a + 1) * b, a + b], a + " groups of " + b + " make " + p + ".", "Multiply within 100");
+    if (kind === "mulw") return item("g3-mulw-" + a + "-" + b, a + " bags have " + b + " apples each. How many apples in all?", p, [a + b, a * (b + 1), (a - 1) * b, p + 1], a + " groups of " + b + " make " + a + " × " + b + " = " + p + ".", "Multiply within 100");
+    if (kind === "div") return item("g3-div-" + p + "-" + a, p + " ÷ " + a + " = ?", b, [b + 1, b - 1, b + 2, a !== b ? a : null], a + " × " + b + " = " + p + ", so " + p + " ÷ " + a + " = " + b + ".", "Divide within 100");
+    var to = pick([10, 100]), n, ans, other, cands;
+    do { n = ri(101, 989); } while (n % to === 0 || n % 10 === 0);
+    var down = Math.floor(n / to) * to, up = down + to;
+    ans = Math.round(n / to) * to; other = ans === down ? up : down;
+    cands = to === 10 ? [other, Math.round(n / 100) * 100, n, ans === down ? down - 10 : up + 10] : [other, Math.round(n / 10) * 10, up + 100, down - 100 > 0 ? down - 100 : null, n];
+    return item("g3-round-" + n + "-" + to, "Round " + n + " to the nearest " + (to === 10 ? "ten" : "hundred") + ".", ans, cands, n + " is closer to " + fmtN(ans) + " than to " + fmtN(other) + ".", "Rounding", { fill:false });
+  }
+  function genG4(){
+    var kind = pick(["mul1", "mul2", "factor", "factor", "equiv", "equiv"]), a, b, p;
+    if (kind === "mul1"){
+      a = ri(102, 899); b = ri(3, 9); p = a * b;
+      var nc = 0, ds = String(a).split("").reverse();
+      ds.forEach(function(d, i){ nc += (Number(d) * b % 10) * Math.pow(10, i); });   /* wrote each place but never carried */
+      return item("g4-mul1-" + a + "-" + b, fmtN(a) + " × " + b + " = ?", p, [nc, p + b, p - b, p + 10, p + 100], "Multiply each place and carry: " + fmtN(a) + " × " + b + " = " + fmtN(p) + ".", "Multi-digit multiplication");
+    }
+    if (kind === "mul2"){
+      a = ri(12, 49); b = ri(11, 29); p = a * b;
+      var ones = b % 10, tens = b - ones, noShift = a * ones + a * (tens / 10);
+      return item("g4-mul2-" + a + "-" + b, a + " × " + b + " = ?", p, [noShift, p + a, p - a, p + 10], a + " × " + ones + " = " + (a * ones) + " and " + a + " × " + tens + " = " + fmtN(a * tens) + ". Together they make " + fmtN(p) + ".", "Multi-digit multiplication");
+    }
+    if (kind === "factor"){
+      var n = pick([12, 16, 18, 20, 24, 28, 30, 32, 36, 40, 42, 45, 48, 54, 56, 60, 63, 72]), all = [3, 4, 5, 6, 7, 8, 9, 10, 11, 12];
+      var fs = all.filter(function(k){ return n % k === 0 && k !== n; }), ns = all.filter(function(k){ return n % k !== 0; }), f = pick(fs);
+      return item("g4-factor-" + n + "-" + f, "Which number is a factor of " + n + "?", f, shuffle(ns).slice(0, 3), f + " × " + (n / f) + " = " + n + ", so " + f + " is a factor of " + n + ".", "Factors", { fill:false });
+    }
+    var base = pick([[1, 2], [1, 3], [2, 3], [1, 4], [3, 4], [2, 5], [3, 5], [1, 6], [5, 6], [3, 8]]), x = base[0], y = base[1], k = ri(2, 4), N = x * k, D = y * k;
+    var cands = [[N, D + 1], [N + 1, D], [x, D], [x + k, y + k], [N - 1, D], [x + 1, y + 1]].filter(function(f){ return f[0] > 0 && f[1] > f[0] && f[0] * y !== f[1] * x; }).map(function(f){ return f[0] + "/" + f[1]; });
+    return item("g4-eq-" + x + "-" + y + "-" + k, "Which fraction is equal to " + x + "/" + y + "?", N + "/" + D, cands, "Multiply the top and bottom of " + x + "/" + y + " by " + k + " to get " + N + "/" + D + ".", "Equivalent fractions", { fill:false });
+  }
+  function fracList(cands, num, den){   /* wrong fractions: proper, never worth the same as the answer, no two worth the same */
+    var vals = [num / den], out = [];
+    cands.forEach(function(f){
+      if (!(f[0] > 0 && f[1] > f[0])) return;
+      var v = f[0] / f[1];
+      if (vals.some(function(u){ return Math.abs(u - v) < 1e-9; })) return;
+      vals.push(v); out.push(f[0] + "/" + f[1]);
+    });
+    return out;
+  }
+  function genG5(){
+    var kind = pick(["like", "like", "unlike", "unlike", "dadd", "dcmp", "vol"]), a, b, c, d;
+    if (kind === "like"){
+      d = ri(5, 12); a = ri(1, d - 2); b = ri(1, d - 1 - a); var s = a + b;
+      return item("g5-like-" + a + "-" + b + "-" + d, a + "/" + d + " + " + b + "/" + d + " = ?", s + "/" + d, fracList([[s, 2 * d], [s + 1, d], [s - 1, d], [Math.abs(a - b), d], [a * b, d]], s, d),
+        "The bottom numbers match, so add the tops: " + a + " + " + b + " = " + s + ". The answer is " + s + "/" + d + ".", "Add fractions, like denominators", { fill:false });
+    }
+    if (kind === "unlike"){
+      var pairs = [[2, 4], [2, 6], [3, 6], [2, 8], [4, 8], [3, 9], [2, 10], [5, 10], [3, 12], [4, 12], [2, 3], [3, 4], [2, 5], [4, 6]], pr;
+      do { pr = pick(pairs); b = pr[0]; d = pr[1]; a = ri(1, b - 1); c = ri(1, d - 1); } while (a / b + c / d >= 1);
+      var L = lcm(b, d), n = a * L / b + c * L / d, g = gcd(n, L);
+      return item("g5-unlike-" + a + "-" + b + "-" + c + "-" + d, a + "/" + b + " + " + c + "/" + d + " = ?", (n / g) + "/" + (L / g),
+        fracList([[a + c, b + d], [a + c, L], [n + 1, L], [n - 1, L], [n, 2 * L], [a + c, Math.max(b, d)]], n, L),
+        "Make the bottoms match: " + (a * L / b) + "/" + L + " + " + (c * L / d) + "/" + L + " = " + n + "/" + L + (g > 1 ? ", which is " + (n / g) + "/" + (L / g) + "." : "."),
+        "Add fractions, unlike denominators", { fill:false });
+    }
+    if (kind === "dadd"){
+      a = ri(1, 8); do { b = ri(11, 89); } while (b % 10 === 0);
+      var cents = a * 10 + b;
+      return item("g5-dadd-" + a + "-" + b, fmtC(a * 10) + " + " + fmtC(b) + " = ?", fmtC(cents), [fmtC(a + b), fmtC(cents + 10), fmtC(cents - 10), fmtC(cents + 1)],
+        "Line up the decimal points: " + (a * 10 / 100).toFixed(2) + " + " + fmtC(b) + " = " + fmtC(cents) + ".", "Add decimals", { fill:false });
+    }
+    if (kind === "dcmp"){
+      d = ri(2, 9);
+      var w1 = "0." + (d - 1) + ri(1, 9), w2 = "0." + (d - 1) + ri(1, 9) + ri(1, 9), w3 = "0.0" + ri(1, 9) + ri(1, 9);
+      return item("g5-dcmp-" + d + "-" + w1.slice(2) + "-" + w2.slice(2) + "-" + w3.slice(2), "Which decimal is the greatest?", "0." + d, [w1, w2, w3],
+        "Compare the tenths first: 0." + d + " has " + d + " tenths, and that is the most.", "Compare decimals", { fill:false });
+    }
+    var l = ri(2, 6), w = ri(2, 6), h = ri(2, 9), v = l * w * h;
+    return item("g5-vol-" + l + "-" + w + "-" + h, "A box is " + l + " by " + w + " by " + h + " units. What is its volume in cubic units?", v,
+      [l + w + h, l * w, 2 * (l * w + w * h + l * h), v + l * w, v - l * w], "Volume is length × width × height: " + l + " × " + w + " × " + h + " = " + v + ".", "Volume", { fill:false });
+  }
+  var GENS = [genK, genG1, genG2, genG3, genG4, genG5];
+  function mathRound(grade){
+    var out = [], keys = {}, tries = 0, gk = grade === 0 ? "k" : String(grade);
+    while (out.length < ROUND && tries++ < 400){
+      var it = GENS[grade]();
+      if (keys[it.key] || it.wrongs.length < 3) continue;
+      keys[it.key] = true;
+      it.id = ("math-g" + gk + "-" + hash36(it.key)).slice(0, 40);
+      out.push(it);
+    }
+    return out;
+  }
+
+  /* =====================================================================================================
+     READING AND WRITING, SCIENCE: written by hand, at least 20 per grade. One per line:
+     question | answer | wrong;wrong;wrong | why | skill | flags   (flag n: the choices are not read aloud, since
+     hearing them would give the answer away). New questions go at the END of a grade so the ids stay the same.
+     ===================================================================================================== */
+  var BANK = {
+    reading: [
+`Which word rhymes with cat?|hat|dog;cup;sun|Cat and hat both end with the "at" sound.|Rhyming words
+Which word rhymes with bug?|rug|bed;cap;fish|Bug and rug both end with the "ug" sound.|Rhyming words
+Which word rhymes with pig?|wig|pan;top;bell|Pig and wig both end with the "ig" sound.|Rhyming words
+Which word rhymes with sun?|run|sit;map;hop|Sun and run both end with the "un" sound.|Rhyming words
+Which word rhymes with cake?|lake|cook;kite;cap|Cake and lake both end with the "ake" sound.|Rhyming words
+Which word starts like ball?|bat|cat;sun;fan|Ball and bat both start with the b sound.|Beginning sounds
+Which word starts like moon?|map|top;dog;leg|Moon and map both start with the m sound.|Beginning sounds
+Which word starts like sun?|sock|hat;pen;rug|Sun and sock both start with the s sound.|Beginning sounds
+Which word starts like top?|ten|bed;mop;fan|Top and ten both start with the t sound.|Beginning sounds
+Which word starts like house?|hen|pen;ten;den|House and hen both start with the h sound.|Beginning sounds
+Which letter does dog start with?|d|b;g;p|Dog starts with the d sound, so the letter is d.|Letter sounds|n
+Which letter does fish start with?|f|v;s;h|Fish starts with the f sound, so the letter is f.|Letter sounds|n
+What sound does cat end with?|t|c;a;s|Say c-a-t slowly. The last sound is t.|Ending sounds|n
+Which one is a capital letter?|B|b;d;p|B is the capital, or big, letter. The others are small letters.|Capital letters|n
+Which letter comes after A?|B|C;D;Z|The alphabet goes A, B, C.|Alphabet order|n
+Find the word: the|the|he;then;tea|"The" is a word we see in almost every book.|Sight words|n
+Find the word: and|and|an;end;ant|"And" joins words, like cats and dogs.|Sight words|n
+Find the word: is|is|it;in;as|"Is" starts with i and ends with s.|Sight words|n
+Find the word: can|can|car;cat;man|"Can" is spelled c, a, n.|Sight words|n
+Find the word: like|like|look;lake;bike|"Like" is spelled l, i, k, e.|Sight words|n
+How many claps are in "apple"?|2|1;3;4|Ap-ple. Clap it: two claps.|Syllables
+How many claps are in "banana"?|3|1;2;4|Ba-na-na. Clap it: three claps.|Syllables
+Sam has a red hat. What color is the hat?|red|blue;green;yellow|The sentence says the hat is red.|Reading for details
+The dog ran to the park. Who ran?|the dog|the cat;the park;a bird|The sentence says the dog ran.|Reading for details
+Which word names an animal?|cow|cup;car;cake|A cow is an animal that lives on a farm.|Word meaning
+Which word is a color?|blue|ball;boat;big|Blue is a color, like the sky.|Word meaning`,
+`Which word starts with "sh"?|ship|chip;sip;hip|Ship starts with the sh sound.|Digraphs
+Which word starts with "ch"?|chin|shin;tin;win|Chin starts with the ch sound.|Digraphs
+Which word ends with "th"?|bath|bat;bag;bad|Bath ends with the th sound.|Digraphs
+Which word starts with "st"?|stop|top;shop;pop|Stop starts with s and t blended together.|Blends
+Which word has a long a, like in cake?|game|gum;get;got|In game, the silent e makes the a say its name.|Silent e
+Add an e to the end of "kit". What word do you get?|kite|kit;kits;kitten|The silent e makes the i say its name: kite.|Silent e|n
+Add an e to the end of "cap". What word do you get?|cape|cap;cup;caps|The silent e makes the a say its name: cape.|Silent e|n
+Which word has the same vowel sound as "boat"?|road|rod;bat;bit|Boat and road both have oa, the long o sound.|Vowel teams
+Which word has "ee", like in "tree"?|green|grin;gran;grab|Green has ee, the long e sound.|Vowel teams
+Which is a compound word?|sunset|sunny;seven;summer|Sun and set join to make sunset.|Compound words
+Which is a compound word?|cupcake|candle;circle;cookie|Cup and cake join to make cupcake.|Compound words
+Which word means more than one cat?|cats|cat;kitten;cap|Add s to cat to mean more than one: cats.|Plurals
+Which word needs -es to mean more than one?|box|cat;dog;hat|One box, two boxes.|Plurals
+What goes at the end of a question?|?|.;,;!|A question ends with a question mark.|Punctuation|n
+Which one is written the right way?|I like dogs.|i like dogs.;I like Dogs.;i Like dogs.|A sentence starts with a capital letter, and so does the word I.|Capital letters|n
+Which word is an action word?|jump|cat;red;table|Jump is something you do. It is a verb.|Verbs
+Which word is a naming word?|apple|run;happy;slowly|Apple names a thing. It is a noun.|Nouns
+Which word is the opposite of hot?|cold|warm;sunny;wet|Hot and cold are opposites.|Opposites
+Which word is the opposite of big?|small|tall;round;huge|Big and small are opposites.|Opposites
+Ben got a kite. The kite went up high. What went up high?|the kite|Ben;the sun;a bird|The story says the kite went up high.|Reading for details
+It is raining. Pam takes an umbrella. Why?|to stay dry|to play ball;to eat lunch;to go to sleep|An umbrella keeps you dry in the rain.|Cause and effect
+Find the word: said|said|sad;sand;side|"Said" is spelled s, a, i, d.|Sight words|n
+Find the word: they|they|then;them;the|"They" is spelled t, h, e, y.|Sight words|n
+How many syllables are in "rabbit"?|2|1;3;4|Rab-bit has two parts.|Syllables`,
+`What does "unhappy" mean?|not happy|very happy;happy again;a little happy|The prefix un- means not.|Prefixes
+What does "redo" mean?|do again|not do;do before;do badly|The prefix re- means again.|Prefixes
+What does "helpful" mean?|full of help|without help;help again;not helping|The suffix -ful means full of.|Suffixes
+What does "careless" mean?|without care|full of care;care again;more care|The suffix -less means without.|Suffixes
+Which is the short way to write "do not"?|don't|doesn't;didn't;do'nt|Do not becomes don't. The apostrophe takes the place of the o.|Contractions
+Which is the short way to write "I am"?|I'm|Im;I'am;I'll|I am becomes I'm.|Contractions
+Which word means the same as "big"?|large|tiny;short;thin|Big and large mean the same thing.|Synonyms
+Which word means the same as "quick"?|fast|slow;quiet;late|Quick and fast mean the same thing.|Synonyms
+Which word means the opposite of "begin"?|end|start;open;go|Begin and end are opposites.|Antonyms
+Pick the right word: I can ___ you.|see|sea;say;she|See is what your eyes do. A sea is water.|Homophones
+Pick the right word: We went ___ the park.|to|two;too;toe|To shows where you are going. Two is a number.|Homophones
+What do you call more than one mouse?|mice|mouses;mices;mousies|Mouse has a special plural: mice.|Irregular plurals
+What do you call more than one child?|children|childs;childrens;childes|Child has a special plural: children.|Irregular plurals
+Pick the right word: Yesterday we ___ home.|ran|run;runs;running|Yesterday means the past, and the past of run is ran.|Past tense
+Pick the right word: Last night I ___ rope.|jumped|jump;jumps;jumping|Add -ed to jump to tell about the past.|Past tense
+Which word comes first in ABC order?|bell|bike;bowl;bus|All start with b, so look at the next letter: e comes first.|ABC order
+Which word is a describing word?|shiny|jump;table;slowly|Shiny describes how something looks. It is an adjective.|Adjectives
+Which word is a proper noun?|Texas|city;river;state|Texas names one special place, so it starts with a capital.|Proper nouns
+Bees make honey. Bees help flowers grow. Bees live in hives. What is this mostly about?|bees|honey;flowers;hives|Every sentence tells about bees.|Main idea
+Mia put on a coat, a hat and mittens. What is the weather like?|cold|hot;warm;sunny|Coats, hats and mittens are for cold days.|Making inferences
+Which word has a long i, like in "night"?|light|lit;let;lot|Light has igh, which says the long i sound.|Vowel teams
+Which word is spelled right?|because|becuz;becaus;beecause|Because is spelled b, e, c, a, u, s, e.|Spelling
+Which word is spelled right?|friend|frend;freind;friennd|Friend is spelled f, r, i, e, n, d.|Spelling
+Which is a compound word?|rainbow|rainy;raining;ribbon|Rain and bow join to make rainbow.|Compound words`,
+`What does "preheat" mean?|heat before|heat again;not heat;heat a lot|The prefix pre- means before.|Prefixes
+What does "disagree" mean?|not agree|agree again;agree before;agree a lot|The prefix dis- means not.|Prefixes
+What does "misspell" mean?|spell wrong|spell again;spell before;spell well|The prefix mis- means wrongly.|Prefixes
+What does "washable" mean?|can be washed|was washed;needs a wash;never washed|The suffix -able means can be.|Suffixes
+Which word compares two things?|taller|tall;tallest;most tall|Use -er to compare two things and -est for three or more.|Comparing words
+What is the root word in "replayed"?|play|re;played;ayed|Take off re- and -ed and you find play.|Root words
+Which word names an idea you can't touch?|bravery|bridge;bucket;brother|Bravery is an idea, so it is an abstract noun.|Abstract nouns
+Which shows a bone that belongs to one dog?|the dog's bone|the dogs bone;the dogs' bone;the dog bones|An apostrophe and s show that something belongs to one owner.|Possessives
+"It's raining cats and dogs" means...|raining very hard|animals are falling;pets are wet;a little rain|It is an idiom, a saying that means heavy rain.|Idioms
+In "Bat the ball," what does bat mean?|hit|an animal;to fly;to catch|Bat has more than one meaning. Here it means to hit.|Multiple-meaning words
+Which word means very, very tired?|exhausted|excited;curious;nervous|Exhausted means much more tired than just tired.|Shades of meaning
+Which word tells how something is done?|quietly|table;bright;sing|Quietly tells how. It is an adverb.|Adverbs
+Where in a book can you find what a word means?|the glossary|the title;the cover;the index|A glossary lists words and their meanings.|Text features
+What does a table of contents show?|where chapters start|word meanings;the author's name;the pictures|It lists the chapters and their page numbers.|Text features
+A slow tortoise beats a fast hare that took a nap. What is the lesson?|keep trying|be fast;sleep a lot;never race|Slow and steady wins: keep trying and don't give up.|Theme
+Leo shares lunch with a friend who forgot one. Which word describes Leo?|kind|selfish;sleepy;scared|Sharing with someone in need shows kindness.|Character traits
+Which marks show that someone is talking?|quotation marks|periods;commas;question marks|Quotation marks go around the words someone says.|Punctuation
+Which word is a pronoun?|they|tree;run;blue|A pronoun takes the place of a noun, like they.|Pronouns
+Which word is spelled right?|beautiful|beutiful;beautifull;butiful|Beautiful is spelled b, e, a, u, t, i, f, u, l.|Spelling
+What do you call more than one leaf?|leaves|leafs;leafes;leavs|Change the f to v and add -es: leaves.|Irregular plurals
+Which word has three syllables?|elephant|tiger;zebra;horse|El-e-phant has three parts.|Syllables
+Which word means the opposite of "ancient"?|modern|old;broken;huge|Ancient means very old. Modern means new.|Antonyms
+Which word means the same as "enormous"?|huge|tiny;noisy;early|Enormous and huge both mean very big.|Synonyms`,
+`The root "graph" means...|write|see;hear;carry|Autograph and paragraph are both about writing.|Greek and Latin roots
+The root "tele" means...|far|small;sound;light|A telescope helps you see things far away.|Greek and Latin roots
+The root "port" means...|carry|look;build;break|Portable means easy to carry.|Greek and Latin roots
+What is a biography?|a life story|a fairy tale;a poem;a map|Bio means life, and graph means write.|Greek and Latin roots
+"As brave as a lion" is a...|simile|metaphor;rhyme;question|A simile compares two things using like or as.|Figurative language
+"The classroom was a zoo" is a...|metaphor|simile;fact;rhyme|A metaphor compares without using like or as.|Figurative language
+A story told with "I" and "me" is in...|first person|third person;second person;no person|The narrator is in the story, telling it as "I".|Point of view
+Pick the right word: ___ backpacks are blue.|Their|There;They're;Thier|Their shows that something belongs to them.|Homophones
+Pick the right word: ___ going to the game.|They're|Their;There;Thier|They're is short for they are.|Homophones
+"Sam was reluctant to jump in the cold lake." What does reluctant mean?|not wanting to|very excited;ready to;happy to|A cold lake is a clue: Sam did not want to jump.|Context clues
+Pick the right word: The runner ___ won the race is my cousin.|who|which;what;whose|Use who for people.|Relative pronouns
+What does "illegible" mean?|hard to read|very legal;easy to read;very loud|The prefix il- means not, so illegible means not readable.|Prefixes
+Which suffix turns "teach" into a person?|-er|-ful;-less;-ly|A teacher is a person who teaches.|Suffixes
+What is the theme of a story?|its lesson|its title;its setting;its first page|The theme is the big lesson or message.|Theme
+What is the setting of a story?|where and when|who it's about;the problem;the lesson|The setting tells where and when a story happens.|Story elements
+"Hit the books" means...|study hard|hit something;read a comic;throw books|It is an idiom that means to study.|Idioms
+Which word means the opposite of "generous"?|selfish|kind;giving;friendly|Generous means happy to share. Selfish means not sharing.|Antonyms
+Which word means the same as "frigid"?|freezing|boiling;dry;bright|Frigid means very cold.|Synonyms
+Which word shows where something is?|under|quickly;happy;jump|Under is a preposition. It tells where.|Prepositions
+When is "We are walking" happening?|right now|yesterday;tomorrow;last year|"Are walking" shows something happening now.|Verb tense
+Which word is spelled right?|necessary|neccessary;necesary;nessesary|Necessary has one c and two s's.|Spelling
+The bell rang, and then everyone grabbed their bags. What happened first?|the bell rang|they grabbed bags;they ate lunch;they went home|The word "then" tells you the bags came second.|Sequence`,
+`"The wind whispered through the trees" is...|personification|simile;hyperbole;alliteration|The wind is given a human action: whispering.|Figurative language
+"I've told you a million times!" is...|hyperbole|personification;metaphor;simile|Hyperbole is a big exaggeration.|Figurative language
+"Silly snakes slide slowly" is an example of...|alliteration|rhyme;hyperbole;metaphor|Alliteration repeats the same first sound.|Figurative language
+"The cat's fur was as soft as silk" uses...|a simile|a metaphor;hyperbole;an idiom|It compares two things using as.|Figurative language
+The root "spect" means...|look|carry;write;throw|Inspect and spectator are about looking.|Greek and Latin roots
+The root "aqua" means...|water|air;earth;light|An aquarium holds water.|Greek and Latin roots
+The root "rupt" means...|break|build;bend;bring|Erupt and interrupt are about breaking.|Greek and Latin roots
+What does "transport" mean?|carry across|break apart;write down;look back|Trans means across, and port means carry.|Greek and Latin roots
+What does "benevolent" mean?|kind and giving|angry;sleepy;very tall|Bene means good, like in benefit.|Greek and Latin roots
+Which word has the most positive feeling?|confident|bossy;stubborn;pushy|Confident sounds good. The others sound negative.|Connotation
+Pick the right word: Either we leave now, ___ we miss the bus.|or|nor;and;but|Either goes with or.|Conjunctions
+Pick the right word: Neither the cat ___ the dog barked.|nor|or;and;so|Neither goes with nor.|Conjunctions
+Which word is an interjection?|Wow|Under;Quickly;Because|An interjection shows a sudden feeling.|Parts of speech
+An ad for new shoes is written to...|persuade|inform;entertain;explain|Ads try to get you to buy something.|Author's purpose
+Steps that show how to build a kite are written to...|inform|persuade;entertain;complain|They give facts and steps, so they inform.|Author's purpose
+A text tells about a problem and how it was fixed. What is its structure?|problem and solution|compare and contrast;time order;description|It names a problem, then a fix.|Text structure
+"Every cloud has a silver lining" means...|good can follow bad|it will rain soon;clouds are shiny;stay inside|This adage means something good can come from a hard time.|Adages
+Pick the right words: By tomorrow, I ___ finished the book.|will have|had;has;having|"By tomorrow" points to the future, so use will have.|Verb tense
+Which word means the same as "ecstatic"?|thrilled|bored;upset;calm|Ecstatic means very, very happy.|Synonyms
+Which word means the opposite of "scarce"?|plentiful|rare;few;small|Scarce means there is not much. Plentiful means a lot.|Antonyms
+Which word means "not possible"?|impossible|unpossible;dispossible;inpossible|The prefix im- means not.|Prefixes
+Which word is spelled right?|separate|seperate;separete;seperete|Separate has "a rat" in the middle: sep-a-rate.|Spelling
+A narrator who knows what every character thinks is...|third person|first person;second person;the reader|A third-person narrator is outside the story and can see everyone.|Point of view
+A character learns that lying causes trouble. What is the theme?|honesty matters|pets are fun;winter is cold;win at any cost|The lesson is about telling the truth.|Theme`
+    ],
+    science: [
+`Which body part do you use to hear?|ears|eyes;nose;hands|You hear sounds with your ears.|Five senses
+Which body part helps you smell?|nose|ears;feet;elbow|You smell with your nose.|Five senses
+What do you use to taste food?|tongue|ears;knees;hair|Your tongue can taste sweet, salty and sour.|Five senses
+What do you use to see?|eyes|ears;nose;mouth|Your eyes let you see.|Five senses
+Which one is living?|a tree|a rock;a chair;a ball|A tree grows and needs water, so it is living.|Living things
+Which one is not living?|a rock|a dog;a flower;a bird|A rock does not eat, grow or breathe.|Living things
+What do plants need to grow?|water and sun|toys;candy;shoes|Plants need water, sunlight and air.|Plant needs
+What do animals need to live?|food and water|toys;hats;books|Animals need food, water and air.|Animal needs
+When you open a door toward you, you...|pull|push;kick;spin|Pulling moves something toward you.|Push and pull
+What does a push do?|moves things away|makes things cold;makes noise;changes color|A push moves something away from you.|Push and pull
+What weather do you need an umbrella for?|rainy|sunny;hot;dry|An umbrella keeps rain off you.|Weather
+Which season is the coldest?|winter|summer;spring;fall|Winter is the coldest season.|Seasons
+In which season do many leaves fall off trees?|fall|spring;summer;winter|In fall, many leaves change color and drop.|Seasons
+What warms the Earth in the daytime?|the sun|the moon;the stars;clouds|Sunlight warms the land, water and air.|Sun and Earth
+Which animal has feathers?|a bird|a fish;a cat;a frog|Birds are the only animals with feathers.|Animals
+Which animal lives in water?|a fish|a horse;a lion;a bee|Fish live and breathe in water.|Animal homes
+A baby frog is called a...|tadpole|kitten;puppy;cub|Frogs start life as tadpoles.|Life cycles
+Which one is a baby cat?|kitten|calf;chick;lamb|A baby cat is a kitten.|Animals
+What can you often see in the sky at night?|the moon|a rainbow;the sun;a kite|The moon is easy to see at night.|Sky
+What keeps you warm on a snowy day?|a coat|shorts;sandals;a fan|A coat helps keep your body warm.|Weather
+Where do bees make honey?|in a hive|in a nest;in a cave;in a pond|Bees make honey in their hive.|Animal homes
+Which one is heavier?|a rock|a feather;a leaf;a tissue|A rock is heavy. Feathers, leaves and tissues are light.|Heavy and light
+What do roots do for a plant?|take in water|make flowers;catch bugs;make noise|Roots drink up water from the soil.|Plant parts`,
+`What makes sound?|vibrations|colors;shadows;smells|Sound happens when something vibrates, or shakes fast.|Sound
+What do you need to see things?|light|sound;wind;water|We can only see things when there is light.|Light
+What makes a shadow?|blocking light|loud sounds;rain;wind|A shadow forms when something blocks light.|Light and shadows
+Which lets light shine through?|clear glass|a wooden door;a brick;a metal pan|Light passes through clear things like glass.|Light
+Which gives off its own light?|the sun|the moon;a mirror;a window|The sun makes light. The moon only reflects it.|Light
+Why do people wear sunglasses?|to block bright light|to hear better;to stay warm;to smell|Sunglasses block some bright light.|Light
+Which part of a plant makes seeds?|the flower|the root;the stem;the leaf|Flowers make seeds that grow new plants.|Plant parts
+Which part holds a plant up?|the stem|the petal;the seed;the flower|The stem holds the plant up and carries water.|Plant parts
+How does a plant drink water?|through its roots|through its petals;through its seeds;through its flowers|Roots take in water from the soil.|Plant parts
+Leaves help a plant...|make food|smell nice;walk;sleep|Leaves use sunlight to make food.|Plant parts
+Why does a turtle have a shell?|to stay safe|to swim fast;to see;to eat|A hard shell protects the turtle.|Animal parts
+Why do ducks have webbed feet?|to swim|to climb trees;to dig holes;to stay warm|Webbed feet push water like paddles.|Animal parts
+Which part helps a fish breathe?|gills|fins;tail;scales|Gills take air from the water.|Animal parts
+A green frog on a green leaf is...|hard to see|easy to see;very loud;cold|Its color helps it hide. This is camouflage.|Camouflage
+When does the sun rise?|in the morning|at night;at noon;at midnight|The sun rises in the morning.|Sun patterns
+Which season comes after winter?|spring|summer;fall;winter|The seasons go winter, spring, summer, fall.|Seasons
+Puppies grow up to be...|dogs|cats;birds;fish|Young animals grow up to be like their parents.|Parents and young
+A caterpillar grows up to be a...|butterfly|bee;bird;frog|A caterpillar changes into a butterfly.|Life cycles
+Which animal hatches from an egg?|a chick|a puppy;a kitten;a calf|Chicks hatch from eggs.|Life cycles
+How many legs does an insect have?|6|4;8;10|All insects have six legs.|Animals
+Which one is a seed?|an acorn|a leaf;a rock;a twig|An acorn can grow into an oak tree.|Plants
+Which sound is the loudest?|a fire truck siren|a whisper;a cat purring;soft rain|A siren is loud so people can hear it from far away.|Sound`,
+`Ice is water in which state?|solid|liquid;gas;steam|Ice is solid water. It keeps its shape.|States of matter
+Water vapor is a...|gas|solid;liquid;metal|Water vapor is water as a gas.|States of matter
+Which one is a liquid?|milk|a rock;a spoon;air|A liquid flows and takes the shape of its cup.|States of matter
+What happens to ice when it gets warm?|it melts|it freezes;it gets bigger;it turns to rock|Heat makes ice melt into water.|Heating and cooling
+What turns liquid water into ice?|cold|heat;wind;light|Cooling water enough makes it freeze.|Heating and cooling
+Which change can't be undone?|cooking an egg|melting ice;freezing water;folding paper|A cooked egg can't go back to raw.|Changes in matter
+Which is best for a raincoat?|plastic|paper;a sponge;tissue paper|Plastic keeps water out.|Properties of materials
+Which is hard and strong, good for a hammer?|metal|rubber;wool;paper|Metal is hard and strong.|Properties of materials
+Bees help flowers by moving...|pollen|rocks;water;leaves|Bees carry pollen from flower to flower.|Pollination
+How do dandelion seeds travel?|by the wind|by swimming;by digging;by walking|Their fluffy tops float on the wind.|Seed dispersal
+A desert habitat is...|hot and dry|cold and icy;wet and rainy;deep water|Deserts get very little rain.|Habitats
+Which animal lives in the Arctic?|a polar bear|a camel;a parrot;a lizard|Polar bears have thick fur for the cold.|Habitats
+Which landform is the tallest?|a mountain|a hill;a valley;a plain|Mountains are the tallest landforms.|Landforms
+A huge body of salt water is called...|an ocean|a pond;a river;a puddle|Oceans are huge and salty.|Water on Earth
+Which is a source of fresh water?|a river|the ocean;the sea;a salty bay|Most rivers carry fresh water.|Water on Earth
+Wind and water slowly wearing away rock is...|erosion|melting;freezing;planting|Erosion moves bits of rock and soil away.|Earth changes
+Which changes land very fast?|an earthquake|a gentle breeze;a growing tree;a slow river|Earthquakes can change land in seconds.|Earth changes
+A plant kept in a dark closet will...|grow weak|grow strong;turn blue;make more flowers|Plants need light to grow strong.|Plant needs
+Many kinds of living things in one place is called...|biodiversity|weather;erosion;gravity|Bio means life. Biodiversity means lots of kinds of life.|Biodiversity
+Which animal is a mammal?|a dolphin|a shark;a salmon;an octopus|Dolphins breathe air and feed their babies milk.|Animal groups
+Which tool measures how hot something is?|a thermometer|a ruler;a scale;a clock|A thermometer measures temperature.|Science tools
+What do plants get from soil?|water and nutrients|sunlight;candy;plastic|Roots take in water and nutrients from soil.|Plant needs`,
+`A push or a pull is called a...|force|mass;habitat;fossil|A force is a push or a pull.|Forces
+Magnets pull on things made of...|iron|wood;glass;plastic|Magnets attract iron and steel.|Magnets
+What do two north poles of magnets do?|push apart|pull together;spin;get hot|Like poles repel, or push apart.|Magnets
+Which magnet pole pulls on a north pole?|south|north;east;west|Opposite poles attract.|Magnets
+Balanced forces make a still object...|stay still|speed up;fly away;get heavier|Equal pushes cancel out, so nothing changes.|Forces
+Gravity pulls things...|down toward Earth|up to the sky;sideways;away from Earth|Gravity pulls objects toward Earth.|Gravity
+Friction makes moving things...|slow down|speed up;float;get lighter|Friction rubs against motion and slows it.|Friction
+Which is a fossil?|an imprint in rock|a new leaf;a toy dinosaur;a live snail|Fossils are traces of life from long ago.|Fossils
+Fossils tell us about...|life long ago|tomorrow's weather;space travel;new toys|Fossils show plants and animals from the past.|Fossils
+Which trait comes from your parents?|eye color|your name;a scar;your favorite food|Eye color is passed down from parents.|Inherited traits
+Which one is learned?|riding a bike|eye color;hair color;having freckles|You learn to ride a bike by practicing.|Learned behaviors
+The usual weather in a place over many years is its...|climate|forecast;storm;cloud|Climate is the pattern of weather over a long time.|Weather and climate
+A weather forecast tells us...|what weather is coming|last year's rain;the time;the date|A forecast predicts the weather.|Weather
+Which tool measures rain?|a rain gauge|a thermometer;a magnet;a compass|A rain gauge collects and measures rain.|Weather tools
+What is the first stage of a frog's life?|egg|tadpole;froglet;adult|Frogs start as eggs in water.|Life cycles
+Which stage comes right after the caterpillar?|chrysalis|egg;butterfly;tadpole|The caterpillar forms a chrysalis, then becomes a butterfly.|Life cycles
+Thick fur helps an animal...|stay warm|stay cool;see far;fly|Fur traps heat close to the body.|Adaptations
+What does a cactus store inside?|water|snow;sand;bugs|A cactus stores water for dry days.|Adaptations
+Why do some birds fly south in winter?|to find food|to find snow;to sleep;to grow feathers|They migrate to warmer places with more food.|Migration
+Why do some animals live in groups?|to stay safer|to get lost;to grow wings;to sleep less|Groups help animals find food and stay safe.|Animal groups
+When a habitat changes a lot, some animals...|move away|grow wings;turn to stone;stay the same|Animals may move, change, or not survive.|Changing environments
+Which is a renewable resource?|wind|coal;oil;natural gas|Wind keeps blowing, so it never runs out.|Natural resources`,
+`Energy of motion is called...|kinetic energy|potential energy;solar energy;chemical energy|Anything moving has kinetic energy.|Energy
+A battery stores which kind of energy?|chemical|sound;light;wind|Chemicals in a battery make electricity.|Energy
+What lets electricity flow?|a closed circuit|an open circuit;a broken wire;a switch turned off|Electricity needs a complete loop to flow.|Circuits
+Which is a good conductor of electricity?|copper|rubber;wood;plastic|Electricity moves easily through metals like copper.|Conductors
+Which is a good insulator?|rubber|copper;iron;silver|Rubber blocks electricity.|Insulators
+Light bouncing off a mirror is called...|reflection|refraction;absorption;vibration|Reflection is light bouncing off a surface.|Light
+We see an object when light...|reflects into our eyes|comes from our eyes;makes noise;stops moving|Light bounces off things and into our eyes.|Light and sight
+Sound travels in...|waves|rocks;sparks;bubbles|Sound moves as waves of vibration.|Waves
+The top of a wave is called the...|crest|trough;base;root|The crest is the top. The trough is the bottom.|Waves
+Rock that forms when lava cools is...|igneous|sedimentary;metamorphic;fossil|Igneous rock forms from melted rock that cools.|Rocks
+Rock made from layers of sand and mud is...|sedimentary|igneous;metamorphic;lava|Layers press together to make sedimentary rock.|Rocks
+Water freezing in cracks breaks rock apart. This is...|weathering|deposition;evaporation;condensation|Weathering breaks rock into smaller pieces.|Weathering
+In rock layers, the oldest fossils are usually...|at the bottom|at the top;in the middle;on the surface|Lower layers formed first.|Fossil layers
+Which is a nonrenewable resource?|coal|sunlight;wind;water|Coal takes millions of years to form.|Natural resources
+Which energy source is renewable?|solar|coal;oil;natural gas|The sun shines every day.|Natural resources
+Earthquakes happen most often...|where plates meet|only in winter;in the clouds;only at night|Earth's crust is broken into plates that push and slide.|Earth's plates
+The heart pumps...|blood|air;food;water|Your heart pumps blood through your body.|Body systems
+Your lungs help you...|breathe|digest;see;think|Lungs take in air.|Body systems
+An owl's big eyes help it...|see at night|smell food;swim;dig|Big eyes let in more light.|Animal structures
+When a moving ball hits another ball, energy...|moves to it|disappears;doubles;freezes|Energy transfers from one ball to the other.|Energy transfer
+Which is a natural hazard?|a hurricane|a bicycle;a garden;a rainbow|Hurricanes are strong storms that can cause damage.|Natural hazards
+What do the bones of your skeleton do?|support your body|digest food;pump blood;make sounds|Bones hold you up and protect you.|Body systems`,
+`Plants make their food using...|sunlight|moonlight;soil only;sound|Plants use sunlight, water and air to make sugar.|Photosynthesis
+Plants give off which gas?|oxygen|carbon dioxide;helium;smoke|Plants release oxygen that we breathe.|Photosynthesis
+A living thing that makes its own food is a...|producer|consumer;decomposer;predator|Plants are producers.|Food webs
+Mushrooms and worms that break down dead things are...|decomposers|producers;predators;herbivores|Decomposers return nutrients to the soil.|Food webs
+An animal that eats only plants is a...|herbivore|carnivore;omnivore;decomposer|Herb means plant.|Food webs
+In a food chain, the energy first comes from...|the sun|the soil;the rain;the top predator|Plants capture the sun's energy first.|Food webs
+Salt stirred into water until it disappears makes a...|solution|rock;gas;fossil|The salt dissolves evenly, making a solution.|Mixtures and solutions
+What can pull iron bits out of sand?|a magnet|a thermometer;a flashlight;a ruler|Magnets attract iron, so they separate it.|Mixtures
+When ice melts, its mass...|stays the same|gets bigger;goes to zero;doubles|Matter is not lost when it changes state.|Conservation of mass
+All matter is made of tiny...|particles|plants;sparks;sounds|Matter is made of particles too small to see.|Matter
+The sun is a...|star|planet;moon;comet|The sun is the closest star to Earth.|Space
+Why does the sun look bigger than other stars?|it is closer|it is the biggest;it is made of gold;it is a planet|Other stars are much farther away.|Space
+How long does Earth take to spin once?|one day|one year;one month;one week|One full spin makes day and night.|Earth's rotation
+How long does Earth take to go around the sun?|one year|one day;one week;one hour|One trip around the sun is a year.|Earth's orbit
+Gravity pulls objects toward...|Earth's center|the sky;the moon;the ocean|Earth's gravity pulls everything toward its center.|Gravity
+Water turning into vapor is called...|evaporation|condensation;precipitation;freezing|Heat turns liquid water into a gas.|Water cycle
+Clouds form through...|condensation|evaporation;erosion;melting|Water vapor cools into tiny drops.|Water cycle
+Rain, snow and hail are kinds of...|precipitation|evaporation;condensation;erosion|Precipitation is water falling from clouds.|Water cycle
+The layer of air around Earth is the...|atmosphere|geosphere;hydrosphere;biosphere|The atmosphere is Earth's air.|Earth's spheres
+Most of Earth's water is in the...|oceans|rivers;lakes;glaciers|About 97 percent of Earth's water is in the oceans.|Water on Earth
+Your shadow is shortest at about...|noon|sunrise;sunset;early morning|The sun is highest at noon.|Shadows
+Star patterns in the night sky are called...|constellations|galaxies;planets;comets|People named star patterns long ago.|Stars
+Why do we see different stars in winter and summer?|Earth orbits the sun|stars move away;the moon blocks them;stars turn off|As Earth travels, we face different parts of space.|Earth and stars`
+    ]
+  };
+  var PARSED = {};
+  function bankFor(subject, grade){
+    var key = subject + grade;
+    if (PARSED[key]) return PARSED[key];
+    var gk = grade === 0 ? "k" : String(grade);
+    PARSED[key] = BANK[subject][grade].split("\n").map(function(line){ return line.trim(); }).filter(Boolean).map(function(line, i){
+      var f = line.split("|");
+      return { id:subject + "-g" + gk + "-" + (i < 9 ? "0" : "") + (i + 1), q:f[0], a:f[1], wrongs:(f[2] || "").split(";"), why:f[3] || "", skill:f[4] || "", quiet:(f[5] || "").indexOf("n") >= 0 };
+    });
+    return PARSED[key];
+  }
+  function buildRound(subject, grade){ return subject === "math" ? mathRound(grade) : shuffle(bankFor(subject, grade)).slice(0, ROUND); }
+  /* a quick self-check for the tests (and the console): every question has an answer and enough different wrong ones */
+  window.SC_check = function(){
+    var bad = [], counts = {};
+    ["reading", "science"].forEach(function(s){ for (var g = 0; g < 6; g++){ var b = bankFor(s, g); counts[s + g] = b.length;
+      b.forEach(function(q){ var set = {}; q.wrongs.forEach(function(w){ set[w] = 1; }); if (!q.q || !q.a || !q.why || !q.skill || q.wrongs.length < 3 || set[q.a] || Object.keys(set).length !== q.wrongs.length || !/^[a-z0-9-]{1,40}$/.test(q.id)) bad.push(q.id); }); } });
+    for (var g = 0; g < 6; g++) for (var r = 0; r < 30; r++) mathRound(g).forEach(function(q){ if (q.wrongs.indexOf(q.a) >= 0 || q.wrongs.length < 3 || !/^[a-z0-9-]{1,40}$/.test(q.id)) bad.push(q.id + " " + q.q); });
+    return { counts:counts, bad:bad };
+  };
+
+  /* ---------------- pictures in the question card (Kindergarten counting and adding) ---------------- */
+  var FILL = { star:"#F2C230", dot:"#1273B0", square:"#3A7A37", tri:"#8FE3F0" };
+  function shapeSVG(id, cx, cy){
+    var f = FILL[id] || "#1273B0", st = ' fill="' + f + '" stroke="#1E2226" stroke-width="2" stroke-linejoin="round"';
+    if (id === "dot") return '<circle cx="' + cx + '" cy="' + cy + '" r="8"' + st + '/>';
+    if (id === "square") return '<rect x="' + (cx - 7.5) + '" y="' + (cy - 7.5) + '" width="15" height="15" rx="2"' + st + '/>';
+    if (id === "tri") return '<path d="M' + cx + ' ' + (cy - 8.5) + ' L' + (cx + 9) + ' ' + (cy + 7) + ' L' + (cx - 9) + ' ' + (cy + 7) + ' Z"' + st + '/>';
+    var pts = [];
+    for (var i = 0; i < 10; i++){ var r = i % 2 ? 4.2 : 9.5, a = -Math.PI / 2 + i * Math.PI / 5; pts.push((cx + r * Math.cos(a)).toFixed(1) + "," + (cy + r * Math.sin(a)).toFixed(1)); }
+    return '<polygon points="' + pts.join(" ") + '"' + st + '/>';
+  }
+  function visSVG(v){
+    if (!v) return "";
+    var cell = 26, out = "";
+    if (v.t === "count"){
+      var frames = v.n > 10 ? 2 : 1, fw = cell * 5, gap = 14, w = frames * fw + (frames - 1) * gap + 6, h = cell * 2 + 6;
+      for (var f = 0; f < frames; f++){
+        var x0 = 3 + f * (fw + gap);
+        out += '<rect x="' + x0 + '" y="3" width="' + fw + '" height="' + (cell * 2) + '" rx="6" fill="#FFFFFF" stroke="#1E2226" stroke-width="2.5"/>';
+        for (var c = 1; c < 5; c++) out += '<line x1="' + (x0 + c * cell) + '" y1="3" x2="' + (x0 + c * cell) + '" y2="' + (3 + cell * 2) + '" stroke="#C9CED3" stroke-width="1.5"/>';
+        out += '<line x1="' + x0 + '" y1="' + (3 + cell) + '" x2="' + (x0 + fw) + '" y2="' + (3 + cell) + '" stroke="#C9CED3" stroke-width="1.5"/>';
+        for (var i = 0; i < 10; i++){ var k = f * 10 + i; if (k >= v.n) break; out += shapeSVG(v.shape, x0 + (i % 5) * cell + cell / 2, 3 + Math.floor(i / 5) * cell + cell / 2); }
+      }
+      return '<svg role="img" aria-label="' + v.label + '" width="' + w + '" height="' + h + '" viewBox="0 0 ' + w + ' ' + h + '">' + out + '</svg>';
+    }
+    var sp = 22, wa = v.a * sp, wb = v.b * sp, W2 = wa + 36 + wb + 6, H2 = 30;
+    for (var a = 0; a < v.a; a++) out += shapeSVG("dot", 3 + sp / 2 + a * sp, 15);
+    out += '<path d="M' + (wa + 11) + ' 15 h14 M' + (wa + 18) + ' 8 v14" stroke="#1E2226" stroke-width="3" stroke-linecap="round"/>';
+    for (var b = 0; b < v.b; b++) out += shapeSVG("star", wa + 36 + sp / 2 + b * sp, 15);
+    return '<svg role="img" aria-label="' + v.label + '" width="' + W2 + '" height="' + H2 + '" viewBox="0 0 ' + W2 + ' ' + H2 + '">' + out + '</svg>';
+  }
+
+  /* ---------------- reading aloud (all voices at 80%) ---------------- */
+  var DEN = { 2:["half", "halves"], 3:["third", "thirds"], 4:["fourth", "fourths"], 5:["fifth", "fifths"], 6:["sixth", "sixths"], 7:["seventh", "sevenths"],
+    8:["eighth", "eighths"], 9:["ninth", "ninths"], 10:["tenth", "tenths"], 11:["eleventh", "elevenths"], 12:["twelfth", "twelfths"] };
+  function speakable(t){
+    return String(t)
+      .replace(/(\d+)\/(\d+)/g, function(m, n, d){ n = +n; d = +d; return DEN[d] ? n + " " + DEN[d][n === 1 ? 0 : 1] : n + " over " + d; })
+      .replace(/×/g, " times ").replace(/÷/g, " divided by ").replace(/−/g, " minus ").replace(/\+/g, " plus ")
+      .replace(/=\s*\?/g, " equals what?").replace(/=/g, " equals ").replace(/_{2,}/g, " blank ")
+      .replace(/\.\.\.$/, "").replace(/\s+/g, " ").trim();
+  }
+  var voice = null, canSpeak = "speechSynthesis" in window && typeof window.SpeechSynthesisUtterance === "function";
+  function pickVoice(){
+    try {
+      var vs = speechSynthesis.getVoices() || [];
+      voice = vs.filter(function(v){ return /^en[-_]US/i.test(v.lang) && /Samantha|Aria|Jenny|Google US English|Female/i.test(v.name); })[0]
+        || vs.filter(function(v){ return /^en[-_]US/i.test(v.lang); })[0] || vs.filter(function(v){ return /^en/i.test(v.lang); })[0] || null;
+    } catch (_e) { voice = null; }
+  }
+  if (canSpeak){ pickVoice(); try { speechSynthesis.addEventListener("voiceschanged", pickVoice); } catch (_e) {} }
+  function stopSpeech(){ if (canSpeak) try { speechSynthesis.cancel(); } catch (_e) {} S.forEach(function(s){ s.el.classList.remove("reading"); }); }
+  function speak(parts, done){
+    if (!canSpeak){ if (done) done(); return; }
+    stopSpeech();
+    parts.forEach(function(p, i){
+      try {
+        var u = new SpeechSynthesisUtterance(p.text);
+        u.lang = "en-US"; if (voice) u.voice = voice;
+        u.volume = 0.8; u.rate = G.grade <= 1 ? 0.9 : 1;
+        if (p.start) u.onstart = p.start;
+        var last = i === parts.length - 1;
+        u.onend = u.onerror = function(){ if (p.end) p.end(); if (last && done) done(); };
+        speechSynthesis.speak(u);
+      } catch (_e) { if (done) done(); }
+    });
+  }
+  /* K and 1st hear the question and then each star, left to right, with that star ringed while it is read; 2nd and up hear the question */
+  function speakQuestion(done){
+    var c = G.cur; if (!c){ if (done) done(); return; }
+    var parts = [{ text:speakable(c.q) }];
+    if (G.grade <= 1 && !c.quiet) byLane().forEach(function(s){
+      if (s.state !== "fall") return;
+      parts.push({ text:speakable(s.text), start:function(){ S.forEach(function(o){ o.el.classList.toggle("reading", o === s); }); }, end:function(){ s.el.classList.remove("reading"); } });
+    });
+    speak(parts, done);
+  }
+
+  /* ---------------- the friend who cheers and hints (owner: not Chike for everything) ----------------
+     Each subject has its friend: Math is Corey (toys), Reading and Writing is Yuna (stories), Science is Mateo. Every
+     other round a different friend takes a turn for variety, Chike only sometimes. Pictures: assets/characters/poses/web. */
+  var FRIENDS = { corey:"Corey", yuna:"Yuna", mateo:"Mateo", kylah:"Kiyah", zech:"Zech", stacey:"Stacey", averi:"Averi", chike:"Chike" };
+  var MAIN = { math:"corey", reading:"yuna", science:"mateo" };
+  var OTHERS = ["kylah", "zech", "stacey", "averi", "kylah", "zech", "stacey", "averi", "chike"];
+  var HELLO = { math:"Let's catch some number stars!", reading:"Let's catch some word stars!", science:"Let's catch some science stars!" };
+  var friend = "zech", rounds = 0;
+  function poseSrc(id, pose){ return "/assets/characters/poses/web/" + id + "-" + pose + ".webp"; }
+  function setFriend(id){
+    friend = FRIENDS[id] ? id : "zech";
+    $("face").style.backgroundImage = "url(" + poseSrc(friend, "wave") + ")";
+    $("friend").src = poseSrc(friend, "wave");
+  }
+  function pickFriend(subject){
+    var main = MAIN[subject] || "zech", id = rounds % 2 === 0 ? main : pick(OTHERS.filter(function(o){ return o !== friend; }));
+    rounds++; setFriend(id);
+  }
+  var RIGHT = ["You caught it!", "Great catch!", "Nice work!", "That's right!", "Star power!", "Way to go!"];
+  var RIGHT_LATER = ["You found it!", "You kept trying. Nice catch!", "That's it! Good thinking."];
+  var WRONG = ["Good try! That star isn't it. Catch another one.", "Good try! Read the question again, then catch another star.", "Almost! Keep looking for the right star."];
+  function say(text, good){
+    var p = $("say"); p.innerHTML = ""; var b = document.createElement("b"); b.textContent = FRIENDS[friend] + " says: ";
+    p.appendChild(b); p.appendChild(document.createTextNode(text)); p.classList.toggle("good", !!good);
+    var pose = good ? "cheer" : "wave", src = poseSrc(friend, pose);
+    if ($("friend").getAttribute("src") !== src) $("friend").src = src;
+    $("face").style.backgroundImage = "url(" + src + ")";
+  }
+
+  /* ---------------- the stage, the lanes and the cart ---------------- */
+  var stage = $("stage"), skyCv = $("sky"), sky = skyCv.getContext("2d"), fxCv = $("fx"), fx = fxCv.getContext("2d"), field = $("field"), qcard = $("qcard"), cartEl = $("cart");
+  var W = 1, H = 1, DPR = 1, F0 = 0, laneW = 100, nLanes = 4;
+  var cart = { x:200, tx:200, w:120, h:66, top:0, rim:0 };
+  cartEl.innerHTML = '<svg viewBox="0 0 160 88" aria-hidden="true">'
+    + '<path d="M42 70 q6 17 12 0 z M106 70 q6 17 12 0 z" fill="#F2C230" stroke="#1E2226" stroke-width="2.5" stroke-linejoin="round"/>'
+    + '<path d="M16 48 L3 68 L20 66 Z M144 48 L157 68 L140 66 Z" fill="#1273B0" stroke="#1E2226" stroke-width="3" stroke-linejoin="round"/>'
+    + '<rect x="14" y="38" width="132" height="32" rx="12" fill="#F2C230" stroke="#1E2226" stroke-width="3"/>'
+    + '<path d="M10 12 L150 12 Q140 44 80 46 Q20 44 10 12 Z" fill="#8FE3F0" fill-opacity=".75" stroke="#1E2226" stroke-width="3" stroke-linejoin="round"/>'
+    + '<path d="M40 13 L46 43 M80 13 L80 46 M120 13 L114 43 M20 27 Q80 42 140 27" fill="none" stroke="#1E2226" stroke-width="1.6" stroke-opacity=".55"/>'
+    + '<path d="M6 12 L154 12" stroke="#1E2226" stroke-width="5" stroke-linecap="round"/>'
+    + '<polygon points="' + STAR_PATH.split(" ").map(function(p){ var q = p.split(","); return (68 + q[0] * 1).toFixed(1) + "," + (42 + q[1] * 1).toFixed(1); }).join(" ") + '" fill="#FFFBF3" stroke="#1E2226" stroke-width="2"/>'
+    + '</svg>';
+
+  var S = [];   /* the stars of this question: { el, pill, text, lane, x, y, w, h, v, right, state, checked } */
+  function byLane(){ return S.slice().sort(function(a, b){ return a.lane - b.lane; }); }
+  function laneX(i){ return 6 + laneW * (i + 0.5); }
+
+  function layout(){
+    var r = stage.getBoundingClientRect();
+    W = Math.max(1, r.width); H = Math.max(1, r.height); DPR = Math.min(2, window.devicePixelRatio || 1);
+    [skyCv, fxCv].forEach(function(c){ c.width = Math.round(W * DPR); c.height = Math.round(H * DPR); });
+    sky.setTransform(DPR, 0, 0, DPR, 0, 0); fx.setTransform(DPR, 0, 0, DPR, 0, 0);
+    F0 = qcard.offsetTop + qcard.offsetHeight + 8; field.style.top = F0 + "px";
+    nLanes = S.length || (G.grade != null && G.grade <= 1 ? 3 : 4);
+    laneW = (W - 12) / nLanes;
+    cart.w = clamp(laneW * 0.86, 84, 190); cart.h = cart.w * 88 / 160;
+    cart.top = H - 6 - cart.h; cart.rim = cart.top + cart.h * 12 / 88;
+    cartEl.style.width = cart.w + "px";
+    cart.tx = clamp(cart.tx, cart.w / 2, W - cart.w / 2); cart.x = clamp(cart.x, cart.w / 2, W - cart.w / 2);
+    var tw = Math.min(laneW - 10, 230);
+    S.forEach(function(s){ s.w = tw; s.el.style.width = tw + "px"; fitText(s); s.h = s.el.offsetHeight; s.x = laneX(s.lane); });
+    makeSkyStars(); makeRoofs();
+  }
+  function fitText(s){
+    var t = s.text, len = Math.max(1, t.length), longest = Math.max.apply(null, t.split(/\s+/).map(function(w){ return w.length; })) || 1;
+    var inner = s.w - 18, fs = Math.min(26, (inner) / (longest * 0.6), Math.sqrt(inner * 70 / len) * 0.55);
+    s.pill.style.fontSize = clamp(fs, 13, 26).toFixed(1) + "px";
+  }
+  var lq = false;
+  function queueLayout(){ if (lq) return; lq = true; requestAnimationFrame(function(){ lq = false; layout(); }); }
+  window.addEventListener("resize", queueLayout);
+  if (window.ResizeObserver){ var ro = new ResizeObserver(queueLayout); ro.observe(stage); ro.observe(qcard); }
+
+  /* ---------------- steering: tap or drag anywhere, the mouse just by moving, the arrow keys lane by lane ---------------- */
+  var pressing = null;
+  function stageX(e){ return e.clientX - stage.getBoundingClientRect().left; }
+  function steer(x){ cart.tx = clamp(x, cart.w / 2, W - cart.w / 2); }
+  stage.addEventListener("pointerdown", function(e){
+    if (e.target.closest && e.target.closest(".qcard")) return;
+    pressing = e.pointerId; try { stage.setPointerCapture(e.pointerId); } catch (_e) {}
+    steer(stageX(e)); e.preventDefault();
+  });
+  stage.addEventListener("pointermove", function(e){
+    if (pressing === e.pointerId || (e.pointerType === "mouse" && !(e.target.closest && e.target.closest(".qcard")))) steer(stageX(e));
+  });
+  ["pointerup", "pointercancel"].forEach(function(t){ stage.addEventListener(t, function(e){ if (pressing === e.pointerId) pressing = null; }); });
+  function laneOf(x){ return clamp(Math.floor((x - 6) / laneW), 0, nLanes - 1); }
+  window.addEventListener("keydown", function(e){
+    if (!G.playing || !$("start").classList.contains("hidden") || !$("done").classList.contains("hidden")) return;
+    if (e.target && /INPUT|TEXTAREA|SELECT/.test(e.target.tagName)) return;
+    var k = e.key;
+    if (k === "ArrowLeft" || k === "ArrowRight" || k === "a" || k === "d" || k === "A" || k === "D"){
+      var dir = (k === "ArrowLeft" || k === "a" || k === "A") ? -1 : 1;
+      steer(laneX(clamp(laneOf(cart.tx) + dir, 0, nLanes - 1)));
+      e.preventDefault();
+    }
+  });
+
+  /* ---------------- the game ---------------- */
+  var COLORS = ["#CFF4FA", "#FFF0BF", "#D6E9F7", "#DCEFD6"];
+  var G = { grade:START_GRADE == null ? 1 : START_GRADE, subject:null, items:[], i:0, cur:null, tries:0, given:null, sent:false, locked:true,
+    marks:[], score:0, combo:0, playing:false, holdUntil:0, missNoted:false, timer:0 };
+  var kb = false;
+  window.addEventListener("keydown", function(e){ if (/^(Tab|Enter| |Arrow)/.test(e.key)) kb = true; }, true);
+  window.addEventListener("pointerdown", function(){ kb = false; }, true);
+
+  function levelOf(g){ return g <= 1 ? "k1" : g <= 3 ? "g23" : "g45"; }
+  function sendAnswer(correct){
+    if (G.sent || !G.cur) return;
+    G.sent = true;
+    if (!INSIDE) return;
+    var c = G.cur;
+    try {
+      window.parent.postMessage({ ccsAnswer:{ game:GAME_ID, qid:c.id, subject:G.subject, level:levelOf(G.grade), correct:!!correct,
+        question:c.report || c.q, answer:c.a, why:c.why, given:G.given == null ? c.a : G.given, tries:Math.max(1, Math.min(50, G.tries)), skill:c.skill } }, "*");
+    } catch (_e) { /* opened on its own */ }
+  }
+  function renderDots(){
+    var html = "";
+    for (var i = 0; i < ROUND; i++){ var m = G.marks[i]; html += '<i class="dot' + (m ? " " + m : i === G.i && G.playing ? " cur" : "") + '"></i>'; }
+    $("dots").innerHTML = html;
+  }
+  function renderHud(){
+    $("score").textContent = fmtN(G.score);
+    var pips = '<span>Streak</span>';
+    for (var i = 0; i < 5; i++) pips += '<i class="' + (i < Math.min(5, G.combo) ? "on" : "") + '"></i>';
+    $("streak").innerHTML = pips; $("streak").setAttribute("aria-label", "Streak " + G.combo);
+  }
+  function clearStars(){ stopSpeech(); S.forEach(function(s){ if (s.el.parentNode) s.el.parentNode.removeChild(s.el); }); S = []; }
+  function makeStar(text, lane, right){
+    var el = document.createElement("div"), pill = document.createElement("div");
+    el.className = "tok"; pill.className = "pill"; pill.style.setProperty("--bc", COLORS[lane % COLORS.length]); pill.textContent = text;
+    el.innerHTML = '<span class="ico">' + starSVG("#F2C230") + "</span>"; el.insertBefore(pill, el.firstChild);
+    field.appendChild(el);
+    return { el:el, pill:pill, text:text, lane:lane, x:0, y:0, w:100, h:60, v:60, right:right, state:"fall", checked:false };
+  }
+  function showQuestion(){
+    clearStars(); clearTimeout(G.timer);
+    var c = G.items[G.i]; G.cur = c; G.tries = 0; G.given = null; G.sent = false; G.locked = false; G.missNoted = false;
+    $("prog").innerHTML = '<span class="pl">Question </span>' + (G.i + 1) + " of " + ROUND;
+    renderDots(); renderHud();
+    $("qvis").innerHTML = visSVG(c.vis); $("qvis").classList.toggle("hidden", !c.vis);
+    $("qtext").textContent = c.q;
+    var n = G.grade <= 1 ? 3 : 4, choices = shuffle([c.a].concat(shuffle(c.wrongs).slice(0, n - 1)));
+    S = choices.map(function(t, i){ return makeStar(t, i, t === c.a); });
+    layout();
+    /* every lane has its own pace, so the stars reach the cart one at a time; younger grades get slower stars */
+    var fall = Math.max(120, cart.rim - F0), T = G.grade <= 1 ? 6 : G.grade <= 3 ? 4.8 : 4.2, paces = shuffle([1, 0.86, 0.74, 0.64].slice(0, n));
+    S.forEach(function(s, i){ s.v = fall / T * paces[i]; s.y = F0 + 22 + ri(0, 18); place(s); });
+    G.holdUntil = performance.now() + (G.grade <= 1 ? 9000 : 1600);
+    $("lanes").textContent = "Stars from left to right: " + byLane().map(function(s){ return s.text; }).join(", ") + ".";
+    if (G.grade <= 1) setTimeout(function(){ if (G.cur === c) speakQuestion(function(){ if (G.cur === c) G.holdUntil = Math.min(G.holdUntil, performance.now() + 500); }); }, 500);
+    else if (G.i > 0) say(pick(["Here comes the next one!", "Slide the cart under the right star.", "Read it, then catch it!"]));
+    if (!canSpeak && G.grade <= 1) G.holdUntil = performance.now() + 2500;
+  }
+  function place(s){ s.el.style.transform = "translate(" + (s.x - s.w / 2).toFixed(1) + "px," + (s.y - F0).toFixed(1) + "px)"; }
+  function floatText(text, x, y){
+    var el = document.createElement("span"); el.className = "plus"; el.textContent = text;
+    el.style.transform = "translate(" + (x - 30) + "px," + (y - 30) + "px)"; stage.appendChild(el);
+    requestAnimationFrame(function(){ requestAnimationFrame(function(){ el.style.transform = "translate(" + (x - 30) + "px," + (y - (REDUCED ? 30 : 80)) + "px)"; el.style.opacity = "0"; }); });
+    setTimeout(function(){ if (el.parentNode) el.parentNode.removeChild(el); }, 1000);
+  }
+  function sparkle(x, y){ if (!REDUCED) sparks.push({ x:x, y:y, t0:performance.now() }); }
+
+  function catchStar(s){
+    G.tries++;
+    if (G.given === null) G.given = s.text;
+    if (s.right){
+      G.locked = true; s.state = "caught"; s.el.classList.add("caught"); sparkle(cart.x, cart.rim);
+      S.forEach(function(o){ if (o !== s){ o.state = "out"; o.el.classList.add("out"); } });
+      stopSpeech();
+      var first = G.tries === 1;
+      G.marks[G.i] = first ? "first" : "later";
+      G.combo = first ? G.combo + 1 : 0;
+      var pts = first ? 100 + 25 * (G.combo - 1) : 40;
+      G.score += pts; renderHud(); renderDots();
+      floatText("+" + pts, cart.x, cart.rim);
+      sendAnswer(first);
+      if (first && G.combo >= 3 && (G.combo === 3 || G.combo % 5 === 0)){ sfx("combo"); say("Streak of " + G.combo + "! " + G.cur.why, true); }
+      else { sfx("catch"); say(pick(first ? RIGHT : RIGHT_LATER) + " " + G.cur.why, true); }
+      G.timer = setTimeout(next, 2900);
+    } else {
+      s.state = "fade"; s.el.classList.add("fade"); s.el.classList.remove("reading");
+      G.combo = 0; renderHud();
+      sfx("miss");
+      say(pick(WRONG));
+      $("lanes").textContent = s.text + " is not it. Stars left: " + byLane().filter(function(o){ return o.state === "fall"; }).map(function(o){ return o.text; }).join(", ") + ".";
+    }
+  }
+  function missedRight(){
+    if (G.missNoted) return;
+    G.missNoted = true;
+    say("That star will come around again. Get ready to catch it!");
+  }
+  function updateStars(now, dt){
+    var held = now < G.holdUntil;
+    S.forEach(function(s){
+      if (s.state === "fall"){
+        if (!held){
+          s.y += s.v * dt;
+          var bottom = s.y + s.h;
+          /* a star can be caught while its bottom is crossing the net's rim */
+          if (!s.checked && !G.locked && bottom >= cart.rim + 4){
+            if (Math.abs(s.x - cart.x) <= cart.w / 2 + 4) catchStar(s);
+            else if (bottom > cart.rim + s.h * 0.6){ s.checked = true; if (s.right) missedRight(); }
+          }
+          if (s.state === "fall" && s.y > H + 70){ s.y = F0 - s.h - 10 - Math.random() * 50; s.checked = false; }
+        }
+      } else if (s.state === "caught" || s.state === "fade"){
+        var k = 1 - Math.exp(-dt * 10);
+        s.x += (cart.x - s.x) * k; s.y += (cart.rim - s.h * 0.4 - s.y) * k;
+      }
+      place(s);
+    });
+  }
+  function next(){ G.i++; if (G.i >= G.items.length) showResults(); else showQuestion(); }
+  function abandon(){
+    clearTimeout(G.timer);
+    if (G.cur && !G.sent && G.tries > 0) sendAnswer(false);   /* left after a wrong catch: that still counts as a try */
+    G.cur = null; G.locked = true; G.playing = false; clearStars();
+  }
+  function startGame(){
+    G.grade = pickGrade; G.subject = pickSubject; G.items = buildRound(G.subject, G.grade); G.i = 0; G.marks = []; G.score = 0; G.combo = 0; G.playing = true;
+    var sub = SUBJECTS.filter(function(s){ return s.id === G.subject; })[0];
+    $("sub").textContent = sub.name + ", " + GRADES[G.grade].name;
+    closeOverlay("start");
+    cart.tx = cart.x = W / 2;
+    pickFriend(G.subject);
+    showQuestion();
+    say(friend === MAIN[G.subject] ? HELLO[G.subject] : "I'm here to cheer you on. " + HELLO[G.subject]);
+    if (kb) stage.focus();
+  }
+  function showResults(){
+    clearStars(); G.cur = null; G.locked = true; G.playing = false;
+    var n = G.marks.filter(function(m){ return m === "first"; }).length, stars = n >= 8 ? 3 : n >= 5 ? 2 : 1;
+    var key = bestKey(G.subject, G.grade), before = BEST[key] || 0, isNew = G.score > before;
+    if (isNew){ BEST[key] = G.score; saveBest(); }
+    $("bigstars").innerHTML = [0, 1, 2].map(function(i){ return starSVG(i < stars ? "#F2C230" : "#FFFFFF"); }).join("");
+    $("bigstars").setAttribute("aria-label", stars + " of 3 stars");
+    $("final").textContent = fmtN(G.score) + " points";
+    $("newbest").classList.toggle("hidden", !(isNew && G.score > 0));
+    $("done-line").textContent = n + " of " + ROUND + " caught on the first try. Best score: " + fmtN(Math.max(before, G.score)) + ". "
+      + FRIENDS[friend] + " says: " + (stars === 3 ? "Wow, you are a star catcher!" : stars === 2 ? "Great job! Your brain is growing." : "Nice practice! Every try helps you learn.");
+    $("rdots").innerHTML = G.marks.map(function(m){ return '<i class="dot ' + m + '"></i>'; }).join("");
+    say("You cleared the round!", true);
+    $("mark3").innerHTML = ""; $("mark3").style.cssText = "background:#FFF0BF url(" + poseSrc(friend, "cheer") + ") no-repeat 50% 3% / 240% auto";
+    sfx("clear");
+    renderDots();
+    openOverlay("done");
+    $("again").focus();
+  }
+
+  /* ---------------- best scores, per grade and subject (the site keeps them for a sealed game) ---------------- */
+  var SAVE_NAME = "star-catcher", LOCAL_KEY = "star-catcher-best", BEST = {};
+  function bestKey(s, g){ return s + "-" + g; }
+  function cleanBest(o){
+    var out = {};
+    if (o && typeof o === "object") Object.keys(o).forEach(function(k){ var v = Number(o[k]); if (/^(math|reading|science)-[0-5]$/.test(k) && Number.isInteger(v) && v >= 0 && v <= 10000000) out[k] = v; });
+    return out;
+  }
+  function mergeBest(o){ o = cleanBest(o); Object.keys(o).forEach(function(k){ if (!(BEST[k] >= o[k])) BEST[k] = o[k]; }); }
+  try { mergeBest(JSON.parse(localStorage.getItem(LOCAL_KEY) || "{}")); } catch (_e) { /* a sealed frame keeps nothing itself */ }
+  function saveBest(){
+    try { localStorage.setItem(LOCAL_KEY, JSON.stringify(BEST)); } catch (_e) {}
+    if (INSIDE) try { window.parent.postMessage({ ccsSave:"set", game:SAVE_NAME, data:{ best:BEST } }, "*"); } catch (_e) {}
+  }
+  window.addEventListener("message", function(e){
+    var d = e.data;
+    if (e.source !== window.parent || !d || typeof d !== "object" || d.ccsSave !== "data" || d.game !== SAVE_NAME) return;
+    mergeBest(d.data && d.data.best); paintBestLine();
+  });
+  if (INSIDE) try { window.parent.postMessage({ ccsSave:"get", game:SAVE_NAME }, "*"); } catch (_e) {}
+
+  /* ---------------- start screen and results ---------------- */
+  var pickGrade = START_GRADE, pickSubject = null;
+  function paintBestLine(){
+    var b = pickGrade != null && pickSubject ? BEST[bestKey(pickSubject, pickGrade)] : 0;
+    $("bestline").innerHTML = b ? "Best score for this grade and subject: <b>" + fmtN(b) + "</b>" : "";
+  }
+  function pills(){
+    $("grades").innerHTML = GRADES.map(function(g, i){ return '<button type="button" class="pill-btn" data-g="' + i + '" aria-pressed="' + (pickGrade === i) + '"' + (g.aria ? ' aria-label="' + g.aria + '"' : "") + '>' + g.short + '</button>'; }).join("");
+    $("subjects").innerHTML = SUBJECTS.map(function(s){ return '<button type="button" class="pill-btn" data-s="' + s.id + '" aria-pressed="' + (pickSubject === s.id) + '">' + s.name + '</button>'; }).join("");
+    var ready = pickGrade != null && !!pickSubject;
+    $("go").disabled = !ready; $("go-cam").disabled = !ready;
+    $("need").classList.toggle("hidden", ready);
+    $("go-cam").innerHTML = icon("camera") + "<span>" + (camMode ? "Play with the camera on" : "Got a camera? Steer with your hand") + "</span>";
+    paintBestLine();
+  }
+  $("grades").addEventListener("click", function(e){ var t = e.target.closest("[data-g]"); if (!t) return; pickGrade = Number(t.getAttribute("data-g")); pills(); var f = $("grades").querySelector('[data-g="' + pickGrade + '"]'); if (f) f.focus(); });
+  $("subjects").addEventListener("click", function(e){ var t = e.target.closest("[data-s]"); if (!t) return; pickSubject = t.getAttribute("data-s"); pills(); var f = $("subjects").querySelector('[data-s="' + pickSubject + '"]'); if (f) f.focus(); });
+  function openOverlay(id){ $(id).classList.remove("hidden"); $("app").setAttribute("inert", ""); $("app").setAttribute("aria-hidden", "true"); }
+  function closeOverlay(id){ $(id).classList.add("hidden"); if ($("start").classList.contains("hidden") && $("done").classList.contains("hidden")){ $("app").removeAttribute("inert"); $("app").removeAttribute("aria-hidden"); } }
+  function toStart(){
+    abandon(); closeOverlay("done"); pills(); openOverlay("start");
+    $("prog").innerHTML = '<span class="pl">Question </span>1 of ' + ROUND; G.marks = []; G.i = 0; G.score = 0; G.combo = 0;
+    renderDots(); renderHud(); $("qtext").textContent = ""; $("qvis").innerHTML = ""; $("qvis").classList.add("hidden");
+    setFriend("zech"); say("Pick a grade and a subject, then let's catch some stars!");
+    var f = $("start").querySelector('.pill-btn[aria-pressed="true"]') || $("start").querySelector(".pill-btn"); if (f) f.focus();
+  }
+  $("go").addEventListener("click", function(){ if (pickGrade == null || !pickSubject) return; startGame(); });
+  /* the camera is a small extra: if it doesn't turn on, the game starts anyway with a short note */
+  $("go-cam").addEventListener("click", async function(){
+    if (pickGrade == null || !pickSubject) return;
+    var ok = camMode;
+    if (!camMode){ $("go-cam").disabled = true; $("go-cam").querySelector("span").textContent = "Starting the camera..."; ok = await openCamera(); }
+    startGame();
+    if (!ok) say("The camera didn't turn on, so slide the cart with your finger or mouse.");
+    else say("Move your pointer finger left and right to steer the cart.");
+  });
+  $("again").addEventListener("click", function(){ closeOverlay("done"); startGame(); });
+  $("change2").addEventListener("click", toStart);
+  $("btn-change").addEventListener("click", toStart);
+  $("btn-listen").addEventListener("click", function(){ speakQuestion(); });
+
+  /* ======================================================================================================
+     THE CAMERA, A SMALL EXTRA (the same start as Air Harp). Inside the site the game runs in a sealed frame, and
+     browsers never show a camera prompt for one, so it asks the page, which turns the camera on (the browser's
+     normal prompt, for the site) and passes in one picture at a time, in memory only. Opened on its own, it uses
+     the camera directly. Nothing is recorded, saved or sent. Any failure just leaves the game on taps.
+     ====================================================================================================== */
+  var MP = "https://cdn.jsdelivr.net/npm/@mediapipe/hands@0.4.1675469240/";
+  var camMode = false, stream = null, hands = null, running = false, busy = false, lastRes = 0, handsLoading = false, tip = null;
+  var video = document.createElement("video"); video.muted = true; video.playsInline = true; video.setAttribute("playsinline", "");
+  var relay = { on:false, has:false, w:640, h:480, canvas:document.createElement("canvas") };
+  function loadScript(src){ return new Promise(function(ok, no){ var s = document.createElement("script"); s.src = src; s.crossOrigin = "anonymous"; s.onload = ok; s.onerror = function(){ no(new Error("Could not load " + src)); }; document.head.appendChild(s); }); }
+  function askPage(){
+    return new Promise(function(ok, no){
+      var heard = false;
+      function onMsg(e){
+        if (e.source !== window.parent || !e.data || typeof e.data.ccsCamera !== "string") return;
+        if (e.data.ccsCamera === "asking"){ heard = true; return; }
+        if (e.data.ccsCamera === "started"){ window.removeEventListener("message", onMsg); ok(e.data); }
+        if (e.data.ccsCamera === "error"){ window.removeEventListener("message", onMsg); var er = new Error("camera"); er.name = e.data.name || "NotAllowedError"; no(er); }
+      }
+      window.addEventListener("message", onMsg);
+      window.parent.postMessage({ ccsCamera:"start" }, "*");
+      setTimeout(function(){ if (!heard){ window.removeEventListener("message", onMsg); var er = new Error("no relay"); er.name = "NoRelay"; no(er); } }, 1500);
+    });
+  }
+  function cameraDirect(){
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) return Promise.reject(Object.assign(new Error("nocam"), { name:"NotFoundError" }));
+    return navigator.mediaDevices.getUserMedia({ video:{ width:{ ideal:640 }, height:{ ideal:480 }, facingMode:"user" }, audio:false });
+  }
+  window.addEventListener("message", function(e){
+    if (e.source !== window.parent || !e.data) return;
+    if (e.data.ccsCamera === "stopped" && relay.on){ relay.on = false; stopCamera(); say("The camera turned off. Keep steering with your finger or mouse."); return; }
+    var bmp = e.data.ccsCameraFrame;
+    if (!bmp) return;
+    var nextFrame = function(){ try { window.parent.postMessage({ ccsCamera:"next" }, "*"); } catch (_e) {} };
+    if (!relay.on){ if (bmp.close) bmp.close(); nextFrame(); return; }
+    var c = relay.canvas;
+    if (c.width !== bmp.width || c.height !== bmp.height){ c.width = bmp.width; c.height = bmp.height; relay.w = bmp.width; relay.h = bmp.height; }
+    c.getContext("2d").drawImage(bmp, 0, 0); if (bmp.close) bmp.close(); relay.has = true;
+    if (running && hands) Promise.resolve(hands.send({ image:c })).catch(function(){}).then(nextFrame);
+    else nextFrame();
+  });
+  async function openCamera(){
+    relay.on = false; relay.has = false;
+    try {
+      if (INSIDE){
+        try { var info = await askPage(); relay.on = true; relay.w = info.w || 640; relay.h = info.h || 480; }
+        catch (e){ if (e.name !== "NoRelay") throw e; stream = await cameraDirect(); }
+      } else stream = await cameraDirect();
+    } catch (_e) { stream = null; relay.on = false; return false; }
+    if (stream){ video.srcObject = stream; try { await video.play(); } catch (_e) {} }
+    camMode = true; camButton(); pills(); setStat("loading"); loadHands();
+    return true;
+  }
+  async function loadHands(){
+    if (handsLoading) return;
+    handsLoading = true;
+    try {
+      if (!window.Hands) await loadScript(MP + "hands.js");
+      if (!hands){
+        hands = new window.Hands({ locateFile:function(f){ return MP + f; } });
+        hands.setOptions({ maxNumHands:1, modelComplexity:1, minDetectionConfidence:0.6, minTrackingConfidence:0.5 });
+        hands.onResults(onResults);
+      }
+    } catch (_e) { handsLoading = false; if (camMode) setStat("aifail"); return; }
+    handsLoading = false;
+    if (!camMode) return;
+    running = true; setStat("looking");
+    if (!relay.on) pump();
+  }
+  function stopCamera(){
+    running = false; camMode = false; tip = null;
+    if (stream) stream.getTracks().forEach(function(t){ t.stop(); }); stream = null; video.srcObject = null;
+    if (relay.on){ relay.on = false; try { window.parent.postMessage({ ccsCamera:"stop" }, "*"); } catch (_e) {} }
+    relay.has = false; camButton(); pills(); setStat(null);
+  }
+  async function pump(){
+    if (!running || relay.on) return;
+    if (!busy && video.readyState >= 2){ busy = true; try { await hands.send({ image:video }); } catch (_e) {} busy = false; }
+    requestAnimationFrame(pump);
+  }
+  window.addEventListener("pagehide", function(){ if (camMode) stopCamera(); });
+  var STAT = { loading:["Getting the hand finder ready", false], looking:["Show the camera one hand", false], found:["Steering with your hand", true], aifail:["The hand finder couldn't load", false] };
+  var statNow = "";
+  function setStat(k){
+    if (statNow === k) return; statNow = k;
+    $("camstat").classList.toggle("hidden", !k);
+    if (!k) return;
+    $("camstat-t").textContent = STAT[k][0]; $("camstat").classList.toggle("on", STAT[k][1]);
+  }
+  function camButton(){
+    var b = $("btn-cam");
+    b.innerHTML = icon(camMode ? "cameraOff" : "camera") + '<span class="lbl">' + (camMode ? "Camera off" : "Camera") + "</span>";
+    b.setAttribute("aria-label", camMode ? "Turn the camera off" : "Steer with your hand: turn the camera on");
+    b.setAttribute("aria-pressed", camMode ? "true" : "false");
+  }
+  $("btn-cam").addEventListener("click", async function(){
+    if (camMode){ stopCamera(); say("Camera off. Slide the cart with your finger or mouse."); return; }
+    var ok = await openCamera();
+    say(ok ? "Move your pointer finger left and right to steer the cart." : "The camera didn't turn on, so slide the cart with your finger or mouse.");
+  });
+
+  /* the picture covers the stage (like object-fit: cover) and is mirrored, so moving your hand right moves the cart right */
+  function srcSize(){ return relay.on ? { w:relay.w || 640, h:relay.h || 480 } : { w:video.videoWidth || 640, h:video.videoHeight || 480 }; }
+  function toStage(p){
+    var s = srcSize(), k = Math.max(W / s.w, H / s.h), dw = s.w * k, dh = s.h * k;
+    return { x:(W - dw) / 2 + (1 - p.x) * dw, y:(H - dh) / 2 + p.y * dh };
+  }
+  function onResults(res){
+    if (!running || !camMode) return;
+    var lms = res.multiHandLandmarks || [], now = performance.now();
+    if (lms[0] && lms[0][8]){
+      var p = toStage(lms[0][8]);
+      tip = tip ? { x:tip.x * 0.35 + p.x * 0.65, y:tip.y * 0.35 + p.y * 0.65 } : p;   /* a little smoothing: a still finger shakes */
+      lastRes = now; steer(tip.x); setStat("found");
+    } else { if (now - lastRes > 400) tip = null; setStat("looking"); }
+  }
+
+  /* ---------------- drawing: the night sky over the neighborhood park (or the mirrored camera picture) ---------------- */
+  var skyStars = [];
+  function makeSkyStars(){
+    var seed = 7; function rnd(){ seed = (seed * 16807) % 2147483647; return seed / 2147483647; }
+    skyStars = []; var n = Math.round(W * H / 9000);
+    for (var i = 0; i < n; i++) skyStars.push({ x:rnd() * W, y:rnd() * H * 0.85, r:0.6 + rnd() * 1.6, ph:rnd() * 6.28, sp:0.4 + rnd() * 0.9 });
+  }
+  /* the neighborhood park at night: rooftops far off with a few lit windows, a park tree, a lamp and the grass */
+  var ROOFS = [];
+  function makeRoofs(){
+    var seed = 11; function rnd(){ seed = (seed * 16807) % 2147483647; return seed / 2147483647; }
+    ROOFS = []; var x = -20;
+    while (x < W + 20){ var w = 60 + rnd() * 70, h = 40 + rnd() * 60; ROOFS.push({ x:x, w:w, h:h, roof:0.25 + rnd() * 0.35, win:[rnd() > 0.45, rnd() > 0.6] }); x += w + 6 + rnd() * 18; }
+  }
+  function drawPark(){
+    var gy = H - Math.min(70, H * 0.08), s = Math.max(60, Math.min(W, H) * 0.16);
+    sky.fillStyle = "#0D1940"; sky.strokeStyle = "#22386F"; sky.lineWidth = 2;
+    ROOFS.forEach(function(r){
+      var top = gy - r.h;
+      sky.beginPath(); sky.moveTo(r.x, gy); sky.lineTo(r.x, top); sky.lineTo(r.x + r.w / 2, top - r.w * r.roof); sky.lineTo(r.x + r.w, top); sky.lineTo(r.x + r.w, gy); sky.closePath(); sky.fill(); sky.stroke();
+      sky.fillStyle = "rgba(242,194,48,.75)";
+      if (r.win[0]) sky.fillRect(r.x + r.w * 0.2, top + r.h * 0.25, r.w * 0.18, r.h * 0.22);
+      if (r.win[1]) sky.fillRect(r.x + r.w * 0.6, top + r.h * 0.25, r.w * 0.18, r.h * 0.22);
+      sky.fillStyle = "#0D1940";
+    });
+    sky.fillStyle = "#0A1433";
+    sky.beginPath(); sky.moveTo(0, gy + 6); sky.quadraticCurveTo(W * 0.5, gy - 24, W, gy + 6); sky.lineTo(W, H); sky.lineTo(0, H); sky.closePath(); sky.fill();
+    var tx = W * 0.62;
+    sky.fillRect(tx - s * 0.07, gy - s * 1.1, s * 0.14, s * 1.15);
+    sky.fillStyle = "#0E1B42";
+    [[-0.4, -1.25, 0.45], [0.38, -1.3, 0.48], [0, -1.62, 0.55]].forEach(function(c){ sky.beginPath(); sky.arc(tx + c[0] * s, gy + c[1] * s, c[2] * s, 0, Math.PI * 2); sky.fill(); });
+    var lx = W - Math.max(40, W * 0.06), ly = gy - s * 1.5;
+    var glow = sky.createRadialGradient(lx, ly, 2, lx, ly, s * 0.9); glow.addColorStop(0, "rgba(242,194,48,.45)"); glow.addColorStop(1, "rgba(242,194,48,0)");
+    sky.fillStyle = glow; sky.beginPath(); sky.arc(lx, ly, s * 0.9, 0, Math.PI * 2); sky.fill();
+    sky.fillStyle = "#0A1433"; sky.fillRect(lx - 3, ly, 6, gy - ly + 10);
+    sky.fillStyle = "#F2C230"; sky.strokeStyle = "#1E2226"; sky.lineWidth = 2; sky.beginPath(); sky.arc(lx, ly, 8, 0, Math.PI * 2); sky.fill(); sky.stroke();
+  }
+  function drawSky(now){
+    var src = !camMode ? null : relay.on ? (relay.has ? relay.canvas : null) : (video.readyState >= 2 ? video : null);
+    if (src){
+      var sz = srcSize(), k = Math.max(W / sz.w, H / sz.h), dw = sz.w * k, dh = sz.h * k;
+      sky.save(); sky.translate(W, 0); sky.scale(-1, 1); sky.drawImage(src, (W - dw) / 2, (H - dh) / 2, dw, dh); sky.restore();
+      sky.fillStyle = "rgba(10,18,48,.38)"; sky.fillRect(0, 0, W, H);
+      return;
+    }
+    var g = sky.createLinearGradient(0, 0, 0, H); g.addColorStop(0, "#081028"); g.addColorStop(0.6, "#0F1D45"); g.addColorStop(1, "#1F3F86");
+    sky.fillStyle = g; sky.fillRect(0, 0, W, H);
+    var t = now / 1000;
+    skyStars.forEach(function(st){
+      var a = REDUCED ? 0.7 : 0.45 + 0.4 * Math.sin(st.ph + t * st.sp);
+      sky.fillStyle = "rgba(255,251,243," + a.toFixed(3) + ")"; sky.beginPath(); sky.arc(st.x, st.y, st.r, 0, Math.PI * 2); sky.fill();
+    });
+    sky.fillStyle = "#FFF6D6"; sky.beginPath(); sky.arc(W - 70, F0 + 46, 26, 0, Math.PI * 2); sky.fill();
+    sky.fillStyle = "#0F1D45"; sky.beginPath(); sky.arc(W - 58, F0 + 38, 24, 0, Math.PI * 2); sky.fill();
+    drawPark();
+  }
+  var sparks = [];
+  function drawFx(now){
+    fx.clearRect(0, 0, W, H);
+    sparks = sparks.filter(function(f){
+      var t = (now - f.t0) / 650; if (t >= 1) return false;
+      var e = 1 - Math.pow(1 - t, 3), a = 1 - t;
+      fx.fillStyle = "rgba(242,194,48," + a.toFixed(3) + ")";
+      for (var i = 0; i < 10; i++){ var ang = -Math.PI + i * Math.PI / 9, d = 18 + 60 * e; fx.beginPath(); fx.arc(f.x + Math.cos(ang) * d, f.y + Math.sin(ang) * d, 4.5 * (1 - e * 0.6), 0, Math.PI * 2); fx.fill(); }
+      return true;
+    });
+    if (camMode && tip && now - lastRes < 400){
+      fx.fillStyle = "#F2C230"; fx.strokeStyle = "#1E2226"; fx.lineWidth = 3;
+      fx.beginPath(); fx.arc(tip.x, tip.y, 11, 0, Math.PI * 2); fx.fill(); fx.stroke();
+    }
+  }
+  var lastT = performance.now();
+  function frame(now){
+    requestAnimationFrame(frame);
+    var dt = Math.min(0.05, Math.max(0, (now - lastT) / 1000)); lastT = now;
+    cart.x += (cart.tx - cart.x) * (1 - Math.exp(-dt * 12));   /* glides and slows into place, never past it */
+    cartEl.style.transform = "translate(" + (cart.x - cart.w / 2).toFixed(1) + "px," + cart.top.toFixed(1) + "px)";
+    if (G.playing) updateStars(now, dt);
+    drawSky(now); drawFx(now);
+  }
+
+  /* ---------------- the first paint ---------------- */
+  setFriend("zech"); say("Hi! Pick a grade and a subject, then let's catch some stars.");
+  camButton(); pills(); renderDots(); renderHud(); layout();
+  cart.x = cart.tx = W / 2;
+  openOverlay("start");
+  requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>
