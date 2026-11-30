@@ -1189,8 +1189,8 @@ body.qu-panel-open .nav__menu, body.qu-panel-open .nav__chev{ display:none; }
   .nav__links .nav__drawer-cta .btn, .nav__links .nav__drawer-cta .nav__drawer-signin{ flex:1 1 0; max-width:none; }
   .nav__links .nav__link[aria-current="page"]{ border-color:var(--cyan-deep); box-shadow:3px 3px 0 var(--cyan-deep); }
   /* seven tiles with Learning: two wide, three, then two wide, so no tile sits alone (2026-11-30) */
-  .nav__links .nav__link[data-sec="watch"], .nav__links .nav__link[data-sec="learn"],
-  .nav__links .nav__link[data-sec="shop"], .nav__links .nav__link[data-sec="help"]{ grid-column:span 3; }
+  .nav__links:has(.nav__link[data-sec="learn"]) .nav__link[data-sec="watch"], .nav__links .nav__link[data-sec="learn"],
+  .nav__links:has(.nav__link[data-sec="learn"]) .nav__link[data-sec="shop"], .nav__links:has(.nav__link[data-sec="learn"]) .nav__link[data-sec="help"]{ grid-column:span 3; }
   /* no line above the buttons, and room under them before the bottom bar (owner, 2026-11-29: "add a bottom margin
      below the button. remove the black divider line above the button") */
   .nav__links .nav__drawer-cta{ grid-column:1 / -1; margin-top:6px; margin-bottom:12px; padding-top:0; border-top:0; }
@@ -11642,7 +11642,7 @@ function navBar(isAdmin){
     + (shop ? '<a class="nav__menu-link nav__tray-link nav__tray-foot" href="' + shop.hash + '">' + ic(shop.icon, "i") + E(shop.label) + '</a>' : "")
     + '</div>';
   /* the logo is the way home, so Home isn't repeated in the menu (the phone bar keeps its own Home button) */
-  const links = PUBLIC_NAV.filter(l => l.hash !== "#/")
+  const links = PUBLIC_NAV.filter(l => l.hash !== "#/" && (keyOf(l) !== "learn" || learnVisible()))
     .sort((a, b) => ORDER.indexOf(keyOf(a)) - ORDER.indexOf(keyOf(b)))
     .map(l => {
     const key = keyOf(l);
@@ -14278,6 +14278,11 @@ function viewActivity(id){
    the game stage (games/lesson-player.html reads assets/learning/lessons/<id>.json), so the picked grade and the
    answers (game "lesson-<id>") work like a game's and count on the progress report.
    ============================================================ */
+/* Hidden until every lesson is done (owner, 2026-11-30: "We'll keep the Learning page hidden until all is completed so
+   when we push, don't push the learning updates"). While false, visitors get no Learning in the menus and /learn is
+   "not found"; an admin still sees it all, to review. Flip to true to open it. */
+const LEARN_ENABLED = false;
+function learnVisible(){ return LEARN_ENABLED || adminSeesAll(); }
 const LEARN_SUBJECTS = [
   { id:"science", label:"Science", icon:"flask-conical" },
   { id:"technology", label:"Technology", icon:"cpu" },
@@ -33167,8 +33172,8 @@ function renderRoute(route){
     case "home":              return viewHome();
     case "create":            return p.app ? viewStudioApp(p.app) : viewCreate(p.sub || "");
     case "find-detail":       return viewFindActivity(p.id);
-    case "learn":             return viewLearn();
-    case "learn-subject":     return viewLearnSubject(p.sub);
+    case "learn":             return learnVisible() ? viewLearn() : notFound("page");
+    case "learn-subject":     return learnVisible() ? viewLearnSubject(p.sub) : notFound("page");
     case "activity-detail":   return viewActivity(p.id);
     case "play":              return viewPlay(p.sub || "online");
     case "game-detail":       return viewGame(p.id);
@@ -33328,7 +33333,6 @@ const SEO_PAGES = {
   "/create/browse": { h1: "Art and craft activities for kids", title: "Art and Craft Activities for Kids | Chike's Creative Space", desc: "Step-by-step art and craft activities for kids, with the materials, ages and times for each, so a grown-up and a child can make something real together." },
   "/create/tech": { h1: "Digital activities for kids", title: "Digital Activities and AI Lessons for Kids | Chike's Creative Space", desc: "Computer and tablet lessons for kids: writing, AI and hands-free activities that turn screen time into making time." },
   "/create/studio": { h1: "Creative Space Studio", title: "Drawing and Music Apps for Kids | Chike's Creative Space", desc: "Creative Space Studio: kid-friendly apps for drawing and making music, right in the browser." },
-  "/learn": { h1: "Learning for kids", title: "Learning Lessons for Kids K to 5: Science, Math, Reading and More | Chike's Creative Space", desc: "Short, interactive K to 5 lessons in science, technology, engineering, art, math, music, reading and writing, with questions for every grade." },
   "/play": { h1: "Learning games for kids", title: "Free Online Learning Games for Kids | Chike's Creative Space", desc: "Educational games for kids: math, spelling, word search, memory, music and logic games to play in the browser on a computer, tablet or phone." },
   "/play/online": { h1: "Learning games for kids", title: "Free Online Learning Games for Kids | Chike's Creative Space", desc: "Educational games for kids: math, spelling, word search, memory, music and logic games to play in the browser on a computer, tablet or phone." },
   "/play/offline": { h1: "Offline games for kids", title: "Offline Games for Kids: Screen-Free Learning Fun | Chike's Creative Space", desc: "Unplugged games for kids to play at home or in class, with simple supplies and easy rules that build thinking skills." },
@@ -33383,8 +33387,8 @@ function routeTitle(){
     return pe ? pe.title : "Family Portal";
   }
   if (r.name === "play") return "Games - " + (r.params.sub === "offline" ? "Offline" : "Online");
-  if (r.name === "learn") return "Learning";
-  if (r.name === "learn-subject"){ const s = learnSubject(r.params.sub); return "Learning" + (s ? " - " + s.label : ""); }
+  if (r.name === "learn" && learnVisible()) return "Learning";
+  if (r.name === "learn-subject" && learnVisible()){ const s = learnSubject(r.params.sub); return "Learning" + (s ? " - " + s.label : ""); }
   if (r.name === "about"){
     const item = ABOUT_NAV.find(a => a.sub === (r.params.sub || ""));
     return "About" + (item && item.sub ? " - " + item.label : "");
@@ -37351,7 +37355,7 @@ async function boot(){
      match whatever content or nav state actually loads. */
   $("#app").innerHTML = '<header class="nav"><div class="shell-wide nav__in">'
     + '<span class="brand"><span class="brand__mark"><img src="assets/brand/logo.webp" alt="" width="603" height="320"></span></span>'
-    + '<nav class="nav__links" aria-label="Main" aria-hidden="true">' + PUBLIC_NAV.filter(l => l.hash !== "#/").map(() => '<span class="nav__link">&nbsp;</span>').join("") + '</nav>'
+    + '<nav class="nav__links" aria-label="Main" aria-hidden="true">' + PUBLIC_NAV.filter(l => l.hash !== "#/" && (l.hash !== "#/learn" || LEARN_ENABLED)).map(() => '<span class="nav__link">&nbsp;</span>').join("") + '</nav>'
     + '</div></header>'
     + '<div class="section" aria-live="polite">'
     + '<div class="shell">'
