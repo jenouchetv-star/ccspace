@@ -798,7 +798,9 @@ body .ccs-mix{ border-radius:12px; }   /* the shared sound panel, kept within th
       }
       case "mode": {
         const mode = block.mode === "wheels" ? "wheels" : "legs";
-        if (mode !== w.mode) hold(b, Math.round(MODE_TIME[mode] * HZ), "mode");
+        /* already in that mode: nothing changes, and the game says so (owner, 2026-11-30: "yes add the wheels message") */
+        if (mode === w.mode) return { ok: true, same: true };
+        hold(b, Math.round(MODE_TIME[mode] * HZ), "mode");
         w.mode = mode; return OK;
       }
       case "stairs": {
@@ -915,7 +917,7 @@ body .ccs-mix{ border-radius:12px; }   /* the shared sound panel, kept within th
         result = undefined;
         if (step.value.kind === "action") {
           result = perform(step.value.block, world);
-          actions.push({ id: step.value.block.id, type: step.value.block.type, ok: result.ok, at: world.snapshot(), path: world.path, events: world.events });
+          actions.push({ id: step.value.block.id, type: step.value.block.type, ok: result.ok, same: !!result.same, at: world.snapshot(), path: world.path, events: world.events });
         }
       }
     } catch (e) { error = e instanceof KidFriendlyError ? e : new KidFriendlyError("oops", null, "Something went wrong. Try again!"); }
@@ -1003,6 +1005,9 @@ const SAY = {
   fellDown: "I fell down from up there! Try a different move at the edge.",
   watch: "Watch me! Here is one way to do it.",
   full: "Your program is full. Tap a block to take it out.",
+  /* a Wheels or Legs block when Bolt already has them on (owner, 2026-11-30: "yes add the wheels message") */
+  wheelsAlready: "My wheels are already on!",
+  legsAlready: "My legs are already out!",
   soon: "More levels are coming soon!"
 };
 /** Bolt's own kid-friendly messages from the rules (test/boltCourseGame.test.js checks this list against boltCourse.js). */
@@ -1527,6 +1532,8 @@ async function run(stepOnly){
     blocks().forEach((b, k) => b.classList.toggle("running", k === idx));
     await playAction(a);
     if (token !== runToken) return;
+    /* a Wheels or Legs block that changed nothing: Bolt says so and pauses a moment, so the child sees which block */
+    if (a.same){ say(a.at.mode === "wheels" ? SAY.wheelsAlready : SAY.legsAlready); await new Promise(r => setTimeout(r, 1100)); if (token !== runToken) return; say("", true); }
     if (a.ok) collectAt(a.at.x, a.at.y);
     battery = a.at.battery; drawBattery(battery);
     stepIndex++;

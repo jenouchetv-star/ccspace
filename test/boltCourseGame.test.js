@@ -162,3 +162,20 @@ describe("phones held sideways", () => {
     expect(short).toMatch(/\.speed\{\s*display:none/);
   });
 });
+
+/* owner, 2026-11-30: "yes add the wheels message" (Chike tapped Wheels 3 to 5 times in a row; each extra one did nothing
+   but took a slot) */
+describe("a Wheels or Legs block that changes nothing", () => {
+  const level = GAME.LEVELS.find((l) => l.id === "w1-l5");
+  const prog = (keys) => ({ main: keys.map((k, i) => Object.assign({ id: "b" + i }, k === "wh" ? { type: "mode", mode: "wheels" } : k === "lg" ? { type: "mode", mode: "legs" } : { type: "walk", dir: "right" })) });
+  it("is marked in the run, and still never fails the program", () => {
+    const r = B.runAll(level, prog(["w", "wh", "wh", "lg", "lg"]));
+    expect(r.actions.map((a) => a.same || false)).toEqual([false, false, true, false, true]);
+    expect(r.actions.every((a) => a.ok)).toBe(true);
+  });
+  it("makes Bolt say so, and the line has its words in the game", () => {
+    expect(html).toContain('wheelsAlready: "My wheels are already on!"');
+    expect(html).toContain('legsAlready: "My legs are already out!"');
+    expect(html).toMatch(/if \(a\.same\)\{ say\(a\.at\.mode === "wheels" \? SAY\.wheelsAlready : SAY\.legsAlready\)/);
+  });
+});

@@ -406,7 +406,9 @@
       }
       case "mode": {
         const mode = block.mode === "wheels" ? "wheels" : "legs";
-        if (mode !== w.mode) hold(b, Math.round(MODE_TIME[mode] * HZ), "mode");
+        /* already in that mode: nothing changes, and the game says so (owner, 2026-11-30: "yes add the wheels message") */
+        if (mode === w.mode) return { ok: true, same: true };
+        hold(b, Math.round(MODE_TIME[mode] * HZ), "mode");
         w.mode = mode; return OK;
       }
       case "stairs": {
@@ -523,7 +525,7 @@
         result = undefined;
         if (step.value.kind === "action") {
           result = perform(step.value.block, world);
-          actions.push({ id: step.value.block.id, type: step.value.block.type, ok: result.ok, at: world.snapshot(), path: world.path, events: world.events });
+          actions.push({ id: step.value.block.id, type: step.value.block.type, ok: result.ok, same: !!result.same, at: world.snapshot(), path: world.path, events: world.events });
         }
       }
     } catch (e) { error = e instanceof KidFriendlyError ? e : new KidFriendlyError("oops", null, "Something went wrong. Try again!"); }
