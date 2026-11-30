@@ -18001,6 +18001,18 @@ async function progressLoadChildren(){
   return run;
 }
 
+/* Games left out of the parent report for now, their answers kept but not shown and new ones not sent (owner,
+   2026-11-30, on Bolt's Obstacle Course: "don't report anything from this game until all of the bugs are fixed"). */
+const REPORT_PAUSED_GAMES = ["bolt-course"];
+const reportPausedId = (v) => REPORT_PAUSED_GAMES.some(g => v === g || v === "game-" + g || v === "pg-" + g);
+function reportWithoutPausedGames(r){
+  const keep = (xs, key) => Array.isArray(xs) ? xs.filter(x => !(x && reportPausedId(x[key]))) : xs;
+  r.answerRows = keep(r.answerRows, "game");
+  r.days = keep(r.days, "item_id");
+  if (r.answers && Array.isArray(r.answers.missed)) r.answers.missed = keep(r.answers.missed, "game");
+  return r;
+}
+
 async function progressLoadReport(id){
   const S = ProgressState;
   if (!id || S.reportLoading[id] || S.reports[id]) return;
@@ -18010,7 +18022,7 @@ async function progressLoadReport(id){
   if (progressSessionEnded(r)) return;
   /* removed on another device: load the children again, and the report of whoever is first */
   if (r && r.error === "not_found"){ S.children = null; S.reportFor = ""; }
-  else S.reports[id] = r && r.ok ? Object.assign(r, { loadedAt: Date.now() }) : { ok: false, error: (r && r.error) || "network" };
+  else S.reports[id] = r && r.ok ? Object.assign(reportWithoutPausedGames(r), { loadedAt: Date.now() }) : { ok: false, error: (r && r.error) || "network" };
   if (progressShownHere()) rerender();
 }
 
@@ -19092,7 +19104,7 @@ async function progressGameAnswer(ev){
   /* an admin trying out a game (a draft included) is not a child answering, as in progressEntryPlayed */
   if (portalIsAdmin()) return;
   const a = typeof answerFromMessage === "function" ? answerFromMessage(ev.data) : null;
-  if (!a || !portalSavedSession()) return;
+  if (!a || !portalSavedSession() || reportPausedId(a.game)) return;
   const kids = await progressKids();
   const target = recordTarget(!!portalSavedSession(), progressPlaying(), kids);
   if (!target || target === "ask") return;
