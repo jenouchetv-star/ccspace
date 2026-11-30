@@ -982,6 +982,17 @@ document.addEventListener('DOMContentLoaded', async function () {
       + (vid ? card("Episode " + esc(vid.ep || ""), "/watch/" + vid.id, "https://i.ytimg.com/vi/" + vid.yt + "/mqdefault.jpg", vid.title) : "")
       + (game ? card("Game", "/play/" + game.id, src(game.cover.src), game.title) : "");
   }
+  /* a card opens its page and never turns the book's page. Inside the site the book is in a sandboxed frame that may
+     not change the page, so the card asks the site to open it (index.html, ccsOpen); on its own the link just goes. */
+  const moreBox = document.querySelector('[data-more]');
+  if (moreBox) moreBox.addEventListener('click', (e) => {
+    const a = e.target.closest('.mp__card');
+    if (!a) return;
+    e.stopPropagation();
+    if (window.parent === window) return;
+    e.preventDefault();
+    window.parent.postMessage({ ccsOpen: a.getAttribute('href') }, '*');
+  });
   window.CCS_READER.preloadPageFlip();   // fetch the page-turn sound now, so the first turn isn't silent
 
   const papers = document.querySelectorAll('.paper');
@@ -1087,6 +1098,8 @@ document.addEventListener('DOMContentLoaded', async function () {
     if (!isMobileBook() || !e.changedTouches[0]) return;
     /* a tap on the question page is an answer, not a page turn: let its click through (owner, 2026-11-23) */
     if (e.target && e.target.closest && e.target.closest('.qz')) return;
+    /* nor is a tap on a "You may also like:" card */
+    if (e.target && e.target.closest && e.target.closest('.mp__card')) return;
     const endX = e.changedTouches[0].clientX;
     const dx = endX - touchStartX;
     const dy = e.changedTouches[0].clientY - touchStartY;
