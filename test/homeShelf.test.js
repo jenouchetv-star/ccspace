@@ -24,6 +24,11 @@ describe("the game poster shelf", () => {
     expect(shelf).toContain('g.kind === "members"');
     expect(shelf).toContain('<span class="sr-only">Free with a family account</span>');
   });
+  it("every game poster is the same cream card with tight corners (owner: one color, less curve)", () => {
+    expect(shelf).not.toContain("TINTS");
+    expect(shelf).not.toContain("--tile");
+    expect(html).toContain("background:var(--paper-card); color:var(--ink); text-decoration:none;\n  border:var(--line); border-radius:12px;");
+  });
   it("arrows page a full row on a computer; phones swipe", () => {
     expect(shelf).toContain('data-act="gshelf-page" data-dir="-1" aria-label="Earlier games"');
     expect(shelf).toContain('data-act="gshelf-page" data-dir="1" aria-label="More games"');
