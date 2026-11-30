@@ -46,6 +46,10 @@ describe("the game poster shelf", () => {
     expect(html).toContain('if (ev.target && ev.target.classList && ev.target.classList.contains("gshelf__row")) gshelfArrows(ev.target);');
     expect(html).toContain(".gshelf__arrow:disabled{ opacity:.4; box-shadow:none; cursor:default; }");
   });
+  it("runs nearly edge to edge (owner: \"remove the side margins or reduce it\"), fitting more whole posters on wide screens", () => {
+    expect(html).toContain(".gshelf__in{ max-width:none; margin:0; padding:0 clamp(16px,2vw,32px);");
+    expect(html).toContain("@media (min-width:1400px){ .gshelf__row li{ flex-basis:calc((100% - 7 * 16px) / 8); } }");
+  });
   it("the arrows are white buttons (owner: \"white buttons\")", () => {
     expect(html).toContain("background:#FFFFFF; border:var(--line); border-radius:10px; box-shadow:var(--hard-sm);   /* white");
   });
