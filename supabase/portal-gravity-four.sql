@@ -389,6 +389,9 @@ body.pad-nav button:focus,body.pad-nav input:focus{outline:3px solid var(--ink)!
   @keyframes ccsLoadFill{0%{width:0}100%{width:86%}}
   @media (prefers-reduced-motion: reduce){ #ccsLoad .ccsl-lg,#ccsLoad .ccsl-gn{animation:none;opacity:1;transform:none} #ccsLoad .ccsl-bar i{animation:none;width:60%} #ccsLoad{transition:none} }
 </style>
+<style id="ccs-blue-play">/* Play buttons are always blue (owner, 2026-11-30: "make the play buttons Blue always") */
+#wAgain{background:#1273B0 !important;color:#FFF6EE !important}#wAgain:hover{background:#0F659C !important}
+</style>
 </head>
 <body>
 <div id="ccsLoad" role="status" aria-live="polite" data-name="Chike&#39;s Gravity 4"><img class="ccsl-lg" src="/assets/brand/logo.webp" alt="Chike's Creative Space"><div class="ccsl-bar"><i></i></div><div class="ccsl-gn"><small>Loading</small><b></b></div></div>
@@ -1344,7 +1347,7 @@ window.__g4 = { G, NET, play, startMatch, select, tryDrop };
 </script>
 </body>
 </html>
-$g4code$, 'bytes', 84397))
+$g4code$, 'bytes', 84632))
 on conflict (id) do update set data = excluded.data, updated_at = now();
 
 insert into portal_entries (id, data)

@@ -35,6 +35,6 @@ describe("paused games stay out of the parent report", () => {
   });
   it("is applied when a report loads, and new answers from the game are not sent", () => {
     expect(html).toContain("Object.assign(reportWithoutPausedGames(r), { loadedAt: Date.now() })");
-    expect(grab("async function progressGameAnswer(ev){")).toContain("reportPausedId(a.game)) return;");
+    expect(grab("async function progressGameAnswer(ev){")).toContain('(typeof reportPausedId === "function" && reportPausedId(a.game))) return;');
   });
 });
