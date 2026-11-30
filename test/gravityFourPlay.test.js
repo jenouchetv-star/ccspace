@@ -37,12 +37,11 @@ describe("Gravity 4 on the Play page", () => {
     expect(index).toContain(".gameposter--low{ place-items:end center; }");
     expect(index).toContain(".gameposter--low{ aspect-ratio:4/3; }");
   });
-  it("a child sees A grown-up can unlock this; Join and Sign in wait behind the grown-up check (draft D, 2026-11-29)", () => {
+  it("a child sees A grown-up can unlock this; the Join box opens only after the grown-up check (draft D, 2026-11-29)", () => {
     const p = fn("membersPoster");
     expect(p).toContain('data-act="lock-open" data-slug="\' + E(g.portalSlug || "") + \'" data-game="\' + E(g.title) + \'"\' + w + \'>\'');
-    const join = fn("lockModalHTML");
-    expect(join).toContain('data-act="open-mailing-list" data-next="\' + E(next) + \'" data-game="\' + E(S.game) + \'"\' + wa + \'>\' + ic("mail") + \' Join free</button>');
-    expect(join).toContain('data-act="open-mailing-list" data-member data-next="\' + E(next) + \'"');
+    const pick = index.replace(/\r\n/g, "\n").split('"lock-pick": (el) => {')[1].split("\n  },\n")[0];
+    expect(pick).toContain('openModal(mailingListModal(next, S.game, false, S.what), null, "modal--narrow");');
   });
   it("opens the Join modal in the matching words: Play Chike's Gravity 4 to join, Welcome back! to get a code", () => {
     const modal = fn("mailingListModal");

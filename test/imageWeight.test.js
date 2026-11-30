@@ -12,7 +12,7 @@ describe("small files for small pictures", () => {
   it("draws Chike's round avatar (on every page) from a small WebP, not the 1.5 MB PNG", () => {
     expect(index).not.toContain("chike-avatar.png");
     /* 4: the corner, the reduced-motion still, the tour, and the locked-game note to a child (draft D, 2026-11-29) */
-    expect(index.split("assets/characters/chike-avatar.webp").length - 1).toBe(4);
+    expect(index.split("assets/characters/chike-avatar.webp").length - 1).toBe(3);   // the locked-game card no longer shows Chike (one card, 2026-11-29)
     expect(size("assets/characters/chike-avatar.webp")).toBeLessThan(30 * 1024);
   });
   it("Chike's corner avatar moves again (owner, 2026-11-21: 'What happened to the animation?'), as a small animated WebP, with the still for reduced motion", () => {
