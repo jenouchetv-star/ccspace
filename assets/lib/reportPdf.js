@@ -83,8 +83,9 @@ export function reportPdfFirstPage(m) {
   const practice = (m.practice || []).length
     ? '<div><h3>Worth practicing</h3>' + m.practice.map((p) => '<p><b>' + E(p.title) + '</b>: ' + E(p.text) + (p.tip ? " " + E(p.tip) : "") + '</p>').join("") + '</div>'
     : "";
-  const levels = '<div><h3>What the levels mean</h3><p class="rpdf-lv"><b>Developing</b>: under 60% on their own</p><p class="rpdf-lv"><b>Practicing</b>: 60 to 84% on their own</p>'
-    + '<p class="rpdf-lv"><b>Consistently demonstrated</b>: 85% or more on their own, from 2 or more games, books or activities</p></div>';
+  const levels = '<div><h3>What the levels mean</h3><p class="rpdf-lv"><b>Getting started</b>: under 60% on their own</p><p class="rpdf-lv"><b>Practicing</b>: 60 to 84% on their own</p>'
+    + '<p class="rpdf-lv"><b>Doing it well</b>: 85% or more on their own, from 2 or more games, books or activities</p>'
+    + '<p class="rpdf-lv">These levels show how practice is going this week. They are not grades.</p></div>';
   return head(m, false)
     + '<p class="rpdf-week">' + E(m.verdict) + (m.verdictSub ? '<span>' + E(m.verdictSub) + '</span>' : "") + '</p>'
     + '<h2>By subject</h2><p class="rpdf-sub">Each subject’s level comes from the answers in this report’s period.</p>'
@@ -111,7 +112,7 @@ export function reportPdfBlocks(m) {
   else blocks.push(dHead + '<p class="rpdf-empty">Nothing was recorded in this period.</p></div>');
 
   blocks.push('<p class="rpdf-how"><b>How levels are set.</b> Games, books, episodes and activities ask short questions at ' + name
-    + '’s grade. A subject gets a level once ' + name + ' answers 5 of its questions, and Consistently demonstrated needs answers from at least 2 different places. '
+    + '’s grade. A subject gets a level once ' + name + ' answers 5 of its questions, and Doing it well needs answers from at least 2 different places. '
     + 'Only you can see this report.</p>');
   return blocks;
 }

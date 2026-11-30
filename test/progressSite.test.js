@@ -6,7 +6,7 @@ import { readFileSync, existsSync } from "node:fs";
 import {
   recordTarget, quizBubbleAllowed, GRADE_LABELS, gradeLabel, childGradeFrom, STEAMM_SUBJECTS, nuggetsFor, parseNuggetId, subjectFromTopic,
   answerFromMessage, buildReport, READING_SUBJECT, playingFromStored, playingToStore,
-  parentReport, REPORT_WEEKS, STATUS_LABELS, MIN_EVIDENCE, REPORT_SUBJECTS, dayKey, overallRating, OVERALL_RATINGS,
+  parentReport, REPORT_WEEKS, STATUS_LABELS, LEVELS_NOTE, MIN_EVIDENCE, REPORT_SUBJECTS, dayKey, overallRating, OVERALL_RATINGS,
   quizPopEndLine,
 } from "../assets/lib/progress.js";
 import { AVATAR_IDS, avatarName, avatarFor, avatarSVG } from "../assets/lib/avatars.js";
@@ -545,10 +545,10 @@ describe("answers from the site's games, and the report's levels", () => {
   const draw = (raw, state = {}) => {
     const S = Object.assign({ children: KIDS, reportFor: "c1", span: "week", reports: { c1: raw }, reportLoading: {}, tab: "sum", weekOffset: 0 }, state);
     const make = new Function("ProgressState", "E", "ic", "progressLoadReport", "progressSkeleton", "parentReport", "REPORT_WEEKS", "STATUS_LABELS", "MIN_EVIDENCE",
-      "REPORT_SUBJECTS", "dayKey", "avatarSVG", "avatarFor", "gradeLabel", "STEAMM_ICONS", "db", "progressContent", "progressAnd", "thumbSrc", "Date", "overallRating", "OVERALL_RATINGS",
+      "REPORT_SUBJECTS", "dayKey", "avatarSVG", "avatarFor", "gradeLabel", "STEAMM_ICONS", "db", "progressContent", "progressAnd", "thumbSrc", "Date", "overallRating", "OVERALL_RATINGS", "LEVELS_NOTE",
       "const RP_SUBJECT = {" + RP + "\nreturn function progressReportHTML(" + body("progressReportHTML"));
     return make(S, esc, () => "", () => {}, () => "loading", parentReport, REPORT_WEEKS, STATUS_LABELS, MIN_EVIDENCE, REPORT_SUBJECTS, dayKey, avatarSVG, avatarFor, gradeLabel,
-      {}, { list: (t) => (t === "games" ? GAMES : []) }, () => ({ find: () => null }), (l) => l.join(" and "), (x) => x, FakeDate, overallRating, OVERALL_RATINGS)();
+      {}, { list: (t) => (t === "games" ? GAMES : []) }, () => ({ find: () => null }), (l) => l.join(" and "), (x) => x, FakeDate, overallRating, OVERALL_RATINGS, LEVELS_NOTE)();
   };
   const at = (d, h = 10) => new Date(2026, 10, d, h).toISOString();
   const ROWS = [
@@ -595,7 +595,7 @@ describe("answers from the site's games, and the report's levels", () => {
   it("an empty report says so plainly, and the week after today cannot be picked", () => {
     const h = draw({ ok: true, progress: [] });
     expect(h).toContain("No questions answered this week.");
-    expect(h.match(/Not enough evidence yet/g).length).toBeGreaterThanOrEqual(7);
+    expect(h.match(/Not tried yet/g).length).toBeGreaterThanOrEqual(7);
     expect(h).toContain('aria-label="The week after" disabled');
     expect(h).not.toContain("undefined");
   });

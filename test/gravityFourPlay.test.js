@@ -51,13 +51,13 @@ describe("Gravity 4 on the Play page", () => {
     expect(modal).not.toContain(">Play ' + nameHTML(play)");
     expect(modal).toContain("(book ? 'Create a free family account to read it, along with every AI lesson.' : lesson ? 'Create a free family account to see it, and every AI lesson.' : activity ? 'Create a free family account to try it.' : 'Create a free family account to play.') + ' We’ll email you a 6-digit code to confirm. '");
     expect(modal).toContain(">Welcome back!</h3>");
-    expect(modal).toContain("Enter the email you subscribed with and we’ll send you a 6-digit code to ");
+    expect(modal).toContain("Enter the grown-up email on your free family account. We’ll send a 6-digit code to ");
     expect(modal).toContain("(play ? (lesson ? 'open ' : activity ? 'try ' : 'play ') + nameHTML(play) + '.' : 'sign in to the Family Portal.')");
     // an AI lesson from the Create page is opened, not played
     expect(modal).toContain("const lesson = !!play && (what === \"lesson\" || book || /^AI Lesson\\b/i.test(play));");
     expect(modal).toContain("(back2 ? ' Send my code' : ' Join free')");
     expect(modal).toContain("(play ? '<input type=\"hidden\" name=\"code\" value=\"1\"><input type=\"hidden\" name=\"game\" value=\"' + E(play) + '\">' : \"\")");   // both ask for a code
-    expect(modal).toContain('1789240884060-Gemini_Generated_Image_tri3mjtri3mjtri3.jpg" alt="Chike, Zech, and their 6 uniquely creative friends"');              // the whole crew, for a game
+    expect(modal).toContain('assets/home/join-crew.webp" alt="Chike and his seven friends making things together in their treehouse workshop"');              // the whole crew, for a game
     expect(index).toContain('game || member ? "modal--narrow" : ""');          // and a smaller box
     expect(index).toContain(".modal--narrow{ width:min(520px,100%); }");
     expect(modal).toContain('(back2 ? "" : heardFromHTML("ml-heard") + adultCheckHTML("ml-adult"))');   // the tick box is for joining, not for "Welcome back"
@@ -74,8 +74,8 @@ describe("Gravity 4 on the Play page", () => {
     expect(fn("portalNextPath")).toContain('"/newsletter/" + encodeURIComponent(r.params.id)');
   });
   it("can be set up from the admin games form, which insists on the portal game", () => {
-    expect(index).toContain('{value:"members",label:"Subscribers only (plays in the Subscriber’s Portal)"}');
-    expect(index).toContain('{ key:"portalSlug", label:"Subscriber’s Portal game", type:"select"');
+    expect(index).toContain('{value:"members",label:"Free account (plays in the Family Portal)"}');
+    expect(index).toContain('{ key:"portalSlug", label:"Family Portal game", type:"select"');
     expect(index).toContain('if (r.kind === "members" && isBlank(r.portalSlug)) err("portalSlug"');
   });
   it("has a cover and a small copy for the card, and stays out of the sitemap like the rest of the members' content", () => {
@@ -177,7 +177,7 @@ describe("the AI lessons on the Create page", () => {
     const gen = readFileSync(new URL("../supabase/generate-sitemap.mjs", import.meta.url), "utf8");
     expect(gen).toContain('{ table: "activities",  path: r => "/activity/" + r.id, skip: r => r.kind === "members" }');
     expect(index).toContain('if (col === "activities" && r.kind === "members"){');
-    expect(index).toContain('{ key:"portalSlug", label:"Subscriber’s Portal lesson", type:"select"');
+    expect(index).toContain('{ key:"portalSlug", label:"Family Portal lesson", type:"select"');
   });
 });
 

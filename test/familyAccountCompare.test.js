@@ -28,6 +28,6 @@ describe("the family account comparison", () => {
   it("has two cards of one height, stacked on a phone, with Join free (or the portal for a family already in)", () => {
     expect(html).toContain(".famcmp__grid{ display:grid; grid-template-columns:1fr 1fr; gap:28px; align-items:stretch; }");
     expect(html).toContain("@media (max-width:820px){ .famcmp__grid{ grid-template-columns:1fr; }");
-    expect(members).toContain("(member ? '<a class=\"btn btn--cyan\" href=\"#/newsletter\">' + ic(\"door-open\") + ' ' + slot(M, \"portalButton\") + '</a>' : join)");
+    expect(members).toContain("(member ? '<a class=\"btn btn--cyan\" href=\"#/family\">' + ic(\"door-open\") + ' ' + slot(M, \"portalButton\") + '</a>' : join)");
   });
 });

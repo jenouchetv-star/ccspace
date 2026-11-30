@@ -295,7 +295,9 @@ export function answerFromMessage(data) {
 /** The report's subjects in order: the six STEAMM subjects, then Reading and Writing. */
 export const REPORT_SUBJECTS = [...STEAMM_SUBJECTS, READING_SUBJECT];
 /** What each status is called on the page. */
-export const STATUS_LABELS = { none: "Not enough evidence yet", dev: "Developing", prac: "Practicing", cons: "Consistently demonstrated" };
+/* draft L (owner, 2026-11-29): plain words, and "they are not grades" beside them (LEVELS_NOTE) */
+export const STATUS_LABELS = { none: "Not tried yet", dev: "Getting started", prac: "Practicing", cons: "Doing it well" };
+export const LEVELS_NOTE = "These levels show how practice is going this week. They are not grades.";
 /** A subject is rated only from this many answers in the period. */
 export const MIN_EVIDENCE = 5;
 /** How many weeks back the report can go (the server returns 26 weeks). */

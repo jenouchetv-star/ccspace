@@ -814,7 +814,7 @@ describe("how the admin screen uses it", () => {
     const save = body("copilotSave");
     expect(save).toContain('db.add("portalEntries"');
     expect(save.split('db.add("portalEntries"')[1].split("c.savedId = rec.id")[0]).toContain('status: "draft"');
-    expect(html).toContain('{ id: "portal", label: "Add to the Subscriber’s Portal", icon: "mail-open" }');
+    expect(html).toContain('{ id: "portal", label: "Add to the Family Portal", icon: "mail-open" }');
   });
 
   it("shows a game on the site in the archive with a play button, whether it has a file or stored code", () => {

@@ -463,7 +463,7 @@ describe("how the site wires the portal in", () => {
 
   it("is in the admin portal: a manager, an Open the portal door, Publish / Unpublish and a layout switch", () => {
     expect(html).toContain('{ hash:"#/admin/portalEntries",  label:"Portal content"');
-    expect(html).toContain('{ hash:"#/newsletter",           label:"Open the portal"');
+    expect(html).toContain('{ hash:"#/family",               label:"Open the portal"');
     expect(html).toContain('"collections","mediaAssets","portalEntries"];');
     expect(html).toContain('data-act="portal-toggle"');
     expect(html).toContain('" Unpublish" : " Publish"');
@@ -503,7 +503,7 @@ describe("how the site wires the portal in", () => {
     expect(nav.split('{ heading:"Operations"')[1].split("{ heading:")[0]).not.toMatch(/Newsletters|Subscribers|portalEntries/);
     // the three screens share one bar of links
     const tabs = body("newsletterTabs");
-    for (const hash of ["#/admin/portalEntries", "#/admin/send-newsletter", "#/admin/subscribers", "#/newsletter"]) expect(tabs).toContain(hash);
+    for (const hash of ["#/admin/portalEntries", "#/admin/send-newsletter", "#/admin/subscribers", "#/family"]) expect(tabs).toContain(hash);
     expect(html).toContain('body = newsletterTabs(section) + body;');
   });
 
@@ -518,7 +518,7 @@ describe("how the site wires the portal in", () => {
     expect(prep).not.toContain('invoke("send-newsletter"');
     expect(prep).toContain('prior.status !== "draft"');  // a sent email is never rewritten
     expect(html).toContain('saved.status === "published" && await portalPrepareEmail(saved)');
-    expect(html).toContain('{ id:"portal", label:"New in the Subscriber’s Portal"');
+    expect(html).toContain('{ id:"portal", label:"New in the Family Portal"');
     // blank email boxes fall back to the entry itself
     expect(prep).toContain("entry.title");
     expect(prep).toContain("entry.description");
@@ -548,7 +548,7 @@ describe("how the site wires the portal in", () => {
   it("is kept out of search engines, while the public site may be listed", () => {
     expect(html).toContain('<meta name="robots" content="index, follow">');
     const fn = body("updateRobotsMeta");
-    expect(fn).toContain('/^\\/(admin|newsletter)(\\/|$|\\?)/.test(path) ? "noindex, nofollow" : "index, follow"');
+    expect(fn).toContain('/^\\/(admin|newsletter|family)(\\/|$|\\?)/.test(path) ? "noindex, nofollow" : "index, follow"');
     expect(html).toMatch(/updateCanonicalLink\(\);\r?\n\s+updateRobotsMeta\(\);/);   /* on every page change */
     const robots = readFileSync(new URL("../robots.txt", import.meta.url), "utf8");
     expect(robots).toContain("Disallow: /admin");

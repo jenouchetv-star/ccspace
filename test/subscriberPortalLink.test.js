@@ -10,7 +10,7 @@ const nav = index.split("function navBar(isAdmin){")[1].split("\n}\n")[0];
 describe("the Subscriber’s Portal link in the top bar", () => {
   it("sits right after Join, and points at the portal", () => {
     const join = nav.indexOf("aria-label=\"Create a free family account\">' + ic(\"mail\") + ' Join free</button>'");
-    const link = nav.indexOf('href="#/newsletter" aria-label="Family Portal"');
+    const link = nav.indexOf('href="#/family" aria-label="Family Portal"');
     expect(join).toBeGreaterThan(-1);
     expect(link).toBeGreaterThan(join);
     expect(nav.slice(join, link)).not.toContain("DONATE_LINKS_ENABLED");   // nothing comes between Join and the link

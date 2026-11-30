@@ -19,7 +19,7 @@ describe("subject status", () => {
     expect(subjectStatus({ own: 12, miss: 0, sources: 1 })).toBe("prac");            // 100% but one source
   });
   it("has the words the page shows", () => {
-    expect(STATUS_LABELS).toEqual({ none: "Not enough evidence yet", dev: "Developing", prac: "Practicing", cons: "Consistently demonstrated" });
+    expect(STATUS_LABELS).toEqual({ none: "Not tried yet", dev: "Getting started", prac: "Practicing", cons: "Doing it well" });   // draft L
     expect(REPORT_SUBJECTS.map((s) => s.id)).toEqual(["science", "technology", "engineering", "art", "math", "music", "reading"]);
   });
 });
