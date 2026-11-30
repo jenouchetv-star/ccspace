@@ -107,7 +107,7 @@ describe("the books band (it took the arcade promo's place)", () => {
     expect(fn).toContain("Every story ends with something to learn, like being brave and nervous at the same time.</p>");
   });
   it("tells families about Read to me, with All books beside the heading", () => {
-    expect(fn).toContain('<span class="g4pill">\' + ic("volume-2") + \' Read to me</span>');
+    expect(fn).not.toContain('class="g4pill"');   // no pill over the heading (owner: "remove")
     expect(fn).toContain('<h2 id="books-title">New books to read together</h2>');
     expect(fn).toContain("tap <b>Read to me</b> and the book reads itself aloud, page by page, so early readers can follow along.");
     expect(fn).not.toContain("—");   // no em dashes in copy

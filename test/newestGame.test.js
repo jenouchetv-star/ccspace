@@ -11,7 +11,7 @@ describe("the Newest game section", () => {
   it("now introduces Creative Space Studio (Art Space and Sound Space) instead of a game", () => {
     const block = html.split('if (on("newgame")){')[1].split("\n  }\n")[0];
     expect(block).toContain('studioApp("assets/studio/art-space-home.jpg"');
-    expect(block).toContain('<span class="eyebrow">New in Creative Space Studio</span>');
+    expect(block).toContain(`'<div class="studiointro__head">'   /* no small label over the heading`);   /* (owner, 2026-11-29: "remove") */
     expect(block).toContain('href="#/create/studio">Creative Space Studio</a>');   /* the Studio page (no icon) */
     expect(block).toContain('data-act="open-mailing-list" data-next="/create/studio"');   /* Join free, for someone without a family account */
     expect(block).not.toContain("Featured game");
