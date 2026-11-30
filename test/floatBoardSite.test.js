@@ -50,11 +50,13 @@ describe("the activity page", () => {
   it("an activity with ar float-the-board gets its own page", () => {
     expect(fn("viewActivity")).toContain('if (a.ar === "float-the-board") return activityArHTML(a);');
   });
-  it("shows the tap-to-learn preview, Make it float and Print the card", () => {
+  it("shows the tap-to-learn preview, a blue Explore button and Print the card", () => {
     const page = fn("activityArHTML");
     expect(page).toContain('"/ar/float-the-board/?preview=1"');
     expect(page).toContain("<iframe");
-    expect(page).toContain("Make it float");
+    // "change it to a blue button that says Explore" (owner, 2026-11-30)
+    expect(page).toContain('<a class="btn btn--cyan" href="/ar/float-the-board/">\' + ic("compass") + \' Explore</a>');
+    expect(page).not.toContain("Make it float");
     expect(page).toContain("Print the card");
     expect(page).toContain("/ar/float-the-board/card.html");
     expect(page).toContain("Tap a part to learn");
