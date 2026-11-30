@@ -20,15 +20,22 @@ describe("paused games stay out of the parent report", () => {
   it("drops its answers, days and missed questions, and keeps everything else", () => {
     const r = reportWithoutPausedGames({
       ok: true,
-      answerRows: [{ game: "bolt-course", qid: "bc-5" }, { game: "solar-system-sandbox", qid: "t1" }],
+      // the server's short fields (kid-progress answerRows): g is the game
+      answerRows: [{ g: "bolt-course", q: "bc-5", s: "technology", c: false }, { g: "solar-system-sandbox", q: "t1", s: "science", c: true }],
       days: [{ item_id: "bolt-course", kind: "game" }, { item_id: "game-bolt-course", kind: "game" }, { item_id: "float-the-board", kind: "game" }],
       answers: { bySubject: {}, missed: [{ game: "bolt-course" }, { game: "pop-quiz" }] },
       progress: { a: 1 },
     });
-    expect(r.answerRows.map(x => x.game)).toEqual(["solar-system-sandbox"]);
+    expect(r.answerRows.map(x => x.g)).toEqual(["solar-system-sandbox"]);
     expect(r.days.map(x => x.item_id)).toEqual(["float-the-board"]);
     expect(r.answers.missed.map(x => x.game)).toEqual(["pop-quiz"]);
     expect(r.progress).toEqual({ a: 1 });
+  });
+  it("filters on the field the server really sends (kid-progress answerRows names the game g)", () => {
+    const server = readFileSync(new URL("../supabase/functions/kid-progress/index.ts", import.meta.url), "utf8");
+    expect(server).toContain("{ g: r.game, q: r.qid, s: r.subject");
+    expect(server).toMatch(/missed: misses\.slice\(0, REPORT_MISSED\)\.map\(\(m\) => \(\{ game: m\.game/);
+    expect(html).toContain('r.answerRows = keep(r.answerRows, "g");');
   });
   it("a report with nothing to filter still loads", () => {
     expect(reportWithoutPausedGames({ ok: true })).toEqual({ ok: true });
