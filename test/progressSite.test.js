@@ -412,10 +412,11 @@ describe("who's playing, and recording what a child finishes", () => {
 
   // owner, 2026-11-27: "Who's creating?" sits just above Chike's bubble; once a child is picked, the child's avatar
   // replaces Chike's bubble. In the Family Portal it also sits under My Child's Progress. Nothing hangs off the header.
-  it("the playing chip sits above Chike, and a picked child's avatar takes Chike's place", () => {
+  // owner, 2026-11-29: one row in the corner, left to right: the name tag, the child's avatar, Chike's tour button
+  it("the corner is one row: who's creating, the picked child's avatar, then Chike", () => {
     expect(body("renderTourRoot")).toContain("paintWhoSlots();");
-    expect(body("renderTourRoot")).toContain("root.innerHTML = cornerWhoHTML(kid);");
-    expect(body("renderTourRoot")).toContain("root.innerHTML = cornerWhoHTML(null)");
+    expect(body("renderTourRoot")).toContain(`root.innerHTML = '<div class="corner-row">' + cornerWhoHTML(kid) + chike + '</div>'`);
+    expect(html).toContain(".corner-row{ position:fixed; right:18px; bottom:8px; z-index:960; display:flex; align-items:center; gap:10px; }");
     const who = body("cornerWhoHTML");
     expect(who).toContain('class="tour-avatar tour-avatar--kid" data-act="who-open"');
     expect(who).toContain("avatarSVG(avatarFor(kid))");

@@ -1146,7 +1146,7 @@ body.qu-panel-open .nav__menu, body.qu-panel-open .nav__chev{ display:none; }
   .nav__links .nav__drawer-list{ display:contents; }
   .nav__links .nav__link[data-sec="create"], .nav__links .nav__link[data-sec="stories"], .nav__links .nav__link[data-sec="play"]{ display:none; }
   .nav__links .nav__drawer-list .nav__link:last-child{ border-bottom:var(--line); }
-  body:has(#nav-links.open) .tour-avatar{ visibility:hidden; }   /* Chike's corner button would cover the sheet's Sign in */
+  body:has(#nav-links.open) .corner-row{ visibility:hidden; }   /* Chike's corner would cover the sheet's Sign in */
   .nav__links .nav__link, .nav__links .nav__link.nav__only-sm{
     --tile:var(--cyan);
     grid-column:span 2; margin:0; min-height:96px; padding:12px 6px 10px;
@@ -2863,8 +2863,12 @@ body.has-bottom-nav .tour-bubble{ bottom:calc(8px + var(--bottom-nav-h, 0px) + 7
 .who-slot--corner{ position:fixed; right:18px; bottom:calc(8px + 72px + 10px); z-index:960; }
 .who-slot--corner .tour-tag{ box-shadow:var(--hard-xs); }
 body.has-bottom-nav .who-slot--corner{ bottom:calc(8px + var(--bottom-nav-h, 0px) + 72px + 10px); }
-/* the tour's welcome steps up over it when both show */
-body:has(.who-slot--corner .tour-tag) .tour-bubble{ bottom:calc(8px + 72px + 10px + 40px); }
+/* The corner is one row, right to left: Chike's tour button, the picked child's avatar, the name tag (owner,
+   2026-11-29). Each keeps its own look; the row places them. */
+.corner-row{ position:fixed; right:18px; bottom:8px; z-index:960; display:flex; align-items:center; gap:10px; }
+body.has-bottom-nav .corner-row{ bottom:calc(8px + var(--bottom-nav-h, 0px)); }
+.corner-row .tour-avatar, .corner-row .who-slot--corner{ position:static; flex:none; }
+@media (max-width:767px){ .corner-row{ right:12px; gap:8px; } }
 body:has(.tour-card) .who-slot--corner, body.qu-panel-open .who-slot--corner, body.cp-panel-open .who-slot--corner{ display:none; }
 /* a picked child's avatar in Chike's place */
 .tour-avatar--kid .kid-av{ width:100%; height:100%; border:0; border-radius:50%; }
@@ -11634,7 +11638,8 @@ function cornerKid(){
 }
 function cornerWhoHTML(kid){
   const tag = progressChipHTML();
-  /* the child's name sits above their avatar (owner, 2026-11-27); both open Who's creating */
+  /* the child's name sits to the left of their avatar, which sits to the left of Chike (owner, 2026-11-29); both open
+     Who's creating */
   if (kid) return (tag ? '<span class="who-slot--corner">' + tag + '</span>' : "")
     + '<button type="button" class="tour-avatar tour-avatar--kid" data-act="who-open" aria-label="' + E(kid.name) + ' is creating. Change who’s creating" title="' + E(kid.name) + ' is creating">'
     + '<span class="kid-av">' + avatarSVG(avatarFor(kid)) + '</span></button>';
@@ -11651,34 +11656,25 @@ function renderTourRoot(){
   const state = tourState();
   /* Chike's pop quiz bubble: its own element beside this corner (never drawn again here, so its fade plays once) */
   const quizOn = progressQuizBubble();
-  const kid = AppState.route.name === "admin" ? null : cornerKid();
-  if (AppState.route.name === "admin" || state.hidden){
-    /* with the tour put away for good, who's creating still shows in the corner on its own */
-    root.innerHTML = AppState.route.name === "admin" ? "" : cornerWhoHTML(kid);
-    teardownTourStep();
-    return;
-  }
-  if (kid && state.status !== "in_progress"){
-    /* a picked child's avatar in Chike's place (the tour's own steps still bring Chike back while they run) */
-    root.innerHTML = cornerWhoHTML(kid);
-    teardownTourStep();
-    return;
-  }
-
-  root.innerHTML = cornerWhoHTML(null)
-    + '<button type="button" class="tour-avatar" data-act="tour-open" aria-label="Open website tour">'
+  if (AppState.route.name === "admin"){ root.innerHTML = ""; teardownTourStep(); return; }
+  const kid = cornerKid();
+  /* One row in the corner, left to right: who's creating (the name tag), the picked child's avatar, then Chike's tour
+     button (owner, 2026-11-29: "move this to the left of the avatar. Place the Avatar to the left of Chike animated
+     tour button"). With the tour put away for good, Chike leaves and the rest stays. */
+  const chike = state.hidden ? "" : '<button type="button" class="tour-avatar" data-act="tour-open" aria-label="Open website tour">'
     /* Chike moves (the 40-frame animation he always had, now a small animated WebP); a device set to reduce motion
        gets the still picture */
     + '<picture><source media="(prefers-reduced-motion: reduce)" srcset="assets/characters/chike-avatar.webp">'
-    + '<img src="assets/characters/chike-avatar-moving.webp" width="140" height="140" decoding="async" alt="" role="presentation"></picture></button>'
+    + '<img src="assets/characters/chike-avatar-moving.webp" width="140" height="140" decoding="async" alt="" role="presentation"></picture></button>';
+  root.innerHTML = '<div class="corner-row">' + cornerWhoHTML(kid) + chike + '</div>'
     /* the tour's welcome waits while Chike offers his quiz in the same spot. Only for a new visitor who has never done
        the tour (owner, 2026-11-27: "only show this for new visitor who has never done the tour"); once they have opened
        it, or clicked past the welcome, it never comes back, not even on hover */
-    + (!quizOn && state.status === "not_started" && !state.seen
+    + (!state.hidden && !quizOn && state.status === "not_started" && !state.seen
         ? '<div class="tour-bubble" role="status">Welcome! I would love to give you a tour of our new site.</div>'
         : "");
 
-  if (state.status === "in_progress"){
+  if (!state.hidden && state.status === "in_progress"){
     const stop = TOUR_STOPS[state.stepIndex];
     if (stop && tourStopMatchesRoute(stop)) mountTourStep(stop, state.stepIndex);
     else teardownTourStep();
