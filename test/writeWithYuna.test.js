@@ -413,6 +413,15 @@ describe("the look and the voice", () => {
     expect(game).toContain('"Playing at " + gradeName(G.grade)');
     expect(W.GRADES.map(g => g.label + " " + g.sub)).toEqual(["K Aa to Zz", "1st Name and words", "2nd Words", "3rd Cursive", "4th Cursive", "5th Cursive"]);
   });
+  it("shows no grade buttons once a child is picked (owner, 2026-12-01)", () => {
+    expect(game).toContain("const CHILD_PICKED = CCS_CHILD_GRADE !== null;");
+    const i = game.indexOf("function paintGrades(){");
+    const body = game.slice(i, game.indexOf("\n}", i));
+    expect(body).toContain('$("grades").hidden = CHILD_PICKED;');
+    expect(body).toContain('$("who").hidden = CHILD_PICKED;');
+    expect(game).toContain("const startHello = () => CHILD_PICKED ? \"Let's practice writing!\" : FIXED.hello;");
+    expect(game).not.toMatch(/textContent = FIXED\.hello/);
+  });
   it("turns the page to a clean one after each item, with the books' page-turn sound (owner, 2026-11-22)", () => {
     expect(existsSync(new URL("../assets/books/page-turn.mp3", import.meta.url))).toBe(true);
     expect(game).toContain('const a = new Audio("/assets/books/page-turn.mp3");');
