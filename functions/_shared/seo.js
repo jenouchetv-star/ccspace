@@ -11,8 +11,9 @@ export const SEO_PAGES = {
   "/": { h1: "Fun learning for kids", title: "Chike's Creative Space | Fun Learning Games, Books and Activities for Kids", desc: "Fun education for kids ages 5 to 11: free learning games, children's picture books, hands-on activities, videos and STEAMM lessons (STEM plus art and music)." },
   "/create": { h1: "Kids activities", title: "Kids Activities: Art, Crafts and STEAMM Projects | Chike's Creative Space", desc: "Hands-on activities for kids ages 5 to 11: art and craft projects, science and building ideas, and computer lessons, sorted by age, time and materials." },
   "/create/browse": { h1: "Art and craft activities for kids", title: "Art and Craft Activities for Kids | Chike's Creative Space", desc: "Step-by-step art and craft activities for kids, with the materials, ages and times for each, so a grown-up and a child can make something real together." },
-  "/create/tech": { h1: "Digital activities for kids", title: "Digital Activities and AI Lessons for Kids | Chike's Creative Space", desc: "Computer and tablet lessons for kids: writing, AI and hands-free activities that turn screen time into making time." },
+  "/create/tech": { h1: "Digital activities for kids", title: "Digital Activities for Kids | Chike's Creative Space", desc: "Computer and tablet activities for kids: writing, drawing, music and hands-free activities that turn screen time into making time." },
   "/create/studio": { h1: "Creative Space Studio", title: "Drawing and Music Apps for Kids | Chike's Creative Space", desc: "Creative Space Studio: kid-friendly apps for drawing and making music, right in the browser." },
+  "/lessons": { h1: "Lessons for kids", title: "Free Lessons for Kids: Math, Science, Reading and More | Chike's Creative Space", desc: "Short, hands-on lessons for kids in kindergarten to 5th grade: telling time, counting, science, art, reading and writing, plus AI lessons." },
   "/play": { h1: "Learning games for kids", title: "Free Online Learning Games for Kids | Chike's Creative Space", desc: "Educational games for kids: math, spelling, word search, memory, music and logic games to play in the browser on a computer, tablet or phone." },
   "/play/online": { h1: "Learning games for kids", title: "Free Online Learning Games for Kids | Chike's Creative Space", desc: "Educational games for kids: math, spelling, word search, memory, music and logic games to play in the browser on a computer, tablet or phone." },
   "/play/offline": { h1: "Offline games for kids", title: "Offline Games for Kids: Screen-Free Learning Fun | Chike's Creative Space", desc: "Unplugged games for kids to play at home or in class, with simple supplies and easy rules that build thinking skills." },
@@ -40,7 +41,7 @@ export const ITEM_LABELS = { games: "Learning Game for Kids", activities: "Kids 
 
 /* the sections a crawler can follow from any page */
 export const SECTION_LINKS = [
-  ["/play/online", "Learning games for kids"], ["/stories", "Children's books"], ["/create", "Kids activities"],
+  ["/play/online", "Learning games for kids"], ["/stories", "Children's books"], ["/create", "Kids activities"], ["/lessons", "Lessons for kids"],
   ["/watch", "Videos for kids"], ["/characters", "Meet Chike and friends"], ["/about/steamm", "STEAMM education"],
   ["/grown-ups", "For parents and teachers"]
 ];

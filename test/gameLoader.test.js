@@ -31,6 +31,7 @@ const GAMES = {
   "supabase/private-games/remote-lunar-salvage.html": "Remote Lunar Mission",   /* was Remote Lunar Salvage (owner renamed it, 2026-11-18) */
   "supabase/private-games/solar-system-sandbox.html": "Solar System Sandbox",
   "games/write-with-yuna.html": "Write with Yuna",
+  "games/tell-time.html": "Tell Time with Chike",
   "games/drop-2048.html": "Drop 2048"
 };
 const read = (p) => readFileSync(new URL("../" + p, import.meta.url), "utf8");

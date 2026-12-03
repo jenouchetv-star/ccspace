@@ -1,0 +1,1465 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Tell Time with Chike</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;600;700;800&display=swap" rel="stylesheet">
+<style id="ccsLoadCss">
+  /* the Chike's Creative Space loading screen (draft: docs/mockups/game-loader-draft.html) */
+  #ccsLoad{position:fixed;inset:0;z-index:2147483000;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:22px;padding:24px;box-sizing:border-box;margin:0;
+    background:radial-gradient(ellipse at 50% 42%,#1f3f86 0,#0f1d45 52%,#081028 100%);font-family:system-ui,-apple-system,"Segoe UI",sans-serif;
+    transition:opacity .45s cubic-bezier(.2,.7,.2,1),visibility 0s linear .45s}
+  #ccsLoad.gone{opacity:0;visibility:hidden;pointer-events:none}
+  #ccsLoad .ccsl-lg{display:block;width:min(320px,70vw);height:auto;opacity:0;transform:translateY(10px) scale(.96);animation:ccsLoadIn .7s cubic-bezier(.2,.7,.2,1) .05s forwards;filter:drop-shadow(0 8px 18px rgba(0,0,0,.45))}
+  #ccsLoad .ccsl-bar{width:min(240px,56vw);height:10px;border-radius:999px;background:rgba(255,255,255,.14);overflow:hidden;box-shadow:inset 0 0 0 2px rgba(0,0,0,.25)}
+  #ccsLoad .ccsl-bar i{display:block;height:100%;width:0;border-radius:999px;background:#ffd23f;animation:ccsLoadFill 2.4s cubic-bezier(.2,.7,.2,1) .2s forwards}
+  #ccsLoad.ready .ccsl-bar i{animation:none;width:100%;transition:width .3s cubic-bezier(.2,.7,.2,1)}
+  #ccsLoad .ccsl-gn{font-weight:800;font-size:16px;letter-spacing:.02em;line-height:1.3;color:#fff;text-align:center;opacity:0;animation:ccsLoadIn .6s cubic-bezier(.2,.7,.2,1) .25s forwards}
+  #ccsLoad .ccsl-gn small{display:block;font-weight:600;font-size:12px;letter-spacing:.12em;text-transform:uppercase;color:#9fb6e8;margin-bottom:4px}
+  @keyframes ccsLoadIn{to{opacity:1;transform:none}}
+  @keyframes ccsLoadFill{0%{width:0}100%{width:86%}}
+  @media (prefers-reduced-motion: reduce){ #ccsLoad .ccsl-lg,#ccsLoad .ccsl-gn{animation:none;opacity:1;transform:none} #ccsLoad .ccsl-bar i{animation:none;width:60%} #ccsLoad{transition:none} }
+</style>
+<!--
+  Tell Time with Chike: a Lessons lesson (owner, 2026-12-03: "Create an interactive lesson on Time using an interactive
+  clock to an interactive calendar"; PRD "Telling Time" v1.2; owner-approved draft docs/mockups/lessons/lessons-and-time-draft.html,
+  "switch lessons on and build it").
+
+  "Chike's Day": a trail of stops for the picked grade, from clocks to calendars. Every stop is something to move or
+  tap, never a screen to watch: set the hands, read a clock, count by fives, jump along a number line, build a schedule,
+  tap days on a calendar. Each stop runs the PRD's five beats: a spark (the stop opens on something to touch), a try,
+  5 challenge rounds that step up after two right in a row and down (with a hint) after two wrong, "How did you know?",
+  then a sticker. Nothing is timed and no points are taken away.
+
+  The clock (PRD section 7): the hour hand moves with the minute hand (at 2:50 it sits almost on the 3); the hands are
+  told apart by shape and an H or M (hidden from 4th grade); the minute ring shows from 2nd grade and one-minute ticks from
+  3rd; a.m. and p.m. from 2nd; drag the long hand, use the buttons, or the keyboard (arrows 5 minutes, Shift 1 minute,
+  Page Up and Page Down an hour). The sky behind it follows the time. Reduced motion jumps the hands.
+
+  The grade comes from window.CCS_GRADE (a sealed frame) or ?grade=; a picked child gets no grade buttons (owner,
+  2026-12-01). Inside the site each finished round posts { ccsAnswer: { game: "lesson-tell-time", qid, subject: "math",
+  level, correct (right on the first try), question, answer, why, given, tries, hints, skill } } for the progress
+  report; opened alone nothing is posted. Stickers are kept on this device (the site's ccsSave in a sealed frame).
+
+  Voice: Chike's lines are pre-recorded (Kokoro, Heart, scripts/tell-time-lines.mjs + scripts/record-lines.mjs) in
+  /assets/games/tell-time/voice/<hash>.mp3, at 80% of the Game sounds level; a line with no clip is silent. No sound
+  effects are made in code (owner, 2026-11-30).
+-->
+<style>
+  :root{ --ink:#1E2226; --ink-soft:#3E464C; --mute:#616A70; --paper:#FAF4E6; --paper-2:#E6F0F2; --card:#FFFBF3; --blue:#1273B0; --sun:#F2C230; --berry:#BC3229;
+    --leaf:#2F6B2C; --leaf-soft:#DDF2D5; --hint:#FFF0C7; --ease:cubic-bezier(.2,.7,.2,1); }
+  *{ box-sizing:border-box; }
+  [hidden]{ display:none !important; }
+  html,body{ margin:0; min-height:100%; }
+  body{ background:var(--paper); color:var(--ink); font:16px/1.5 "Plus Jakarta Sans", system-ui, sans-serif; display:flex; flex-direction:column; min-height:100dvh; }
+  button{ font-family:inherit; color:inherit; }
+  button:focus-visible, [tabindex]:focus-visible{ outline:3px solid var(--blue); outline-offset:3px; }
+  .sr{ position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0 0 0 0); white-space:nowrap; }
+  .top{ display:flex; align-items:center; gap:10px; padding:10px 16px; flex:none; border-bottom:3px solid var(--ink); background:#fff; }
+  .top .ttl{ font-weight:800; font-size:17px; white-space:nowrap; }
+  .top .sp{ flex:1; }
+  .chip{ border:2px solid var(--ink); border-radius:999px; background:var(--paper); padding:4px 12px; font-weight:800; font-size:13px; cursor:pointer; white-space:nowrap; }
+  .chip:hover{ background:var(--sun); }
+  .count{ display:flex; align-items:center; gap:6px; font-weight:800; font-size:14px; white-space:nowrap; }
+  .count svg{ width:18px; height:18px; }
+  #soundSlot{ display:flex; align-items:center; }
+  .btn{ display:inline-flex; align-items:center; justify-content:center; gap:8px; min-height:52px; padding:0 22px; border:3px solid var(--ink); border-radius:999px; background:#fff; font-weight:800; font-size:16px; box-shadow:3px 3px 0 var(--ink); cursor:pointer;
+    transition:transform .15s var(--ease), box-shadow .15s var(--ease); }
+  .btn:active{ transform:translate(2px,2px); box-shadow:1px 1px 0 var(--ink); }
+  .btn svg{ width:20px; height:20px; }
+  .btn--blue{ background:var(--blue); color:#fff; }
+  .btn--quiet{ border-width:2px; box-shadow:none; min-height:40px; font-size:14px; padding:0 14px; background:transparent; }
+  .row{ display:flex; gap:12px; flex-wrap:wrap; align-items:center; }
+  .friend{ display:flex; gap:12px; align-items:center; }
+  .friend img{ width:78px; height:78px; object-fit:contain; flex:none; }
+  .bubble{ border:3px solid var(--ink); border-radius:18px; background:#fff; padding:10px 16px; font-weight:700; font-size:18px; line-height:1.35; }
+  .listen{ display:inline-flex; align-items:center; gap:6px; border:2px solid var(--ink); background:var(--paper); border-radius:999px; padding:6px 14px; font-weight:800; font-size:14px; cursor:pointer; min-height:40px; }
+  .listen svg{ width:16px; height:16px; }
+
+  /* 1. the trail: Chike's Day, morning to night, then the calendar */
+  .trail{ flex:1; padding:22px 24px 34px; background:linear-gradient(180deg,#FFE8B8 0%,#CFE7F7 50%,#2A3A66 100%); }
+  .trail .in{ max-width:1100px; margin:0 auto; }
+  .trail h1{ font-size:clamp(28px,4vw,40px); line-height:1.1; margin:16px 0 4px; }
+  .trail .sub{ margin:0 0 18px; font-weight:600; color:var(--ink-soft); }
+  .grades{ display:grid; grid-template-columns:repeat(6,minmax(0,1fr)); gap:8px; margin:0 0 8px; max-width:760px; }
+  .grades button{ height:62px; border-radius:14px; border:3px solid var(--ink); background:#fff; font-weight:800; font-size:17px; display:flex; flex-direction:column; align-items:center; justify-content:center; line-height:1.05; cursor:pointer; }
+  .grades button small{ font-size:11px; font-weight:700; color:var(--mute); margin-top:4px; }
+  .grades button[aria-pressed="true"]{ background:var(--sun); }
+  .who{ font-size:14px; font-weight:600; color:var(--ink-soft); margin:4px 0 18px; }
+  .stops{ list-style:none; margin:10px 0 0; padding:0; display:grid; grid-template-columns:repeat(6,minmax(0,1fr)); gap:14px; position:relative; }
+  .stops::before{ content:""; position:absolute; left:7%; right:7%; top:54px; border-top:4px dashed rgba(30,34,38,.35); }
+  .stops.n5{ grid-template-columns:repeat(5,minmax(0,1fr)); }
+  .stop{ position:relative; display:flex; flex-direction:column; align-items:center; gap:8px; text-align:center; background:none; border:0; padding:0; cursor:pointer; }
+  .stop__dot{ width:108px; height:108px; border-radius:50%; border:3px solid var(--ink); background:#fff; display:grid; place-items:center; box-shadow:4px 4px 0 var(--ink); position:relative;
+    transition:transform .15s var(--ease), box-shadow .15s var(--ease); }
+  .stop:active .stop__dot{ transform:translate(3px,3px); box-shadow:1px 1px 0 var(--ink); }
+  .stop__dot svg{ width:42px; height:42px; }
+  .stop.done .stop__dot{ background:var(--sun); }
+  .stop.next .stop__dot{ outline:4px solid var(--blue); outline-offset:4px; }
+  .stop b{ font-size:15px; line-height:1.2; }
+  .stop small{ font-size:12px; font-weight:700; color:var(--ink-soft); background:rgba(255,255,255,.8); padding:2px 8px; border-radius:999px; }
+  .stop.cal b{ color:#fff; }
+  .stop.cal small{ color:#fff; background:rgba(30,34,38,.55); }
+  .sticker{ position:absolute; right:-6px; top:-6px; width:34px; height:34px; border-radius:50%; background:var(--leaf); border:2px solid var(--ink); display:grid; place-items:center; color:#fff; }
+  .sticker svg{ width:18px; height:18px; }
+  .trail .row{ margin-top:26px; }
+
+  /* 2. a stop: the thing to move on the left, Chike and the question on the right */
+  .stage{ flex:1; display:grid; grid-template-columns:minmax(0,1.2fr) minmax(320px,1fr); min-height:0; }
+  .scene{ position:relative; border-right:3px solid var(--ink); display:flex; align-items:center; justify-content:center; padding:24px 18px; min-height:480px; transition:background .26s var(--ease); background:var(--paper-2); overflow:hidden; }
+  .scene__label{ position:absolute; left:16px; top:14px; background:rgba(255,255,255,.88); border:2px solid var(--ink); border-radius:999px; padding:3px 12px; font-weight:800; font-size:14px; }
+  .sunmoon{ position:absolute; width:52px; height:52px; border-radius:50%; border:3px solid var(--ink); transition:left .26s var(--ease), top .26s var(--ease), background .26s; pointer-events:none; }
+  .area{ position:relative; width:100%; display:flex; flex-direction:column; align-items:center; gap:14px; }
+  .side{ padding:20px; display:flex; flex-direction:column; gap:14px; background:var(--card); overflow:auto; }
+  .beats{ display:flex; gap:6px; }
+  .beats span{ flex:1; height:8px; border-radius:99px; background:#E3DDCF; }
+  .beats span.on{ background:var(--blue); }
+  .beatname{ font-size:13px; font-weight:800; color:var(--mute); }
+  .goal{ border:3px solid var(--ink); border-radius:16px; padding:10px 14px; background:#fff; }
+  .goal small{ display:block; font-weight:800; color:var(--mute); font-size:12px; text-transform:uppercase; letter-spacing:.06em; }
+  .goal b{ font-size:22px; }
+  .fb{ min-height:48px; font-weight:700; padding:10px 14px; border-radius:14px; background:var(--paper-2); }
+  .fb.good{ background:var(--leaf-soft); }
+  .fb.hint{ background:var(--hint); }
+  .choices{ display:flex; gap:10px; flex-wrap:wrap; }
+  .choice{ min-height:58px; min-width:58px; border:3px solid var(--ink); border-radius:16px; background:#fff; padding:8px 16px; font-weight:800; font-size:18px; cursor:pointer; box-shadow:3px 3px 0 var(--ink); display:inline-flex; align-items:center; justify-content:center; gap:8px;
+    transition:transform .15s var(--ease), box-shadow .15s var(--ease); }
+  .choice:active{ transform:translate(2px,2px); box-shadow:1px 1px 0 var(--ink); }
+  .choice.right{ background:var(--leaf-soft); }
+  .choice.wrong{ background:#F3E3E1; }
+  .choice.show{ outline:4px solid var(--leaf); outline-offset:2px; }
+  .choice svg.mini{ width:74px; height:74px; }
+  .choice.sky-morning{ background:#FFE3A8; } .choice.sky-afternoon{ background:#BFE3F5; } .choice.sky-night{ background:#2A3A66; color:#fff; }
+  .choice[aria-disabled="true"]{ cursor:default; }
+
+  /* the clock */
+  .clock{ width:min(340px,78vw); height:min(340px,78vw); touch-action:none; display:block; }
+  .clock.live{ cursor:grab; }
+  .clock.live:active{ cursor:grabbing; }
+  .clock .hand{ transition:transform .26s var(--ease); transform-origin:100px 100px; }
+  .clock.drag .hand, .reduce .clock .hand{ transition:none; }
+  .clock .num.tap{ cursor:pointer; }
+  .digital{ font-weight:800; font-size:30px; font-variant-numeric:tabular-nums; background:#1E2226; color:#9EE8A3; border-radius:12px; padding:2px 18px; letter-spacing:.04em; border:3px solid var(--ink); min-width:150px; text-align:center; }
+  .steppers{ display:flex; gap:8px; flex-wrap:wrap; justify-content:center; }
+  .step{ min-width:66px; height:56px; border:3px solid var(--ink); border-radius:14px; background:#fff; font-weight:800; font-size:15px; cursor:pointer; box-shadow:3px 3px 0 var(--ink); padding:0 10px; }
+  .step:active{ transform:translate(2px,2px); box-shadow:1px 1px 0 var(--ink); }
+  .gears{ display:flex; gap:10px; align-items:center; font-size:13px; font-weight:700; color:var(--ink-soft); }
+  .gears svg{ width:64px; height:64px; }
+
+  /* the calendar */
+  .cal{ width:min(560px,100%); background:#fff; border:3px solid var(--ink); border-radius:18px; padding:14px; }
+  .calhead{ display:flex; align-items:center; justify-content:space-between; gap:10px; margin-bottom:10px; }
+  .calhead h2{ margin:0; font-size:26px; text-align:center; }
+  .calhead .season{ display:block; font-size:13px; font-weight:800; color:var(--mute); text-align:center; }
+  .calhead button{ width:52px; height:52px; border:3px solid var(--ink); border-radius:14px; background:#fff; cursor:pointer; box-shadow:3px 3px 0 var(--ink); font-size:24px; font-weight:800; }
+  .calhead button[disabled]{ visibility:hidden; }
+  .grid7{ display:grid; grid-template-columns:repeat(7,minmax(0,1fr)); gap:6px; }
+  .dow{ text-align:center; font-weight:800; font-size:13px; color:var(--mute); padding:2px 0; }
+  .day{ min-height:54px; aspect-ratio:1/1; border:2px solid var(--ink); border-radius:12px; background:#fff; font-weight:800; font-size:18px; display:flex; flex-direction:column; align-items:center; justify-content:center; cursor:pointer; position:relative; padding:0; }
+  .day.blank{ border:none; background:transparent; cursor:default; }
+  .day.today{ background:var(--sun); }
+  .day.mark::after{ content:""; position:absolute; bottom:6px; width:9px; height:9px; border-radius:50%; background:var(--berry); }
+  .day.hop{ background:#CFE7F7; }
+  .day.picked{ outline:4px solid var(--blue); outline-offset:1px; }
+  .day.right{ background:var(--leaf-soft); }
+  .day small{ font-size:9px; font-weight:800; line-height:1; }
+
+  /* the number line and the schedule */
+  .nl{ width:min(620px,100%); background:#fff; border:3px solid var(--ink); border-radius:18px; padding:14px; }
+  .nl svg{ width:100%; height:auto; display:block; }
+  .nlbtns{ display:flex; gap:10px; flex-wrap:wrap; justify-content:center; margin-top:10px; }
+  .plan{ width:min(640px,100%); display:flex; flex-direction:column; gap:12px; }
+  .blocks{ display:flex; gap:10px; flex-wrap:wrap; justify-content:center; }
+  .block{ border:3px solid var(--ink); border-radius:14px; background:#fff; padding:8px 14px; font-weight:800; cursor:pointer; box-shadow:3px 3px 0 var(--ink); min-height:56px; text-align:left; }
+  .block small{ display:block; font-size:12px; color:var(--mute); }
+  .block[aria-disabled="true"]{ opacity:.35; cursor:default; box-shadow:none; }
+  .line{ background:#fff; border:3px solid var(--ink); border-radius:16px; padding:12px; display:flex; flex-direction:column; gap:6px; min-height:80px; }
+  .slot{ display:flex; justify-content:space-between; gap:10px; border:2px solid var(--ink); border-radius:12px; padding:6px 12px; font-weight:800; background:#CFE7F7; }
+  .slot span{ font-variant-numeric:tabular-nums; }
+  .slot.empty{ border-style:dashed; background:transparent; color:var(--mute); }
+
+  /* cards to put in order */
+  .cards{ display:flex; gap:12px; flex-wrap:wrap; justify-content:center; }
+  .card{ width:150px; min-height:120px; border:3px solid var(--ink); border-radius:16px; background:#fff; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:8px; padding:10px; font-weight:800; cursor:pointer; box-shadow:3px 3px 0 var(--ink); position:relative; }
+  .card svg{ width:44px; height:44px; }
+  .card .n{ position:absolute; top:-12px; left:-12px; width:34px; height:34px; border-radius:50%; background:var(--blue); color:#fff; border:2px solid var(--ink); display:grid; place-items:center; font-size:16px; }
+  .card[aria-disabled="true"]{ cursor:default; background:var(--leaf-soft); }
+  .bigicon{ width:120px; height:120px; border-radius:50%; background:#fff; border:3px solid var(--ink); display:grid; place-items:center; }
+  .bigicon svg{ width:62px; height:62px; }
+  .bigword{ font-size:28px; font-weight:800; text-align:center; }
+
+  /* 3. how did you know, 4. the sticker */
+  .panel{ flex:1; padding:26px 24px 34px; }
+  .panel .in{ max-width:960px; margin:0 auto; }
+  .reasons{ display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:16px; margin-top:18px; }
+  .reason{ border:3px solid var(--ink); border-radius:20px; background:#fff; padding:18px; display:flex; flex-direction:column; gap:10px; align-items:center; text-align:center; box-shadow:4px 4px 0 var(--ink); font-weight:800; font-size:17px; cursor:pointer; }
+  .reason svg{ width:64px; height:64px; }
+  .reason.pick{ background:var(--leaf-soft); }
+  .bigsticker{ width:150px; height:150px; border-radius:50%; background:var(--sun); border:3px solid var(--ink); display:grid; place-items:center; margin:16px 0; }
+  .bigsticker svg{ width:78px; height:78px; }
+  .learned{ font-size:26px; line-height:1.2; margin:0 0 6px; }
+
+  @media (max-width:900px){
+    .stage{ grid-template-columns:1fr; }
+    .scene{ border-right:0; border-bottom:3px solid var(--ink); min-height:0; padding:44px 10px 16px; }
+    .stops, .stops.n5{ grid-template-columns:repeat(3,minmax(0,1fr)); }
+    .stops::before{ display:none; }
+    .grades{ grid-template-columns:repeat(3,minmax(0,1fr)); }
+    .reasons{ grid-template-columns:1fr; }
+    .friend img{ width:58px; height:58px; }
+    .bubble{ font-size:16px; }
+    .stop__dot{ width:88px; height:88px; }
+  }
+  @media (prefers-reduced-motion: reduce){ .btn, .stop__dot, .choice, .scene, .sunmoon, .clock .hand{ transition:none !important; } }
+</style>
+<style id="ccs-blue-play">/* Play buttons are always blue (owner, 2026-11-30: "make the play buttons Blue always") */
+#bPlayNext,#bAgain{background:#1273B0 !important;color:#FFF6EE !important}#bPlayNext:hover,#bAgain:hover{background:#0F659C !important}
+</style>
+</head>
+<body>
+<div id="ccsLoad" role="status" aria-live="polite" data-name="Tell Time with Chike"><img class="ccsl-lg" src="/assets/brand/logo.webp" alt="Chike's Creative Space"><div class="ccsl-bar"><i></i></div><div class="ccsl-gn"><small>Loading</small><b></b></div></div>
+<script id="ccsLoadJs">(function(){ var el = document.getElementById("ccsLoad"); if (!el) return; var t0 = Date.now(), gone = false, hold = 1000, snd = null; var b = el.querySelector(".ccsl-gn b"); if (b) b.textContent = el.getAttribute("data-name") || "";
+  /* the logo sound (owner's pick 1A, 2026-11-17): played a bit faster; quiet when sound is off on the site or the browser blocks it */
+  var on = true; try { on = localStorage.getItem("ccs-sound") !== "off"; } catch (e) { /* a sealed frame can't read the site's setting */ }
+  if (on){ try { snd = new Audio("/assets/games/loader/logo-intro.mp3"); snd.volume = 0.7; snd.playbackRate = 1.5; var p = snd.play(); if (p && p.then) p.then(function(){ hold = 1600; }, function(){ snd = null; }); } catch (e) { snd = null; } }
+  function fade(){ var a = snd; if (!a) return; var t = setInterval(function(){ a.volume = Math.max(0, a.volume - 0.07); if (a.volume <= 0){ clearInterval(t); a.pause(); } }, 90); }
+  function hide(){ if (gone) return; gone = true; el.className = "ready"; setTimeout(function(){ el.className = "ready gone"; fade(); setTimeout(function(){ if (el.parentNode) el.parentNode.removeChild(el); }, 500); }, 320); }
+  function done(){ setTimeout(function(){ setTimeout(hide, Math.max(0, hold - (Date.now() - t0))); }, 60); }
+  if (document.readyState === "complete") done(); else window.addEventListener("load", done);
+  setTimeout(function(){ hide(); }, 9000); })();</script>
+
+<header class="top">
+  <span class="ttl">Tell Time with Chike</span>
+  <button class="chip" id="gradeChip" type="button" hidden></button>
+  <span class="sp"></span>
+  <span class="count" id="stickerCount"></span>
+  <span id="soundSlot"></span>
+</header>
+
+<!-- 1. the trail -->
+<section class="trail" id="sTrail"><div class="in">
+  <div class="friend"><img src="/assets/characters/poses/web/chike-wave.webp" alt=""><div class="bubble" id="trailSay"></div></div>
+  <button class="listen" id="trailListen" type="button" style="margin-top:10px"></button>
+  <h1>Chike's Day</h1>
+  <p class="sub" id="trailSub">Morning to bedtime, then the whole week. Finished stops get a sticker.</p>
+  <div class="grades" id="grades" role="group" aria-label="Grade"></div>
+  <p class="who" id="who"></p>
+  <ol class="stops" id="stops"></ol>
+  <div class="row">
+    <button class="btn btn--blue" id="bPlayNext" type="button"></button>
+    <button class="btn" id="bClockLab" type="button"></button>
+    <button class="btn" id="bCalLab" type="button"></button>
+  </div>
+</div></section>
+
+<!-- 2. a stop -->
+<main class="stage" id="sStop" hidden>
+  <div class="scene" id="scene">
+    <span class="scene__label" id="sceneLabel" hidden></span>
+    <div class="sunmoon" id="sunmoon" hidden></div>
+    <div class="area" id="area"></div>
+  </div>
+  <div class="side">
+    <div class="row" style="justify-content:space-between"><button class="btn btn--quiet" id="bBack" type="button"></button><span class="beatname" id="beatName"></span></div>
+    <div class="beats" id="beats" aria-hidden="true"><span></span><span></span><span></span><span></span><span></span></div>
+    <div class="friend"><img id="friendImg" alt=""><div class="bubble" id="say" aria-live="polite"></div></div>
+    <button class="listen" id="bListen" type="button" style="align-self:flex-start"></button>
+    <div class="goal" id="goal" hidden><small id="goalSmall"></small><b id="goalBig"></b></div>
+    <div class="choices" id="choices"></div>
+    <div class="fb" id="fb" aria-live="polite" hidden></div>
+    <div class="row">
+      <button class="btn btn--blue" id="bCheck" type="button" hidden></button>
+      <button class="btn btn--blue" id="bNext" type="button" hidden></button>
+    </div>
+  </div>
+</main>
+
+<!-- 3. how did you know -->
+<section class="panel" id="sExplain" hidden><div class="in">
+  <div class="friend"><img id="explainImg" alt=""><div class="bubble" id="explainSay"></div></div>
+  <div class="reasons" id="reasons"></div>
+</div></section>
+
+<!-- 4. the sticker -->
+<section class="panel" id="sDone" hidden><div class="in">
+  <div class="friend"><img src="/assets/characters/poses/web/chike-cheer.webp" alt=""><div class="bubble" id="doneSay"></div></div>
+  <div class="bigsticker" id="doneSticker"></div>
+  <h2 class="learned" id="learned" tabindex="-1"></h2>
+  <div class="row" style="margin-top:18px">
+    <button class="btn btn--blue" id="bAgain" type="button"></button>
+    <button class="btn" id="bTrail" type="button"></button>
+  </div>
+</div></section>
+
+<script src="/games/game-sound.js"></script>
+<script>
+"use strict";
+/* BEGIN pure */
+/* ---------- the clock (PRD section 7): angles in degrees, 0 = 12 o'clock, clockwise; h 0-23, m 0-59 ---------- */
+function minuteAngle(t){ return t.m * 6; }
+function hourAngle(t){ return (t.h % 12) * 30 + t.m * 0.5; }
+/** Dragging the long hand: the pointer's angle to minutes on the snap, carrying the hour when it crosses the 12. */
+function setMinuteFromAngle(prev, angle, snap){
+  const raw = Math.round((((angle % 360) + 360) % 360) / 6 / snap) * snap % 60;
+  const fwd = prev.m > 45 && raw < 15, back = prev.m < 15 && raw > 45;
+  return { h: (prev.h + (fwd ? 1 : back ? -1 : 0) + 24) % 24, m: raw };
+}
+/** Dragging the short hand alone (kindergarten): the nearest hour, keeping morning or afternoon. */
+function setHourFromAngle(prev, angle){
+  const h12 = Math.round((((angle % 360) + 360) % 360) / 30) % 12;
+  return { h: (prev.h >= 12 ? 12 : 0) + h12, m: 0 };
+}
+function addMinutes(t, n){ const all = ((t.h * 60 + t.m + n) % 1440 + 1440) % 1440; return { h: Math.floor(all / 60), m: all % 60 }; }
+function T(s){ const m = /^(\d{1,2}):(\d{2})$/.exec(String(s)); return { h: Number(m[1]), m: Number(m[2]) }; }
+function sameTime(a, b, ampm){ return a.m === b.m && (ampm ? a.h === b.h : a.h % 12 === b.h % 12); }
+function h12(h){ return h % 12 === 0 ? 12 : h % 12; }
+function fmt(t, ampm){ return h12(t.h) + ":" + String(t.m).padStart(2, "0") + (ampm ? (t.h < 12 ? " a.m." : " p.m.") : ""); }
+const ONES = ["", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve", "thirteen", "fourteen", "fifteen", "sixteen", "seventeen", "eighteen", "nineteen"];
+const TENS = ["", "", "twenty", "thirty", "forty", "fifty"];
+function numWord(n){ return n < 20 ? ONES[n] : TENS[Math.floor(n / 10)] + (n % 10 ? "-" + ONES[n % 10] : ""); }
+/** A time as it is said: "seven o'clock", "half past seven", "seven fifteen", "seven oh five". */
+function timeWords(t){
+  const h = numWord(h12(t.h));
+  if (t.m === 0) return h + " o'clock";
+  if (t.m === 30) return "half past " + h;
+  return h + " " + (t.m < 10 ? "oh " + ONES[t.m] : numWord(t.m));
+}
+function minutesWords(n){
+  const h = Math.floor(n / 60), m = n % 60;
+  return (h ? h + (h === 1 ? " hour" : " hours") : "") + (h && m ? " and " : "") + (m || !h ? m + (m === 1 ? " minute" : " minutes") : "");
+}
+function sky(t){
+  const x = t.h + t.m / 60;
+  if (x < 5 || x >= 20) return { name: "Night", color: "#2A3A66", night: true };
+  if (x < 7) return { name: "Morning", color: "#FFD9A0" };
+  if (x < 12) return { name: "Morning", color: "#FFE8B8" };
+  if (x < 17) return { name: "Afternoon", color: "#CFE7F7" };
+  return { name: "Evening", color: "#FFC9A0" };
+}
+
+/* ---------- the calendar ---------- */
+const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+const DAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+const SEASONS = ["Winter", "Winter", "Spring", "Spring", "Spring", "Summer", "Summer", "Summer", "Fall", "Fall", "Fall", "Winter"];
+function daysIn(y, m){ return new Date(Date.UTC(y, m + 1, 0)).getUTCDate(); }
+function firstDow(y, m){ return new Date(Date.UTC(y, m, 1)).getUTCDay(); }
+function dowOf(y, m, d){ return new Date(Date.UTC(y, m, d)).getUTCDay(); }
+/** Days from one date to another (the second later). */
+function daysBetween(a, b){ return Math.round((Date.UTC(b.y, b.m, b.d) - Date.UTC(a.y, a.m, a.d)) / 86400000); }
+function dateWords(y, m, d){ return DAYS[dowOf(y, m, d)] + ", " + MONTHS[m] + " " + d; }
+function weekdaysIn(y, m){ let n = 0; for (let d = 1; d <= daysIn(y, m); d++){ const w = dowOf(y, m, d); if (w > 0 && w < 6) n++; } return n; }
+
+/* ---------- grades ---------- */
+const GRADES = [
+  { id: 0, label: "K", sub: "Morning and night", name: "Kindergarten" },
+  { id: 1, label: "1st", sub: "Hour and half hour", name: "1st grade" },
+  { id: 2, label: "2nd", sub: "Five minutes", name: "2nd grade" },
+  { id: 3, label: "3rd", sub: "To the minute", name: "3rd grade" },
+  { id: 4, label: "4th", sub: "Elapsed time", name: "4th grade" },
+  { id: 5, label: "5th", sub: "Plan the time", name: "5th grade" }
+];
+function gradeFrom(g){ return g >= 5 ? 5 : g <= 0 ? 0 : g; }
+function levelOf(g){ return g <= 1 ? "k1" : g <= 3 ? "g23" : "g45"; }
+/** How the clock looks for a grade (PRD 7): H and M labels to 3rd, the minute ring from 2nd, one-minute ticks from 3rd, a.m./p.m. from 2nd. */
+function clockLook(g){ return { labels: g <= 3, ring: g >= 2, ticks: g >= 3, ampm: g >= 2, snap: g <= 1 ? 30 : g === 2 ? 5 : 1 }; }
+
+/* the report's skills (PRD 11, shown to grown-ups) */
+const SKILL = {
+  sequence: "Putting events in order", hour: "Telling time to the hour", half: "Telling time to the half hour",
+  five: "Telling time to five minutes", minute: "Telling time to the minute", ampm: "Knowing a.m. and p.m.",
+  elapsed: "Finding how much time passes", units: "Converting hours, minutes and seconds", calendar: "Reading a calendar"
+};
+
+/* ---------- the rounds ---------- */
+function set(time, o){ const t = T(time); o = o || {};
+  return Object.assign({ type: "set", t, q: o.q || "Set the clock to " + timeWords(t) + ".", why: o.why || "Yes! It is " + timeWords(t) + ".",
+    hint: o.hint || (t.m === 0 ? "The long hand points straight up to the 12. The short hand points to the " + numWord(h12(t.h)) + "." : "Move the long hand first. Then check the short hand.") }, o, { t }); }
+function read(time, alts, o){ const t = T(time); o = o || {};
+  const show = o.show || "digital";
+  const opt = (x) => show === "words" ? timeWords(T(x)) : show === "clock" ? { clock: x } : fmt(T(x), !!o.ampm);
+  const answer = opt(time);
+  return Object.assign({ type: "read", t, q: o.q || "What time does the clock say?", choices: [answer].concat(alts.map(opt)), answer,
+    why: o.why || "Yes! It is " + timeWords(t) + ".", hint: o.hint || "Look at the short hand first. Which number is it on or just past?" }, o, { t }); }
+function pick(q, choices, answer, why, hint, o){ return Object.assign({ type: "choice", q, choices, answer, why, hint }, o || {}); }
+function order(q, tiles, why, hint, o){ return Object.assign({ type: "order", q, tiles, answer: tiles.slice(), why, hint }, o || {}); }
+function fives(n){ return { type: "fives", n, q: "Count by fives! Tap the numbers from 1 to " + numWord(n) + ".", ask: "How many minutes is it when the long hand points to the " + numWord(n) + "?",
+  choices: [String(n * 5) + " minutes", String(n) + " minutes", String(n * 5 + 5) + " minutes"], answer: String(n * 5) + " minutes",
+  why: "Yes! The " + numWord(n) + " means " + numWord(n * 5) + " minutes.", hint: "Say five, ten, fifteen as you tap each number." }; }
+function jumps(from, to, o){ o = o || {};
+  const a = T(from), b = T(to), mins = (b.h * 60 + b.m) - (a.h * 60 + a.m), mid = { h: a.m === 0 ? a.h : a.h + 1, m: 0 };
+  const wrong = [mins + 10, Math.max(5, mins - 10), mins + 60].filter(x => x !== mins);
+  return Object.assign({ type: "jumps", a, b, mid, mins, q: o.q || "How much time is it from " + timeWords(a) + " to " + timeWords(b) + "?",
+    choices: [minutesWords(mins)].concat(wrong.slice(0, 2).map(minutesWords)), answer: minutesWords(mins),
+    why: o.why || "Yes! " + minutesWords(mins) + ". Jump to the next hour, then add the rest.", hint: o.hint || "Jump to the next hour first. Then jump to the end and add the two jumps." }, o); }
+function plan(start, blocks, o){ o = o || {};
+  const s = T(start), total = blocks.reduce((n, b) => n + b.min, 0), end = addMinutes(s, total);
+  const ampm = !!o.ampm;
+  return Object.assign({ type: "plan", s, blocks, end, q: o.q || "Put the plan on the timeline, starting at " + timeWords(s) + ". What time does it end?",
+    choices: [fmt(end, ampm), fmt(addMinutes(end, 30), ampm), fmt(addMinutes(end, -15), ampm)], answer: fmt(end, ampm),
+    why: o.why || "Yes! It all ends at " + timeWords(end) + ".", hint: o.hint || "Add the minutes of each part. Every 60 minutes is one more hour." }, o); }
+/* the story calendar: December 2026 for the first half of the school year, March 2027 for the second */
+function calTap(y, m, today, ask, o){ o = o || {};
+  const d = ask === "tomorrow" ? today + 1 : ask === "yesterday" ? today - 1 : ask === "today" ? today : ask;
+  const q = o.q || (typeof ask === "string" ? "Today is the yellow day. Tap " + ask + "." : "Tap " + MONTHS[m] + " " + ask + ".");
+  return Object.assign({ type: "caltap", y, m, today, answer: d, q, why: o.why || "Yes! " + (typeof ask === "string" ? ask.charAt(0).toUpperCase() + ask.slice(1) + " is " : "That is ") + dateWords(y, m, d) + ".",
+    hint: o.hint || (ask === "tomorrow" ? "Tomorrow is the day after today. Look one step to the right." : ask === "yesterday" ? "Yesterday is the day before today. Look one step to the left." : "Find the number on the calendar.") }, o); }
+function calCount(y, m, today, mark, o){ o = o || {};
+  const n = daysBetween({ y, m, d: today }, mark);
+  const unit = o.weeks ? (n % 7 === 0 ? (n / 7) + " weeks" : Math.floor(n / 7) + (Math.floor(n / 7) === 1 ? " week and " : " weeks and ") + (n % 7) + (n % 7 === 1 ? " day" : " days")) : n + " days";
+  const alt = o.weeks ? [(n + 7) + " days", (n - 1) + " days"].map(x => x) : [(n - 1) + " days", (n + 1) + " days"];
+  return Object.assign({ type: "calcount", y, m, today, mark, n, q: o.q || "Today is the yellow day. How many days until the red dot?",
+    choices: o.weeks ? [unit, n + " weeks", (n - 1) + " days"] : [unit].concat(alt), answer: unit,
+    why: o.why || "Yes! " + unit + ". Each hop is one day.", hint: o.hint || "Tap each day, starting with tomorrow, until you reach the red dot." }, o); }
+function calFlip(y, m, target, o){ o = o || {};
+  return Object.assign({ type: "calflip", y, m, target, q: o.q || "Flip the calendar to " + MONTHS[target] + ".", why: o.why || "Yes! This is " + MONTHS[target] + ".",
+    hint: o.hint || "Use the arrows to go to the next month or the month before." }, o); }
+
+/* ---------- the stops: each has an easy and a harder level; 5 rounds, two right in a row steps up, two wrong steps down ---------- */
+const Y1 = 2026, DEC = 11, Y2 = 2027, MAR = 2;
+const STOPS = {
+  clocklab: { title: "Clock Lab", short: "Play with the hands", icon: "rotate", friend: "chike", lab: "clock",
+    learned: "how the short hand moves when the long hand goes around" },
+  callab: { title: "Calendar Lab", short: "Flip the months", icon: "calendar", friend: "yuna", lab: "cal",
+    learned: "how a calendar shows the days, weeks and months" },
+  sorter: { title: "Day Sorter", short: "Morning, afternoon, night", icon: "sunrise", friend: "chike", skill: "sequence", reasons: "day",
+    intro: "When do I do this? Tap morning, afternoon or night.",
+    learned: "when things happen in a day, and what comes first",
+    levels: [
+      [ ["Eat breakfast", "morning", "coffee"], ["Go to sleep", "night", "moon"], ["Eat lunch", "afternoon", "sandwich"], ["Catch the school bus", "morning", "bus"], ["Put on pajamas", "night", "shirt"], ["Play on the playground", "afternoon", "sun"] ]
+        .map(([what, when, icon]) => pick(what + ". Is it morning, afternoon or night?", ["morning", "afternoon", "night"], when, "Yes! We " + what.charAt(0).toLowerCase() + what.slice(1) + " in the " + when + ".", "Think about your day. Is the sun up? Is it time for bed?", { icon, sky: true })),
+      [ order("Put my morning in order. What comes first?", ["Wake up", "Brush teeth", "Catch the bus"], "Yes! First wake up, next brush your teeth, then catch the bus.", "What do you do first when you open your eyes?"),
+        order("Put my evening in order. What comes first?", ["Eat dinner", "Take a bath", "Go to sleep"], "Yes! First dinner, next a bath, then sleep.", "What do you do last, right before bed?"),
+        order("Put my school day in order. What comes first?", ["Get to school", "Eat lunch", "Go home"], "Yes! First school, next lunch, then home.", "Lunch is in the middle of the day."),
+        order("Put the plant in order. What comes first?", ["Plant a seed", "Water it", "See it grow"], "Yes! First plant, next water, then it grows.", "A seed has to go in the ground first.") ]
+    ] },
+  hourhand: { title: "Hour Hand Hello", short: "Move the short hand", icon: "clock", friend: "chike", skill: "hour", reasons: "clockK",
+    intro: "The short hand tells the hour. Move it to the number I say.",
+    learned: "what the short hand tells us",
+    levels: [
+      ["3:00", "7:00", "9:00", "1:00", "5:00", "12:00"].map(x => set(x, { hourOnly: true, q: "Move the short hand to the " + numWord(h12(T(x).h)) + ". It is " + timeWords(T(x)) + "!",
+        hint: "The short hand is the shorter one with the H. Turn it until it points to the " + numWord(h12(T(x).h)) + "." })),
+      [ read("2:00", ["8:00", "11:00"], { show: "clock", q: "Which clock says two o'clock?" }), read("6:00", ["12:00", "3:00"], { show: "clock", q: "Which clock says six o'clock?" }),
+        read("10:00", ["2:00", "4:00"], { show: "clock", q: "Which clock says ten o'clock?" }), read("4:00", ["8:00", "1:00"], { show: "clock", q: "Which clock says four o'clock?" }) ]
+        .map(r => Object.assign(r, { type: "pick-clock" }))
+    ] },
+  wake: { title: "Wake Up", short: "Read o'clock", icon: "sunrise", friend: "chike", skill: "hour", reasons: "clock",
+    intro: "My alarm clock rang! What time does it say?",
+    learned: "to read a clock to the hour",
+    levels: [
+      [ read("7:00", ["12:07", "8:00"]), read("6:00", ["12:06", "7:00"]), read("8:00", ["9:00", "12:08"]), read("9:00", ["3:00", "12:09"]), read("5:00", ["6:00", "12:05"]) ],
+      [ read("7:00", ["6:00", "12:07"], { show: "words" }), read("11:00", ["12:11", "1:00"], { show: "words" }), read("4:00", ["12:04", "5:00"], { show: "words" }), read("10:00", ["2:00", "12:10"], { show: "words" }) ]
+    ] },
+  bus: { title: "Catch the Bus", short: "Set o'clock", icon: "bus", friend: "kylah", skill: "hour", reasons: "clock",
+    intro: "My bus leaves at 8 o'clock. Can you set the clock?",
+    learned: "to set a clock to the hour and the half hour",
+    levels: [
+      [ set("8:00", { q: "Kiyah's bus leaves at eight o'clock. Set the clock." }), set("3:00", { q: "The bus comes home at three o'clock. Set the clock." }), set("7:00"), set("12:00"), set("10:00") ],
+      [ set("8:30", { q: "Field trip day! The bus leaves at half past eight. Set the clock.", hint: "Half past means the long hand points down to the 6. The short hand is halfway between 8 and 9." }),
+        set("2:30", { hint: "The long hand goes to the 6. The short hand sits between the 2 and the 3." }), set("6:30", { hint: "The long hand goes to the 6. The short hand sits between the 6 and the 7." }),
+        set("11:30", { hint: "The long hand goes to the 6. The short hand sits between the 11 and the 12." }) ]
+    ] },
+  lunch: { title: "Lunch Time", short: "Half past", icon: "sandwich", friend: "mateo", skill: "half", reasons: "clock",
+    intro: "Lunch is at half past twelve. Half past and thirty mean the same thing!",
+    learned: "that half past and thirty mean the same time",
+    levels: [
+      [ read("12:30", ["12:06", "6:00"], { q: "Mateo's lunch time! What time does the clock say?", hint: "The long hand on the 6 means half past." }), read("1:30", ["1:06", "6:01"]), read("4:30", ["4:06", "6:04"]), read("9:30", ["9:06", "6:09"]), read("3:30", ["3:06", "6:03"]) ],
+      [ set("12:30", { q: "Set the clock to half past twelve.", hint: "Half past means the long hand points down to the 6." }), set("5:30", { hint: "The long hand on the 6. The short hand just past the 5." }),
+        set("7:30", { hint: "The long hand on the 6. The short hand just past the 7." }), read("10:30", ["11:30", "10:00"], { show: "words", q: "Which words say this time?" }) ]
+    ] },
+  fives: { title: "Count by Fives", short: "Five, ten, fifteen", icon: "music", friend: "stacey", skill: "five", reasons: "fives",
+    intro: "Each number on the clock is five more minutes. Let's count by fives!",
+    learned: "to count by fives around the clock",
+    levels: [
+      [fives(2), fives(3), fives(4), fives(6), fives(9)],
+      [ read("4:25", ["5:25", "4:05"], { ampm: false, q: "Stacey's music class! What time does the clock say?", hint: "Count by fives to the long hand: five, ten, fifteen, twenty, twenty-five." }),
+        read("2:40", ["8:10", "2:08"]), read("7:15", ["3:35", "7:03"]), read("11:50", ["10:50", "11:10"], { hint: "The short hand is almost on the 12, but not yet. It is still the 11 o'clock hour." }),
+        set("3:45", { hint: "Count by fives to 45: the long hand goes to the 9." }), set("9:20", { hint: "Count by fives to 20: the long hand goes to the 4." }) ]
+    ] },
+  sunmoon: { title: "Sun or Moon", short: "a.m. or p.m.", icon: "sun", friend: "averi", skill: "ampm", reasons: "ampm",
+    intro: "a.m. is from midnight to noon. p.m. is from noon to midnight. Watch the sky!",
+    learned: "the difference between a.m. and p.m.",
+    levels: [
+      [ ["Eat breakfast", "7:00", "a.m."], ["Go to sleep", "8:30", "p.m."], ["Eat dinner", "6:00", "p.m."], ["Wake up", "6:30", "a.m."], ["Start school", "8:00", "a.m."] ]
+        .map(([what, at, ap]) => pick(what + " at " + timeWords(T(at)) + ". Is it a.m. or p.m.?", ["a.m.", "p.m."], ap, "Yes! " + what + " is at " + fmt(T(at)) + " " + ap, "Is it before lunch or after lunch?", { clockAt: ap === "p.m." ? (T(at).h + 12) + ":" + String(T(at).m).padStart(2, "0") : at, showSky: true })),
+      [ set("19:15", { ampm: true, q: "Set the clock to 7:15 p.m., after dinner.", hint: "p.m. comes after noon. Keep moving the hands until the sky turns to evening." }),
+        set("6:45", { ampm: true, q: "Set the clock to 6:45 a.m., when the sun comes up.", hint: "a.m. is the morning. Watch the sky turn to sunrise." }),
+        pick("Lunch with friends at 12:30. Is it a.m. or p.m.?", ["a.m.", "p.m."], "p.m.", "Yes! 12:30 in the daytime is p.m., just after noon.", "Noon is 12 o'clock in the day. Is lunch after noon?", { clockAt: "12:30", showSky: true }),
+        pick("The middle of the night is 2:00. Is it a.m. or p.m.?", ["a.m.", "p.m."], "a.m.", "Yes! After midnight it is a.m.", "a.m. starts at midnight.", { clockAt: "2:00", showSky: true }) ]
+    ] },
+  detective2: { title: "Clock Detective", short: "Find the mistake", icon: "search", friend: "zech", skill: "five", reasons: "detective",
+    intro: "Zech read some clocks. Some are right and some are wrong. Can you find the mistakes?",
+    learned: "to spot when the hands are mixed up",
+    levels: [
+      [ pick("Zech says this clock says 2:25. Is Zech right?", ["Zech is right", "It is 5:10"], "It is 5:10", "Yes! The short hand is on the 5 and the long hand is on the 2. Zech swapped the hands.", "Which hand is the short hand? Look at where it points.", { clockAt: "5:10" }),
+        pick("Zech says this clock says 3:30. Is Zech right?", ["Zech is right", "It is 6:15"], "Zech is right", "Yes! The long hand is on the 6, so it is half past three.", "Look at the long hand. Count by fives.", { clockAt: "3:30" }),
+        pick("Zech says this clock says 8:03. Is Zech right?", ["Zech is right", "It is 8:15"], "It is 8:15", "Yes! The long hand on the 3 means fifteen minutes, not three.", "Each number is five minutes. Count five, ten, fifteen.", { clockAt: "8:15" }),
+        pick("Zech says this clock says 3:50. Is Zech right?", ["Zech is right", "It is 2:50"], "It is 2:50", "Yes! The short hand is almost on the 3, but not there yet. It is still 2.", "Has the short hand reached the 3 yet?", { clockAt: "2:50" }) ],
+      [ pick("Zech says this clock says 9:40. Is Zech right?", ["Zech is right", "It is 8:45"], "It is 8:45", "Yes! The short hand is between 8 and 9, and the long hand on the 9 means forty-five minutes.", "Find the short hand first, then count the minutes by fives.", { clockAt: "8:45" }),
+        pick("Zech says this clock says 12:20. Is Zech right?", ["Zech is right", "It is 4:00"], "It is 4:00", "Yes! The short hand is on the 4 and the long hand is on the 12. It is four o'clock.", "Is the long hand pointing straight up?", { clockAt: "4:00" }),
+        pick("Zech says this clock says 6:35. Is Zech right?", ["Zech is right", "It is 7:30"], "Zech is right", "Yes! The long hand on the 7 means thirty-five minutes.", "Count by fives to the long hand.", { clockAt: "6:35" }) ]
+    ] },
+  minute: { title: "Minute Master", short: "To the minute", icon: "timer", friend: "chike", skill: "minute", reasons: "minute",
+    intro: "Every little line is one minute. Count by fives, then count on by ones!",
+    learned: "to read and set a clock to the minute",
+    levels: [
+      [ read("4:17", ["4:22", "3:17"], { hint: "Count by fives to 15, then count on: sixteen, seventeen." }), read("9:08", ["9:40", "8:08"]), read("1:53", ["2:53", "1:58"], { hint: "The short hand is close to the 2, but it has not reached it. It is still the 1 o'clock hour." }),
+        read("6:41", ["6:46", "7:41"]), read("11:26", ["11:31", "5:56"]) ],
+      [ set("3:12", { hint: "Long hand: count by fives to 10, then two more little lines." }), set("7:38", { hint: "Long hand: count by fives to 35, then three more little lines." }),
+        set("10:54", { hint: "Long hand: count by fives to 50, then four more little lines." }), set("5:07", { hint: "Long hand: count by fives to 5, then two more little lines." }) ]
+    ] },
+  jumps: { title: "Number Line Jumps", short: "How much time?", icon: "move-right", friend: "corey", skill: "elapsed", reasons: "elapsed",
+    intro: "To find how much time passes, jump along the number line.",
+    learned: "to find how much time passes with number line jumps",
+    levels: [
+      [ jumps("3:00", "3:25", { q: "Corey starts reading at three o'clock and stops at three twenty-five. How long did Corey read?" }), jumps("10:10", "10:45"), jumps("1:15", "1:50"), jumps("4:00", "4:40"), jumps("8:20", "8:55") ],
+      [ jumps("10:40", "11:15", { q: "Soccer starts at ten forty and ends at eleven fifteen. How long is soccer?" }), jumps("2:50", "3:20"), jumps("6:35", "7:10"), jumps("9:45", "10:30") ]
+    ] },
+  detective3: { title: "Clock Detective", short: "Find the mistake", icon: "search", friend: "zech", skill: "minute", reasons: "detective",
+    intro: "Zech read some clocks to the minute. Can you find the mistakes?",
+    learned: "to spot the most common clock mistakes",
+    levels: [
+      [ pick("Zech says this clock says 4:12. Is Zech right?", ["Zech is right", "It is 2:21"], "It is 2:21", "Yes! The short hand is just past the 2, and the long hand is one minute past the 4. Zech swapped the hands.", "Which hand is shorter? Start with that one.", { clockAt: "2:21" }),
+        pick("Zech says this clock says 7:09. Is Zech right?", ["Zech is right", "It is 7:47"], "It is 7:47", "Yes! The long hand is near the 9, which is forty-five, plus two more minutes.", "The long hand points to minutes. The 9 means forty-five.", { clockAt: "7:47" }),
+        pick("Zech says this clock says 5:56. Is Zech right?", ["Zech is right", "It is 6:56"], "Zech is right", "Yes! The short hand is almost on the 6, but not yet, so it is still 5.", "Has the short hand reached the 6?", { clockAt: "5:56" }) ],
+      [ pick("Zech says this clock says 12:33. Is Zech right?", ["Zech is right", "It is 6:03"], "It is 6:03", "Yes! The short hand is on the 6, and the long hand is three minutes past the 12.", "Check the short hand first.", { clockAt: "6:03" }),
+        pick("Zech says this clock says 9:18. Is Zech right?", ["Zech is right", "It is 9:22"], "Zech is right", "Yes! Fifteen, then three more: eighteen.", "Count by fives, then by ones.", { clockAt: "9:18" }),
+        pick("Zech says this clock says 11:58. Is Zech right?", ["Zech is right", "It is 10:58"], "It is 10:58", "Yes! The short hand is almost on the 11, so it is still the 10 o'clock hour.", "The short hand has not reached the 11 yet.", { clockAt: "10:58" }) ]
+    ] },
+  elapsed: { title: "Elapsed Time Stories", short: "Across the hour", icon: "move-right", friend: "corey", skill: "elapsed", reasons: "elapsed",
+    intro: "Time stories! Jump to the next hour, then add the rest.",
+    learned: "to solve time stories that cross the hour",
+    levels: [
+      [ jumps("9:40", "10:25", { q: "The robot show starts at nine forty and ends at ten twenty-five. How long is it?" }), jumps("1:35", "2:10"), jumps("4:50", "5:45"), jumps("11:20", "12:05"), jumps("7:45", "8:30") ],
+      [ jumps("8:15", "10:05", { q: "The museum trip goes from eight fifteen to ten oh five. How long is the trip?" }), jumps("12:40", "2:15"), jumps("3:25", "5:10"), jumps("9:50", "11:35") ]
+    ] },
+  schedule: { title: "Schedule Builder", short: "Plan a morning", icon: "list", friend: "mateo", skill: "elapsed", reasons: "elapsed",
+    intro: "Mateo has a busy Saturday. Put each part on the timeline and find the end time.",
+    learned: "to build a schedule and find when it ends",
+    levels: [
+      [ plan("9:00", [{ label: "Build a fort", min: 30 }, { label: "Snack", min: 15 }, { label: "Paint", min: 25 }]),
+        plan("1:00", [{ label: "Bike ride", min: 40 }, { label: "Read", min: 20 }, { label: "Lego", min: 35 }]),
+        plan("10:30", [{ label: "Soccer", min: 45 }, { label: "Lunch", min: 30 }]),
+        plan("3:15", [{ label: "Homework", min: 25 }, { label: "Piano", min: 30 }, { label: "Play outside", min: 40 }]) ],
+      [ plan("8:45", [{ label: "Pancakes", min: 25 }, { label: "Library", min: 50 }, { label: "Park", min: 45 }]),
+        plan("12:20", [{ label: "Science fair", min: 55 }, { label: "Snack", min: 15 }, { label: "Robot club", min: 50 }]),
+        plan("2:40", [{ label: "Swim", min: 35 }, { label: "Dinner prep", min: 40 }, { label: "Board game", min: 25 }]) ]
+    ] },
+  detective4: { title: "Clock Detective", short: "Check the math", icon: "search", friend: "zech", skill: "elapsed", reasons: "detective",
+    intro: "Zech solved some time stories. Check the work!",
+    learned: "to check time answers",
+    levels: [
+      [ pick("Zech says from 10:45 to 11:20 is 75 minutes. Is Zech right?", ["Zech is right", "It is 35 minutes"], "It is 35 minutes", "Yes! 15 minutes to 11:00, then 20 more: 35 minutes.", "Jump to 11:00 first.", { clockAt: "11:20" }),
+        pick("Zech says from 2:30 to 3:15 is 45 minutes. Is Zech right?", ["Zech is right", "It is 85 minutes"], "Zech is right", "Yes! 30 minutes to 3:00, then 15 more: 45 minutes.", "Jump to 3:00 first.", { clockAt: "3:15" }),
+        pick("Zech says 50 minutes after 6:30 is 6:80. Is Zech right?", ["Zech is right", "It is 7:20"], "It is 7:20", "Yes! 30 minutes gets to 7:00, and 20 more makes 7:20. A clock never shows 80 minutes.", "There are only 60 minutes in an hour.", { clockAt: "7:20" }) ],
+      [ pick("Zech says from 9:50 to 11:05 is 1 hour and 55 minutes. Is Zech right?", ["Zech is right", "It is 1 hour and 15 minutes"], "It is 1 hour and 15 minutes", "Yes! 10 minutes to 10:00, 1 hour to 11:00, then 5 more: 1 hour and 15 minutes.", "Jump to the next hour, then hour by hour.", { clockAt: "11:05" }),
+        pick("Zech says 2 hours and 25 minutes after 11:40 is 2:05. Is Zech right?", ["Zech is right", "It is 1:05"], "Zech is right", "Yes! 2 hours makes 1:40, and 25 more minutes makes 2:05.", "Add the hours first, then the minutes.", { clockAt: "14:05" }) ]
+    ] },
+  convert: { title: "Time Converter", short: "Hours, minutes, seconds", icon: "repeat", friend: "stacey", skill: "units", reasons: "units",
+    intro: "60 seconds make a minute. 60 minutes make an hour. Let's convert!",
+    learned: "to convert hours, minutes and seconds",
+    levels: [
+      [ pick("How many minutes are in 2 hours?", ["120 minutes", "20 minutes", "200 minutes"], "120 minutes", "Yes! 2 times 60 is 120 minutes.", "One hour is 60 minutes. Two hours is 60 plus 60."),
+        pick("How many seconds are in 3 minutes?", ["180 seconds", "30 seconds", "300 seconds"], "180 seconds", "Yes! 3 times 60 is 180 seconds.", "One minute is 60 seconds."),
+        pick("90 minutes is how many hours and minutes?", ["1 hour and 30 minutes", "9 hours", "1 hour and 90 minutes"], "1 hour and 30 minutes", "Yes! 60 minutes is one hour, and 30 are left.", "Take out 60 minutes for one hour."),
+        pick("How many minutes are in half an hour?", ["30 minutes", "50 minutes", "15 minutes"], "30 minutes", "Yes! Half of 60 is 30.", "Split 60 minutes into two equal parts."),
+        pick("A song is 2 minutes and 15 seconds. How many seconds is that?", ["135 seconds", "215 seconds", "75 seconds"], "135 seconds", "Yes! 120 seconds plus 15 is 135.", "2 minutes is 120 seconds. Then add 15.") ],
+      [ pick("How many seconds are in 1 hour?", ["3,600 seconds", "600 seconds", "360 seconds"], "3,600 seconds", "Yes! 60 minutes times 60 seconds is 3,600 seconds.", "One hour is 60 minutes, and each minute is 60 seconds."),
+        pick("250 minutes is how many hours and minutes?", ["4 hours and 10 minutes", "2 hours and 50 minutes", "4 hours and 50 minutes"], "4 hours and 10 minutes", "Yes! 4 hours is 240 minutes, and 10 are left.", "How many 60s fit in 250?"),
+        pick("Stacey practices 45 minutes a day for 4 days. How many hours is that?", ["3 hours", "4 hours and 5 minutes", "1 hour and 80 minutes"], "3 hours", "Yes! 45 times 4 is 180 minutes, and 180 minutes is 3 hours.", "Multiply first, then make hours of 60."),
+        pick("Which is longer: 200 seconds or 3 minutes?", ["200 seconds", "3 minutes", "They are the same"], "200 seconds", "Yes! 3 minutes is 180 seconds, so 200 seconds is longer.", "Change 3 minutes into seconds first.") ]
+    ] },
+  trip: { title: "Trip Planner", short: "A time budget", icon: "map", friend: "averi", skill: "elapsed", reasons: "elapsed",
+    intro: "We are planning a trip to the science museum. Fit everything into our time!",
+    learned: "to plan a day with a time budget",
+    levels: [
+      [ plan("9:15", [{ label: "Drive", min: 50 }, { label: "Space room", min: 75 }, { label: "Lunch", min: 40 }], { ampm: true }),
+        plan("10:30", [{ label: "Train ride", min: 35 }, { label: "Dinosaurs", min: 90 }, { label: "Gift shop", min: 20 }], { ampm: true }),
+        plan("8:50", [{ label: "Bus", min: 45 }, { label: "Robot show", min: 60 }, { label: "Lunch", min: 35 }, { label: "Bus home", min: 45 }], { ampm: true }) ],
+      [ pick("The museum is open from 10:00 a.m. to 4:00 p.m. We spend 2 hours 15 minutes on exhibits and 45 minutes at lunch. How much time is left?", ["3 hours", "2 hours", "3 hours and 30 minutes"], "3 hours", "Yes! 6 hours open, minus 3 hours used, leaves 3 hours.", "First find how long the museum is open."),
+        pick("We must be home by 5:30 p.m. The drive home takes 1 hour 20 minutes. When do we need to leave?", ["4:10 p.m.", "4:50 p.m.", "3:10 p.m."], "4:10 p.m.", "Yes! Count back 1 hour to 4:30, then 20 more minutes to 4:10.", "Count back the hour first, then the minutes."),
+        plan("11:45", [{ label: "Planet show", min: 55 }, { label: "Snack", min: 20 }, { label: "Build a bridge", min: 70 }], { ampm: true }) ]
+    ] },
+  /* calendar stops */
+  ytt: { title: "Yesterday, Today, Tomorrow", short: "Tap the day", icon: "calendar", friend: "yuna", skill: "calendar", reasons: "cal", cal: true,
+    intro: "This is a calendar. Each box is one day. Today is the yellow day.",
+    learned: "what yesterday, today and tomorrow mean",
+    levels: [
+      [calTap(Y1, DEC, 10, "tomorrow"), calTap(Y1, DEC, 10, "yesterday"), calTap(Y1, DEC, 16, "today"), calTap(Y1, DEC, 16, "tomorrow"), calTap(Y1, DEC, 22, "yesterday")],
+      [calTap(Y1, DEC, 3, "tomorrow"), calTap(Y1, DEC, 25, "yesterday"), calTap(Y1, DEC, 14, "tomorrow"), calTap(Y1, DEC, 30, "yesterday")]
+    ] },
+  days: { title: "Days of the Week", short: "Seven days", icon: "calendar-days", friend: "yuna", skill: "calendar", reasons: "cal", cal: true,
+    intro: "There are seven days in a week. Let's put them in order!",
+    learned: "the seven days of the week in order",
+    levels: [
+      [ order("What comes first? Put these days in order.", ["Monday", "Tuesday", "Wednesday"], "Yes! Monday, Tuesday, Wednesday.", "Monday starts the school week."),
+        pick("What day comes after Monday?", ["Tuesday", "Sunday", "Friday"], "Tuesday", "Yes! Tuesday comes after Monday.", "Say the days: Sunday, Monday, ..."),
+        order("Put these days in order.", ["Thursday", "Friday", "Saturday"], "Yes! Thursday, Friday, Saturday.", "Friday is the last school day."),
+        pick("What day comes before Saturday?", ["Friday", "Sunday", "Monday"], "Friday", "Yes! Friday comes before Saturday.", "Saturday is at the end of the week."),
+        pick("Which two days are the weekend?", ["Saturday and Sunday", "Monday and Tuesday", "Friday and Monday"], "Saturday and Sunday", "Yes! Saturday and Sunday are the weekend.", "No school on these days.") ],
+      [ order("Put the whole school week in order.", ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday"], "Yes! Five school days.", "Start with Monday."),
+        pick("Today is Wednesday. What is tomorrow?", ["Thursday", "Tuesday", "Friday"], "Thursday", "Yes! Thursday comes after Wednesday.", "Tomorrow is the next day."),
+        pick("Today is Sunday. What was yesterday?", ["Saturday", "Monday", "Friday"], "Saturday", "Yes! Saturday comes before Sunday.", "Yesterday is the day before.") ]
+    ] },
+  myweek: { title: "My Week", short: "Yesterday, today, tomorrow", icon: "calendar", friend: "yuna", skill: "calendar", reasons: "cal", cal: true,
+    intro: "Let's find days on the calendar. Today is the yellow day.",
+    learned: "to find days on a calendar",
+    levels: [
+      [calTap(Y1, DEC, 8, "tomorrow"), calTap(Y1, DEC, 8, "yesterday"),
+        pick("Today is the yellow day. What day of the week is today?", ["Tuesday", "Monday", "Friday"], "Tuesday", "Yes! December 8 is a Tuesday.", "Look up to the top of the yellow day's column.", { cal: { y: Y1, m: DEC, today: 8 } }),
+        calTap(Y1, DEC, 18, "tomorrow"), calTap(Y1, DEC, 12)],
+      [ pick("Today is the yellow day. What day of the week is tomorrow?", ["Thursday", "Wednesday", "Saturday"], "Thursday", "Yes! Tomorrow is Thursday, December 17.", "Find the day after the yellow day, then look up.", { cal: { y: Y1, m: DEC, today: 16 } }),
+        calTap(Y1, DEC, 20), calTap(Y1, DEC, 31, "yesterday"),
+        pick("How many Saturdays are in this month?", ["4", "5", "3"], "4", "Yes! Count the Saturday column: 5, 12, 19 and 26.", "Look down the Saturday column and count.", { cal: { y: Y1, m: DEC, today: 1 } }) ]
+    ] },
+  party: { title: "Party Countdown", short: "How many days?", icon: "party", friend: "corey", skill: "calendar", reasons: "cal", cal: true,
+    intro: "My party is on the red dot! Tap the days to count how many are left.",
+    learned: "to count days on a calendar",
+    levels: [
+      [calCount(Y1, DEC, 3, { y: Y1, m: DEC, d: 9 }, { q: "My party is on the red dot. Today is the yellow day. How many days until my party?" }),
+        calCount(Y1, DEC, 14, { y: Y1, m: DEC, d: 18 }), calCount(Y1, DEC, 21, { y: Y1, m: DEC, d: 24 }), calCount(Y1, DEC, 7, { y: Y1, m: DEC, d: 12 })],
+      [calCount(Y1, DEC, 1, { y: Y1, m: DEC, d: 9 }), calCount(Y1, DEC, 10, { y: Y1, m: DEC, d: 19 }), calCount(Y1, DEC, 15, { y: Y1, m: DEC, d: 25 })]
+    ] },
+  seasons: { title: "Months and Seasons", short: "Twelve months", icon: "leaf", friend: "averi", skill: "calendar", reasons: "cal", cal: true,
+    intro: "A year has twelve months and four seasons. Flip through them!",
+    learned: "the months of the year and their seasons",
+    levels: [
+      [calFlip(Y2, 0, 2), calFlip(Y2, 0, 5),
+        pick("Which month comes after March?", ["April", "February", "May"], "April", "Yes! April comes after March.", "Flip one month forward.", { cal: { y: Y2, m: 2, flip: true } }),
+        pick("July is in which season?", ["Summer", "Winter", "Spring"], "Summer", "Yes! June, July and August are summer.", "It is hot and there is no school.", { cal: { y: Y2, m: 6 } }),
+        pick("December is in which season?", ["Winter", "Summer", "Fall"], "Winter", "Yes! December, January and February are winter.", "It is the coldest time of year.", { cal: { y: Y1, m: 11 } })],
+      [calFlip(Y2, 0, 9, { q: "Flip to October, when the leaves fall." }),
+        pick("How many months are in a year?", ["12", "10", "7"], "12", "Yes! January to December is 12 months.", "Count from January to December."),
+        pick("Which month is in spring?", ["April", "August", "November"], "April", "Yes! March, April and May are spring.", "Spring comes after winter."),
+        pick("What month comes before January?", ["December", "February", "November"], "December", "Yes! December ends the year, then January starts a new one.", "Think about the end of the year.") ]
+    ] },
+  party2: { title: "Party Countdown", short: "Across the month", icon: "party", friend: "corey", skill: "calendar", reasons: "cal", cal: true,
+    intro: "Corey has parties all month! Count the days to each one.",
+    learned: "to count days on a calendar",
+    levels: [
+      [calCount(Y1, DEC, 4, { y: Y1, m: DEC, d: 13 }), calCount(Y1, DEC, 9, { y: Y1, m: DEC, d: 21 }), calCount(Y1, DEC, 2, { y: Y1, m: DEC, d: 16 }), calCount(Y1, DEC, 17, { y: Y1, m: DEC, d: 31 })],
+      [calCount(Y1, DEC, 3, { y: Y1, m: DEC, d: 24 }), calCount(Y1, DEC, 11, { y: Y1, m: DEC, d: 30 }), calCount(Y1, DEC, 1, { y: Y1, m: DEC, d: 22 })]
+    ] },
+  weeks: { title: "Weeks and Days", short: "7 days in a week", icon: "calendar-days", friend: "yuna", skill: "calendar", reasons: "weeks", cal: true,
+    intro: "Each row of the calendar is one week, seven days. Let's count weeks!",
+    learned: "that 7 days make a week, and to count weeks on a calendar",
+    levels: [
+      [calCount(Y1, DEC, 2, { y: Y1, m: DEC, d: 16 }, { weeks: true, q: "Today is the yellow day. How long until the red dot? Count in weeks." }),
+        pick("How many days are in 2 weeks?", ["14 days", "12 days", "7 days"], "14 days", "Yes! 7 plus 7 is 14.", "One week is 7 days."),
+        calCount(Y1, DEC, 5, { y: Y1, m: DEC, d: 26 }, { weeks: true, q: "How long until the red dot? Count in weeks." }),
+        pick("21 days is how many weeks?", ["3 weeks", "2 weeks", "7 weeks"], "3 weeks", "Yes! 7, 14, 21: three weeks.", "Count by sevens."),
+        pick("Today is Monday the 7th. What is the date next Monday?", ["14", "8", "21"], "14", "Yes! One week later is 7 days later: the 14th.", "Go straight down one row.", { cal: { y: Y1, m: DEC, today: 7 } }) ],
+      [calCount(Y1, DEC, 1, { y: Y1, m: DEC, d: 11 }, { weeks: true, q: "How long until the red dot? Give weeks and days." }),
+        pick("How many days are in 4 weeks?", ["28 days", "24 days", "30 days"], "28 days", "Yes! 4 times 7 is 28.", "Multiply by 7."),
+        calCount(Y1, DEC, 6, { y: Y1, m: DEC, d: 29 }, { weeks: true, q: "How long until the red dot? Give weeks and days." }) ]
+    ] },
+  fieldtrip: { title: "Field Trip Countdown", short: "Into next month", icon: "bus", friend: "kylah", skill: "calendar", reasons: "cal", cal: true,
+    intro: "Our field trip is next month! Count across the end of the month.",
+    learned: "to count days across two months",
+    levels: [
+      [ pick("Today is December 28. The field trip is January 4. How many days away is it?", ["7 days", "6 days", "24 days"], "7 days", "Yes! 3 days to the end of December, then 4 more in January: 7 days.", "December has 31 days. Count to the 31st, then keep going.", { cal: { y: Y1, m: DEC, today: 28 } }),
+        pick("Today is December 20. The field trip is January 2. How many days away is it?", ["13 days", "12 days", "18 days"], "13 days", "Yes! 11 days to the 31st, then 2 more: 13 days.", "Count to December 31, then add the January days.", { cal: { y: Y1, m: DEC, today: 20 } }),
+        pick("Today is December 25. The field trip is January 8. How many days away is it?", ["14 days", "17 days", "2 weeks and 3 days"], "14 days", "Yes! 6 days to the 31st, then 8 more: 14 days, which is 2 weeks.", "Count to December 31, then add the January days.", { cal: { y: Y1, m: DEC, today: 25 } }) ],
+      [ pick("Today is February 22, 2027. The trip is March 5. How many days away is it?", ["11 days", "12 days", "13 days"], "11 days", "Yes! February 2027 has 28 days: 6 days to the 28th, then 5 more: 11 days.", "Check how many days February has.", { cal: { y: Y2, m: 1, today: 22 } }),
+        pick("Today is November 26. The trip is December 10. How many days away is it?", ["14 days", "15 days", "16 days"], "14 days", "Yes! November has 30 days: 4 days to the 30th, then 10 more: 14 days.", "November has 30 days.", { cal: { y: Y1, m: 10, today: 26 } }) ]
+    ] },
+  between: { title: "Days Between Dates", short: "Count the days", icon: "calendar-days", friend: "chike", skill: "calendar", reasons: "weeks", cal: true,
+    intro: "How many days from one date to another? Use weeks to count faster!",
+    learned: "to find the days between two dates",
+    levels: [
+      [calCount(Y1, DEC, 2, { y: Y1, m: DEC, d: 23 }, { q: "The science fair is on the red dot. Today is the yellow day. How many days away is it?", hint: "Jump down a row for each week: 7 days each. Then count the rest." }),
+        calCount(Y1, DEC, 4, { y: Y1, m: DEC, d: 29 }, { hint: "Jump down a row for each week: 7 days each. Then count the rest." }),
+        pick("From December 6 to December 27 is how many weeks?", ["3 weeks", "21 weeks", "4 weeks"], "3 weeks", "Yes! 21 days is 3 weeks.", "Both days are Sundays. Count the rows.", { cal: { y: Y1, m: DEC, today: 6 } }) ],
+      [ pick("From December 15 to January 15 is how many days?", ["31 days", "30 days", "28 days"], "31 days", "Yes! December has 31 days, so it is 31 days.", "How many days does December have?", { cal: { y: Y1, m: DEC, today: 15 } }),
+        pick("From December 19 to January 9 is how many days?", ["21 days", "20 days", "19 days"], "21 days", "Yes! 12 days to the 31st, then 9 more: 21 days, exactly 3 weeks.", "Count to the end of December, then add.", { cal: { y: Y1, m: DEC, today: 19 } }),
+        pick("A plant needs 45 days to grow. It was planted on December 1. On which date is it ready?", ["January 15", "January 14", "February 15"], "January 15", "Yes! 30 days gets to December 31, then 15 more is January 15.", "December 1 plus 30 days is December 31.", { cal: { y: Y1, m: DEC, today: 1 } }) ]
+    ] },
+  planweek: { title: "Plan a Week", short: "Minutes add up", icon: "list", friend: "stacey", skill: "elapsed", reasons: "units", cal: true,
+    intro: "Stacey practices music every school day. Let's plan the week!",
+    learned: "to add up time across a week",
+    levels: [
+      [ pick("Stacey practices 20 minutes each school day, Monday to Friday. How many minutes in the week?", ["100 minutes", "140 minutes", "25 minutes"], "100 minutes", "Yes! 5 days times 20 minutes is 100 minutes.", "How many school days are in a week?", { cal: { y: Y1, m: DEC, today: 7 } }),
+        pick("100 minutes is how many hours and minutes?", ["1 hour and 40 minutes", "10 hours", "1 hour and 10 minutes"], "1 hour and 40 minutes", "Yes! 60 minutes is an hour, and 40 are left.", "Take out 60 minutes."),
+        pick("Mateo reads 15 minutes every day for a whole week. How many minutes is that?", ["105 minutes", "75 minutes", "90 minutes"], "105 minutes", "Yes! 7 days times 15 minutes is 105 minutes.", "A whole week has 7 days.") ],
+      [ pick("Stacey wants 3 hours of practice this week, the same each school day. How many minutes a day?", ["36 minutes", "30 minutes", "60 minutes"], "36 minutes", "Yes! 3 hours is 180 minutes, and 180 split into 5 days is 36.", "Change 3 hours to minutes, then divide by 5."),
+        pick("Corey builds for 25 minutes on Monday, Wednesday and Friday. How long is that?", ["1 hour and 15 minutes", "1 hour and 25 minutes", "2 hours"], "1 hour and 15 minutes", "Yes! 3 times 25 is 75 minutes: 1 hour and 15 minutes.", "Count the days first.", { cal: { y: Y1, m: DEC, today: 7 } }) ]
+    ] },
+  dwm: { title: "Days, Weeks and Months", short: "Convert the calendar", icon: "calendar-days", friend: "yuna", skill: "units", reasons: "units", cal: true,
+    intro: "7 days make a week, about 4 weeks make a month, and 12 months make a year.",
+    learned: "to convert days, weeks, months and years",
+    levels: [
+      [ pick("How many days are in 5 weeks?", ["35 days", "30 days", "12 days"], "35 days", "Yes! 5 times 7 is 35.", "One week is 7 days."),
+        pick("How many months are in 3 years?", ["36 months", "15 months", "30 months"], "36 months", "Yes! 3 times 12 is 36.", "One year is 12 months."),
+        pick("50 days is how many weeks and days?", ["7 weeks and 1 day", "5 weeks", "7 weeks"], "7 weeks and 1 day", "Yes! 7 weeks is 49 days, and 1 is left.", "How many 7s fit in 50?"),
+        pick("How many days are in a year that is not a leap year?", ["365 days", "360 days", "52 days"], "365 days", "Yes! 365 days, and a leap year has 366.", "It is a little more than 52 weeks.") ],
+      [ pick("How many hours are in one week?", ["168 hours", "24 hours", "148 hours"], "168 hours", "Yes! 7 times 24 is 168.", "A day has 24 hours."),
+        pick("Which is longer: 100 days or 3 months?", ["100 days", "3 months", "They are the same"], "100 days", "Yes! 3 months is only about 90 to 92 days.", "Most months have 30 or 31 days."),
+        pick("How many minutes are in one day?", ["1,440 minutes", "240 minutes", "1,200 minutes"], "1,440 minutes", "Yes! 24 hours times 60 minutes is 1,440.", "A day is 24 hours, and an hour is 60 minutes.") ]
+    ] },
+  planmonth: { title: "Plan a Month", short: "A month budget", icon: "calendar", friend: "chike", skill: "units", reasons: "units", cal: true,
+    intro: "Chike is planning a robot project for March. Use the calendar to plan!",
+    learned: "to plan a project across a month",
+    levels: [
+      [ pick("Chike works on the robot every school day in March 2027. How many school days is that?", [String(weekdaysIn(Y2, MAR)), "31", "20"], String(weekdaysIn(Y2, MAR)), "Yes! Count every Monday to Friday: " + weekdaysIn(Y2, MAR) + " school days.", "Count the days that are not Saturday or Sunday.", { cal: { y: Y2, m: MAR } }),
+        pick("Chike works 30 minutes each of those days. How many hours is that?", [String(weekdaysIn(Y2, MAR) * 30 / 60) + " hours", "30 hours", "23 hours"], String(weekdaysIn(Y2, MAR) * 30 / 60) + " hours", "Yes! " + weekdaysIn(Y2, MAR) + " times 30 minutes is " + (weekdaysIn(Y2, MAR) * 30) + " minutes, which is " + (weekdaysIn(Y2, MAR) * 30 / 60) + " hours.", "Two half hours make one hour.", { cal: { y: Y2, m: MAR } }),
+        pick("The robot show is March 27. Today is March 3. How many days to get ready?", ["24 days", "27 days", "3 weeks"], "24 days", "Yes! 27 minus 3 is 24 days.", "Subtract the dates in the same month.", { cal: { y: Y2, m: MAR, today: 3 } }) ],
+      [ pick("Chike needs 10 hours to finish. Chike can work 40 minutes a day. How many days does Chike need?", ["15 days", "10 days", "25 days"], "15 days", "Yes! 10 hours is 600 minutes, and 600 split into 40-minute days is 15.", "Change hours to minutes first."),
+        pick("Chike starts on March 8 and works every day for 15 days. On which day is the robot done?", ["March 22", "March 23", "March 15"], "March 22", "Yes! The 8th is day 1, so day 15 is the 22nd.", "Count the 8th as the first day.", { cal: { y: Y2, m: MAR, today: 8 } }) ]
+    ] }
+};
+/* the trail for each grade: clocks first, then the calendar (draft part 3) */
+const TRAILS = {
+  0: ["clocklab", "sorter", "hourhand", "ytt", "days"],
+  1: ["clocklab", "wake", "bus", "lunch", "myweek", "party"],
+  2: ["clocklab", "fives", "sunmoon", "detective2", "seasons", "party2"],
+  3: ["clocklab", "minute", "jumps", "detective3", "weeks", "fieldtrip"],
+  4: ["clocklab", "elapsed", "schedule", "detective4", "between", "planweek"],
+  5: ["clocklab", "convert", "trip", "dwm", "planmonth"]
+};
+const ROUNDS = 5;
+/** The next level after a round: two right in a row steps up, two wrong in a row steps down (PRD 5.5). */
+function nextLevel(level, streak, max){
+  if (streak >= 2) return Math.min(max, level + 1);
+  if (streak <= -2) return Math.max(0, level - 1);
+  return level;
+}
+function streakAfter(streak, right){ return right ? (streak > 0 ? streak + 1 : 1) : (streak < 0 ? streak - 1 : -1); }
+
+/* "How did you know?" (beat 4): picture reasons, never wrong */
+const REASONS = {
+  day: [["sun", "I thought about the sky"], ["list", "I thought about my day"], ["arrow", "I know what comes first"]],
+  clockK: [["short", "I looked at the short hand"], ["number", "I found the number"], ["digital", "I counted around"]],
+  clock: [["short", "I looked at the short hand"], ["long", "I looked at the long hand"], ["digital", "I matched the numbers"]],
+  fives: [["long", "I looked at the long hand"], ["fives", "I counted by fives"], ["short", "I checked the short hand"]],
+  ampm: [["sun", "I looked at the sky"], ["list", "I thought about my day"], ["noon", "I thought about noon"]],
+  minute: [["fives", "I counted by fives"], ["ones", "Then I counted by ones"], ["short", "I checked the short hand"]],
+  detective: [["short", "I checked the short hand"], ["fives", "I counted the minutes"], ["search", "I looked for the mix-up"]],
+  elapsed: [["jump", "I jumped to the next hour"], ["plus", "I added the jumps"], ["clock", "I counted on the clock"]],
+  units: [["sixty", "60 minutes make an hour"], ["times", "I multiplied"], ["plus", "I added up"]],
+  cal: [["hop", "I counted the days"], ["row", "I looked at the week row"], ["column", "I looked up at the day name"]],
+  weeks: [["row", "Each row is a week"], ["seven", "7 days make a week"], ["hop", "I counted the rest"]]
+};
+const LINES = {
+  hello: "Help me get through my day! Every stop has a clock or a calendar to fix.",
+  helloPick: "Help me get through my day! Pick your grade, then tap a stop.",
+  explain: "How did you know?",
+  thanks: "Great thinking! That helps me learn too.",
+  done: "You did it! Here is your sticker.",
+  allDone: "You finished every stop! You can play any stop again.",
+  tryAgain: "Good try! Let's check it together.",
+  showMe: "Let me show you. Watch the answer.",
+  labClock: "Move the hands any way you like. Then try one of my challenges.",
+  labCal: "Flip the months and tap any day. Then try one of my challenges."
+};
+/* Clock Lab and Calendar Lab: free play with "Try this" challenges that check themselves */
+const CLOCK_TRIES = [
+  { t: "3:00", q: "Try this: make it three o'clock." },
+  { t: "6:30", q: "Try this: make it half past six." },
+  { t: "9:15", q: "Try this: make it nine fifteen." },
+  { t: "12:45", q: "Try this: make it twelve forty-five." },
+  { t: "2:50", q: "Try this: make it two fifty. Look where the short hand is!" }
+];
+const CAL_TRIES = [
+  { kind: "month", m: 6, q: "Try this: flip to July." },
+  { kind: "dow", dow: 6, q: "Try this: tap any Saturday." },
+  { kind: "day", d: 1, q: "Try this: tap the first day of the month." },
+  { kind: "month", m: 0, q: "Try this: flip to January." }
+];
+/** The second hint (the first is the round's own). */
+function hintTwo(r){
+  if (r.type === "set") return "Check both hands. The long hand shows the minutes, and the short hand shows the hour.";
+  if (r.type === "read") return "Find the short hand first, then count the minutes on the long hand.";
+  if (r.type === "jumps") return "Add the jumps you made. 60 minutes is one hour.";
+  if (r.type === "caltap" || r.type === "calcount") return "Point at the yellow day, then count one box at a time.";
+  return LINES.tryAgain;
+}
+/** What a two-step round says when an answer is tapped before its first part is done. */
+function lockLine(r){
+  return r.type === "fives" ? "Tap the numbers first, from 1 to " + numWord(r.n) + "." : r.type === "jumps" ? "Make the jumps on the number line first."
+    : r.type === "plan" ? "Put every part on the timeline first." : null;
+}
+/** What Chike reads for a round: the question, with its answers when they are words. */
+function speechOf(r, askOn){
+  if (askOn && r.ask) return r.ask + " " + r.choices.join(", or ");
+  if (/^(choice|read|jumps|plan|calcount)$/.test(r.type) && r.choices.every(c => typeof c === "string")) return r.q + " " + r.choices.join(", or ");
+  return r.q;
+}
+function roundLines(r){
+  return [r.q, r.why, r.why.replace(/^Yes! /, ""), r.hint, hintTwo(r), speechOf(r, false), r.ask ? speechOf(r, true) : null, lockLine(r)].filter(Boolean);
+}
+/** Every line Chike says, for scripts/tell-time-lines.mjs to record. */
+function allLines(){
+  const set = new Set(Object.values(LINES));
+  for (const s of Object.values(STOPS)){
+    if (s.intro) set.add(s.intro);
+    set.add("Today I learned " + s.learned + ".");
+    (s.levels || []).forEach(lv => lv.forEach(r => roundLines(r).forEach(l => set.add(l))));
+  }
+  CLOCK_TRIES.forEach(x => set.add(x.q)); CAL_TRIES.forEach(x => set.add(x.q));
+  Object.values(REASONS).forEach(list => list.forEach(r => set.add(r[1])));
+  ["morning", "afternoon", "night", "a.m.", "p.m."].forEach(w => set.add(w));
+  return [...set];
+}
+/** The same hash the voice clips are named by (FNV-1a, 32 bit, base 36). */
+function lineKey(text){ let h = 0x811c9dc5; for (let i = 0; i < text.length; i++){ h ^= text.charCodeAt(i); h = Math.imul(h, 0x01000193) >>> 0; } return h.toString(36); }
+/* END pure */
+
+/* ---------- the page ---------- */
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+const GAME_ID = "lesson-tell-time";
+const CCS_CHILD_GRADE = (() => { try { const raw = window.CCS_GRADE ?? new URLSearchParams(location.search).get("grade"); const n = typeof raw === "number" ? raw : /^[0-6]$/.test(String(raw)) ? Number(raw) : NaN; return Number.isInteger(n) && n >= 0 && n <= 6 ? n : null; } catch (_e) { return null; } })();
+/* a child picked on the site already has a grade: no grade buttons (owner, 2026-12-01) */
+const CHILD_PICKED = CCS_CHILD_GRADE !== null;
+const REDUCED = (() => { try { return matchMedia("(prefers-reduced-motion: reduce)").matches; } catch (_e) { return false; } })();
+if (REDUCED) document.body.classList.add("reduce");
+const INSIDE = (() => { try { return window.parent !== window; } catch (_e) { return true; } })();
+function toParent(msg){ if (!INSIDE) return; try { window.parent.postMessage(msg, "*"); } catch (_e) { /* opened on its own */ } }
+if (window.CCSSound) $("soundSlot").appendChild(CCSSound.button({ compact: true, background: "#FFFFFF" }));
+const POSE = (friend, pose) => "/assets/characters/poses/web/" + friend + "-" + pose + ".webp";
+const NAMES = { chike: "Chike", kylah: "Kiyah", mateo: "Mateo", stacey: "Stacey", averi: "Averi", zech: "Zech", corey: "Corey", yuna: "Yuna" };
+
+/* icons (drawn here, so the frame needs nothing else) */
+const IC = {
+  rotate: '<path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><path d="M21 3v5h-5"/>',
+  calendar: '<rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/>',
+  "calendar-days": '<rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18M8 14h.01M12 14h.01M16 14h.01M8 18h.01M12 18h.01M16 18h.01"/>',
+  sunrise: '<path d="M12 2v8M4.9 10.9l1.4 1.4M2 18h2M20 18h2M17.7 12.3l1.4-1.4M22 22H2M8 6l4-4 4 4M16 18a4 4 0 0 0-8 0"/>',
+  clock: '<circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/>',
+  bus: '<path d="M8 6v6M15 6v6M2 12h19.6M18 18h3s.5-1.7.8-2.8c.1-.4.2-.8.2-1.2 0-.4-.1-.8-.2-1.2l-1.4-5C20.1 6.8 19.1 6 18 6H4a2 2 0 0 0-2 2v10h3"/><circle cx="7" cy="18" r="2"/><path d="M9 18h5"/><circle cx="16" cy="18" r="2"/>',
+  sandwich: '<path d="M3 11v3a1 1 0 0 0 1 1h16a1 1 0 0 0 1-1v-3M12 19H4a1 1 0 0 1-1-1v-2a1 1 0 0 1 1-1h16a1 1 0 0 1 1 1v2a1 1 0 0 1-1 1h-3.83M3 11l7.77-6.04a2 2 0 0 1 2.46 0L21 11z"/>',
+  music: '<path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/>',
+  sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M6.3 17.7l-1.4 1.4M19.1 4.9l-1.4 1.4"/>',
+  moon: '<path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/>',
+  search: '<circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/>',
+  timer: '<path d="M10 2h4M12 14l3-3"/><circle cx="12" cy="14" r="8"/>',
+  "move-right": '<path d="M18 8l4 4-4 4M2 12h20"/>',
+  list: '<path d="M3 12h.01M3 18h.01M3 6h.01M8 12h13M8 18h13M8 6h13"/>',
+  repeat: '<path d="m17 2 4 4-4 4"/><path d="M3 11v-1a4 4 0 0 1 4-4h14M7 22l-4-4 4-4"/><path d="M21 13v1a4 4 0 0 1-4 4H3"/>',
+  map: '<path d="M14.1 6.3 9.9 4.2a2 2 0 0 0-1.8 0L3.6 6.5A1 1 0 0 0 3 7.4v12.8a1 1 0 0 0 1.4.9l3.7-1.9a2 2 0 0 1 1.8 0l4.2 2.1a2 2 0 0 0 1.8 0l4.5-2.3a1 1 0 0 0 .6-.9V5.3a1 1 0 0 0-1.4-.9l-3.7 1.9a2 2 0 0 1-1.8 0zM15 5.8v15M9 3.2v15"/>',
+  party: '<path d="M5.8 11.3 2 22l10.7-3.8M4 3h.01M22 8h.01M15 2h.01M22 20h.01M22 2l-2.2.8a3 3 0 0 0-1.9 3.4c.1.6-.4 1.1-1 1.1h-.4a2 2 0 0 0-1.9 1.4L14 11M22 13l-.8-.3a2 2 0 0 0-2.6 1.3c-.2.6-.8.9-1.4.9h0a2 2 0 0 0-2 2M11 2l.3.8a2 2 0 0 1-1.3 2.6c-.6.2-.9.8-.9 1.4h0a2 2 0 0 1-2 2"/><path d="M11 13c1.9 1.9 2.8 4.1 2 4.9-.8.8-3-.1-4.9-2-1.9-1.9-2.8-4.1-2-4.9.8-.8 3 .1 4.9 2z"/>',
+  leaf: '<path d="M11 20A7 7 0 0 1 9.8 6.1C15.5 5 17 4.5 19 2c1 2 2 4.2 2 8 0 5.5-4.8 10-10 10Z"/><path d="M2 21c0-3 1.9-5.4 5.2-6"/>',
+  check: '<path d="M20 6 9 17l-5-5"/>',
+  star: '<path d="M12 2l3 6.5 7 .9-5.1 4.8 1.3 7L12 17.8 5.8 21.2l1.3-7L2 9.4l7-.9z"/>',
+  play: '<path d="m6 3 14 9-14 9V3z"/>',
+  back: '<path d="m15 18-6-6 6-6"/>',
+  speaker: '<path d="M11 5 6 9H2v6h4l5 4V5zM15.5 8.5a5 5 0 0 1 0 7M19 5a10 10 0 0 1 0 14"/>',
+  coffee: '<path d="M10 2v2M14 2v2M16 8a1 1 0 0 1 1 1v8a4 4 0 0 1-4 4H7a4 4 0 0 1-4-4V9a1 1 0 0 1 1-1h14a4 4 0 1 1 0 8h-1M6 2v2"/>',
+  shirt: '<path d="M20.4 3.5 16 2a4 4 0 0 1-8 0L3.6 3.5a2 2 0 0 0-1.3 2.2l.6 3.5a1 1 0 0 0 1 .8H6v10c0 1.1.9 2 2 2h8a2 2 0 0 0 2-2V10h2.2a1 1 0 0 0 1-.8l.6-3.5a2 2 0 0 0-1.3-2.2z"/>'
+};
+const icon = (n, cls) => '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"' + (cls ? ' class="' + cls + '"' : "") + '>' + (IC[n] || IC.clock) + '</svg>';
+/* the reason pictures */
+function reasonPic(kind){
+  const face = '<circle cx="32" cy="32" r="27" fill="#fff" stroke="#1E2226" stroke-width="3"/>';
+  const P = {
+    short: face + '<line x1="32" y1="32" x2="44" y2="22" stroke="#1E2226" stroke-width="6" stroke-linecap="round"/><circle cx="46" cy="20" r="7" fill="none" stroke="#F2C230" stroke-width="3"/>',
+    long: face + '<line x1="32" y1="32" x2="32" y2="9" stroke="#1273B0" stroke-width="4" stroke-linecap="round"/><circle cx="32" cy="9" r="6" fill="none" stroke="#F2C230" stroke-width="3"/>',
+    number: face + '<text x="32" y="41" font-size="24" font-weight="800" text-anchor="middle" font-family="Plus Jakarta Sans,sans-serif" fill="#1E2226">3</text>',
+    digital: '<rect x="4" y="18" width="56" height="28" rx="6" fill="#1E2226"/><text x="32" y="38" fill="#9EE8A3" font-size="16" font-weight="800" text-anchor="middle" font-family="Plus Jakarta Sans,sans-serif">8:00</text>',
+    fives: face + '<text x="32" y="38" font-size="14" font-weight="800" text-anchor="middle" font-family="Plus Jakarta Sans,sans-serif" fill="#1273B0">5,10,15</text>',
+    ones: face + '<text x="32" y="38" font-size="14" font-weight="800" text-anchor="middle" font-family="Plus Jakarta Sans,sans-serif" fill="#1273B0">+1 +1</text>',
+    sun: '<circle cx="32" cy="32" r="12" fill="#F2C230" stroke="#1E2226" stroke-width="3"/><path d="M32 6v8M32 50v8M6 32h8M50 32h8" stroke="#1E2226" stroke-width="3" stroke-linecap="round"/>',
+    list: '<rect x="10" y="8" width="44" height="48" rx="6" fill="#fff" stroke="#1E2226" stroke-width="3"/><path d="M18 22h28M18 32h28M18 42h18" stroke="#1E2226" stroke-width="3" stroke-linecap="round"/>',
+    arrow: '<path d="M8 32h44M40 20l12 12-12 12" fill="none" stroke="#1E2226" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/><text x="14" y="24" font-size="12" font-weight="800" font-family="Plus Jakarta Sans,sans-serif">1</text>',
+    noon: face + '<line x1="32" y1="32" x2="32" y2="8" stroke="#1273B0" stroke-width="4" stroke-linecap="round"/><line x1="32" y1="32" x2="32" y2="15" stroke="#1E2226" stroke-width="6" stroke-linecap="round"/>',
+    search: '<circle cx="28" cy="28" r="16" fill="#fff" stroke="#1E2226" stroke-width="4"/><path d="m40 40 14 14" stroke="#1E2226" stroke-width="5" stroke-linecap="round"/>',
+    jump: '<path d="M6 46h52" stroke="#1E2226" stroke-width="3"/><path d="M10 44c6-22 22-22 28 0" fill="none" stroke="#1273B0" stroke-width="3"/><path d="M38 44c4-14 12-14 16 0" fill="none" stroke="#1273B0" stroke-width="3"/>',
+    plus: '<path d="M32 12v40M12 32h40" stroke="#1E2226" stroke-width="6" stroke-linecap="round"/>',
+    clock: face + '<path d="M32 32V14M32 32l10 6" stroke="#1E2226" stroke-width="4" stroke-linecap="round"/>',
+    sixty: '<text x="32" y="42" font-size="26" font-weight="800" text-anchor="middle" font-family="Plus Jakarta Sans,sans-serif" fill="#1273B0">60</text>',
+    times: '<path d="M16 16l32 32M48 16 16 48" stroke="#1E2226" stroke-width="6" stroke-linecap="round"/>',
+    hop: '<rect x="4" y="22" width="16" height="16" rx="3" fill="#CFE7F7" stroke="#1E2226" stroke-width="2"/><rect x="24" y="22" width="16" height="16" rx="3" fill="#CFE7F7" stroke="#1E2226" stroke-width="2"/><rect x="44" y="22" width="16" height="16" rx="3" fill="#fff" stroke="#1E2226" stroke-width="2"/><path d="M12 20c4-10 16-10 20 0M32 20c4-10 16-10 20 0" fill="none" stroke="#1273B0" stroke-width="2.5"/>',
+    row: '<rect x="4" y="24" width="56" height="16" rx="4" fill="#CFE7F7" stroke="#1E2226" stroke-width="3"/><path d="M12 24v16M20 24v16M28 24v16M36 24v16M44 24v16M52 24v16" stroke="#1E2226" stroke-width="1.5"/>',
+    column: '<rect x="24" y="4" width="16" height="56" rx="4" fill="#CFE7F7" stroke="#1E2226" stroke-width="3"/><text x="32" y="16" font-size="9" font-weight="800" text-anchor="middle" font-family="Plus Jakarta Sans,sans-serif">Tue</text>',
+    seven: '<text x="32" y="44" font-size="34" font-weight="800" text-anchor="middle" font-family="Plus Jakarta Sans,sans-serif" fill="#1273B0">7</text>'
+  };
+  return '<svg viewBox="0 0 64 64" aria-hidden="true">' + (P[kind] || P.clock) + '</svg>';
+}
+
+/* ---------- saved on this device: the stickers for each grade ---------- */
+let SAVE = { done: {} };
+function cleanSave(d){
+  const out = { done: {} };
+  if (d && d.done && typeof d.done === "object") Object.keys(d.done).forEach(g => { if (/^[0-5]$/.test(g) && Array.isArray(d.done[g])) out.done[g] = d.done[g].filter(id => typeof id === "string" && STOPS[id]).slice(0, 20); });
+  return out;
+}
+const SEALED = (() => { try { return !window.localStorage; } catch (_e) { return true; } })();
+const LOCAL_KEY = "tell-time-save";
+function writeSave(){
+  if (SEALED) toParent({ ccsSave: "set", game: GAME_ID, data: SAVE });
+  else { try { localStorage.setItem(LOCAL_KEY, JSON.stringify(SAVE)); } catch (_e) { /* private window */ } }
+}
+if (SEALED){
+  window.addEventListener("message", (ev) => {
+    if (ev.source !== window.parent) return;
+    const d = ev.data;
+    if (!d || d.ccsSave !== "data" || d.game !== GAME_ID) return;
+    const got = cleanSave(d.data);
+    Object.keys(got.done).forEach(g => { SAVE.done[g] = Array.from(new Set((SAVE.done[g] || []).concat(got.done[g]))); });
+    if (!$("sTrail").hidden) paintTrail();
+  });
+  toParent({ ccsSave: "get", game: GAME_ID });
+} else {
+  try { SAVE = cleanSave(JSON.parse(localStorage.getItem(LOCAL_KEY) || "null")); } catch (_e) { SAVE = cleanSave(null); }
+}
+
+/* ---------- Chike's voice: pre-recorded clips, named by a hash of the line; no clip, no sound ---------- */
+const VOICE_DIR = "/assets/games/tell-time/voice/";
+const voice = new Audio();
+let voiceQueue = [];
+function playNextLine(){
+  const t = voiceQueue.shift();
+  if (!t) return;
+  try {
+    if (window.CCSSound && !CCSSound.isOn()){ voiceQueue = []; return; }
+    voice.src = VOICE_DIR + lineKey(t.trim()) + ".mp3";
+    voice.volume = 0.8 * (window.CCSSound && CCSSound.volume ? CCSSound.volume("sfx") : 1);   /* the volume panel's Game sounds level; voices at 80% (owner, 2026-11-23) */
+    const p = voice.play(); if (p && p.catch) p.catch(() => { voiceQueue = []; });
+  } catch (_e) { voiceQueue = []; }
+}
+voice.addEventListener("ended", playNextLine);
+voice.addEventListener("error", playNextLine);
+function say(lines){ try { voice.pause(); } catch (_e) {} voiceQueue = (Array.isArray(lines) ? lines : [lines]).filter(Boolean); playNextLine(); }
+function hush(){ voiceQueue = []; try { voice.pause(); } catch (_e) {} }
+function listenBtn(el, lines){ el.innerHTML = icon("speaker") + " Listen"; el.onclick = () => say(typeof lines === "function" ? lines() : lines); }
+
+/* ---------- state ---------- */
+const G = { grade: CHILD_PICKED ? gradeFrom(CCS_CHILD_GRADE) : 1, stop: null, level: 0, streak: 0, n: 0, used: {}, r: null, tries: 0, hints: 0, done: false,
+  t: { h: 7, m: 0 }, ui: {}, labDone: 0, labIdx: 0 };
+function show(id){ ["sTrail", "sStop", "sExplain", "sDone"].forEach(s => { $(s).hidden = s !== id; }); window.scrollTo(0, 0); }
+function gradeName(g){ return GRADES[g].name; }
+function paintChip(){ const c = $("gradeChip"); c.hidden = false; c.textContent = "Playing at " + gradeName(G.grade); c.setAttribute("aria-label", "Playing at " + gradeName(G.grade) + ". Back to the trail"); }
+function doneList(){ return SAVE.done[String(G.grade)] || []; }
+function paintCount(){
+  const trail = TRAILS[G.grade], n = trail.filter(id => doneList().indexOf(id) >= 0).length;
+  $("stickerCount").innerHTML = icon("star") + " " + n + " of " + trail.length + " stickers";
+}
+
+/* ---------- 1. the trail ---------- */
+function paintTrail(){
+  const trail = TRAILS[G.grade], done = doneList();
+  const next = trail.find(id => done.indexOf(id) < 0) || trail[0];
+  $("grades").hidden = CHILD_PICKED; $("who").hidden = CHILD_PICKED;
+  if (!CHILD_PICKED){
+    $("grades").innerHTML = GRADES.map(g => '<button type="button" data-g="' + g.id + '" aria-pressed="' + (g.id === G.grade) + '">' + g.label + "<small>" + g.sub + "</small></button>").join("");
+    $("who").textContent = "Pick a grade. Each grade has its own stops.";
+  }
+  const st = $("stops"); st.className = "stops" + (trail.length === 5 ? " n5" : "");
+  st.innerHTML = trail.map(id => {
+    const s = STOPS[id], isDone = done.indexOf(id) >= 0;
+    return '<li><button type="button" class="stop' + (isDone ? " done" : "") + (id === next ? " next" : "") + (s.cal ? " cal" : "") + '" data-stop="' + id + '" aria-label="' + esc(s.title + (isDone ? ", done" : "")) + '">'
+      + '<span class="stop__dot">' + icon(s.icon) + (isDone ? '<span class="sticker">' + icon("check") + '</span>' : "") + '</span><b>' + esc(s.title) + '</b><small>' + esc(s.short) + '</small></button></li>';
+  }).join("");
+  const allDone = trail.every(id => done.indexOf(id) >= 0);
+  $("trailSay").textContent = allDone ? LINES.allDone : CHILD_PICKED ? LINES.hello : LINES.helloPick;
+  listenBtn($("trailListen"), () => $("trailSay").textContent);
+  $("bPlayNext").innerHTML = icon("play") + " Play " + esc(STOPS[next].title);
+  $("bPlayNext").dataset.stop = next;
+  $("bClockLab").innerHTML = icon("rotate") + " Clock Lab";
+  $("bCalLab").innerHTML = icon("calendar") + " Calendar Lab";
+  paintChip(); paintCount();
+}
+$("grades").addEventListener("click", (e) => { const b = e.target.closest("button[data-g]"); if (!b) return; G.grade = Number(b.dataset.g); paintTrail(); });
+$("stops").addEventListener("click", (e) => { const b = e.target.closest("button[data-stop]"); if (b) openStop(b.dataset.stop); });
+$("bPlayNext").onclick = () => openStop($("bPlayNext").dataset.stop);
+$("bClockLab").onclick = () => openStop("clocklab");
+$("bCalLab").onclick = () => openStop("callab");
+$("gradeChip").onclick = () => openTrail();
+function openTrail(){ hush(); stopDrag(); show("sTrail"); paintTrail(); }
+
+/* ---------- 2. a stop ---------- */
+function friendOf(s){ return s.friend || "chike"; }
+function setBeat(n, name){ $("beats").querySelectorAll("span").forEach((el, i) => el.classList.toggle("on", i < n)); $("beatName").textContent = name; }
+function setFriend(pose){ const s = G.stop; $("friendImg").src = POSE(friendOf(s), pose); $("friendImg").alt = NAMES[friendOf(s)] || ""; }
+function openStop(id){
+  const s = STOPS[id]; if (!s) return;
+  hush();
+  G.stop = s; G.stopId = id; G.level = 0; G.streak = 0; G.n = 0; G.used = {}; G.labDone = 0; G.labIdx = 0;
+  $("bBack").innerHTML = icon("back") + " Chike's Day";
+  show("sStop"); setFriend("wave");
+  if (s.lab === "clock") return openClockLab();
+  if (s.lab === "cal") return openCalLab();
+  /* beat 1, the spark: the stop opens on its first round straight away, with the friend's line about it */
+  nextRound(true);
+}
+$("bBack").onclick = () => openTrail();
+function pickRound(){
+  const lv = G.stop.levels[G.level];
+  const used = G.used[G.level] = G.used[G.level] || 0;
+  G.used[G.level] = used + 1;
+  return lv[used % lv.length];
+}
+function nextRound(first){
+  if (G.n >= ROUNDS){ return openExplain(); }
+  G.r = pickRound(); G.tries = 0; G.hints = 0; G.done = false;
+  G.n++;
+  setBeat(G.n === 1 ? 2 : 3, G.n === 1 ? "Try it" : "Challenge " + (G.n - 1) + " of " + (ROUNDS - 1));
+  setFriend("wave");
+  $("fb").hidden = true; $("bNext").hidden = true; $("bCheck").hidden = true; $("choices").innerHTML = ""; $("goal").hidden = true;
+  const r = G.r;
+  $("say").textContent = (first && G.stop.intro ? G.stop.intro + " " : "") + r.q;
+  listenBtn($("bListen"), () => roundSpeech());
+  renderRound(r);
+  if (first && G.stop.intro) say([G.stop.intro, roundSpeech()]); else if (G.grade <= 2) say(roundSpeech());
+}
+function roundSpeech(){ return speechOf(G.r, !!G.ui.askOn); }
+
+/* the scene's sky follows the clock */
+function paintSky(t, on){
+  const sc = $("scene"), lab = $("sceneLabel"), sm = $("sunmoon");
+  if (!on){ sc.style.background = ""; lab.hidden = true; sm.hidden = true; return; }
+  const k = sky(t);
+  sc.style.background = "linear-gradient(180deg," + k.color + ", #FFFBF3)";
+  lab.hidden = false; lab.textContent = k.name;
+  sm.hidden = false;
+  const day = Math.min(Math.max((t.h + t.m / 60 - 6) / 14, 0), 1);
+  sm.style.background = k.night ? "#F4F1DE" : "#F2C230";
+  sm.style.left = (8 + day * 78) + "%"; sm.style.top = (k.night ? 8 : 26 - Math.sin(day * Math.PI) * 18) + "%";
+}
+
+/* ---------- the clock component ---------- */
+function clockSVG(t, o){
+  o = o || {};
+  const L = clockLook(G.grade);
+  let s = '<svg class="clock' + (o.live ? " live" : "") + (o.mini ? " mini" : "") + '" viewBox="0 0 200 200"' + (o.live ? ' role="slider" tabindex="0" aria-label="Clock. Arrow keys move the long hand." aria-valuemin="0" aria-valuemax="1439"' : ' aria-hidden="true"') + (o.id ? ' id="' + o.id + '"' : "") + '>';
+  s += '<circle cx="100" cy="100" r="94" fill="#FFFBF3" stroke="#1E2226" stroke-width="5"/>';
+  for (let i = 0; i < 60; i++){
+    const big = i % 5 === 0; if (!big && !L.ticks && !o.mini) continue; if (!big && o.mini) continue;
+    const a = i * 6 * Math.PI / 180, r1 = big ? 82 : 87;
+    s += '<line x1="' + (100 + r1 * Math.sin(a)).toFixed(1) + '" y1="' + (100 - r1 * Math.cos(a)).toFixed(1) + '" x2="' + (100 + 91 * Math.sin(a)).toFixed(1) + '" y2="' + (100 - 91 * Math.cos(a)).toFixed(1) + '" stroke="#1E2226" stroke-width="' + (big ? 3 : 1.2) + '"/>';
+  }
+  for (let n = 1; n <= 12; n++){
+    const a = n * 30 * Math.PI / 180, x = 100 + 68 * Math.sin(a), y = 100 - 68 * Math.cos(a);
+    s += '<g class="num' + (o.tapNums ? " tap" : "") + '" data-n="' + n + '">' + (o.tapNums ? '<circle cx="' + x.toFixed(1) + '" cy="' + (y - 1).toFixed(1) + '" r="13" fill="#FFFBF3" stroke="#1E2226" stroke-width="1.5"/>' : "")
+      + '<text x="' + x.toFixed(1) + '" y="' + (y + 5).toFixed(1) + '" font-family="Plus Jakarta Sans, sans-serif" font-weight="800" font-size="' + (o.mini ? 22 : 15) + '" text-anchor="middle" fill="#1E2226">' + n + '</text></g>';
+    if (L.ring && !o.mini){ const mx = 100 + 103 * Math.sin(a), my = 100 - 103 * Math.cos(a); s += '<text x="' + mx.toFixed(1) + '" y="' + (my + 4).toFixed(1) + '" font-family="Plus Jakarta Sans, sans-serif" font-weight="800" font-size="9" text-anchor="middle" fill="#1273B0">' + (n === 12 ? "0" : String(n * 5)) + '</text>'; }
+  }
+  const lab = L.labels && !o.mini;
+  s += '<g class="hand hh" style="transform:rotate(' + hourAngle(t) + 'deg)"><path d="M94 104 L100 50 L106 104 Z" fill="#1E2226"/>' + (lab ? '<circle cx="100" cy="64" r="8" fill="#F2C230" stroke="#1E2226" stroke-width="2.5"/><text x="100" y="67.5" font-size="9" font-weight="800" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif">H</text>' : "") + '</g>';
+  if (!o.hourOnlyHide) s += '<g class="hand mh" style="transform:rotate(' + minuteAngle(t) + 'deg)"><path d="M97 106 L100 18 L103 106 Z" fill="#1273B0" stroke="#1E2226" stroke-width="1.5"/>' + (lab ? '<circle cx="100" cy="34" r="8" fill="#fff" stroke="#1E2226" stroke-width="2.5"/><text x="100" y="37.5" font-size="9" font-weight="800" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif">M</text>' : "") + '</g>';
+  s += '<circle cx="100" cy="100" r="6" fill="#1E2226"/></svg>';
+  if (L.ring && !o.mini) s = s.replace('viewBox="0 0 200 200"', 'viewBox="-14 -14 228 228"');
+  return s;
+}
+/** A clock the child moves: drag, buttons, keys. onChange(t) after each move. */
+function liveClock(t, o){
+  o = o || {};
+  G.t = { h: t.h, m: t.m };
+  const L = clockLook(G.grade), snap = o.snap || L.snap;
+  const steps = o.hourOnly ? [[-60, "- 1 hour"], [60, "+ 1 hour"]]
+    : snap === 1 ? [[-60, "- 1 hr"], [-5, "- 5 min"], [-1, "- 1 min"], [1, "+ 1 min"], [5, "+ 5 min"], [60, "+ 1 hr"]]
+    : [[-60, "- 1 hr"], [-snap, "- " + snap + " min"], [snap, "+ " + snap + " min"], [60, "+ 1 hr"]];
+  const html = clockSVG(G.t, { live: true, id: "liveClock" })
+    + (o.digital === false ? "" : '<div class="digital" id="digital"></div>')
+    + '<div class="steppers">' + steps.map(s => '<button type="button" class="step" data-d="' + s[0] + '">' + s[1] + '</button>').join("") + '</div>';
+  G.ui.live = { snap, hourOnly: !!o.hourOnly, ampm: !!o.ampm || L.ampm, onChange: o.onChange || (() => {}), sky: o.sky !== false };
+  return html;
+}
+function wireLiveClock(){
+  const c = $("liveClock"); if (!c) return;
+  const lv = G.ui.live;
+  document.querySelectorAll(".step").forEach(b => b.onclick = () => moveBy(Number(b.dataset.d)));
+  c.addEventListener("keydown", (e) => {
+    const map = { ArrowUp: 5, ArrowRight: 5, ArrowDown: -5, ArrowLeft: -5, PageUp: 60, PageDown: -60 };
+    if (!(e.key in map)) return;
+    e.preventDefault();
+    let d = map[e.key];
+    if (lv.hourOnly) d = Math.sign(d) * 60;
+    else if (e.shiftKey && Math.abs(d) === 5) d = Math.sign(d);
+    else if (Math.abs(d) === 5 && lv.snap > 5) d = Math.sign(d) * lv.snap;
+    moveBy(d);
+  });
+  c.addEventListener("pointerdown", (e) => { G.ui.drag = true; c.classList.add("drag"); try { c.setPointerCapture(e.pointerId); } catch (_e) {} dragTo(e); });
+  c.addEventListener("pointermove", (e) => { if (G.ui.drag) dragTo(e); });
+  const end = () => { if (!G.ui.drag) return; G.ui.drag = false; c.classList.remove("drag"); lv.onChange(G.t, true); };
+  c.addEventListener("pointerup", end); c.addEventListener("pointercancel", end);
+  paintLive();
+}
+function stopDrag(){ G.ui.drag = false; }
+function dragTo(e){
+  const c = $("liveClock"), r = c.getBoundingClientRect();
+  const x = e.clientX - (r.left + r.width / 2), y = e.clientY - (r.top + r.height / 2);
+  const angle = (Math.atan2(x, -y) * 180 / Math.PI + 360) % 360;
+  const lv = G.ui.live;
+  G.t = lv.hourOnly ? setHourFromAngle(G.t, angle) : setMinuteFromAngle(G.t, angle, lv.snap);
+  paintLive();
+}
+function moveBy(d){ G.t = addMinutes(G.t, d); if (G.ui.live.hourOnly) G.t.m = 0; paintLive(); G.ui.live.onChange(G.t, true); }
+function paintLive(){
+  const c = $("liveClock"); if (!c) return;
+  const lv = G.ui.live;
+  c.querySelector(".mh") && (c.querySelector(".mh").style.transform = "rotate(" + minuteAngle(G.t) + "deg)");
+  c.querySelector(".hh").style.transform = "rotate(" + hourAngle(G.t) + "deg)";
+  const d = $("digital"); if (d) d.textContent = fmt(G.t, lv.ampm);
+  c.setAttribute("aria-valuenow", String(G.t.h * 60 + G.t.m));
+  c.setAttribute("aria-valuetext", timeWords(G.t) + (lv.ampm ? (G.t.h < 12 ? " a.m." : " p.m.") : "") + (G.t.m >= 45 ? ". The hour hand is almost on " + h12(G.t.h + 1) + "." : "."));
+  if (lv.sky) paintSky(G.t, true);
+  lv.onChange(G.t, false);
+}
+
+/* ---------- the calendar component ---------- */
+function calHTML(c, o){
+  o = o || {};
+  const y = c.y, m = c.m, first = firstDow(y, m), n = daysIn(y, m);
+  let days = "";
+  for (let i = 0; i < first; i++) days += '<span class="day blank"></span>';
+  for (let d = 1; d <= n; d++){
+    const cls = ["day"];
+    if (c.today === d) cls.push("today");
+    if (c.mark && c.mark.y === y && c.mark.m === m && c.mark.d === d) cls.push("mark");
+    if (c.hops && c.hops.indexOf(d) >= 0) cls.push("hop");
+    if (c.picked === d) cls.push("picked");
+    days += '<button type="button" class="' + cls.join(" ") + '" data-d="' + d + '" aria-label="' + esc(dateWords(y, m, d) + (c.today === d ? ", today" : "") + (cls.indexOf("mark") >= 0 ? ", the red dot" : "")) + '">' + d + (c.today === d ? "<small>today</small>" : "") + '</button>';
+  }
+  return '<div class="cal" id="cal"><div class="calhead"><button type="button" id="calPrev" aria-label="The month before"' + (o.flip ? "" : " disabled") + '>&lsaquo;</button>'
+    + '<div><h2>' + MONTHS[m] + ' ' + y + '</h2><span class="season">' + SEASONS[m] + '</span></div>'
+    + '<button type="button" id="calNext" aria-label="The next month"' + (o.flip ? "" : " disabled") + '>&rsaquo;</button></div>'
+    + '<div class="grid7">' + DAYS.map(d => '<span class="dow">' + d.slice(0, 3) + '</span>').join("") + '</div>'
+    + '<div class="grid7" id="calDays" style="margin-top:6px">' + days + '</div></div>';
+}
+function drawCal(){
+  const c = G.ui.cal;
+  $("area").innerHTML = calHTML(c, { flip: c.flip });
+  if (c.flip){
+    $("calPrev").onclick = () => { if (c.m === 0){ c.m = 11; c.y--; } else c.m--; c.today = null; c.hops = []; drawCal(); if (c.onFlip) c.onFlip(); };
+    $("calNext").onclick = () => { if (c.m === 11){ c.m = 0; c.y++; } else c.m++; c.today = null; c.hops = []; drawCal(); if (c.onFlip) c.onFlip(); };
+  }
+  $("calDays").onclick = (e) => { const b = e.target.closest("button[data-d]"); if (b && c.onTap) c.onTap(Number(b.dataset.d), b); };
+}
+
+/* ---------- each kind of round ---------- */
+function renderRound(r){
+  G.ui = {};
+  paintSky(null, false);
+  const area = $("area");
+  if (r.type === "set"){
+    const L = clockLook(G.grade);
+    /* the clock starts at a different time from the goal, on the same half of the day */
+    let start = addMinutes(r.t, r.hourOnly ? 180 : r.t.m === 0 ? 150 : 95);
+    if (r.hourOnly) start.m = 0;
+    if (!r.ampm) start.h = (r.t.h >= 12 ? 12 : 0) + (start.h % 12);
+    area.innerHTML = liveClock(start, { hourOnly: r.hourOnly, ampm: r.ampm, snap: r.hourOnly ? 60 : Math.min(L.snap, r.t.m % 30 === 0 ? (L.snap) : r.t.m % 5 === 0 ? 5 : 1) });
+    wireLiveClock();
+    $("goal").hidden = false; $("goalSmall").textContent = "Set the clock to"; $("goalBig").textContent = r.ampm ? fmt(r.t, true) : G.grade <= 1 ? timeWords(r.t) : fmt(r.t, false);
+    const b = $("bCheck"); b.hidden = false; b.innerHTML = icon("check") + " Check my clock"; b.onclick = () => checkSet();
+    return;
+  }
+  if (r.type === "read" || r.type === "pick-clock"){
+    if (r.type === "read"){ area.innerHTML = clockSVG(r.t); paintSky(r.t, G.grade >= 2 && !!r.ampm); }
+    else area.innerHTML = '<div class="bigword">' + esc(timeWords(r.t)) + '</div>';
+    return choiceButtons(r.choices, r.answer);
+  }
+  if (r.type === "choice"){
+    let html = "";
+    if (r.clockAt){ const t = T(r.clockAt); html = clockSVG(t); if (r.showSky) paintSky(t, true); }
+    else if (r.cal){ G.ui.cal = Object.assign({ hops: [] }, r.cal); }
+    else if (r.icon){ html = '<div class="bigicon">' + icon(r.icon) + '</div><div class="bigword">' + esc(r.q.split(".")[0]) + '</div>'; }
+    else html = '<div class="bigicon">' + icon(G.stop.icon) + '</div>';
+    if (G.ui.cal){ drawCal(); if (r.cal.flip){ G.ui.cal.flip = true; drawCal(); } }
+    else area.innerHTML = html;
+    return choiceButtons(r.choices, r.answer, r.sky);
+  }
+  if (r.type === "order") return renderOrder(r);
+  if (r.type === "fives") return renderFives(r);
+  if (r.type === "jumps") return renderJumps(r);
+  if (r.type === "plan") return renderPlan(r);
+  if (r.type === "caltap"){
+    G.ui.cal = { y: r.y, m: r.m, today: r.today, hops: [], onTap: (d, b) => { if (G.done) return; G.ui.cal.picked = d; drawCal(); answer(d === r.answer, String(d)); } };
+    drawCal(); return;
+  }
+  if (r.type === "calcount"){
+    G.ui.cal = { y: r.y, m: r.m, today: r.today, mark: r.mark, hops: [], onTap: (d) => {
+      const c = G.ui.cal;
+      if (d <= r.today || d > r.mark.d) return;
+      const i = c.hops.indexOf(d); if (i >= 0) c.hops.splice(i, 1); else c.hops.push(d);
+      drawCal(); $("fb").hidden = false; $("fb").className = "fb"; $("fb").textContent = "Hops: " + c.hops.length;
+    } };
+    drawCal();
+    return choiceButtons(r.choices, r.answer);
+  }
+  if (r.type === "calflip"){
+    G.ui.cal = { y: r.y, m: r.m, flip: true, hops: [], onFlip: () => {} };
+    drawCal();
+    const b = $("bCheck"); b.hidden = false; b.innerHTML = icon("check") + " This is it"; b.onclick = () => answer(G.ui.cal.m === r.target, MONTHS[G.ui.cal.m]);
+    return;
+  }
+}
+function choiceButtons(list, ans, skyCls){
+  const shuffled = shuffle(list.slice());
+  $("choices").innerHTML = shuffled.map((c, i) => {
+    const isClock = c && typeof c === "object" && c.clock;
+    const label = isClock ? "a clock" : c;
+    return '<button type="button" class="choice' + (skyCls ? " sky-" + c : "") + '" data-i="' + list.indexOf(c) + '" aria-label="' + esc(isClock ? timeWords(T(c.clock)) : label) + '">'
+      + (isClock ? clockSVG(T(c.clock), { mini: true }).replace('class="clock mini"', 'class="clock mini" style="width:84px;height:84px"') : (skyCls ? icon(c === "night" ? "moon" : c === "morning" ? "sunrise" : "sun") + " " : "") + esc(c)) + '</button>';
+  }).join("");
+  $("choices").onclick = (e) => {
+    const b = e.target.closest("button[data-i]"); if (!b || G.done || b.getAttribute("aria-disabled") === "true") return;
+    const c = list[Number(b.dataset.i)];
+    /* a two-step round (Count by Fives, Number Line Jumps, Schedule Builder, counting days) answers only once its first part is done */
+    if (G.ui.lockChoices){ fb("hint", G.ui.lockChoices); say(G.ui.lockChoices); return; }
+    const right = JSON.stringify(c) === JSON.stringify(ans);
+    b.classList.add(right ? "right" : "wrong");
+    if (!right) b.setAttribute("aria-disabled", "true");
+    answer(right, typeof c === "object" ? fmt(T(c.clock)) : String(c));
+  };
+}
+function shuffle(a){ for (let i = a.length - 1; i > 0; i--){ const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; }
+function fb(kind, text){ const el = $("fb"); el.hidden = false; el.className = "fb" + (kind ? " " + kind : ""); el.textContent = text; }
+
+function checkSet(){
+  if (G.done) return;
+  const r = G.r;
+  const right = sameTime(G.t, r.t, !!r.ampm);
+  answer(right, fmt(G.t, !!r.ampm));
+}
+function renderOrder(r){
+  const picked = [];
+  const tiles = shuffle(r.tiles.slice());
+  const paint = () => {
+    $("area").innerHTML = '<div class="cards">' + tiles.map(t => {
+      const n = picked.indexOf(t);
+      return '<button type="button" class="card" data-t="' + esc(t) + '"' + (n >= 0 ? ' aria-disabled="true"' : "") + '>' + (n >= 0 ? '<span class="n">' + (n + 1) + '</span>' : "") + esc(t) + '</button>';
+    }).join("") + '</div>';
+  };
+  paint();
+  $("area").onclick = (e) => {
+    const b = e.target.closest("button[data-t]"); if (!b || G.done || b.getAttribute("aria-disabled") === "true") return;
+    const t = b.dataset.t, want = r.answer[picked.length];
+    if (t !== want){ G.tries++; G.hints++; fb("hint", r.hint); say(r.hint); setFriend("wave"); if (G.tries >= 3) { picked.length = 0; showMe(() => { r.answer.forEach(x => picked.push(x)); paint(); }); } return; }
+    picked.push(t); paint();
+    if (picked.length === r.answer.length) answer(true, picked.join(", "), true);
+  };
+}
+function renderFives(r){
+  let at = 0;
+  G.ui.lockChoices = lockLine(r);
+  $("area").innerHTML = clockSVG({ h: 12, m: 0 }, { tapNums: true, hourOnlyHide: true }) + '<div class="bigword" id="fivesCount">0 minutes</div>';
+  $("area").onclick = (e) => {
+    const g = e.target.closest("g.num"); if (!g || at >= r.n) return;
+    const n = Number(g.dataset.n);
+    if (n !== at + 1){ fb("hint", r.hint); return; }
+    at = n;
+    g.querySelector("circle").setAttribute("fill", "#F2C230");
+    $("fivesCount").textContent = (at * 5) + " minutes";
+    if (at === r.n){
+      G.ui.lockChoices = null; G.ui.askOn = true;
+      $("say").textContent = r.ask; say(roundSpeech());
+    }
+  };
+  choiceButtons(r.choices, r.answer);
+}
+function renderJumps(r){
+  /* the number line: start, the next hour, the end; two jumps, then pick how long */
+  const a = r.a, b = r.b, total = r.mins, toHour = (r.mid.h * 60) - (a.h * 60 + a.m);
+  const steps = toHour > 0 && toHour < total ? [{ to: r.mid, min: toHour }] : [];
+  let hrs = r.mid.h; const ends = [];
+  /* whole hours after the next hour, then the rest */
+  let at = steps.length ? r.mid : a;
+  while ((b.h * 60 + b.m) - (at.h * 60 + at.m) >= 60 && steps.length){ const nx = { h: at.h + 1, m: 0 }; steps.push({ to: nx, min: 60 }); at = nx; }
+  const restMin = (b.h * 60 + b.m) - (at.h * 60 + at.m);
+  if (restMin > 0) steps.push({ to: b, min: restMin });
+  void hrs; void ends;
+  let done = 0;
+  G.ui.lockChoices = lockLine(r);
+  const W = 600, x0 = 30, x1 = 570, span = total;
+  const xAt = (t) => x0 + (((t.h * 60 + t.m) - (a.h * 60 + a.m)) / span) * (x1 - x0);
+  const paint = () => {
+    let s = '<svg viewBox="0 0 ' + W + ' 150" aria-hidden="true"><line x1="' + x0 + '" y1="110" x2="' + x1 + '" y2="110" stroke="#1E2226" stroke-width="4"/>';
+    const marks = [a].concat(steps.map(x => x.to));
+    marks.forEach(t => { const x = xAt(t); s += '<line x1="' + x + '" y1="100" x2="' + x + '" y2="120" stroke="#1E2226" stroke-width="3"/><text x="' + x + '" y="142" font-size="16" font-weight="800" text-anchor="middle" font-family="Plus Jakarta Sans,sans-serif">' + fmt(t) + '</text>'; });
+    let from = a;
+    steps.forEach((st, i) => {
+      if (i < done){ const xa = xAt(from), xb = xAt(st.to), mid = (xa + xb) / 2, hgt = Math.min(80, 20 + (xb - xa) / 3);
+        s += '<path d="M' + xa + ' 106 Q' + mid + ' ' + (106 - hgt * 1.6) + ' ' + xb + ' 106" fill="none" stroke="#1273B0" stroke-width="4"/><text x="' + mid + '" y="' + Math.max(16, 106 - hgt - 8) + '" font-size="16" font-weight="800" text-anchor="middle" fill="#1273B0" font-family="Plus Jakarta Sans,sans-serif">+' + st.min + ' min</text>'; }
+      from = st.to;
+    });
+    s += '</svg>';
+    const nxt = steps[done];
+    $("area").innerHTML = '<div class="nl">' + s + '<div class="nlbtns">' + (nxt ? '<button type="button" class="btn" id="bJump">Jump to ' + fmt(nxt.to) + '</button>' : '<b>Total: add the jumps</b>') + '</div></div>';
+    const bj = $("bJump");
+    if (bj) bj.onclick = () => { done++; paint(); if (done === steps.length){ G.ui.lockChoices = null; } };
+  };
+  paint();
+  choiceButtons(r.choices, r.answer);
+}
+function renderPlan(r){
+  const placed = [];
+  let at = r.s;
+  G.ui.lockChoices = lockLine(r);
+  const paint = () => {
+    let t = r.s;
+    const rows = placed.map(b => { const end = addMinutes(t, b.min); const row = '<div class="slot"><span>' + esc(b.label) + ' (' + b.min + ' min)</span><span>' + fmt(t, r.ampm) + ' to ' + fmt(end, r.ampm) + '</span></div>'; t = end; return row; }).join("");
+    at = t;
+    $("area").innerHTML = '<div class="plan"><div class="blocks">' + r.blocks.map((b, i) => '<button type="button" class="block" data-i="' + i + '"' + (placed.indexOf(b) >= 0 ? ' aria-disabled="true"' : "") + '>' + esc(b.label) + '<small>' + b.min + ' minutes</small></button>').join("")
+      + '</div><div class="line"><div class="slot"><span>Start</span><span>' + fmt(r.s, r.ampm) + '</span></div>' + rows + (placed.length < r.blocks.length ? '<div class="slot empty"><span>Tap a part to add it</span><span></span></div>' : "") + '</div></div>';
+  };
+  paint();
+  $("area").onclick = (e) => {
+    const b = e.target.closest("button[data-i]"); if (!b || b.getAttribute("aria-disabled") === "true") return;
+    placed.push(r.blocks[Number(b.dataset.i)]); paint();
+    if (placed.length === r.blocks.length) G.ui.lockChoices = null;
+  };
+  choiceButtons(r.choices, r.answer);
+}
+
+/* ---------- right, wrong, hints, show me ---------- */
+function answer(right, given, ordered){
+  const r = G.r;
+  G.tries++;
+  if (right){
+    G.done = true;
+    setFriend("cheer");
+    fb("good", r.why); say(r.why);
+    $("bCheck").hidden = true;
+    if (r.type === "caltap"){ const b = document.querySelector('#calDays button[data-d="' + r.answer + '"]'); if (b) b.classList.add("right"); }
+    report(G.tries === 1 && G.hints === 0 ? true : false, given);
+    G.streak = streakAfter(G.streak, G.tries === 1);
+    const nb = $("bNext"); nb.hidden = false; nb.innerHTML = (G.n >= ROUNDS ? "Finish" : "Next") + " " + icon("play");
+    nb.onclick = () => { G.level = nextLevel(G.level, G.streak, G.stop.levels.length - 1); if (Math.abs(G.streak) >= 2) G.streak = 0; nextRound(false); };
+    nb.focus({ preventScroll: true });
+    return;
+  }
+  G.hints++;
+  const tips = [r.hint, hintTwo(r)];
+  if (G.tries >= 3){ report(false, given); G.streak = streakAfter(G.streak, false); return showMe(); }
+  fb("hint", (G.tries === 1 ? "" : "") + tips[Math.min(G.tries - 1, 1)]);
+  say(tips[Math.min(G.tries - 1, 1)]);
+  void ordered;
+}
+/** Hint level 3, show me: the answer is shown and the round moves on (it counts as not right yet). */
+function showMe(then){
+  const r = G.r;
+  G.done = true;
+  fb("hint", LINES.showMe + " " + r.why.replace(/^Yes! /, ""));
+  say([LINES.showMe, r.why.replace(/^Yes! /, "")]);
+  if (r.type === "set"){ G.t = { h: r.t.h, m: r.t.m }; paintLive(); $("bCheck").hidden = true; }
+  if (r.type === "caltap"){ const b = document.querySelector('#calDays button[data-d="' + r.answer + '"]'); if (b) b.classList.add("right"); }
+  if (r.type === "calflip"){ G.ui.cal.m = r.target; drawCal(); $("bCheck").hidden = true; }
+  document.querySelectorAll("#choices .choice").forEach(b => { const c = r.choices[Number(b.dataset.i)]; if (JSON.stringify(c) === JSON.stringify(r.answer)) b.classList.add("show"); b.setAttribute("aria-disabled", "true"); });
+  if (then) then();
+  if (G.r.type === "order") report(false, "shown");
+  G.streak = streakAfter(G.streak, false);
+  const nb = $("bNext"); nb.hidden = false; nb.innerHTML = (G.n >= ROUNDS ? "Finish" : "Next") + " " + icon("play");
+  nb.onclick = () => { G.level = nextLevel(G.level, G.streak, G.stop.levels.length - 1); if (Math.abs(G.streak) >= 2) G.streak = 0; nextRound(false); };
+}
+/** One answer for the progress report: the round, right on the first try or not. */
+function report(correct, given){
+  const r = G.r, s = G.stop;
+  if (G.n === 1 && !correct) { /* the try round still counts: it is the child's own answer */ }
+  const qid = ("tt-g" + G.grade + "-" + G.stopId + "-" + G.level + "-" + (G.used[G.level] - 1)).slice(0, 40);
+  toParent({ ccsAnswer: { game: GAME_ID, qid, subject: "math", level: levelOf(G.grade), correct: !!correct, question: r.q,
+    answer: typeof r.answer === "object" && r.answer && r.answer.clock ? fmt(T(r.answer.clock)) : Array.isArray(r.answer) ? r.answer.join(", ") : r.type === "set" ? fmt(r.t, !!r.ampm) : r.type === "caltap" ? dateWords(r.y, r.m, r.answer) : r.type === "calflip" ? MONTHS[r.target] : String(r.answer),
+    why: r.why, given: String(given || ""), tries: Math.max(1, Math.min(50, G.tries)), hints: Math.min(20, G.hints), skill: SKILL[s.skill] || SKILL.hour } });
+}
+
+/* ---------- 3. how did you know ---------- */
+function openExplain(){
+  hush();
+  const s = G.stop;
+  show("sExplain");
+  $("explainImg").src = POSE(friendOf(s), "cheer"); $("explainImg").alt = NAMES[friendOf(s)] || "";
+  $("explainSay").textContent = LINES.explain;
+  const list = REASONS[s.reasons] || REASONS.clock;
+  $("reasons").innerHTML = list.map((r, i) => '<button type="button" class="reason" data-i="' + i + '">' + reasonPic(r[0]) + esc(r[1]) + '</button>').join("");
+  say(LINES.explain);
+  $("reasons").onclick = (e) => {
+    const b = e.target.closest("button[data-i]"); if (!b) return;
+    b.classList.add("pick");
+    say([list[Number(b.dataset.i)][1], LINES.thanks]);
+    setTimeout(openDone, REDUCED ? 600 : 1400);
+  };
+}
+
+/* ---------- 4. the sticker ---------- */
+function openDone(){
+  const s = G.stop, id = G.stopId;
+  if (TRAILS[G.grade].indexOf(id) >= 0){
+    const list = SAVE.done[String(G.grade)] = doneList().slice();
+    if (list.indexOf(id) < 0){ list.push(id); writeSave(); }
+  }
+  toParent({ ccsLesson: { lesson: "tell-time", grade: G.grade, stop: id, done: true } });
+  show("sDone");
+  $("doneSay").textContent = LINES.done;
+  $("doneSticker").innerHTML = icon(s.icon);
+  $("learned").textContent = "Today I learned " + s.learned + ".";
+  say([LINES.done, $("learned").textContent]);
+  $("bAgain").innerHTML = icon("play") + " Play again";
+  $("bAgain").onclick = () => openStop(id);
+  $("bTrail").innerHTML = "Back to Chike's Day";
+  $("bTrail").onclick = () => openTrail();
+  paintCount();
+  $("learned").focus({ preventScroll: true });
+}
+
+/* ---------- Clock Lab and Calendar Lab: free play, with "Try this" ---------- */
+function openClockLab(){
+  setBeat(1, "Free play");
+  $("goal").hidden = true; $("fb").hidden = true; $("bNext").hidden = true; $("bCheck").hidden = true;
+  const L = clockLook(G.grade);
+  const tries = G.grade <= 1 ? CLOCK_TRIES.slice(0, 2).concat([{ t: "8:00", q: "Try this: make it eight o'clock." }]) : CLOCK_TRIES;
+  const nextTry = () => tries[G.labIdx % tries.length];
+  const sayTry = () => { $("say").textContent = LINES.labClock + " " + nextTry().q; };
+  sayTry();
+  listenBtn($("bListen"), () => [LINES.labClock, nextTry().q]);
+  say([LINES.labClock, nextTry().q]);
+  $("area").innerHTML = liveClock({ h: 7, m: 0 }, { ampm: L.ampm, onChange: (t, moved) => {
+    paintGears(t);
+    if (!moved) return;
+    const goal = T(nextTry().t);
+    if (sameTime(t, goal, false)){
+      G.labDone++; G.labIdx++;
+      fb("good", "Yes! It is " + timeWords(goal) + ".");
+      setFriend("cheer");
+      if (G.labDone >= 3 && !$("bNext").hidden === false){ const nb = $("bNext"); nb.hidden = false; nb.innerHTML = "Get my sticker " + icon("star"); nb.onclick = () => openDone(); }
+      setTimeout(() => { sayTry(); say(nextTry().q); setFriend("wave"); }, 1500);
+    }
+  } }) + '<div class="gears" aria-hidden="true"><svg viewBox="-34 -34 68 68" id="gearM">' + gearPath(12, 30) + '</svg><svg viewBox="-34 -34 68 68" id="gearH">' + gearPath(12, 30, "#F2C230") + '</svg><span>The long hand\'s gear turns 12 times<br>for one turn of the short hand\'s gear.</span></div>'
+    + '<button type="button" class="btn btn--quiet" id="bWhy">Show me why</button>';
+  wireLiveClock();
+  $("bWhy").onclick = () => sweep();
+}
+function gearPath(teeth, r, fill){
+  let d = "";
+  for (let i = 0; i < teeth * 2; i++){ const a = (i / (teeth * 2)) * Math.PI * 2, rr = i % 2 ? r - 5 : r; d += (i ? "L" : "M") + (rr * Math.cos(a)).toFixed(1) + " " + (rr * Math.sin(a)).toFixed(1); }
+  return '<path d="' + d + 'Z" fill="' + (fill || "#CFE7F7") + '" stroke="#1E2226" stroke-width="2.5"/><circle r="6" fill="#1E2226"/><line x1="0" y1="0" x2="0" y2="-' + (r - 8) + '" stroke="#1E2226" stroke-width="3"/>';
+}
+function paintGears(t){
+  const m = $("gearM"), h = $("gearH"); if (!m || !h) return;
+  m.style.transform = "rotate(" + (minuteAngle(t) + Math.floor((t.h % 12)) * 360) + "deg)"; h.style.transform = "rotate(" + hourAngle(t) + "deg)";
+}
+/** "Show me why": the long hand goes all the way around while the short hand moves one number. */
+function sweep(){
+  const start = { h: G.t.h, m: 0 };
+  if (REDUCED){ G.t = addMinutes(start, 60); paintLive(); fb("good", "The long hand went all the way around, and the short hand moved one number."); return; }
+  let i = 0;
+  const step = () => { G.t = addMinutes(start, i * 5); paintLive(); i++; if (i <= 12) setTimeout(step, 260); else fb("good", "The long hand went all the way around, and the short hand moved one number."); };
+  step();
+}
+function openCalLab(){
+  setBeat(1, "Free play");
+  $("goal").hidden = true; $("fb").hidden = true; $("bNext").hidden = true; $("bCheck").hidden = true;
+  const now = new Date();
+  const nextTry = () => CAL_TRIES[G.labIdx % CAL_TRIES.length];
+  const sayTry = () => { $("say").textContent = LINES.labCal + " " + nextTry().q; };
+  sayTry();
+  listenBtn($("bListen"), () => [LINES.labCal, nextTry().q]);
+  say([LINES.labCal, nextTry().q]);
+  const won = () => {
+    G.labDone++; G.labIdx++; setFriend("cheer");
+    if (G.labDone >= 3){ const nb = $("bNext"); nb.hidden = false; nb.innerHTML = "Get my sticker " + icon("star"); nb.onclick = () => openDone(); }
+    setTimeout(() => { sayTry(); say(nextTry().q); setFriend("wave"); }, 1500);
+  };
+  G.ui.cal = { y: now.getFullYear(), m: now.getMonth(), today: now.getDate(), flip: true, hops: [],
+    onFlip: () => { const c = G.ui.cal; if (c.y === now.getFullYear() && c.m === now.getMonth()) c.today = now.getDate(); drawCal(); const tr = nextTry(); if (tr.kind === "month" && c.m === tr.m){ fb("good", "Yes! This is " + MONTHS[c.m] + ", in " + SEASONS[c.m].toLowerCase() + "."); won(); } },
+    onTap: (d) => { const c = G.ui.cal; c.picked = d; drawCal(); fb("", dateWords(c.y, c.m, d) + "."); const tr = nextTry();
+      if ((tr.kind === "dow" && dowOf(c.y, c.m, d) === tr.dow) || (tr.kind === "day" && d === tr.d)){ fb("good", "Yes! " + dateWords(c.y, c.m, d) + "."); won(); } } };
+  drawCal();
+}
+
+/* ---------- start: the trail, at the picked child's grade ---------- */
+openTrail();
+</script>
+</body>
+</html>

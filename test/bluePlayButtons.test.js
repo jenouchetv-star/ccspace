@@ -5,6 +5,7 @@ import { readFileSync } from "node:fs";
 const read = (f) => readFileSync(new URL("../" + f, import.meta.url), "utf8");
 const GAMES = {
   "games/lesson-player.html": ["bStart", "bAgain"],
+  "games/tell-time.html": ["bPlayNext", "bAgain"],
   "games/Doodle-Dash.html": ["bPlay", "bAgain"],
   "games/pathbuilder.html": ["bPlay", "bAgain"],
   "games/drop-2048.html": ["bPlay", "bAgain"],

@@ -34,7 +34,7 @@ describe("draft A: the phone's bottom bar and More sheet", () => {
 describe("draft B: the desktop header", () => {
   it("the kids' sections come first, then For Grown-Ups", () => {
     /* Learning joins between Create and Chike & Friends (learning drafts, approved 2026-11-30) */
-    expect(fn("navBar")).toContain('const ORDER = ["play", "stories", "watch", "create", "learn", "characters", "grown-ups", "about", "shop"];');
+    expect(fn("navBar")).toContain('const ORDER = ["play", "stories", "watch", "create", "lessons", "characters", "grown-ups", "about", "shop"];');
   });
   it("the For Grown-Ups tray keeps every current page: the grown-ups' pages, the About pages and Shop", () => {
     const nav = fn("navBar");

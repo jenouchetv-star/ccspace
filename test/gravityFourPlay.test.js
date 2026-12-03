@@ -158,11 +158,14 @@ describe("the AI lessons on the Create page", () => {
     expect(index).toContain('{ id:"ai",        label:"AI Lesson",  icon:"bot"');
     expect(index).toContain('{id:"members",label:"Free account"}');
   });
-  it("show only on the Create page: the finder, home page, related activities and collections leave them out", () => {
+  it("show only on Lessons now: the finder, home page, related activities, collections and Create's lists leave them out", () => {
     expect(fn("publishedActivities")).toContain('a.status === "published" && a.kind !== "members"');
     expect(fn("createActivities")).toContain('a.status === "published"');
-    expect(fn("viewCreate")).toContain("let list = createActivities();");
-    expect(fn("createFilterMatches")).toContain("return createActivities().filter(");
+    /* owner, 2026-12-03: "Move all of the other Lessons to the lessons page": Create lists everything but type "ai" */
+    expect(fn("createListActivities")).toContain('a.type !== "ai"');
+    expect(fn("viewCreate")).toContain("let list = createListActivities();");
+    expect(fn("createFilterMatches")).toContain("return createListActivities().filter(");
+    expect(fn("aiLessons")).toContain("isAiLesson(a)");
   });
   it("have a lock on the card, and a click opens the join notice (or the lesson, for a subscriber), never an activity page", () => {
     expect(fn("activityCard")).toContain('if (a.kind === "members") return membersActivityCard(a);');

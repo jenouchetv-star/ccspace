@@ -35,8 +35,32 @@
       case "bear": return '<circle cx="10" cy="11" r="5.5"' + a + '/><circle cx="30" cy="11" r="5.5"' + a + '/><circle cx="20" cy="22" r="13.5"' + a + '/><ellipse cx="20" cy="27" rx="6.5" ry="4.8"' + w + '/><circle cx="15" cy="19" r="1.6" fill="' + INK + '"/><circle cx="25" cy="19" r="1.6" fill="' + INK + '"/><circle cx="20" cy="25.5" r="1.7" fill="' + INK + '"/>';
       case "apple": return '<path d="M20 13 C12 6.5 4 12 5.8 22 C7.6 32 14.5 37.5 20 34.2 C25.5 37.5 32.4 32 34.2 22 C36 12 28 6.5 20 13 Z"' + a + '/><path d="M20 13 Q20.5 7.5 23.5 4" fill="none" stroke="' + INK + '" stroke-width="2.2" stroke-linecap="round"/><path d="M23 7.5 Q29 3.5 32 7 Q27 10.5 23 7.5 Z" fill="#3A7A37" stroke="' + INK + '" stroke-width="1.6" stroke-linejoin="round"/>';
       case "robot": return '<path d="M20 10 V5" stroke="' + INK + '" stroke-width="2.2"/><circle cx="20" cy="4.5" r="2.4"' + a + '/><rect x="7" y="10" width="26" height="22" rx="5"' + a + '/><circle cx="15" cy="19" r="3.2"' + w + '/><circle cx="25" cy="19" r="3.2"' + w + '/><rect x="14" y="25" width="12" height="3.6" rx="1.8" fill="' + INK + '"/>';
-      default: return '<rect x="5" y="10" width="30" height="26" rx="3.5"' + a + '/><rect x="10" y="4.5" width="7" height="5.5" rx="1.5"' + a + '/><rect x="23" y="4.5" width="7" height="5.5" rx="1.5"' + a + '/>';
+      default: return brickG(fill);
     }
+  }
+  /** A hex color mixed toward white (t > 0) or black (t < 0). */
+  function shade(hex, t){
+    var m = /^#([0-9a-f]{6})$/i.exec(hex); if (!m) return hex;
+    var n = parseInt(m[1], 16), to = t > 0 ? 255 : 0, k = Math.abs(t);
+    return "#" + [n >> 16, (n >> 8) & 255, n & 255].map(function(c){ var v = Math.round(c + (to - c) * k); return (v < 16 ? "0" : "") + v.toString(16); }).join("");
+  }
+  /* A counting block as a 3D toy brick (owner, 2026-12-03: "make the block look like 3d legos"): a 2 by 1 brick drawn
+     isometric in the 40 by 40 box, top light, left the color, right dark, two studs on top. */
+  function brickG(fill){
+    var A = 11, H = 14, S = 3.2, ox = 14.5, oy = 20;
+    var P = function(x, y, z){ return [ox + (x - y) * A, oy + (x + y) * A / 2 - z * H]; };
+    var poly = function(pts, f){ return '<path d="M' + pts.map(function(p){ return p[0].toFixed(1) + " " + p[1].toFixed(1); }).join(" L") + ' Z" fill="' + f + '" stroke="' + INK + '" stroke-width="1.8" stroke-linejoin="round"/>'; };
+    var top = shade(fill, 0.35), dark = shade(fill, -0.25);
+    var out = poly([P(0, 1, 1), P(2, 1, 1), P(2, 1, 0), P(0, 1, 0)], fill)
+      + poly([P(2, 0, 1), P(2, 1, 1), P(2, 1, 0), P(2, 0, 0)], dark)
+      + poly([P(0, 0, 1), P(2, 0, 1), P(2, 1, 1), P(0, 1, 1)], top);
+    var rx = A * 0.5, ry = rx / 2;
+    for (var i = 0; i < 2; i++){
+      var c = P(i + 0.5, 0.5, 1);
+      out += '<path d="M' + (c[0] - rx).toFixed(1) + " " + (c[1] - S).toFixed(1) + " V" + c[1].toFixed(1) + " A" + rx + " " + ry + " 0 0 0 " + (c[0] + rx).toFixed(1) + " " + c[1].toFixed(1) + " V" + (c[1] - S).toFixed(1) + ' Z" fill="' + fill + '" stroke="' + INK + '" stroke-width="1.5"/>'
+        + '<ellipse cx="' + c[0].toFixed(1) + '" cy="' + (c[1] - S).toFixed(1) + '" rx="' + rx + '" ry="' + ry + '" fill="' + top + '" stroke="' + INK + '" stroke-width="1.5"/>';
+    }
+    return out;
   }
   var CELL = 40, GAP = 6, PITCH = CELL + GAP;
   /** A row-wrapped set of toys as one SVG. k toys, cols across; on(i) says whether toy i is colored. */
@@ -51,9 +75,56 @@
     return COLORS[p.color] || SHAPE_COLOR[p.shape] || "#1273B0";
   }
   function count(n){ n = Number(n); return Number.isInteger(n) && n >= 0 && n <= 200 ? n : 0; }
-  /** Tens and ones (and hundreds) blocks. */
-  function baseTenSVG(p, print, scale){
+  /* ---- isometric toy bricks (owner, 2026-12-03: "make these blocks look similar to isometric legos") ----
+     a brick is one cell wide and deep and one level tall; a one is a single brick, a ten is a tower of 10 bricks,
+     a hundred is a 10 by 10 plate. Each face is shaded (top light, left base, right dark) with studs on top. */
+  var ISO_A = 9, ISO_H = 11, STUD = 3;
+  var ISO_FILL = { one: ["#FFE48A", "#F2C230", "#C99A14"], ten: ["#5AA9DE", "#1273B0", "#0B5687"], hundred: ["#CDF5FA", "#8FE3F0", "#4FBACB"] };
+  function isoP(x, y, z){ return [((x - y) * ISO_A), ((x + y) * ISO_A / 2 - z * ISO_H)]; }
+  function isoPoly(pts, fill){ return '<path d="M' + pts.map(function(p){ return p[0].toFixed(1) + " " + p[1].toFixed(1); }).join(" L") + ' Z" fill="' + fill + '" stroke="' + INK + '" stroke-width="1.4" stroke-linejoin="round"/>'; }
+  /** One box (dx by dy cells, dz levels tall) standing at (x0, y0, z0). */
+  function isoBox(x0, y0, z0, dx, dy, dz, fills, studs){
+    var x1 = x0 + dx, y1 = y0 + dy, zt = z0 + dz, out = "";
+    out += isoPoly([isoP(x0, y1, zt), isoP(x1, y1, zt), isoP(x1, y1, z0), isoP(x0, y1, z0)], fills[1]);   /* front left */
+    out += isoPoly([isoP(x1, y0, zt), isoP(x1, y1, zt), isoP(x1, y1, z0), isoP(x1, y0, z0)], fills[2]);   /* front right */
+    out += isoPoly([isoP(x0, y0, zt), isoP(x1, y0, zt), isoP(x1, y1, zt), isoP(x0, y1, zt)], fills[0]);   /* top */
+    if (studs){
+      var rx = ISO_A * 0.5, ry = rx / 2;
+      for (var j = 0; j < dy; j++) for (var i = 0; i < dx; i++){
+        var c = isoP(x0 + i + 0.5, y0 + j + 0.5, zt), cx = c[0].toFixed(1), cy = c[1];
+        out += '<path d="M' + (c[0] - rx).toFixed(1) + " " + (cy - STUD).toFixed(1) + " V" + cy.toFixed(1) + " A" + rx + " " + ry + " 0 0 0 " + (c[0] + rx).toFixed(1) + " " + cy.toFixed(1) + " V" + (cy - STUD).toFixed(1) + ' Z" fill="' + fills[1] + '" stroke="' + INK + '" stroke-width="1.2"/>'
+          + '<ellipse cx="' + cx + '" cy="' + (cy - STUD).toFixed(1) + '" rx="' + rx + '" ry="' + ry + '" fill="' + fills[0] + '" stroke="' + INK + '" stroke-width="1.2"/>';
+      }
+    }
+    return out;
+  }
+  /** A tower of n one-cell bricks (seams show where they stack); only the top brick's stud shows. */
+  function isoTower(n, fills){ var out = ""; for (var k = 0; k < n; k++) out += isoBox(0, 0, k, 1, 1, 1, fills, k === n - 1); return out; }
+  /** The same blocks as baseTenSVG, as isometric bricks. newest: "one" | "ten" | "hundred" marks the last piece added (it drops in). */
+  function isoBaseTenSVG(hu, te, on, scale, newest){
+    var parts = [], k;
+    for (k = 0; k < hu; k++) parts.push({ kind: "hundred", w: 20 * ISO_A, top: ISO_H + STUD + 1, bottom: 10 * ISO_A, svg: isoBox(0, 0, 0, 10, 10, 1, ISO_FILL.hundred, true), dx: 0, gap: 10 });
+    for (k = 0; k < te; k++) parts.push({ kind: "ten", w: 2 * ISO_A, top: 10 * ISO_H + STUD + ISO_A / 4 + 1, bottom: ISO_A, svg: isoTower(10, ISO_FILL.ten), gap: 5 });
+    /* ones stack in towers of 5 from the bottom, so 7 reads as 5 and 2 */
+    for (k = 0; k < on; k += 5){ var n = Math.min(5, on - k); parts.push({ kind: "one", w: 2 * ISO_A, top: n * ISO_H + STUD + ISO_A / 4 + 1, bottom: ISO_A, svg: isoTower(n, ISO_FILL.one), gap: 5, last: k + 5 >= on }); }
+    if (!parts.length) return '<svg class="lk-svg" viewBox="0 0 40 20" style="width:' + Math.round(40 * (scale || 1)) + 'px" aria-hidden="true" focusable="false"></svg>';
+    var H = Math.max.apply(null, parts.map(function(p){ return p.top + p.bottom; }));
+    var x = 0, out = "", prev = null;
+    parts.forEach(function(p, i){
+      if (prev && prev.kind !== p.kind) x += 14;
+      else if (i) x += prev.gap;
+      var tx = x + p.w / 2, ty = H - p.bottom;
+      var isNew = newest && p.kind === newest && (newest === "one" ? p.last : parts.filter(function(q){ return q.kind === newest; }).pop() === p);
+      out += '<g transform="translate(' + tx.toFixed(1) + " " + ty.toFixed(1) + ')">' + (isNew ? '<g class="lk-drop">' + p.svg + "</g>" : p.svg) + "</g>";
+      x += p.w; prev = p;
+    });
+    var w = x;
+    return '<svg class="lk-svg lk-iso" viewBox="-3 -3 ' + (w + 6).toFixed(0) + " " + (H + 6).toFixed(0) + '" style="width:' + Math.round((w + 6) * 1.15 * (scale || 1)) + 'px" aria-hidden="true" focusable="false">' + out + "</svg>";
+  }
+  /** Tens and ones (and hundreds) blocks: toy bricks on screen, flat outlines when printed. */
+  function baseTenSVG(p, print, scale, newest){
     var hu = Math.min(9, count(p.hundreds)), te = Math.min(20, count(p.tens)), on = Math.min(30, count(p.ones));
+    if (!print) return isoBaseTenSVG(hu, te, on, scale, newest);
     var u = 10, x = 0, out = "", f100 = print ? "#fff" : "#8FE3F0", f10 = print ? "#fff" : "#1273B0", f1 = print ? "#fff" : "#F2C230";
     var line = print ? INK : "rgba(30,34,38,.55)";
     for (var a = 0; a < hu; a++){
@@ -127,7 +198,10 @@
     + ".lk-svg{display:block;height:auto;max-width:100%;flex:none}"
     + ".lk-sets{gap:18px 26px}.lk-set{margin:0;display:flex;flex-direction:column;align-items:center;gap:6px;max-width:100%}"
     + ".lk-set figcaption{font-weight:800;font-size:14px}"
-    + ".lk-groups{gap:10px}.lk-group{border:2px dashed #1E2226;border-radius:12px;padding:8px;max-width:100%}";
+    + ".lk-groups{gap:10px}.lk-group{border:2px dashed #1E2226;border-radius:12px;padding:8px;max-width:100%}"
+    /* a brick just added drops onto the stack and settles (decelerating, never a bounce) */
+    + ".lk-drop{animation:lkDrop .32s cubic-bezier(.2,.7,.2,1)}@keyframes lkDrop{from{transform:translateY(-26px);opacity:0}to{transform:none;opacity:1}}"
+    + "@media (prefers-reduced-motion: reduce){.lk-drop{animation:none}}";
   window.LessonKit = { slugOk: slugOk, gradeFrom: gradeFrom, GRADE_NAMES: GRADE_NAMES, GRADE_SHORT: GRADE_SHORT, levelOf: levelOf,
-    esc: esc, shapeG: shapeG, picHTML: picHTML, picLabel: picLabel, PLURAL: PLURAL, CSS: CSS };
+    esc: esc, shapeG: shapeG, picHTML: picHTML, baseTenSVG: baseTenSVG, picLabel: picLabel, PLURAL: PLURAL, CSS: CSS };
 })();

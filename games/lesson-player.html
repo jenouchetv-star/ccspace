@@ -290,6 +290,27 @@
   .mslots--mini{ margin-bottom:6px; }
   .mslots--mini .mslot, .mslots--mini li{ width:auto; min-width:84px; min-height:58px; }
 
+  /* Stack it: the child's build mat and the brick buttons */
+  .build{ display:flex; flex-direction:column; align-items:center; gap:12px; width:100%; }
+  .mat{ width:min(100%,680px); min-height:180px; display:flex; align-items:flex-end; justify-content:center; padding:14px 14px 10px; border:3px dashed var(--ink); border-radius:16px; background:rgba(255,255,255,.85); overflow:hidden; }
+  .mat.right{ border-style:solid; border-color:var(--leaf); background:var(--leaf-bg); }
+  .mat--mini{ min-height:0; width:auto; padding:6px 10px; margin:0 auto 8px; }
+  .matempty{ align-self:center; color:var(--mute); font-weight:700; }
+  .bchips{ display:flex; gap:8px; flex-wrap:wrap; justify-content:center; }
+  .bchip{ border:2px solid var(--ink); border-radius:999px; padding:2px 12px; font-weight:700; font-size:14px; background:#fff; }
+  .bchip b{ font-weight:800; font-variant-numeric:tabular-nums; }
+  .bbtns{ display:flex; flex-wrap:wrap; gap:10px; justify-content:center; }
+  .bbtns:empty{ display:none; }
+  .bbtn{ display:inline-flex; align-items:center; gap:8px; min-height:58px; padding:4px 18px; border:3px solid var(--ink); border-radius:16px; background:#fff; font-weight:800; font-size:17px; cursor:pointer; box-shadow:3px 3px 0 var(--ink);
+    transition:transform .12s var(--ease), box-shadow .12s var(--ease); }
+  .bbtn:active{ transform:translate(2px,2px); box-shadow:1px 1px 0 var(--ink); }
+  .bbtn .lk-svg{ height:44px; width:auto !important; }
+  .bbtn--ten{ background:#D6E8F4; } .bbtn--one{ background:#FFF1C2; } .bbtn--hundred{ background:#E2F7FA; } .bbtn--snap{ background:var(--sun); }
+  .bbtn--take{ min-height:42px; font-size:14px; border-width:2px; box-shadow:none; background:transparent; }
+  .bbtn--take:active{ transform:none; }
+  .bbtn[disabled]{ opacity:.4; cursor:default; box-shadow:none; }
+  span.bbtn{ min-height:0; padding:2px 10px; font-size:13px; box-shadow:none; }
+
   /* hunt */
   .hunt{ border:3px dashed var(--ink); border-radius:16px; background:#fff; padding:16px 18px; max-width:600px; text-align:center; }
   .tag{ display:inline-flex; align-items:center; gap:6px; border-radius:999px; padding:3px 10px; font-weight:800; font-size:11px; letter-spacing:.08em; text-transform:uppercase; background:var(--ink); color:#fff; }
@@ -378,7 +399,6 @@
   .lot:empty{ display:none; }
   .lotrow{ display:flex; align-items:center; justify-content:center; gap:12px; }
   #lotTitle, #lotEnd{ width:140px; height:140px; flex:none; }
-  #lotMascot{ width:170px; height:170px; margin:0 auto 4px; }
   #lotBanner{ width:140px; height:140px; margin:-10px auto 0; }
   #lotFx{ position:fixed; left:0; top:0; z-index:33; width:200px; height:200px; margin:-100px 0 0 -100px; }
 
@@ -469,7 +489,7 @@
 </header>
 
 <main class="stage">
-  <aside class="side" id="side" aria-hidden="true"><div class="lot" id="lotMascot"></div><img id="sideImg" alt=""><span class="nm" id="sideName"></span></aside>
+  <aside class="side" id="side" aria-hidden="true"><img id="sideImg" alt=""><span class="nm" id="sideName"></span></aside>
 
   <!-- the title screen: the lesson, its friend, the grade, Play -->
   <section class="panel title" id="sStart" hidden><div class="pbody">
@@ -489,7 +509,9 @@
     <h2 class="pickh">Pick your grade</h2>
     <div class="grades" id="grades" role="group" aria-label="Grade"></div>
     <p class="who" id="who"></p>
-    <button class="btn btn--sun btn--play" id="bStart" type="button">Play</button>
+    <p class="who" id="resumeNote" hidden></p>
+    <div class="row row--c"><button class="btn btn--sun btn--play" id="bStart" type="button">Play</button>
+      <button class="btn btn--quiet" id="bOver" type="button" hidden>Start over</button></div>
   </div></section>
 
   <!-- a question -->
@@ -595,11 +617,23 @@ function sfx(name){
 }
 
 /* ---------- the best score for each grade, kept on this device ---------- */
-let SAVE = { best: {} };
+let SAVE = { best: {}, at: {} };
+/* "at": where an unfinished lesson stopped, for each grade (owner, 2026-12-03: "when a child is doing a lesson and
+   doesn't finish it, don't start them from the beginning when they come back to it"): the next question, the score so
+   far and each round's tally. Kept with the best scores; cleared when the lesson is finished or started over. */
+const intIn = (v, lo, hi) => Number.isInteger(v) && v >= lo && v <= hi;
+function cleanAt(a){
+  if (!a || typeof a !== "object") return null;
+  const rounds = Array.isArray(a.rounds) ? a.rounds.slice(0, 8).map(r => r && typeof r === "object" ? { right: intIn(r.right, 0, 99) ? r.right : 0, pts: intIn(r.pts, 0, 1e6) ? r.pts : 0, got: intIn(r.got, 0, 99) ? r.got : 0 } : { right: 0, pts: 0, got: 0 }) : [];
+  if (!intIn(a.pos, 1, 199) || !intIn(a.n, 2, 200) || a.pos >= a.n) return null;
+  return { pos: a.pos, n: a.n, score: intIn(a.score, 0, 1e7) ? a.score : 0, right: intIn(a.right, 0, 200) ? a.right : 0, streak: intIn(a.streak, 0, 200) ? a.streak : 0,
+    rounds, when: intIn(a.when, 0, 9e12) ? a.when : 0 };
+}
 function cleanSave(d){
-  const best = {};
+  const best = {}, at = {};
   if (d && typeof d === "object" && d.best && typeof d.best === "object") Object.keys(d.best).forEach(k => { const v = Number(d.best[k]); if (/^[0-5]$/.test(k) && Number.isInteger(v) && v >= 0 && v < 1e7) best[k] = v; });
-  return { best };
+  if (d && typeof d === "object" && d.at && typeof d.at === "object") Object.keys(d.at).forEach(k => { const a = /^[0-5]$/.test(k) ? cleanAt(d.at[k]) : null; if (a) at[k] = a; });
+  return { best, at };
 }
 /* opened alone or as a public game, the browser's own storage; a sealed frame (no storage of its own) asks the site */
 const SEALED = (() => { try { return !window.localStorage; } catch (_e) { return true; } })();
@@ -615,7 +649,8 @@ if (SEALED){
     if (!d || d.ccsSave !== "data" || d.game !== GAME_ID) return;
     const got = cleanSave(d.data);
     Object.keys(got.best).forEach(k => { SAVE.best[k] = Math.max(SAVE.best[k] || 0, got.best[k]); });
-    if (!$("sStart").hidden) paintGrades();
+    Object.keys(got.at).forEach(k => { if (!SAVE.at[k] || got.at[k].when > SAVE.at[k].when) SAVE.at[k] = got.at[k]; });
+    if (!$("sStart").hidden){ paintGrades(); paintPlayBtn(); }
     paintBest();
   });
   if (SLUG) toParent({ ccsSave: "get", game: GAME_ID });
@@ -781,13 +816,13 @@ function mixHex(hex, amt){
 
 /* ---------- play formats: each round plays its own way (owner: "more engaging", mini-games, not a static quiz) ---------- */
 const FORMATS = ["flip", "drop", "speed"];
-const FORMAT_NAME = { flip: "Card flip", drop: "Drop it in", speed: "Speed tap", match: "Match", gem: "Gem grab", hunt: "Hunt" };
+const FORMAT_NAME = { build: "Stack it", flip: "Card flip", drop: "Drop it in", speed: "Speed tap", match: "Match", gem: "Gem grab", hunt: "Hunt" };
 /* a Listen or Count round gets Card flip, Drop it in or Speed tap, a different one from round to round and grade to grade */
 function formatsFor(set, grade){
   let k = 0;
   return (set.rounds || []).map(rd => rd.type === "pop" ? "gem" : rd.type === "hunt" ? "hunt" : rd.type === "order" ? "match" : FORMATS[(k++ + grade) % FORMATS.length]);
 }
-function fmtOf(e){ return e.type === "order" ? "match" : e.type === "pop" ? "gem" : e.type === "hunt" ? "hunt" : (S.fmts[e.r] && FORMATS.indexOf(S.fmts[e.r]) >= 0 ? S.fmts[e.r] : "speed"); }
+function fmtOf(e){ return e.type === "build" ? "build" : e.type === "order" ? "match" : e.type === "pop" ? "gem" : e.type === "hunt" ? "hunt" : (S.fmts[e.r] && FORMATS.indexOf(S.fmts[e.r]) >= 0 ? S.fmts[e.r] : "speed"); }
 
 /* ---------- icons (drawn after Lucide's, ISC) ---------- */
 const ICONS = {
@@ -809,7 +844,7 @@ const icon = (n) => '<svg class="ic" viewBox="0 0 24 24" aria-hidden="true" focu
 const ROUND_ICON = { choice: "ear", count: "blocks", order: "order", pop: "gem", hunt: "search" };
 const roundTitle = (rd, r) => rd.type === "pop" && (!rd.title || /pop/i.test(rd.title)) ? "Gem grab" : String(rd.title || "Round " + (r + 1));
 /* a Gem grab question still worded for bubbles says grab instead of pop */
-const shownQ = (e) => e.type === "pop" ? e.it.q.replace(/\bPop\b/g, "Grab").replace(/\bpop\b/g, "grab") : e.it.q;
+const shownQ = (e) => qText(e.type, e.it.q);
 $("bListen").innerHTML = icon("volume") + "Listen";
 $("bAgain").innerHTML = icon("again") + "Play again";
 $("bPrint").innerHTML = icon("printer") + "Print worksheet";
@@ -830,6 +865,7 @@ const LINES = {
   drop: "Drop the right card in my basket!",
   speed: "Here they come! Tap the right one.",
   match: "Put each tile in its numbered slot.",
+  build: "Stack the blocks to build the number!",
   hunt: "Off you go! Come back and tap when you're done.",
   cheer: "Round clear! Take a stretch.",
   end: "You finished the whole lesson!"
@@ -839,6 +875,11 @@ const pick = (list) => list[(lineN++) % list.length];
 function say(text){ $("say").innerHTML = '<b>' + esc(FR.name) + ':</b> ' + esc(text); $("say").setAttribute("aria-label", FR.name + " says " + text); }
 
 /* ---------- reading aloud: K and 1st grade hear every question; every grade has Listen ---------- */
+/* BEGIN voice-pure */
+/* Kokoro's Heart voice reads everything (owner, 2026-12-03: "change the browser voice to kokoro voice"): every line is a
+   pre-recorded clip in /assets/learning/voice/<key>.mp3, keyed by a hash of the line as said (scripts/lesson-lines.mjs
+   lists them all, scripts/record-lines.mjs records them). A question and its answers play as a queue (the question,
+   each answer, "or" before the last), so the answers are read in the order they are on the screen. No clip: silence. */
 const FRACTION = { 2: ["half", "halves"], 3: ["third", "thirds"], 4: ["fourth", "fourths"], 5: ["fifth", "fifths"], 6: ["sixth", "sixths"], 7: ["seventh", "sevenths"], 8: ["eighth", "eighths"], 9: ["ninth", "ninths"], 10: ["tenth", "tenths"], 12: ["twelfth", "twelfths"] };
 const SUPER = { "⁰": "0", "¹": "1", "²": "2", "³": "3", "⁴": "4", "⁵": "5", "⁶": "6", "⁷": "7", "⁸": "8", "⁹": "9" };
 function spoken(t){
@@ -849,39 +890,46 @@ function spoken(t){
     .replace(/(\d) - (\d)/g, "$1 minus $2").replace(/ = /g, " equals ").replace(/ \? /g, " what number ")
     .replace(/\s+/g, " ").trim();
 }
-let VOICE = null;
-function pickVoice(){
-  try {
-    const vs = speechSynthesis.getVoices();
-    VOICE = vs.find(v => /^en-US/i.test(v.lang) && /aria|jenny|samantha|zira|female|google us/i.test(v.name)) || vs.find(v => /^en-US/i.test(v.lang)) || vs.find(v => /^en/i.test(v.lang)) || null;
-  } catch (_e) { VOICE = null; }
+/** The clip name for a line (FNV-1a, 32 bit, base 36, of the line as said). */
+function lineKey(text){ const t = spoken(text); let h = 0x811c9dc5; for (let i = 0; i < t.length; i++){ h ^= t.charCodeAt(i); h = Math.imul(h, 0x01000193) >>> 0; } return h.toString(36); }
+const qText = (type, q) => type === "pop" ? String(q).replace(/\bPop\b/g, "Grab").replace(/\bpop\b/g, "grab") : String(q);
+/** A question's lines: the question, then its answers as shown (none for a match, a hunt, a build, punctuation or more than 4). */
+function questionLines(type, q, shown){
+  const ch = (shown || []).map(String), out = [qText(type, q)];
+  if (type === "order" || type === "hunt" || type === "build" || !ch.length || ch.length > 4 || ch.some(c => /^[?.!,;:]$/.test(c))) return out;
+  ch.forEach((c, i) => { if (i === ch.length - 1 && ch.length > 1) out.push("or"); out.push(c); });
+  return out;
 }
-try { pickVoice(); speechSynthesis.addEventListener("voiceschanged", pickVoice); } catch (_e) { /* no voice on this browser */ }
+const roundClearLine = (n) => "Round " + n + " clear!";
+const nextUpLine = (title) => "Next up: " + title + ".";
+const endLine = (right, n) => "You got " + right + " of " + n + " right on your own!";
+/* END voice-pure */
+const VOICE_DIR = "/assets/learning/voice/";
 const clip = new Audio();
-function hush(){ try { speechSynthesis.cancel(); } catch (_e) {} try { clip.pause(); } catch (_e) {} }
-function speak(text){
-  hush();
-  if (!soundOn() || !text) return;
+let clipQueue = [];
+function playNextClip(){
+  const t = clipQueue.shift();
+  if (t === undefined) return;
   try {
-    const u = new SpeechSynthesisUtterance(spoken(text));
-    u.volume = Math.max(0, Math.min(1, 0.8 * sfxVol()));   /* voices at 80% (owner, 2026-11-23) */
-    u.rate = 0.95; u.lang = "en-US"; if (VOICE) u.voice = VOICE;
-    speechSynthesis.speak(u);
-  } catch (_e) { /* no voice on this browser */ }
+    clip.src = /^\/assets\//.test(t) ? t : VOICE_DIR + lineKey(t) + ".mp3";
+    clip.volume = Math.max(0, Math.min(1, 0.8 * sfxVol()));   /* voices at 80% (owner, 2026-11-23) */
+    const p = clip.play(); if (p && p.catch) p.catch(() => { clipQueue = []; });
+  } catch (_e) { clipQueue = []; }
+}
+clip.addEventListener("ended", playNextClip);
+clip.addEventListener("error", playNextClip);   /* a line with no clip is skipped */
+function hush(){ clipQueue = []; try { clip.pause(); } catch (_e) {} }
+/** Plays lines one after another. */
+function speak(lines){
+  hush();
+  if (!soundOn()) return;
+  clipQueue = (Array.isArray(lines) ? lines : [lines]).filter(t => t != null && String(t).trim()).map(String);
+  playNextClip();
 }
 function speakItem(e){
   const it = e.it;
-  if (typeof it.audio === "string" && /^\/assets\/[a-z0-9\/._-]+\.mp3$/i.test(it.audio) && soundOn()){
-    hush();
-    try { clip.src = it.audio; clip.volume = Math.max(0, Math.min(1, 0.8 * sfxVol())); const p = clip.play(); if (p && p.catch) p.catch(() => speak(sayText(e))); } catch (_e) { speak(sayText(e)); }
-    return;
-  }
-  speak(sayText(e));
-}
-function sayText(e){
-  const q = shownQ(e), ch = e.shown || [];
-  if (e.type === "order" || e.type === "hunt" || !ch.length || ch.length > 4 || ch.some(c => /^[?.!,;:]$/.test(c))) return q;
-  return q + " " + (ch.length === 1 ? ch[0] : ch.slice(0, -1).join(", ") + ", or " + ch[ch.length - 1]) + "?";
+  if (typeof it.audio === "string" && /^\/assets\/[a-z0-9\/._-]+\.mp3$/i.test(it.audio)){ speak([it.audio]); return; }
+  speak(questionLines(e.type, it.q, e.shown));
 }
 const autoRead = () => S.grade <= 1;
 
@@ -961,7 +1009,7 @@ function lotSubjectKey(){
 }
 function lotMascot(){
   const p = lotFile("subjects", lotSubjectKey());
-  lotPlay("lotTitle", p, true); lotPlay("lotMascot", p, true);
+  lotPlay("lotTitle", p, true);   /* none beside the friend in play (owner, 2026-12-03: "remove the animated blocks") */
 }
 /* a short one over the answer: right (feedback.correct) or a gentle try again (feedback.tryAgain) */
 function lotFx(key, el){
@@ -1027,6 +1075,7 @@ function openStart(){
   paintRounds(-1);
   setScore(0, false); paintBest();
   $("prog").setAttribute("aria-valuenow", "0"); $("progBar").style.width = "0";
+  paintPlayBtn();
   say(LINES.start);
   show("sStart");
   fitPreview();
@@ -1046,6 +1095,7 @@ function miniBody(e){
   const vis = visualHTML(e), ch = e.shown, colors = isColorItem(e);
   if (e.type === "pop") return vis + '<div class="pv-field">' + ch.slice(0, 4).map((v, k) => '<span class="gemb k' + k + '"' + gemColorStyle(v, colors) + '><span class="g"></span><span class="t" style="font-size:' + (v.length <= 2 ? 30 : v.length <= 4 ? 21 : v.length <= 6 ? 16 : 12) + 'px">' + esc(v) + "</span></span>").join("") + "</div>";
   if (e.type === "order") return vis + '<ol class="mslots mslots--mini">' + e.it.tiles.map((t, i) => '<li class="mslot"><span class="mnum">' + (i + 1) + "</span></li>").join("") + '</ol><div class="mtray">' + e.it.tiles.map((t, i) => '<span class="tile c' + (colors ? "w" : i % 5) + (String(t).length > 6 ? " tile--long" : "") + '">' + esc(t) + "</span>").join("") + "</div>";
+  if (e.type === "build") return '<div class="mat mat--mini">' + K.baseTenSVG(buildGoal(e.it.target), false, 0.7) + '</div><span class="bbtn bbtn--ten">+ Ten</span> <span class="bbtn bbtn--one">+ One</span>';
   if (e.type === "hunt" && !ch.length) return vis + '<span class="btn btn--sun">' + icon("check") + esc(e.it.done || "We did it") + "</span>";
   return vis + stillHTML(choicesHTML(ch, "Answers", "plain", colors));
 }
@@ -1057,7 +1107,7 @@ function paintPreview(){
     const e = items.find(x => x.r === r); if (!e) return "";
     firsts.push(e);
     e.shown = Array.isArray(e.it.choices) ? e.it.choices.map(String) : [];
-    const name = roundTitle(rd, r), how = FORMAT_NAME[e.type === "order" ? "match" : fmts[r]] || "";
+    const name = roundTitle(rd, r), how = FORMAT_NAME[e.type === "order" ? "match" : e.type === "build" ? "build" : fmts[r]] || "";
     return '<div class="pv" data-r="' + r + '" role="img" aria-label="' + esc("Round " + (r + 1) + ", " + name + ", " + how + ": " + shownQ(e)) + '"><div class="pv-in" aria-hidden="true">'
       + '<div class="strip"><span class="rname">' + icon(ROUND_ICON[rd.type] || "ear") + esc(name) + '</span><span class="fmtpill">' + esc(how) + "</span></div>"
       + '<div class="pbody"><div class="qq">' + esc(shownQ(e)) + '</div><div class="pv-area">' + miniBody(e) + "</div></div></div></div>";
@@ -1069,10 +1119,11 @@ function fitPreview(){ document.querySelectorAll("#preview .pv").forEach(p => { 
 window.addEventListener("resize", fitPreview);
 $("grades").addEventListener("click", (ev) => {
   const b = ev.target.closest("button[data-g]"); if (!b) return;
-  S.grade = Number(b.dataset.g); paintGrades(); paintRounds(-1); paintBest();
+  S.grade = Number(b.dataset.g); paintGrades(); paintRounds(-1); paintBest(); paintPlayBtn();
   const nb = $("grades").querySelector('[data-g="' + S.grade + '"]'); if (nb) nb.focus();
 });
-$("bStart").onclick = () => begin();
+$("bStart").onclick = () => begin(false);
+$("bOver").onclick = () => begin(true);
 $("gradeChip").onclick = () => openStart();
 
 function flatten(set){
@@ -1081,7 +1132,8 @@ function flatten(set){
     (Array.isArray(rd.items) ? rd.items : []).forEach((it, i) => {
       if (!it || typeof it.q !== "string") return;
       let type = it.type || rd.type;
-      if (!/^(choice|count|order|pop|hunt)$/.test(type)) type = "choice";
+      if (!/^(choice|count|order|pop|hunt|build)$/.test(type)) type = "choice";
+      if (type === "build" && !(Number.isInteger(it.target) && it.target > 0 && it.target <= 999)) return;
       if (type === "order" && !(Array.isArray(it.tiles) && Array.isArray(it.answer))) return;
       if (/^(choice|count|pop)$/.test(type) && !(Array.isArray(it.choices) && it.choices.map(String).indexOf(String(it.answer)) >= 0)) return;
       out.push({ r, i, it, type, qid: "g" + S.grade + "-r" + (r + 1) + "-" + pad2(i + 1), shown: [] });
@@ -1089,19 +1141,50 @@ function flatten(set){
   });
   return out;
 }
-function begin(){
+/** The saved place for the picked grade, if it still fits this lesson (a changed lesson starts over). */
+function resumeAt(){
+  const a = SAVE.at[String(S.grade)], set = S.L && S.L.grades[String(S.grade)];
+  if (!a || !set) return null;
+  return flatten(set).length === a.n ? a : null;
+}
+function saveAt(){
+  const k = String(S.grade);
+  if (S.pos + 1 >= S.items.length) delete SAVE.at[k];
+  else SAVE.at[k] = { pos: S.pos + 1, n: S.items.length, score: S.score, right: S.right, streak: S.streak,
+    rounds: S.rounds.map(r => ({ right: r.right, pts: r.pts, got: r.got })), when: Date.now() };
+  writeSave();
+}
+function clearAt(){ if (SAVE.at[String(S.grade)]){ delete SAVE.at[String(S.grade)]; writeSave(); } }
+/** Play: picks up where this grade's lesson stopped, unless fresh (Start over, Play again). */
+function begin(fresh){
   S.set = S.L.grades[String(S.grade)];
   if (!S.set){ fail("This lesson has no questions for that grade yet."); return; }
+  if (fresh) clearAt();
+  const at = fresh ? null : resumeAt();
   S.items = flatten(S.set); S.pos = 0; S.right = 0; S.streak = 0;
   if (!S.items.length){ fail("This lesson has no questions for that grade yet."); return; }
   S.rounds = S.set.rounds.map(() => ({ n: 0, right: 0, pts: 0, gems: 0, got: 0 }));
   S.items.forEach(e => { S.rounds[e.r].n++; if (e.type === "pop") S.rounds[e.r].gems++; });
   S.fmts = formatsFor(S.set, S.grade);
-  setScore(0, false); paintBest(); paintCombo();
+  if (at){
+    S.pos = at.pos; S.right = at.right; S.streak = at.streak;
+    at.rounds.forEach((r, i) => { if (S.rounds[i]) Object.assign(S.rounds[i], r); });
+  }
+  setScore(at ? at.score : 0, false); paintBest(); paintCombo();
   const chip = $("gradeChip"); chip.hidden = false; chip.textContent = K.GRADE_NAMES[S.grade];
   chip.setAttribute("aria-label", "Playing at " + K.GRADE_NAMES[S.grade] + ". Change the grade");
-  banner("Round 1!", roundTitle(S.set.rounds[0], 0) + ": " + FORMAT_NAME[fmtOf(S.items[0])]);
+  const e0 = S.items[S.pos];
+  if (at) banner("Welcome back!", "Question " + (S.pos + 1) + " of " + S.items.length + ": " + roundTitle(S.set.rounds[e0.r], e0.r));
+  else banner("Round 1!", roundTitle(S.set.rounds[0], 0) + ": " + FORMAT_NAME[fmtOf(S.items[0])]);
   showItem();
+}
+/* the Play button says Keep going when this grade has a place saved, with Start over beside it */
+function paintPlayBtn(){
+  const at = S.L ? resumeAt() : null, b = $("bStart"), o = $("bOver");
+  b.textContent = at ? "Keep going" : "Play";
+  o.hidden = !at;
+  $("resumeNote").hidden = !at;
+  if (at) $("resumeNote").textContent = "You stopped at question " + (at.pos + 1) + " of " + at.n + ". Keep going picks up there.";
 }
 function paintRounds(now){
   /* the title screen shows the picked grade's rounds; a lesson in play shows its own */
@@ -1158,15 +1241,18 @@ function showItem(){
   $("fb").hidden = true; $("fb").className = "fb";
   $("bNext").hidden = true;
   const area = $("area");
-  const vis = visualHTML(e);
+  const vis = e.type === "build" ? "" : visualHTML(e);
   /* no picture that fits this question: the question itself gets bigger */
-  $("qq").classList.toggle("qq--big", !vis && e.type !== "pop");
+  $("qq").classList.toggle("qq--big", !vis && e.type !== "pop" && e.type !== "build");
   if (e.type !== "pop"){ $("gemWrap").hidden = true; stopFloat(); }
   if (e.type === "choice" || e.type === "count"){
     if (fmtK === "drop") area.innerHTML = vis + dropHTML(e.shown, colors);
     else area.innerHTML = vis + choicesHTML(e.shown, "Answers", fmtK, colors) + keysHint(e.shown.length);
     if (fmtK === "flip") flipUp(); else if (fmtK === "speed") slideIn();
     say(LINES[fmtK] || pick(LINES.ask));
+  } else if (e.type === "build"){
+    startBuild(e);
+    say(LINES.build);
   } else if (e.type === "order"){
     area.innerHTML = vis + '<p class="howto">Drag each tile into its numbered slot, or tap a tile to put it in the next slot.</p><ol class="mslots" id="mslots"></ol><div class="mtray" id="mtray"></div>';
     startMatch(e, colors);
@@ -1277,7 +1363,7 @@ document.addEventListener("keydown", (ev) => {
   const n = Number(ev.key); if (!(n >= 1 && n <= 9)) return;
   const t = S.cur.e.type;
   if (t === "pop"){ const g = GEM.list[n - 1]; if (g){ ev.preventDefault(); grabGem(g); } return; }
-  if (t === "order") return;
+  if (t === "order" || t === "build") return;
   const b = document.querySelectorAll("#area .choices .pick")[n - 1];
   if (b && !b.disabled){ ev.preventDefault(); b.click(); }
 });
@@ -1306,7 +1392,7 @@ function tryAgain(el){
   fb.innerHTML = "<b>Good try!</b>" + esc(it.hint || "Have another look and try again.");
   say(pick(LINES.oops));
   fb.scrollIntoView({ block: "nearest", behavior: REDUCED ? "auto" : "smooth" });
-  if (autoRead()) speak("Good try! " + (it.hint || ""));
+  if (autoRead()) speak(["Good try!", it.hint]);
 }
 function resolved(el){
   const c = S.cur, e = c.e, it = e.it, rs = S.rounds[e.r];
@@ -1329,6 +1415,7 @@ function resolved(el){
   fb.innerHTML = "<b>" + (e.type === "hunt" ? "Great job!" : "That's it!") + " +" + pts + (bonus ? " (speed bonus " + bonus + ")" : "") + "</b>" + esc(it.why || "");
   say(m >= 2 ? pick(LINES.combo) : pick(LINES.right));
   paintProgress(S.pos + 1);
+  saveAt();
   toParent({ ccsAnswer: {
     game: "lesson-" + SLUG, qid: e.qid, subject: cleanSubject(S.L.subject), level: K.levelOf(S.grade),
     correct: firstTry, question: shownQ(e), answer: answerText(e, c.given), why: String(it.why || ""),
@@ -1339,12 +1426,13 @@ function resolved(el){
   nb.innerHTML = (last ? "Finish round" : "Next") + icon("arrow");
   nb.focus({ preventScroll: true });
   nb.scrollIntoView({ block: "nearest", behavior: REDUCED ? "auto" : "smooth" });
-  if (autoRead() && it.why) speak((e.type === "hunt" ? "Great job! " : "That's it! ") + it.why);
+  if (autoRead() && it.why) speak([e.type === "hunt" ? "Great job!" : "That's it!", it.why]);
   /* with the camera on, hands stay in the air: the next gems come on their own */
   if (e.type === "pop" && CAM.on && !last){ const at = S.pos; setTimeout(() => { if (S.pos === at && S.cur && S.cur.done && !$("sPlay").hidden) next(); }, 2600); }
 }
 function answerText(e, given){
   if (e.type === "order") return e.it.answer.join(", ");
+  if (e.type === "build") return buildWords(buildGoal(e.it.target));
   if (e.type === "hunt") return String(given || e.it.done || "We did it");
   return String(e.it.answer);
 }
@@ -1384,7 +1472,7 @@ function showCheer(r, nr){
   sfx("roundClear");
   show("sCheer");
   $("bContinue").focus({ preventScroll: true });
-  if (autoRead()) speak("Round " + (r + 1) + " clear! Next up: " + roundTitle(rd, nr));
+  if (autoRead()) speak([roundClearLine(r + 1), nextUpLine(roundTitle(rd, nr))]);
 }
 $("bContinue").onclick = () => {
   const e = S.items[S.pos];
@@ -1393,8 +1481,9 @@ $("bContinue").onclick = () => {
 };
 function endLesson(){
   hush();
+  clearAt();
   paintRounds(S.set.rounds.length); paintProgress(S.items.length);
-  const t = "You got " + S.right + " of " + S.items.length + " right on your own!";
+  const t = endLine(S.right, S.items.length);
   $("endTitle").textContent = t;
   const st = starsFor(S.right, S.items.length);
   $("endStars").innerHTML = starsHTML(st); $("endStars").setAttribute("role", "img"); $("endStars").setAttribute("aria-label", st + " of 3 stars");
@@ -1412,11 +1501,83 @@ function endLesson(){
   $("endTitle").focus({ preventScroll: true });
   if (autoRead()) speak(t);
 }
-$("bAgain").onclick = () => begin();
+$("bAgain").onclick = () => begin(true);
 $("bGrade").onclick = () => openStart();
 $("bPrint").onclick = () => {
   try { window.open("/games/lesson-worksheet.html?lesson=" + encodeURIComponent(SLUG) + "&grade=" + S.grade, "_blank", "noopener"); } catch (_e) { /* popups blocked */ }
 };
+
+/* ---------- Stack it: the child builds the number with toy bricks (owner, 2026-12-03: "build it should be interactive
+   where the kids should build the 10s and 1s"). + Ten adds a tower of ten, + One a single brick (+ Hundred a plate from
+   100 up); ten ones on the mat can snap into a tower, ten towers into a plate. Check compares the blocks' value. ---------- */
+const BUILD = { h: 0, t: 0, o: 0, hundreds: false, newest: null };
+const BUILD_MAX = { h: 9, t: 19, o: 19 };
+function buildGoal(n){ return { hundreds: Math.floor(n / 100), tens: Math.floor(n / 10) % 10, ones: n % 10 }; }
+function buildWords(g){
+  const p = [];
+  if (g.hundreds) p.push(g.hundreds + (g.hundreds === 1 ? " hundred" : " hundreds"));
+  p.push(g.tens + (g.tens === 1 ? " ten" : " tens"), g.ones + (g.ones === 1 ? " one" : " ones"));
+  return p.length === 3 ? p[0] + ", " + p[1] + " and " + p[2] : p[0] + " and " + p[1];
+}
+const BUILD_ADD = { hundred: ["h", "+ Hundred", { hundreds: 1 }], ten: ["t", "+ Ten", { tens: 1 }], one: ["o", "+ One", { ones: 1 }] };
+function startBuild(e){
+  Object.assign(BUILD, { h: 0, t: 0, o: 0, newest: null, hundreds: e.it.target >= 100 });
+  const kinds = (BUILD.hundreds ? ["hundred"] : []).concat(["ten", "one"]);
+  $("area").innerHTML = '<div class="build">'
+    + '<div class="mat" id="mat" role="img"></div>'
+    + '<div class="bchips" id="bcount" aria-live="polite"></div>'
+    + '<div class="bbtns">' + kinds.map(k => '<button type="button" class="bbtn bbtn--' + k + '" data-add="' + k + '">' + K.baseTenSVG(BUILD_ADD[k][2], false, 0.4) + esc(BUILD_ADD[k][1]) + "</button>").join("") + "</div>"
+    + '<div class="bbtns">' + kinds.map(k => '<button type="button" class="bbtn bbtn--take" data-take="' + k + '">Take off a' + (k === "one" ? " one" : k === "ten" ? " ten" : " hundred") + "</button>").join("") + "</div>"
+    + '<div class="bbtns" id="bSnap"></div>'
+    + '<button class="btn btn--sun" id="bBuilt" type="button">' + icon("check") + "Check my blocks</button></div>";
+  paintBuild();
+}
+function paintBuild(){
+  const mat = $("mat"); if (!mat) return;
+  const g = { hundreds: BUILD.h, tens: BUILD.t, ones: BUILD.o }, empty = !BUILD.h && !BUILD.t && !BUILD.o;
+  mat.innerHTML = empty ? '<span class="matempty">Tap + Ten or + One to start stacking.</span>' : K.baseTenSVG(g, false, innerWidth < 640 ? 1.2 : 1.8, BUILD.newest);
+  mat.setAttribute("aria-label", empty ? "No blocks yet" : "Your blocks: " + buildWords(g));
+  const chip = (name, n) => '<span class="bchip">' + name + " <b>" + n + "</b></span>";
+  $("bcount").innerHTML = (BUILD.hundreds ? chip("Hundreds", BUILD.h) : "") + chip("Tens", BUILD.t) + chip("Ones", BUILD.o);
+  const done = S.cur && S.cur.done;
+  document.querySelectorAll("#area [data-add]").forEach(b => { const k = BUILD_ADD[b.dataset.add][0]; b.disabled = done || BUILD[k] >= BUILD_MAX[k]; });
+  document.querySelectorAll("#area [data-take]").forEach(b => { b.disabled = done || !BUILD[BUILD_ADD[b.dataset.take][0]]; });
+  const snaps = [];
+  if (!done && BUILD.o >= 10) snaps.push('<button type="button" class="bbtn bbtn--snap" data-snap="ten">Snap 10 ones into a ten</button>');
+  if (!done && BUILD.hundreds && BUILD.t >= 10) snaps.push('<button type="button" class="bbtn bbtn--snap" data-snap="hundred">Snap 10 tens into a hundred</button>');
+  $("bSnap").innerHTML = snaps.join("");
+  const ck = $("bBuilt"); if (ck) ck.disabled = !!done;
+}
+function checkBuild(){
+  const c = S.cur; if (!c || c.done || c.e.type !== "build") return;
+  const it = c.e.it, val = BUILD.h * 100 + BUILD.t * 10 + BUILD.o;
+  if (!val){ say("Stack some blocks first."); return; }
+  c.tries++;
+  const given = buildWords({ hundreds: BUILD.h, tens: BUILD.t, ones: BUILD.o }) + " (" + val + ")";
+  if (c.given === null) c.given = given;
+  if (val === it.target){
+    c.done = true;
+    $("mat").classList.add("right");
+    paintBuild();
+    resolved($("mat"));
+  } else {
+    tryAgain($("mat"));
+    const fb = $("fb");
+    fb.innerHTML = "<b>Good try!</b>Your blocks make " + val + ". " + esc(val < it.target ? "Add some more. " : "Take some off. ") + esc(it.hint || "");
+  }
+}
+$("area").addEventListener("click", (ev) => {
+  const c = S.cur; if (!c || c.done || c.e.type !== "build") return;
+  const b = ev.target.closest("button"); if (!b || b.disabled) return;
+  if (b.id === "bBuilt"){ checkBuild(); return; }
+  if (b.dataset.add){ const k = BUILD_ADD[b.dataset.add][0]; if (BUILD[k] < BUILD_MAX[k]){ BUILD[k]++; BUILD.newest = b.dataset.add; } }
+  else if (b.dataset.take){ const k = BUILD_ADD[b.dataset.take][0]; if (BUILD[k] > 0){ BUILD[k]--; BUILD.newest = null; } }
+  else if (b.dataset.snap === "ten" && BUILD.o >= 10){ BUILD.o -= 10; BUILD.t = Math.min(BUILD_MAX.t, BUILD.t + 1); BUILD.newest = "ten"; }
+  else if (b.dataset.snap === "hundred" && BUILD.t >= 10){ BUILD.t -= 10; BUILD.h = Math.min(BUILD_MAX.h, BUILD.h + 1); BUILD.newest = "hundred"; }
+  else return;
+  $("mat").classList.remove("right");
+  paintBuild();
+});
 
 /* ---------- Match (order items): put each tile into its numbered slot. Drag a tile onto a slot (it snaps in), or tap a
    tile to put it in the next empty slot; tap a filled slot to send its tile back. When every slot is full it checks

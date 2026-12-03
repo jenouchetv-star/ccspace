@@ -24,6 +24,7 @@ const BASE = "https://www.chikescreativespace.com";
 const STATIC = [
   ["/", "1.0", "weekly"],
   ["/create", "0.9", "weekly"],
+  ["/lessons", "0.8", "weekly"],
   ["/play/online", "0.8", "weekly"],
   ["/play/offline", "0.8", "weekly"],
   ["/watch", "0.8", "weekly"],
