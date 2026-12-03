@@ -469,7 +469,7 @@ describe("how the site wires the portal in", () => {
     expect(html).toContain('" Unpublish" : " Publish"');
     expect(html).toContain('type:"layoutpick"');
     expect(html).toContain('portalEntries: r => "#/newsletter/" + (r.slug || r.id)');
-    expect(html).toContain('"portalEntries"];\nconst BACKED_COLLECTIONS');
+    expect(html).toContain('"portalEntries","cardRequests"];\nconst BACKED_COLLECTIONS');
   });
 
   it("has a simple editor: pick what you are sharing, fill in only what that needs, then Save draft or Publish", () => {
@@ -548,7 +548,7 @@ describe("how the site wires the portal in", () => {
   it("is kept out of search engines, while the public site may be listed", () => {
     expect(html).toContain('<meta name="robots" content="index, follow">');
     const fn = body("updateRobotsMeta");
-    expect(fn).toContain('/^\\/(admin|newsletter|family)(\\/|$|\\?)/.test(path) ? "noindex, nofollow" : "index, follow"');
+    expect(fn).toContain('/^\\/(admin|newsletter|family|card)(\\/|$|\\?)/.test(path) ? "noindex, nofollow" : "index, follow"');
     expect(html).toMatch(/updateCanonicalLink\(\);\r?\n\s+updateRobotsMeta\(\);/);   /* on every page change */
     const robots = readFileSync(new URL("../robots.txt", import.meta.url), "utf8");
     expect(robots).toContain("Disallow: /admin");
