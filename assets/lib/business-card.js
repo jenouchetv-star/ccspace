@@ -356,6 +356,9 @@ export function mountCard(host, { fill = [0.82, 0.86], rest = [0, 0], onSide = (
     else if (down && !down.moved){ const id = linkUnder(e); if (id) onLink(id); else flip(); }
     down = null; settle();
   });
+  /* a tap is handled on pointerup; cancel the click a phone sends afterwards, or it lands on whatever a link just
+     opened under the finger (the Save sheet's backdrop closed the sheet at once on phones, owner 2026-12-05) */
+  el.addEventListener("touchend", e => { if (e.cancelable) e.preventDefault(); }, { passive:false });
   el.addEventListener("pointercancel", () => { if (drag){ drag = null; spinTo(base, 300, easeOut); } down = null; settle(); });
   el.addEventListener("pointerleave", () => { if (!down) settle(); });
   el.addEventListener("keydown", e => { if (e.key === "Enter" || e.key === " "){ e.preventDefault(); flip(); } });

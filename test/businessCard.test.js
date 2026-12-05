@@ -113,6 +113,11 @@ describe("the site", () => {
     expect(index).toContain('if (id === "instagram") return void window.open(BRAND.instagram, "_blank", "noopener");');
     expect(index).toContain('if (id === "save") return bizSheetOpen();');
   });
+  it("keeps Save this business card open on phones: the click after the tap can't close it at once", () => {
+    expect(lib).toContain('el.addEventListener("touchend", e => { if (e.cancelable) e.preventDefault(); }, { passive:false });');
+    expect(index).toContain("sh.dataset.openedAt = String(Date.now());");
+    expect(index).toContain('if (Date.now() - Number(sh.dataset.openedAt || 0) < 500) return;');
+  });
   it("has a light mode button beside flip, remembered on the device and chosen on the launchpad", () => {
     expect(index).toContain('data-act="bizcard-theme" id="bizpage-theme"');
     expect(index).toContain('localStorage.getItem("ccs-bizcard-theme") === "light"');
