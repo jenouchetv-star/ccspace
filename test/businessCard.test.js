@@ -14,7 +14,7 @@ const sql = read("supabase/card-requests.sql");
 /* the module's pure part, run without three.js or a canvas */
 const pure = (() => {
   const s = lib.slice(lib.indexOf("/* BEGIN pure */"), lib.indexOf("/* END pure */")).replace(/export /g, "");
-  return new Function(s + "\nreturn { CARD_PEOPLE, CARD_EMAIL, CARD_ROWS, CARD_LINKS, cardUrl, linkAt, isWide, easeInOut };")();
+  return new Function(s + "\nreturn { CARD_PEOPLE, CARD_EMAIL, CARD_ROWS, CARD_LINKS, cardUrl, linkAt, isWide, easeInOut, stillMix };")();
 })();
 
 describe("the card itself", () => {
@@ -55,6 +55,26 @@ describe("the card itself", () => {
   it("uses the group shot and gives the GPU back when the page moves on", () => {
     expect(lib).toContain("join-crew.webp");
     expect(lib).toContain("if (el.isConnected) placed = true; else if (placed){ destroy(); return; }");
+  });
+  it("moves the kids: the looping clip is painted into the group shot's box, only on the card pages", () => {
+    expect(existsSync(new URL("../assets/bizcards/crew-loop.mp4", import.meta.url))).toBe(true);
+    expect(index).toContain('video: "/assets/bizcards/crew-loop.mp4"');
+    expect(lib).toContain("photoFrame(shown[5], vid, kind, theme");
+    expect(lib).toContain('vid.muted = true;');
+  });
+  it("starts and ends the clip on the still group shot, so the loop has no jump", () => {
+    expect(pure.stillMix(0, 8)).toBe(1);
+    expect(pure.stillMix(8, 8)).toBe(1);
+    expect(pure.stillMix(4, 8)).toBe(0);
+    expect(pure.stillMix(0.2, 8)).toBeGreaterThan(0);
+    expect(pure.stillMix(0.2, 8)).toBeLessThan(1);
+    expect(pure.stillMix(7.8, 8)).toBeGreaterThan(0);
+    expect(pure.stillMix(3, 0)).toBe(1);   /* length not known yet: keep the still */
+  });
+  it("lets a video asked for in pieces (Safari) go straight to the network", () => {
+    const sw = read("sw.js");
+    expect(sw.indexOf('if (request.headers.has("range")) return;')).toBeGreaterThan(0);
+    expect(sw.indexOf('if (request.headers.has("range")) return;')).toBeLessThan(sw.indexOf("if (sameOrigin && isStaticAsset(url)) {"));
   });
   it("puts a site-blue glow behind the card that tilts with it but doesn't flip", () => {
     expect(lib).toContain('g.shadowColor = "rgba(38,146,226,1)"');

@@ -9,7 +9,7 @@
    the whole update mechanism: a new version number means a new cache name,
    which means install() re-fetches everything and activate() deletes the
    old caches, so nobody is left running stale HTML against a new build. */
-const CACHE_VERSION = "ccs-v335";
+const CACHE_VERSION = "ccs-v336";
 const SHELL_CACHE = CACHE_VERSION + "-shell";
 const RUNTIME_CACHE = CACHE_VERSION + "-runtime";
 
@@ -220,6 +220,10 @@ self.addEventListener("fetch", (event) => {
     event.respondWith(networkFirstNavigation(request));
     return;
   }
+
+  /* a video asked for a piece at a time (Safari always does): straight to the network, never a stored whole copy,
+     which Safari won't play (the business cards' moving picture, 2026-12-05) */
+  if (request.headers.has("range")) return;
 
   if (sameOrigin && isStaticAsset(url)) {
     event.respondWith(cacheFirst(request));

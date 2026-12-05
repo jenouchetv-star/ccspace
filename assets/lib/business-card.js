@@ -31,6 +31,12 @@ export const linkAt = (hits, x, y) => { const h = (hits || []).find(r => x >= r.
 export const isWide = (w, h) => w > h * 1.15;
 /** ease in, ease out */
 export const easeInOut = (t) => t < .5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+/** How much of the still group shot shows over the moving one at time t of a clip dur seconds long: all of it at the
+    very start and end, none in the middle, so each loop leaves and lands on the same picture with no jump. */
+export const stillMix = (t, dur, fade = 0.5) => {
+  if (!(dur > fade * 2)) return 1;
+  return Math.max(0, Math.min(1, Math.max(1 - t / fade, 1 - (dur - t) / fade)));
+};
 /* END pure */
 
 /* Two looks (owner, 2026-12-05: a light mode button beside the flip button). The names are roles: slate = the card's
@@ -111,17 +117,36 @@ function qrTile(g, url, x, y, tile){
   for (let r = 0; r < n; r++) for (let k = 0; k < n; k++) if (qr.isDark(r, k)) g.fillRect(qx + k * cell, qy + r * cell, cell + .5, cell + .5);
 }
 
+/* The group shot's box on the front: the full width when tall, the left part when wide. */
+const photoBox = (kind, W) => { const w = kind === "tall" ? W : 980; return { w, h: Math.round(w * 565 / 1000) }; };
+/** The group shot (the still picture or a frame of the moving one) and its fades into the card. Returns its height. */
+function photo(g, img, kind, W, still = 0){
+  const { w, h } = photoBox(kind, W);
+  g.drawImage(img, 0, 0, w, h);
+  if (still > 0 && img !== ART.crew){ g.globalAlpha = still; g.drawImage(ART.crew, 0, 0, w, h); g.globalAlpha = 1; }
+  if (kind === "wide"){ const fr = g.createLinearGradient(w - 150, 0, w, 0); fr.addColorStop(0, C.fade0); fr.addColorStop(1, C.slate); g.fillStyle = fr; g.fillRect(w - 150, 0, 152, h); }
+  const fb = g.createLinearGradient(0, h - 110, 0, h); fb.addColorStop(0, C.fade0); fb.addColorStop(1, C.slate);
+  g.fillStyle = fb; g.fillRect(0, h - 110, w, 112);
+  return h;
+}
+/** Paints one frame of the moving group shot over the front (only the picture's box, so the rest is untouched). */
+function photoFrame(front, video, kind, theme, still = 0){
+  C = PALETTES[theme] || PALETTES.dark;
+  const g = front.getContext("2d"), W = front.width, H = front.height, { w, h } = photoBox(kind, W);
+  g.save(); rr(g, 0, 0, W, H, RADIUS); g.clip(); g.beginPath(); g.rect(0, 0, w + 2, h + 2); g.clip();
+  g.fillStyle = C.slate; g.fillRect(0, 0, w + 2, h + 2);
+  photo(g, video, kind, W, still); border(g, W, H);
+  g.restore();
+}
+
 /** The front: the whole group shot, the name, then the email, website, Instagram and YouTube. */
 export function drawFront(person, kind = "tall", theme = "dark"){
   C = PALETTES[theme] || PALETTES.dark;
   const { c, g, W, H } = sheet(kind), { logo, crew } = ART;
   g.fillStyle = C.slate; g.fillRect(0, 0, W, H);
   const lw = 340, lh = lw * logo.height / logo.width;
+  const ph = photo(g, crew, kind, W);
   if (kind === "tall"){
-    const ph = Math.round(W * crew.height / crew.width);
-    g.drawImage(crew, 0, 0, W, ph);
-    const fade = g.createLinearGradient(0, ph - 110, 0, ph); fade.addColorStop(0, C.fade0); fade.addColorStop(1, C.slate);
-    g.fillStyle = fade; g.fillRect(0, ph - 110, W, 112);
     const ry = H - 110 - (CARD_ROWS.length - 1) * 84, ruleY = ry - 78;
     const names = nameLines(g, person.formal, 92, W - 160), nh = names.length * 96;
     const block = lh + 60 + nh + 64 + 56, top = ph + Math.max(30, (ruleY - ph - block) / 2);
@@ -133,12 +158,6 @@ export function drawFront(person, kind = "tall", theme = "dark"){
     g.save(); g.beginPath(); g.rect(0, 0, W - 80, H); g.clip(); rows(g, 80, ry, 84, 37); g.restore();
   } else {
     /* wide: the picture on the left, the name and the contact lines on the right */
-    const pw = 980, ph = Math.round(pw * crew.height / crew.width);
-    g.drawImage(crew, 0, 0, pw, ph);
-    const fr = g.createLinearGradient(pw - 150, 0, pw, 0); fr.addColorStop(0, C.fade0); fr.addColorStop(1, C.slate);
-    g.fillStyle = fr; g.fillRect(pw - 150, 0, 152, ph);
-    const fb = g.createLinearGradient(0, ph - 110, 0, ph); fb.addColorStop(0, C.fade0); fb.addColorStop(1, C.slate);
-    g.fillStyle = fb; g.fillRect(0, ph - 110, pw, 112);
     g.drawImage(logo, 74, ph + 50, lw * .9, lh * .9);
     g.textAlign = "left"; g.fillStyle = C.creamMute; g.font = "500 34px " + FONT; g.fillText("We turn imagination into action.", 80, H - 90);
     const x = 1040, colW = W - x - 80;
@@ -252,7 +271,7 @@ function glowCanvas(cw, ch){
  * opts.fill: how much of the box the card may take [of height, of width]; opts.rest: its angle at rest [x, y];
  * opts.onSide(side): after each flip (0 = front, 1 = back). Returns { setPerson(person), flip(), destroy() }.
  */
-export function mountCard(host, { fill = [0.82, 0.86], rest = [0, 0], onSide = () => {}, back: backMode = "scan", onLink = null, theme = "dark" } = {}){
+export function mountCard(host, { fill = [0.82, 0.86], rest = [0, 0], onSide = () => {}, back: backMode = "scan", onLink = null, theme = "dark", video: videoUrl = "" } = {}){
   const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
   const renderer = new THREE.WebGLRenderer({ antialias:true, alpha:true });
   renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
@@ -286,9 +305,23 @@ export function mountCard(host, { fill = [0.82, 0.86], rest = [0, 0], onSide = (
   function paint(){
     if (!person) return;
     const key = person.slug + ":" + kind + ":" + theme;
-    if (!cache[key]){ const b = drawBack(person, kind, backMode, theme); cache[key] = [tex(drawFront(person, kind, theme)), tex(b), b.hits, b.width, b.height]; }
+    if (!cache[key]){ const b = drawBack(person, kind, backMode, theme), f = drawFront(person, kind, theme); cache[key] = [tex(f), tex(b), b.hits, b.width, b.height, f]; }
     frontMat.map = cache[key][0]; backMat.map = cache[key][1]; frontMat.needsUpdate = backMat.needsUpdate = true;
     hits = { list:cache[key][2], w:cache[key][3], h:cache[key][4] };
+    shown = cache[key]; lastFrame = -1;
+  }
+  /* the moving group shot (owner, 2026-12-05): a looping clip painted into the picture's box on the front, frame by
+     frame. The still picture shows until it plays, and always when motion is turned down. */
+  let shown = null, lastFrame = -1, vid = null, vidOn = false;
+  if (videoUrl && !still){
+    vid = document.createElement("video");
+    vid.muted = true; vid.defaultMuted = true; vid.loop = true; vid.playsInline = true; vid.preload = "auto";
+    vid.setAttribute("muted", ""); vid.setAttribute("playsinline", ""); vid.setAttribute("aria-hidden", "true");
+    vid.style.cssText = "position:absolute;left:0;top:0;width:2px;height:2px;opacity:0;pointer-events:none";
+    vid.addEventListener("playing", () => { vidOn = true; });
+    vid.src = videoUrl; host.appendChild(vid);
+    const go = () => { const p = vid.play(); if (p && p.catch) p.catch(() => null); };
+    go(); host.addEventListener("pointerdown", () => { if (!vidOn) go(); });   /* a phone in low power mode waits for a tap */
   }
   function fit(){
     const w = host.clientWidth, h = host.clientHeight;
@@ -367,6 +400,7 @@ export function mountCard(host, { fill = [0.82, 0.86], rest = [0, 0], onSide = (
   function destroy(){
     if (gone) return; gone = true;
     cancelAnimationFrame(raf); ro.disconnect();
+    if (vid){ vid.pause(); vid.removeAttribute("src"); vid.load(); vid.remove(); vid = null; }
     Object.values(cache).forEach(c => { c[0].dispose(); c[1].dispose(); });   /* the two textures (the rest is tap data) */
     Object.values(geo).forEach(x => { x.body.dispose(); x.face.dispose(); });
     Object.values(glows).forEach(x => { x.tex.dispose(); x.geo.dispose(); }); glow.material.dispose();
@@ -380,6 +414,10 @@ export function mountCard(host, { fill = [0.82, 0.86], rest = [0, 0], onSide = (
     const k = still ? 1 : 0.12; tilt.x += (tilt.tx - tilt.x) * k; tilt.y += (tilt.ty - tilt.y) * k;
     card.rotation.set(tilt.x, turn + tilt.y, 0); glow.rotation.set(tilt.x, tilt.y, 0);   /* the glow tilts with the card but doesn't flip */
     card.position.z = Math.abs(Math.sin(turn)) * 0.45;   /* lifts toward you mid-turn, flat at rest (turn is a whole half turn) */
+    /* a new frame of the moving picture, only while the front can be seen */
+    if (vidOn && shown && vid.readyState >= 2 && vid.currentTime !== lastFrame && Math.cos(turn) > -0.25){
+      lastFrame = vid.currentTime; photoFrame(shown[5], vid, kind, theme, stillMix(vid.currentTime, vid.duration)); shown[0].needsUpdate = true;
+    }
     renderer.render(scene, camera);
     raf = requestAnimationFrame(frame);
   }
