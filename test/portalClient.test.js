@@ -548,7 +548,7 @@ describe("how the site wires the portal in", () => {
   it("is kept out of search engines, while the public site may be listed", () => {
     expect(html).toContain('<meta name="robots" content="index, follow">');
     const fn = body("updateRobotsMeta");
-    expect(fn).toContain('/^\\/(admin|newsletter|family|card)(\\/|$|\\?)/.test(path) ? "noindex, nofollow" : "index, follow"');
+    expect(fn).toContain('/^\\/(admin|newsletter|family|card|bizcards)(\\/|$|\\?)/.test(path) ? "noindex, nofollow" : "index, follow"');
     expect(html).toMatch(/updateCanonicalLink\(\);\r?\n\s+updateRobotsMeta\(\);/);   /* on every page change */
     const robots = readFileSync(new URL("../robots.txt", import.meta.url), "utf8");
     expect(robots).toContain("Disallow: /admin");

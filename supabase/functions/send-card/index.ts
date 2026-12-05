@@ -1,8 +1,9 @@
 // Chike's Creative Space - send-card Edge Function
 //
 // The admins' business cards (owner, 2026-12-03): the QR code on the back of Jeno's or LeeAndria's card opens
-// /card/<slug> (index.html, viewCardPage), where a visitor types their own email. This function emails them that
-// person's card: the card picture, a short hello, what the site makes, buttons to the site, YouTube and Instagram,
+// /bizcards/<slug> (index.html, viewCardPage), where "Save this business card" asks for the visitor's own email. This
+// function emails them that person's card: the card picture with a View card button (back to /bizcards/<slug>,
+// owner 2026-12-05), a short hello, what the site makes, buttons to the site, YouTube and Instagram,
 // and the card owner's sign-off. It never signs anyone up (the page's optional "news" box goes through the portal's
 // own double opt-in), and it saves each request in card_requests (admin-only, Admin -> Card requests).
 //
@@ -29,7 +30,9 @@ function json(body: unknown, status = 200) {
 /* the same people as CARD_PEOPLE in assets/lib/business-card.js */
 export const CARD_PEOPLE: Record<string, { name: string; first: string; formal: string }> = {
   jeno: { name: "Jeno Uche", first: "Jeno", formal: "Mr. Jeno Uche" },
-  leeandria: { name: "LeeAndria Anusiem", first: "LeeAndria", formal: "Mrs. LeeAndria Anusiem" },
+  leeandria: { name: "LeeAndria Anusiem", first: "LeeAndria", formal: "LeeAndria Anusiem" },
+  kel: { name: "Kel Anusiem", first: "Kel", formal: "Kel Anusiem" },
+  danielle: { name: "Danielle Anusiem", first: "Danielle", formal: "Danielle Anusiem" },
 };
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const ACTION = "card_request";
@@ -57,6 +60,7 @@ export function cardEmailHtml(slug: string, brand: Brand, origin: string) {
   const yt = String(brand.youtube || "https://www.youtube.com/@ChikesCreativeSpace");
   const ig = String(brand.instagram || "https://www.instagram.com/chikescreativespace/");
   const address = String(brand.postalAddress || "").trim();
+  const cardLink = `${origin}/bizcards/${slug}`;   /* the card in 3D, with its links (the email's View card button) */
   const font = "font-family:Arial,Helvetica,sans-serif;";
   const btn = (href: string, label: string, primary: boolean) =>
     `<td style="padding:0 10px 10px 0;"><a href="${esc(href)}" style="display:inline-block;padding:13px 22px;border-radius:12px;${font}font-size:15px;font-weight:700;text-decoration:none;` +
@@ -73,7 +77,10 @@ export function cardEmailHtml(slug: string, brand: Brand, origin: string) {
   </tr></table>
 </td></tr>
 <tr><td style="padding:30px 28px 8px;${font}color:#3E464C;">
-  <img src="${esc(origin)}/assets/email/card/${esc(slug)}.png" width="230" alt="${esc(p.name)}'s business card" style="display:block;margin:0 auto 26px;width:230px;max-width:70%;height:auto;border:0;border-radius:14px;">
+  <a href="${esc(cardLink)}" style="text-decoration:none;"><img src="${esc(origin)}/assets/email/card/${esc(slug)}.png" width="230" alt="${esc(p.name)}'s business card" style="display:block;margin:0 auto 16px;width:230px;max-width:70%;height:auto;border:0;border-radius:14px;"></a>
+  <table role="presentation" cellpadding="0" cellspacing="0" align="center" style="margin:0 auto 28px;"><tr>
+    <td><a href="${esc(cardLink)}" style="display:inline-block;padding:12px 26px;border-radius:12px;${font}font-size:15px;font-weight:700;text-decoration:none;background:#1273B0;color:#ffffff;">View card</a></td>
+  </tr></table>
   <h1 style="margin:0 0 12px;font-size:23px;line-height:1.3;color:#1E2226;">Thanks for scanning my card!</h1>
   <p style="margin:0 0 14px;font-size:15px;line-height:1.6;">Chike's Creative Space helps kids turn ideas into creations, creations into discoveries, and discoveries into confidence.</p>
   <p style="margin:0 0 10px;font-size:15px;line-height:1.6;">Chike and friends bring STEAMM to life (science, technology, engineering, art, math and music):</p>
@@ -91,7 +98,7 @@ export function cardEmailHtml(slug: string, brand: Brand, origin: string) {
 </td></tr>
 <tr><td style="padding:18px 28px 24px;border-top:1px solid #E6DFD0;${font}font-size:12px;line-height:1.7;color:#616A70;">
   Chike's Creative Space, Atlanta, Georgia<br>${esc(address)}<br>
-  You got this email because you asked for this card at ${esc(site)}/card/${esc(slug)}. We won't email you again unless you join our news.
+  You got this email because you asked for this card at ${esc(site)}/bizcards/${esc(slug)}. We won't email you again unless you join our news.
 </td></tr>
 </table>
 </td></tr></table></body></html>`;

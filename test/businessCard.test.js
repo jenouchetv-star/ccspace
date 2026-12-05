@@ -1,6 +1,7 @@
-// The admins' business cards (owner, 2026-12-03): one 3D card each for Jeno and LeeAndria, opened full screen from the
-// admin bar, tall or wide with the phone; the QR code on the back opens /card/<slug>, where a visitor asks for the card
-// by email (send-card). Only the site's own address is ever on a card or in the email, never a personal one.
+// The business cards (owner, 2026-12-03; public at /bizcards on 2026-12-05): one 3D card each for Jeno, LeeAndria, Kel and
+// Danielle, tall or wide with the phone. The admins open theirs from the admin bar; the QR code on the back opens
+// /bizcards/<slug>, where the card's back has links and a visitor can have it emailed (send-card). /bizcards on its own
+// is the launchpad. Only the site's own address is ever on a card or in the email, never a personal one.
 import { describe, it, expect } from "vitest";
 import { readFileSync, existsSync } from "node:fs";
 
@@ -13,21 +14,31 @@ const sql = read("supabase/card-requests.sql");
 /* the module's pure part, run without three.js or a canvas */
 const pure = (() => {
   const s = lib.slice(lib.indexOf("/* BEGIN pure */"), lib.indexOf("/* END pure */")).replace(/export /g, "");
-  return new Function(s + "\nreturn { CARD_PEOPLE, CARD_EMAIL, CARD_ROWS, cardUrl, isWide, easeInOut };")();
+  return new Function(s + "\nreturn { CARD_PEOPLE, CARD_EMAIL, CARD_ROWS, CARD_LINKS, cardUrl, linkAt, isWide, easeInOut };")();
 })();
 
 describe("the card itself", () => {
-  it("has one card for each admin, with the formal names", () => {
-    expect(Object.keys(pure.CARD_PEOPLE)).toEqual(["jeno", "leeandria"]);
+  it("has the four cards, with the names as the owner wrote them (no \"Mrs.\" for LeeAndria)", () => {
+    expect(Object.keys(pure.CARD_PEOPLE)).toEqual(["jeno", "leeandria", "kel", "danielle"]);
     expect(pure.CARD_PEOPLE.jeno.formal).toBe("Mr. Jeno Uche");
-    expect(pure.CARD_PEOPLE.leeandria.formal).toBe("Mrs. LeeAndria Anusiem");
+    expect(pure.CARD_PEOPLE.leeandria.formal).toBe("LeeAndria Anusiem");
+    expect(pure.CARD_PEOPLE.kel.formal).toBe("Kel Anusiem");
+    expect(pure.CARD_PEOPLE.danielle.formal).toBe("Danielle Anusiem");
+    expect(lib + index + fnSrc).not.toMatch(/formal: ?"Mrs\./);
+  });
+  it("has the links on the back of a scanned card, Save with an email icon", () => {
+    expect(pure.CARD_LINKS.map(l => l[0])).toEqual(["site", "games", "instagram", "share", "save"]);
+    expect(pure.CARD_LINKS.find(l => l[0] === "save")).toEqual(["save", "mail", "Save this business card"]);
+    const hits = [{ id:"site", x:0, y:0, w:10, h:10 }, { id:"save", x:0, y:20, w:10, h:10 }];
+    expect(pure.linkAt(hits, 5, 25)).toBe("save");
+    expect(pure.linkAt(hits, 5, 15)).toBe("");
   });
   it("shows only the site's own email, site, Instagram and YouTube", () => {
     expect(pure.CARD_EMAIL).toBe("info@chikescreativespace.com");
     expect(pure.CARD_ROWS.map(r => r[0])).toEqual(["mail", "web", "ig", "yt"]);
   });
   it("points the QR code at the person's card page", () => {
-    expect(pure.cardUrl("jeno")).toBe("https://www.chikescreativespace.com/card/jeno");
+    expect(pure.cardUrl("jeno")).toBe("https://www.chikescreativespace.com/bizcards/jeno");
   });
   it("turns wide only when the box is clearly wider than tall", () => {
     expect(pure.isWide(844, 390)).toBe(true);
@@ -55,7 +66,9 @@ describe("the card itself", () => {
 describe("send-card", () => {
   it("knows the same people and signs off with the card owner's formal name", () => {
     expect(fnSrc).toContain('formal: "Mr. Jeno Uche"');
-    expect(fnSrc).toContain('formal: "Mrs. LeeAndria Anusiem"');
+    expect(fnSrc).toContain('formal: "LeeAndria Anusiem"');
+    expect(fnSrc).toContain('kel: {');
+    expect(fnSrc).toContain('danielle: {');
     expect(fnSrc).toContain("Best Regards,<br><b>${esc(p.formal)}</b>");
   });
   it("keeps names out of the hello", () => {
@@ -68,18 +81,48 @@ describe("send-card", () => {
     expect(fnSrc).toContain('error: "not_ready" }, 503');
     expect(fnSrc).toContain("blocked_senders");
   });
+  it("puts a blue View card button under the card picture, back to /bizcards/<slug>", () => {
+    expect(fnSrc).toContain("const cardLink = `${origin}/bizcards/${slug}`;");
+    const pic = fnSrc.indexOf("/assets/email/card/${esc(slug)}.png"), btn = fnSrc.indexOf(">View card</a>");
+    expect(pic).toBeGreaterThan(0);
+    expect(btn).toBeGreaterThan(pic);
+    expect(fnSrc.slice(pic, btn)).toContain("background:#1273B0;");
+  });
   it("sends the card picture that is in the repo", () => {
     expect(fnSrc).toContain("/assets/email/card/${esc(slug)}.png");
-    for (const s of ["jeno", "leeandria"]) expect(existsSync(new URL("../assets/email/card/" + s + ".png", import.meta.url))).toBe(true);
+    for (const s of ["jeno", "leeandria", "kel", "danielle"]) expect(existsSync(new URL("../assets/email/card/" + s + ".png", import.meta.url))).toBe(true);
   });
 });
 
 describe("the site", () => {
-  it("has a bare, unindexed /card/<slug> page", () => {
-    expect(index).toContain('if (seg[0] === "card") return { name:"card", params:{ id: seg[1] || "" }, query:query };');
+  it("has bare, unindexed /bizcards pages (old /card links still open)", () => {
+    expect(index).toContain('if (seg[0] === "bizcards" || seg[0] === "card") return { name:"card", params:{ id: seg[1] || "" }, query:query };');
     expect(index).toMatch(/case "card":\s+return viewCardPage\(p\.id\);/);
-    expect(index).toContain("/^\\/(admin|newsletter|family|card)(\\/|$|\\?)/");
+    expect(index).toContain("/^\\/(admin|newsletter|family|card|bizcards)(\\/|$|\\?)/");
     expect(index).toContain('const bare = AppState.route.name === "card";');
+  });
+  it("opens the card page with the games' logo loader, outside #app so the 30-second redraw can't restart it", () => {
+    expect(index).toContain('new Audio("/assets/games/loader/logo-intro.mp3")');
+    expect(index).toContain("+ bizLoaderHTML(p.formal)");
+    expect(index).toMatch(/render\(\)[\s\S]*bizLayerSync\(\);/);
+    expect(index).toContain("document.body.appendChild(wrap.firstChild);");
+  });
+  it("opens the website, games and Instagram in a new tab, and Save opens the email form", () => {
+    expect(index).toContain('if (id === "site") return void window.open(location.origin + "/", "_blank", "noopener");');
+    expect(index).toContain('if (id === "games") return void window.open(location.origin + "/play", "_blank", "noopener");');
+    expect(index).toContain('if (id === "instagram") return void window.open(BRAND.instagram, "_blank", "noopener");');
+    expect(index).toContain('if (id === "save") return bizSheetOpen();');
+  });
+  it("has a light mode button beside flip, remembered on the device and chosen on the launchpad", () => {
+    expect(index).toContain('data-act="bizcard-theme" id="bizpage-theme"');
+    expect(index).toContain('localStorage.getItem("ccs-bizcard-theme") === "light"');
+    expect(index).toContain('"bizpick-theme": (el) => bizPickTheme(el.getAttribute("data-theme")),');
+    expect(index).toContain("onLink: bizCardLink, theme: bizTheme(),");
+  });
+  it("makes the launchpad name buttons, one example card, and the Dark / Light choice", () => {
+    expect(index).toContain('id="bizpick-example"');
+    expect(index).toContain('role="radiogroup" aria-labelledby="bizpick-look"');
+    expect(index).toContain("Object.keys(CARD_NAMES).map(s => '<a class=\"bizpick__name\" href=\"#/bizcards/' + s + '\">");
   });
   it("gives the Card button only to the two admins, and keeps card requests admin-only", () => {
     expect(index).toContain('"c24cdf8b-fdb2-4831-870f-8435a6198998":"jeno"');
@@ -87,9 +130,9 @@ describe("the site", () => {
     expect(index).toContain("(myCardSlug() ? '<button");
     expect(index).toMatch(/const ADMIN_ONLY_COLLECTIONS = \[[^\]]*"cardRequests"\]/);
   });
-  it("keeps the send button blue and fixed to the bottom", () => {
-    expect(index).toMatch(/\.cardpage__cta\{ position:sticky; bottom:0;/);
+  it("keeps the send button blue, in a sheet that slides up without bouncing", () => {
     expect(index).toMatch(/\.cardpage__send\{[^}]*background:#1273B0;/);
+    expect(index).toMatch(/\.bizsheet__panel\{[^}]*transition:transform \.36s cubic-bezier\(\.2,\.7,\.2,1\)/);
   });
 });
 
