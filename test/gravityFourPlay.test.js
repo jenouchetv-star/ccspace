@@ -51,7 +51,7 @@ describe("Gravity 4 on the Play page", () => {
     expect(modal).not.toContain(">Play ' + nameHTML(play)");
     expect(modal).toContain("(book ? 'Create a free family account to read it, along with every AI lesson.' : lesson ? 'Create a free family account to see it, and every AI lesson.' : activity ? 'Create a free family account to try it.' : 'Create a free family account to play.') + ' We’ll email you a 6-digit code to confirm. '");
     expect(modal).toContain(">Welcome back!</h3>");
-    expect(modal).toContain("Enter the grown-up email on your free family account. We’ll send a 6-digit code to ");
+    expect(modal).toContain("Enter the grown-up email you used to sign up on your free family account. We’ll send a 6-digit code to ");
     expect(modal).toContain("(play ? (lesson ? 'open ' : activity ? 'try ' : 'play ') + nameHTML(play) + '.' : 'sign in to the Family Portal.')");
     // an AI lesson from the Create page is opened, not played
     expect(modal).toContain("const lesson = !!play && (what === \"lesson\" || book || /^AI Lesson\\b/i.test(play));");
