@@ -153,7 +153,18 @@ describe("the site", () => {
     expect(index).toContain('"c24cdf8b-fdb2-4831-870f-8435a6198998":"jeno"');
     expect(index).toContain('"23d44ed4-ccbf-4f00-8604-3022af084a26":"leeandria"');
     expect(index).toContain("(myCardSlug() ? '<button");
+  });
+  it("opens the new card page (/bizcards/<slug>) from the admin Card button, in a new tab", () => {
+    expect(index).toContain('"open-card": () => { const s = myCardSlug(); if (s) window.open(location.origin + "/bizcards/" + s, "_blank", "noopener"); },');
+    expect(index).not.toContain('"open-card": () => openCardScreen(myCardSlug()),');
     expect(index).toMatch(/const ADMIN_ONLY_COLLECTIONS = \[[^\]]*"cardRequests"\]/);
+  });
+  it("only says the news confirm email went out when the portal says it did", () => {
+    const at = index.indexOf('if (act === "card-submit"){'), end = index.indexOf('if (act === "newsletter-submit"){');
+    const submit = index.slice(at, end);
+    expect(submit).toContain('const joined = news ? await portalCall("request", { email: email, consent: true, join: true, code: false, source: "card", next: "/newsletter", turnstileToken: await joinTurnstile(form) }).catch(() => null) : null;');
+    expect(submit).toContain("joined && joined.ok ?");
+    expect(submit).not.toContain('(news ? " We’ve also sent a separate email to confirm your news sign-up." : "")');
   });
   it("keeps the send button blue, in a sheet that slides up without bouncing", () => {
     expect(index).toMatch(/\.cardpage__send\{[^}]*background:#1273B0;/);

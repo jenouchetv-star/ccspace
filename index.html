@@ -36540,7 +36540,7 @@ const ACTIONS = {
   },
   /* Circuit Explorer: a new code for the picked child (the old one stops counting) */
   "ar-new-code": () => { arPaintQr(true); },
-  "open-card": () => openCardScreen(myCardSlug()),
+  "open-card": () => { const s = myCardSlug(); if (s) window.open(location.origin + "/bizcards/" + s, "_blank", "noopener"); },   /* the new card page (owner, 2026-12-06) */
   "bizcard-flip": () => { if (BIZ_PAGE && BIZ_PAGE.card) BIZ_PAGE.card.flip(); },
   "bizcard-theme": () => bizThemeToggle(),
   "bizpick-theme": (el) => bizPickTheme(el.getAttribute("data-theme")),
@@ -37170,12 +37170,12 @@ async function handleSubmit(form, act){
     resetTurnstileWidget("card_request");
     if (btn){ btn.disabled = false; btn.innerHTML = btnHTML; }
     if (!res || !res.ok){ say((res && CARD_ERRORS[res.error]) || "We couldn’t reach the server just now. Check your connection and try again.", true); return; }
-    if (news){
-      const joinToken = await joinTurnstile(form);
-      portalCall("request", { email: email, consent: true, join: true, code: false, source: "card", next: "/newsletter", turnstileToken: joinToken }).catch(() => null);
-    }
+    /* the news sign-up's answer is read, so the page never claims a confirm email that didn't go out (owner, 2026-12-06) */
+    const joined = news ? await portalCall("request", { email: email, consent: true, join: true, code: false, source: "card", next: "/newsletter", turnstileToken: await joinTurnstile(form) }).catch(() => null) : null;
     form.reset();
-    say("On its way. Check your inbox in a minute or two. If it isn’t there, look in spam or promotions." + (news ? " We’ve also sent a separate email to confirm your news sign-up." : ""), false);
+    say("On its way. Check your inbox in a minute or two. If it isn’t there, look in spam or promotions."
+      + (!news ? "" : joined && joined.ok ? " We’ve also sent a separate email to confirm your news sign-up. Open it and tap the button to finish joining."
+        : " We couldn’t send the email to confirm your news sign-up just now. You can join any time from our website."), false);
     return;
   }
 
