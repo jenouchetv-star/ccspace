@@ -118,7 +118,7 @@ describe("the site", () => {
   it("has bare, unindexed /bizcards pages (old /card links still open)", () => {
     expect(index).toContain('if (seg[0] === "bizcards" || seg[0] === "card") return { name:"card", params:{ id: seg[1] || "" }, query:query };');
     expect(index).toMatch(/case "card":\s+return viewCardPage\(p\.id\);/);
-    expect(index).toContain("/^\\/(admin|newsletter|family|card|bizcards)(\\/|$|\\?)/");
+    expect(index).toContain("/^\\/(admin|newsletter|family|card|bizcards|preview)(\\/|$|\\?)/");
     expect(index).toContain('const bare = AppState.route.name === "card";');
   });
   it("opens the card page with the games' logo loader, outside #app so the 30-second redraw can't restart it", () => {

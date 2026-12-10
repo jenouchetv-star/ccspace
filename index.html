@@ -4730,6 +4730,7 @@ details.more > .more__body{ padding:4px 20px 22px; display:flex; flex-direction:
 .article{ display:grid; grid-template-columns:minmax(0,1fr) 280px; gap:clamp(28px,4vw,56px); align-items:start; padding:clamp(22px,4vw,48px); }
 .article__body{ max-width:70ch; font-size:1.08rem; line-height:1.7; }
 .article__body p{ margin:0 0 1.25em; }
+.article__body .article__draftnote{ display:flex; gap:8px; align-items:center; margin:0 0 1.5em; padding:10px 14px; border:var(--line-thin); border-radius:12px; background:var(--sun-soft, #FFF4CC); font-size:.95rem; font-weight:600; }
 .article__body > :first-child{ margin-top:0; }
 .article__h{ font-size:clamp(1.3rem,2.2vw,1.6rem); margin:2.2em 0 .6em; text-wrap:balance; }
 .afig + .article__h{ margin-top:1.4em; }
@@ -10973,6 +10974,8 @@ function parseRoute(address){
   /* /bizcards/<slug>: the page a business card's QR code opens (see viewCardPage); /card/<slug> was its first address */
   if (seg[0] === "bizcards" || seg[0] === "card") return { name:"card", params:{ id: seg[1] || "" }, query:query };
   if (seg[0] === "unsubscribe" && seg[1]) return { name:"unsubscribe", params:{ id: seg[1], sig: seg[2] || "" }, query:query };
+  /* /preview/<article id>: a draft article shared with a PIN (see viewArticlePreview) */
+  if (seg[0] === "preview" && seg[1]) return { name:"article-preview", params:{ id: seg[1] }, query:query };
   if (seg[0] === "support") return { name:"donate", params:{}, query:query };   /* the Support page (owner, 2026-11-30: rename Donate to Support); /donate still opens it */
   if (seg[0] === "help")  return { name:"grown-ups", params:{ sub:"help" }, query:query };
   if (seg[0] === "contact") return { name:"grown-ups", params:{ sub:"contact" }, query:query };
@@ -11695,7 +11698,7 @@ function subNavData(){
   if (r.name === "about")      return { items: ABOUT_NAV,   current: (r.params.sub === "partners" ? "team" : r.params.sub === "beliefs" ? "steamm" : r.params.sub) || "team",   label: "About sections",    title: "About Chike’s Creative Space", short: "About",     progress: true };
   if (r.name === "grown-ups")  return { items: GROWNUP_NAV, current: r.params.sub || "",        label: "Grown-up sections", title: "For Grown-Ups",                short: "Grown-Ups" };
   /* an article lives under Grown-Ups > News & Articles, so it keeps that tab row with News & Articles selected */
-  if (r.name === "article-detail") return { items: GROWNUP_NAV, current: "articles",          label: "Grown-up sections", title: "For Grown-Ups",                short: "Grown-Ups" };
+  if (r.name === "article-detail" || r.name === "article-preview") return { items: GROWNUP_NAV, current: "articles",          label: "Grown-up sections", title: "For Grown-Ups",                short: "Grown-Ups" };
   if (r.name === "play")       return { items: PLAY_NAV,    current: r.params.sub || "online",  label: "Game types",        title: "Play",                         short: "Play" };
   if (r.name === "create")     return { items: createNavItems(), current: r.params.sub || "", label: "Create sections",   title: "Create",                       short: "Create" };
   /* an activity lives under its Create tab (Art & Craft or Computer), a finder activity under the finder */
@@ -11808,7 +11811,7 @@ function navBar(isAdmin){
     stories: ["stories","story-detail"],
     characters: ["characters","character-detail"],
     about:  ["about"],
-    "grown-ups": ["grown-ups","help","article-detail"],
+    "grown-ups": ["grown-ups","help","article-detail","article-preview"],
     shop:   ["shop"]
   };
   /* sections with pages of their own drop down a tray of those pages, so any page is one click away. In the section
@@ -17137,20 +17140,73 @@ function articleBodyHTML(a){
           + (a.photoCaption ? '<p class="afig__caption">' + E(a.photoCaption) + '</p>' : "") + '</figure>'
         : "";
     }
-    return '<p>' + E(s) + '</p>';
+    return '<p>' + articleLinksHTML(E(s)) + '</p>';
   }).join("");
+}
+/** [words](/play/offline) in an article paragraph becomes a link to that page of this site (owner, 2026-12-10).
+    Only addresses starting with / are linked; anything else stays as typed. Runs on already-escaped text. */
+function articleLinksHTML(escaped){
+  return String(escaped).replace(/\[([^\]]+)\]\((\/[A-Za-z0-9\/_\-]*)\)/g, (_m, words, path) => '<a href="#' + path + '">' + words + '</a>');
 }
 
 function viewArticle(id){
   const a = db.find("articles", id);
-  /* a draft is for admins only: anyone else, even with its link, gets the not-found page */
+  /* a draft is for admins only: anyone else, even with its link, gets the not-found page
+     (a draft shared with a PIN opens at /preview/<id> instead, see viewArticlePreview) */
   if (!a || (a.status !== "published" && !adminSeesAll())) return notFound("article");
   noteView(a.id, "articles");
+  return articlePageHTML(a, {});
+}
+
+/* ---- Draft preview: /preview/<article id> (owner, 2026-12-10) ----
+   An admin sets a PIN on a draft (the "Share this draft" box in its editor) and sends this link.
+   The person types the PIN; the article_preview database function checks it, counts one use and
+   sends the article back (see supabase/article-share.sql: drafts are not readable any other way,
+   and the PIN stops working after its last use). The article is kept for this browser tab only,
+   so reloading the page does not spend another use. An admin sees the draft without a PIN. */
+const ARTICLE_PREVIEW_KEY = "ccs-article-preview:";
+function articlePreviewKept(id){
+  try {
+    const a = JSON.parse(sessionStorage.getItem(ARTICLE_PREVIEW_KEY + id) || "null");
+    return a && a.id === id ? a : null;
+  } catch(_e){ return null; }
+}
+function viewArticlePreview(id){
+  const mine = adminSeesAll() ? db.find("articles", id) : null;
+  const a = mine || articlePreviewKept(id);
+  if (a) return articlePageHTML(a, { preview: true });
+  return '<section class="section"><div class="shell" style="max-width:520px;text-align:center;padding:80px 20px">'
+    + '<span class="eyebrow">Article preview</span>'
+    + '<h1 style="margin:.3em 0;font-size:clamp(1.8rem,4vw,2.6rem);text-wrap:balance">Enter the PIN to read this draft</h1>'
+    + '<p class="lede">This article is not published yet. Type the PIN you were given with this link.</p>'
+    + '<form data-act="article-preview-open" data-id="' + E(id) + '" style="margin-top:20px;display:grid;gap:12px;justify-items:center">'
+    + '<label for="preview-pin" style="font-weight:700">PIN</label>'
+    + '<input class="input" id="preview-pin" type="text" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="32" required style="max-width:220px;width:100%;text-align:center;font-size:1.2rem;letter-spacing:.12em">'
+    + '<button class="btn btn--cyan" id="preview-btn" type="submit">' + ic("lock-open") + ' Open the article</button>'
+    + '<p class="tiny" id="preview-error" role="alert" style="margin:0;color:var(--bad, #B3261E)"></p>'
+    + '</form></div></section>';
+}
+/** What the preview page says when the PIN does not open the article. */
+function articlePreviewProblem(code){
+  return ({
+    wrong_pin: "That PIN didn't work. Check it and try again.",
+    used_up: "This preview link has been used up. Ask the person who sent it for a new PIN.",
+    closed: "This preview isn't available. Ask the person who sent it for a new link.",
+    slow: "Too many tries. Wait 10 minutes, then try again."
+  })[code] || "Something went wrong. Check your connection and try again.";
+}
+
+/** One article page: the banner, the text with its charts and photo, the sources and "Read next".
+    opts.preview: a draft opened at /preview/<id>, so no Share button, no view count and no "Read next". */
+function articlePageHTML(a, opts){
+  const preview = !!(opts && opts.preview);
   /* "Read next": the newest other articles first, the same order as the News & Articles list */
-  const others = db.list("articles").filter(x => x.status === "published" && x.id !== a.id)
+  const others = preview ? [] : db.list("articles").filter(x => x.status === "published" && x.id !== a.id)
     .sort((x, y) => String(y.at || y.createdAt || "").localeCompare(String(x.at || x.createdAt || ""))).slice(0, 3);
   const sources = articleSources(a);
-  const shareBtn = '<button class="btn btn--paper no-print" data-act="share" data-url="' + E(location.origin + "/article/" + a.id) + '" data-title="' + E(a.title) + '">' + ic("share-2") + ' Share</button>';
+  const shareBtn = preview ? "" : '<button class="btn btn--paper no-print" data-act="share" data-url="' + E(location.origin + "/article/" + a.id) + '" data-title="' + E(a.title) + '">' + ic("share-2") + ' Share</button>';
+  const draftNote = preview && a.status !== "published"
+    ? '<p class="article__draftnote no-print">' + ic("eye") + ' Draft preview. This article is not published yet, so please don’t pass the link on.</p>' : "";
   /* the way back to the list, at the top and again at the end of the article */
   const backBtn = '<a class="btn btn--paper no-print" href="#/grown-ups/articles">' + ic("arrow-left") + ' ' + E(slotText("templates/article", "backButton")) + '</a>';
   /* the same full-width banner as the other pages, with the cover picture beside the title */
@@ -17166,14 +17222,14 @@ function viewArticle(id){
   return head
     + '<section class="section"><div class="shell">'
     + '<div class="panel article">'
-    + '<div class="article__body">' + quEditable("article-body", a.id, articleBodyHTML(a))
+    + '<div class="article__body">' + draftNote + quEditable("article-body", a.id, articleBodyHTML(a))
     + '<div class="row no-print" style="margin-top:30px;flex-wrap:wrap">' + backBtn + '</div></div>'
     + '<aside class="article__aside">'
     + (sources.length
         ? '<span class="eyebrow">' + slot("templates/article", "sourcesLabel") + '</span><ol class="article__sources">' + sources.map(s => '<li>'
             + (s.url ? '<a href="' + E(s.url) + '" target="_blank" rel="noopener noreferrer">' + E(s.label) + '</a>' : E(s.label)) + '</li>').join("") + '</ol>'
         : "")
-    + '<div class="no-print" style="margin-top:' + (sources.length ? "22px" : "0") + '">' + shareBtn + '</div>'
+    + (shareBtn ? '<div class="no-print" style="margin-top:' + (sources.length ? "22px" : "0") + '">' + shareBtn + '</div>' : "")
     + '</aside></div>'
     + (others.length ? '<div class="section-head" style="margin:56px 0 22px"><div><span class="eyebrow">' + slot("templates/article", "readNext") + '</span></div></div>'
         + '<div class="grid g-3">' + others.map(o => articleCard(o)).join("") + '</div>' : "")
@@ -22301,7 +22357,7 @@ const FIELDS = {
     { key:"kind", label:"Kind", type:"select", options:() => [{value:"news",label:"News"},{value:"research",label:"Research"},{value:"observation",label:"Observation (what we have noticed, and our hypothesis)"},{value:"hypothesis",label:"Hypothesis"},{value:"announcement",label:"Announcement"},{value:"guide",label:"Guide"}] },
     { key:"readMinutes", label:"Read minutes", type:"number" },
     { key:"blurb", label:"Blurb", type:"textarea", wide:true },
-    { key:"body", label:"Paragraphs", type:"lines", wide:true, help:"One paragraph per line. A line starting with ## is a heading. [photo] places the photo below, and [chart 1], [chart 2] place the article's charts." },
+    { key:"body", label:"Paragraphs", type:"lines", wide:true, help:"One paragraph per line. A line starting with ## is a heading. [photo] places the photo below, and [chart 1], [chart 2] place the article's charts. [words](/play/offline) links words to a page of this site." },
     { key:"photo", label:"Photo in the article", type:"media", wide:true, help:"Shown where the Paragraphs have a [photo] line." },
     { key:"photoCaption", label:"Photo caption", type:"text", wide:true },
     { key:"sources", label:"Sources", type:"lines", wide:true, help:"One per line: the name, a | and the link. For example: NCES, June 2026 | https://nces.ed.gov/" },
@@ -23006,6 +23062,7 @@ function openEditor(col, id, overlay){
     + '</div><button type="button" class="admin-btn admin-btn--ghost admin-btn--icon" data-act="close-modal" aria-label="Close">' + ic("x","i-lg") + '</button></div>'
     + (col === "pages" && rec.key ? pageListBlocksPanel(rec.key) : "")
     + (col === "pages" && LEGAL_HISTORY_KEYS.indexOf(rec.key) >= 0 ? legalHistoryPanelHTML(rec) : "")
+    + (col === "articles" && id && existing ? articleSharePanelHTML(id) : "")
     + '<form data-act="save-record" data-col="' + E(col) + '" data-id="' + E(id || "") + '">'
     + '<div class="modal__body">'
     + '<div data-valbox>' + (problems.length ? validationBox(problems, { fix: true }) : "") + '</div>'
@@ -23029,6 +23086,46 @@ function openEditor(col, id, overlay){
   );
   if (ehFields(col).length) writerConnect();
   quizPanelLoad(quizPrefix(col, id || ""));
+  if (col === "articles" && id && existing) articleShareLoad(id);
+}
+
+/* ---- "Share this draft": the PIN that opens /preview/<id> for someone who is not an admin (owner, 2026-12-10) ----
+   The PIN is kept only as a hash in article_shares (supabase/article-share.sql); this box sets a new one,
+   shows how many uses are left, and turns the link off. Its own form, so Enter here never saves the article. */
+function articleSharePanelHTML(id){
+  const link = location.origin + "/preview/" + id;
+  return '<div class="admin-card admin-card--flat" style="margin-bottom:16px" id="share-panel">'
+    + '<p class="admin-eyebrow" style="margin:0 0 6px">Share this draft</p>'
+    + '<p class="admin-meta" style="margin:0 0 12px">Anyone with the link and the PIN can read this article before it is published. The PIN stops working after its last use.</p>'
+    + '<form data-act="article-share-set" data-id="' + E(id) + '" style="display:flex;flex-direction:row;gap:10px;flex-wrap:wrap;align-items:flex-end;justify-content:flex-start">'
+    + '<div class="admin-field" style="margin:0"><label for="share-pin">New PIN</label><input class="admin-input" id="share-pin" maxlength="32" autocomplete="off" spellcheck="false" placeholder="4 or more letters or numbers" style="width:220px"></div>'
+    + '<div class="admin-field" style="margin:0"><label for="share-max">Uses</label><input class="admin-input" id="share-max" type="number" min="1" max="100" value="5" style="width:90px"></div>'
+    + '<button type="submit" class="admin-btn admin-btn--sm">' + ic("key-round") + ' Save PIN</button>'
+    + '</form>'
+    + '<p class="admin-meta" id="share-status" style="margin:12px 0 8px">Checking the link…</p>'
+    + '<div class="row" style="gap:8px;flex-wrap:wrap">'
+    + '<input class="admin-input" id="share-link" readonly value="' + E(link) + '" style="flex:1;min-width:220px" aria-label="Preview link">'
+    + '<button type="button" class="admin-btn admin-btn--ghost admin-btn--sm" data-act="article-share-copy">' + ic("copy") + ' Copy link</button>'
+    + '<button type="button" class="admin-btn admin-btn--ghost admin-btn--sm" data-act="article-share-stop" data-id="' + E(id) + '" id="share-stop" hidden>' + ic("ban") + ' Turn off</button>'
+    + '</div></div>';
+}
+/** Fills in "Used 2 of 5" (or "No PIN yet") under the Share this draft box. */
+async function articleShareLoad(id){
+  const out = document.getElementById("share-status"), stop = document.getElementById("share-stop");
+  if (!out) return;
+  let row = null, failed = false;
+  try {
+    const res = await sb.from("article_shares").select("uses,max_uses,fails").eq("article_id", id).maybeSingle();
+    if (res.error) failed = true; else row = res.data;
+  } catch(_e){ failed = true; }
+  if (!document.body.contains(out)) return;
+  if (failed){ out.textContent = "Couldn’t check the link right now."; return; }
+  if (stop) stop.hidden = !row;
+  if (!row){ out.textContent = "No PIN yet, so the link doesn’t open anything. Set a PIN above."; return; }
+  const left = Math.max(0, row.max_uses - row.uses);
+  out.textContent = left > 0 && row.fails < 50
+    ? "PIN is on: used " + row.uses + " of " + row.max_uses + " times (" + left + " left)."
+    : "This PIN is used up. Save a new PIN to share the link again.";
 }
 
 /* One authored, plain-language coaching line per field - written once, not
@@ -34074,6 +34171,7 @@ function renderRoute(route){
     case "character-detail":  return viewCharacter(p.id);
     case "collection-detail": return viewCollection(p.id);
     case "article-detail":    return viewArticle(p.id);
+    case "article-preview":   return viewArticlePreview(p.id);
     case "about":             return viewAbout(p.sub || "");
     case "grown-ups":         return viewGrownUps(p.sub || "");
     case "donate":            return DONATE_LINKS_ENABLED || adminSeesAll() ? viewDonate() : notFound("page");
@@ -34205,7 +34303,7 @@ function updateRobotsMeta(){
   const meta = document.querySelector('meta[name="robots"]');
   if (!meta) return;
   const path = (location.hash.replace(/^#/, "") || location.pathname).toLowerCase();
-  meta.setAttribute("content", /^\/(admin|newsletter|family|card|bizcards)(\/|$|\?)/.test(path) ? "noindex, nofollow" : "index, follow");
+  meta.setAttribute("content", /^\/(admin|newsletter|family|card|bizcards|preview)(\/|$|\?)/.test(path) ? "noindex, nofollow" : "index, follow");
 }
 
 /** Collapses whatever address got somebody here - a query string, an old
@@ -34276,7 +34374,7 @@ function routeTitle(){
   const map = { home:"Make it real", create:"Create", play:"Games", watch:"Videos", stories:"Books",
     characters:"Chike & Friends", "grown-ups":"For Grown-Ups", shop:"Shop",
     test:"Test panel", donate:"Support",
-    privacy:"Privacy Policy", terms:"Terms and Conditions", newsletter:"Family Portal", progress:"Progress report", unsubscribe:"Unsubscribe" };
+    privacy:"Privacy Policy", terms:"Terms and Conditions", newsletter:"Family Portal", progress:"Progress report", unsubscribe:"Unsubscribe", "article-preview":"Article preview" };
   if (r.name === "newsletter-detail"){
     const pe = portalCurrentEntry();
     return pe ? pe.title : "Family Portal";
@@ -35402,6 +35500,60 @@ const ACTIONS = {
 
   /* reading a page from a newsletter link: sign in (with the emailed code) for the whole portal */
   "portal-signin-from-key": () => { portalLeaveKeyed(); },
+  /* the admin editor's "Share this draft" box (see articleSharePanelHTML) */
+  "article-share-set": async (el, ev) => {
+    if (ev && ev.preventDefault) ev.preventDefault();
+    const form = el.closest("form") || el;
+    const id = form.getAttribute("data-id") || "";
+    const pin = (form.querySelector("#share-pin") || {}).value || "";
+    const max = Number((form.querySelector("#share-max") || {}).value || 5);
+    if (pin.trim().length < 4){ toast("The PIN needs at least 4 letters or numbers.", "bad"); return; }
+    const res = await sb.rpc("article_share_set", { p_id: id, p_pin: pin, p_max: max });
+    if (res.error){ toast(res.error.message || "Couldn’t save the PIN.", "bad"); return; }
+    form.querySelector("#share-pin").value = "";
+    toast("PIN saved. The link opens for " + max + " " + (max === 1 ? "use" : "uses") + ".");
+    articleShareLoad(id);
+  },
+  "article-share-copy": () => {
+    const box = document.getElementById("share-link");
+    if (!box) return;
+    const done = () => toast("Link copied.");
+    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(box.value).then(done, () => { box.select(); toast("Select the link and copy it.", "bad"); });
+    else { box.select(); toast("Select the link and copy it.", "bad"); }
+  },
+  "article-share-stop": async (el) => {
+    const id = el.getAttribute("data-id") || "";
+    const res = await sb.from("article_shares").delete().eq("article_id", id);
+    if (res.error){ toast("Couldn’t turn the link off.", "bad"); return; }
+    toast("Link turned off. The PIN no longer opens it.");
+    articleShareLoad(id);
+  },
+  /* the PIN box on /preview/<id>: the database checks the PIN and counts one use (see viewArticlePreview) */
+  "article-preview-open": async (el, ev) => {
+    if (ev && ev.preventDefault) ev.preventDefault();
+    const form = el.closest("form") || el;
+    const id = form.getAttribute("data-id") || "";
+    const box = form.querySelector("#preview-pin"), btn = form.querySelector("#preview-btn"), err = form.querySelector("#preview-error");
+    const pin = box ? box.value.trim() : "";
+    if (!pin){ if (box) box.focus(); return; }
+    if (btn) btn.disabled = true;
+    if (err) err.textContent = "";
+    let r = null;
+    try {
+      const res = await sb.rpc("article_preview", { p_id: id, p_pin: pin });
+      r = res.error ? null : res.data;
+    } catch(_e){ r = null; }
+    if (r && r.article){
+      try { sessionStorage.setItem(ARTICLE_PREVIEW_KEY + id, JSON.stringify(r.article)); } catch(_e){}
+      if (articlePreviewKept(id)){ rerender(); window.scrollTo(0, 0); return; }
+      /* this browser will not keep it (private mode with storage off): show it once */
+      const main = document.getElementById("main");
+      if (main){ main.innerHTML = articlePageHTML(r.article, { preview: true }); drawIcons(); window.scrollTo(0, 0); return; }
+    }
+    if (btn) btn.disabled = false;
+    if (err) err.textContent = articlePreviewProblem(r && r.error);
+    if (box && r && r.error === "wrong_pin"){ box.select(); box.focus(); }
+  },
   "confirm-unsubscribe": async (el, ev) => {
     if (ev && ev.preventDefault) ev.preventDefault();
     const form = el.closest("form") || el;
@@ -36709,6 +36861,7 @@ function fallbackCopy(text, done){
    ============================================================ */
 async function handleSubmit(form, act){
   if (act === "confirm-unsubscribe") return ACTIONS["confirm-unsubscribe"](form);
+  if (act === "article-preview-open" || act === "article-share-set") return ACTIONS[act](form);
   if (act === "admin-signin"){
     const email = form.elements["email"].value.trim();
     const password = form.elements["password"].value;
