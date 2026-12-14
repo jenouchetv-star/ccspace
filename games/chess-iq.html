@@ -97,7 +97,8 @@ body{background:var(--deep);color:var(--ink);overflow:hidden;touch-action:manipu
 #trays.is-empty{display:none}
 .tray{display:flex;align-items:center;gap:2px;min-height:24px}
 .tray span{font-size:20px;line-height:1}
-.tray b{font-size:.8rem;margin-left:4px;color:var(--muted)}
+.tray b{font-size:.85rem;margin-left:4px;color:var(--ink);font-weight:800}
+.tray b:empty{display:none}
 .cq .hints-btn{background:var(--paper);display:inline-flex;align-items:center;gap:6px;padding:8px 14px !important;min-height:48px;color:var(--ink);flex:none;border:3px solid var(--ink) !important;border-radius:999px !important;box-shadow:3px 3px 0 var(--ink) !important;font-weight:800;cursor:pointer}
 .cq .hints-btn[aria-pressed="true"]{background:var(--sun) !important}
 .cq .hints-btn svg{width:20px;height:20px}
@@ -163,7 +164,8 @@ body{background:var(--deep);color:var(--ink);overflow:hidden;touch-action:manipu
   .logo{font-size:clamp(2.6rem,13vw,4.4rem)}
   .coach img{width:48px}
   .bubble{font-size:.92rem;padding:8px 12px}
-  .tray span{font-size:16px}
+  .tray span{font-size:15px}
+  #trays{gap:6px;padding:4px 10px;min-height:36px}
   .hide-sm{display:none !important}
 }
 @media (prefers-reduced-motion: reduce){
@@ -268,7 +270,7 @@ body{background:var(--deep);color:var(--ink);overflow:hidden;touch-action:manipu
       </button>
       <div class="pill" id="turn-pill" aria-live="polite"><i class="turn-dot w" id="turn-dot"></i><span id="turn-text">White to move</span></div>
       <div class="pill lesson-bar" id="lesson-pill" hidden><span id="lesson-name">Rook</span><span class="stars-pill" id="lesson-stars"></span><span id="lesson-moves">Moves 0</span></div>
-      <div class="pill hide-sm" id="trays" aria-label="Captured pieces">
+      <div class="pill" id="trays" aria-label="Captured pieces and points" title="Points: pawn 1, knight 3, bishop 3, rook 5, queen 9">
         <span class="tray" id="tray-w" title="Pieces White has taken"></span>
         <span class="tray" id="tray-b" title="Pieces Black has taken"></span>
       </div>
@@ -422,6 +424,7 @@ const other = (c) => c === "w" ? "b" : "w";
 const PIECE_NAME = { P:"pawn", N:"knight", B:"bishop", R:"rook", Q:"queen", K:"king" };
 const COLOR_NAME = { w:"White", b:"Black" };
 const VALUE = { P:1, N:3, B:3, R:5, Q:9, K:0 };
+const POINTS_LINE = "Points: pawn 1, knight 3, bishop 3, rook 5, queen 9.";
 const GLYPH = { wK:"♔", wQ:"♕", wR:"♖", wB:"♗", wN:"♘", wP:"♙", bK:"♚", bQ:"♛", bR:"♜", bB:"♝", bN:"♞", bP:"♟" };
 /* how each piece moves, in one line a kid can read (shown on the hint card) */
 const HOW = {
@@ -1223,7 +1226,10 @@ function replay(codes){
     if (m.castle) t = "<span class='tag good'>Castling</span>" + t + " It tucks the king away safely and brings the rook into the game.";
     else if (m.ep) t = "<span class='tag good'>En passant</span>" + t + " A pawn that jumps two squares can be taken as if it had moved one.";
     else if (m.promo) t = "<span class='tag good'>Promotion</span>" + t;
+    const firstTake = m.cap && st.moves.filter(x => x.cap).length === 1;
+    if (firstTake) t += " <span class='tag good'>+" + VALUE[m.cap[1]] + (VALUE[m.cap[1]] === 1 ? " point" : " points") + "</span>Taking a piece scores points: pawn 1, knight or bishop 3, rook 5, queen 9. The points show at the top.";
     if (g.check) t += " <span class='tag warn'>Check</span>" + COLOR_NAME[me] + "'s king is attacked. Move it, block, or take the attacker!";
+    else if (firstTake){ /* the points note is enough for one bubble */ }
     else if (st.mode !== "local" && me === st.myColor && hintsShown()){
       const d = dangerSquares(st.pos);
       if (d.length) t += " <span class='tag warn'>Watch out</span>Your " + PIECE_NAME[st.pos.b[d[0]][1]] + " on " + sqName(d[0]) + " can be taken (orange ring).";
@@ -1283,7 +1289,7 @@ function replay(codes){
     }
     $("over-title").textContent = title; $("over-sub").textContent = sub; $("over-img").src = "../assets/characters/" + img;
     const caps = { w:0, b:0 }; for (const m of st.moves) if (m.cap) caps[m.piece[0]] += VALUE[m.cap[1]];
-    $("over-tally").innerHTML = "<li>Moves played: " + Math.ceil(st.moves.length / 2) + "</li><li>Points taken: White " + caps.w + ", Black " + caps.b + "</li>";
+    $("over-tally").innerHTML = "<li>Moves played: " + Math.ceil(st.moves.length / 2) + "</li><li>Points taken: White " + caps.w + ", Black " + caps.b + "</li><li>" + POINTS_LINE + "</li>";
     $("again-btn").hidden = st.mode === "friend" && !MP.ch;
     setTimeout(() => { if (st.over) { banner(title, 1600); setTimeout(() => { if (st.over && !st.looking) openOverlay("over"); }, 900); } }, 200);
     bubble(title + " " + sub);

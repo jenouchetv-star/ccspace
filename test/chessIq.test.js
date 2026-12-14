@@ -257,4 +257,12 @@ describe("the page", () => {
     expect(page).toContain('id="hints-switch"');
     expect(page).toContain('id="hints-btn"');
   });
+  it("shows the points on every screen size and says what each piece is worth (owner, 2026-12-13)", () => {
+    // the captured-pieces bar was hidden on narrow screens, so inside the site's player nobody saw the points
+    expect(page).toMatch(/<div class="pill" id="trays"/);
+    expect(page).not.toMatch(/id="trays"[^>]*hide-sm|hide-sm[^>]*id="trays"/);
+    expect(page).toContain("const POINTS_LINE = \"Points: pawn 1, knight 3, bishop 3, rook 5, queen 9.\"");
+    expect(page).toContain("<li>\" + POINTS_LINE + \"</li>");                 // in the end-of-game box
+    expect(page).toContain("m.cap && st.moves.filter(x => x.cap).length === 1"); // Chike explains points at the first capture
+  });
 });
