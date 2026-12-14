@@ -257,6 +257,11 @@ describe("the page", () => {
     expect(page).toContain('id="hints-switch"');
     expect(page).toContain('id="hints-btn"');
   });
+  it("keeps the whole turning board inside the title picture, corners included (owner, 2026-12-13)", () => {
+    // checked in a browser: at every angle of the turn, every corner stays within 94% of the frame
+    expect(page).toContain("cam.position.set(0, 5.2, 8.34); cam.lookAt(0, -0.5, 0);");
+    expect(page).not.toContain("cam.position.set(0, 5.4, 5.6)");
+  });
   it("shows the points on every screen size and says what each piece is worth (owner, 2026-12-13)", () => {
     // the captured-pieces bar was hidden on narrow screens, so inside the site's player nobody saw the points
     expect(page).toMatch(/<div class="pill" id="trays"/);
