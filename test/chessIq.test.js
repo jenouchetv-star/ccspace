@@ -265,4 +265,27 @@ describe("the page", () => {
     expect(page).toContain("<li>\" + POINTS_LINE + \"</li>");                 // in the end-of-game box
     expect(page).toContain("m.cap && st.moves.filter(x => x.cap).length === 1"); // Chike explains points at the first capture
   });
+  it("names whose points are whose: You and Chike, You and Friend, or White and Black (owner, 2026-12-13: \"who is +39 and +61?\")", () => {
+    expect(page).toContain('if (st.mode === "chike") return c === st.myColor ? "You" : "Chike";');
+    expect(page).toContain('if (st.mode === "friend") return c === st.myColor ? "You" : "Friend";');
+    expect(page).toContain("\"<em>\" + sideName(c) + \"</em><b>\" + pts[c] + \"</b><small>\"");
+    expect(page).not.toContain('b.textContent = pts ? "+" + pts : ""');   // the old unlabeled "+39"
+  });
+  it("is drawn like the animated series: flat matte cartoon colors, ink outlines, even light, no shine (owner, 2026-12-13)", () => {
+    expect(page).not.toMatch(/MeshPhysicalMaterial|MeshStandardMaterial|clearcoat|metalness|envMap|PMREMGenerator|ACESFilmic/);
+    expect(page).toContain("r.toneMapping = T.NoToneMapping");
+    expect(page).toContain("new T.MeshToonMaterial(");
+    expect(page).toContain("const INK_PIECE = inkMat(");
+    // every hint color is turned into linear light once, so the site's red shows as red, not pink
+    expect(page).toContain("for (const k in markMat){ markMat[k].color.convertSRGBToLinear();");
+  });
+  it("floats a red 3D check mark over the checkmated king, in games and in the checkmate lesson (owner, 2026-12-13)", () => {
+    expect(page).toContain("const mateMark = ink(new T.Mesh(tickGeo, tickMat))");
+    expect(page).toContain("const tickMat = toon(0xE8463C)");
+    expect(page).toContain('st.over && st.over.kind === "mate"');          // a real game
+    expect(page).toContain("st.lesson && st.lesson.mate");                 // the checkmate lesson
+    expect(page).toContain("1 - Math.pow(1 - p, 3)");                      // it eases in and settles, never bounces
+    expect(page).toContain("mate: new T.MeshBasicMaterial({ color:0xD62A22 })");   // and the king's tile turns red
+    expect(page).toContain("e * 0.42");                                    // small (owner: \"much smaller\")
+  });
 });

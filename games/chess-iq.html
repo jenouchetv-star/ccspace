@@ -95,10 +95,12 @@ body{background:var(--deep);color:var(--ink);overflow:hidden;touch-action:manipu
 .turn-dot.w{background:#FFF6E0}
 .turn-dot.b{background:#2B3550}
 #trays.is-empty{display:none}
-.tray{display:flex;align-items:center;gap:2px;min-height:24px}
-.tray span{font-size:20px;line-height:1}
-.tray b{font-size:.85rem;margin-left:4px;color:var(--ink);font-weight:800}
-.tray b:empty{display:none}
+#trays{gap:16px}
+.tray{display:flex;align-items:center;gap:6px;min-height:24px;white-space:nowrap}
+.tray .turn-dot{width:14px;height:14px;border-width:2px}
+.tray em{font-style:normal;font-weight:800}
+.tray b{font-size:1.05rem;font-weight:800}
+.tray small{font-size:.8rem;font-weight:700;color:var(--muted)}
 .cq .hints-btn{background:var(--paper);display:inline-flex;align-items:center;gap:6px;padding:8px 14px !important;min-height:48px;color:var(--ink);flex:none;border:3px solid var(--ink) !important;border-radius:999px !important;box-shadow:3px 3px 0 var(--ink) !important;font-weight:800;cursor:pointer}
 .cq .hints-btn[aria-pressed="true"]{background:var(--sun) !important}
 .cq .hints-btn svg{width:20px;height:20px}
@@ -164,8 +166,7 @@ body{background:var(--deep);color:var(--ink);overflow:hidden;touch-action:manipu
   .logo{font-size:clamp(2.6rem,13vw,4.4rem)}
   .coach img{width:48px}
   .bubble{font-size:.92rem;padding:8px 12px}
-  .tray span{font-size:15px}
-  #trays{gap:6px;padding:4px 10px;min-height:36px}
+  #trays{gap:12px;padding:4px 10px;min-height:36px}
   .hide-sm{display:none !important}
 }
 @media (prefers-reduced-motion: reduce){
@@ -270,9 +271,9 @@ body{background:var(--deep);color:var(--ink);overflow:hidden;touch-action:manipu
       </button>
       <div class="pill" id="turn-pill" aria-live="polite"><i class="turn-dot w" id="turn-dot"></i><span id="turn-text">White to move</span></div>
       <div class="pill lesson-bar" id="lesson-pill" hidden><span id="lesson-name">Rook</span><span class="stars-pill" id="lesson-stars"></span><span id="lesson-moves">Moves 0</span></div>
-      <div class="pill" id="trays" aria-label="Captured pieces and points" title="Points: pawn 1, knight 3, bishop 3, rook 5, queen 9">
-        <span class="tray" id="tray-w" title="Pieces White has taken"></span>
-        <span class="tray" id="tray-b" title="Pieces Black has taken"></span>
+      <div class="pill" id="trays" aria-label="Points" title="Points: pawn 1, knight 3, bishop 3, rook 5, queen 9">
+        <span class="tray" id="tray-w"></span>
+        <span class="tray" id="tray-b"></span>
       </div>
       <span class="hud-gap"></span>
       <button type="button" class="hints-btn" id="hints-btn" aria-pressed="true">
@@ -747,32 +748,31 @@ function replay(codes){
      ========================================================= */
   const T = window.THREE;
   const canvas = $("board");
-  /* the look (owner, 2026-12-13: "improve the 3d art style"): glossy lacquered toy pieces that catch soft studio
-     reflections, a wooden board with rounded edges sitting on the arcade carpet with a soft shadow, and a gold or
-     cyan ring at the foot of every piece so it is easy to see whose it is */
+  /* the look (owner, 2026-12-13): drawn like the animated series. Flat matte cartoon colors with one shadow tone,
+     dark ink outlines, and soft, even light: no shine, no reflections. A wooden board with rounded edges sits on the
+     arcade carpet, and a gold or cyan band at the foot of every piece shows whose it is. */
   function setupRenderer(r){
     r.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
     r.outputEncoding = T.sRGBEncoding;
-    r.toneMapping = T.ACESFilmicToneMapping;
-    r.toneMappingExposure = 0.95;
+    r.toneMapping = T.NoToneMapping;               /* flat cartoon colors stay exactly the site's colors */
     r.shadowMap.enabled = true;
     r.shadowMap.type = T.PCFSoftShadowMap;
     return r;
   }
-  /* soft reflections: a small room of light panels, blurred into an environment map */
-  function studioEnv(r){
-    const room = new T.Scene();
-    room.add(new T.Mesh(new T.BoxGeometry(20, 12, 20), new T.MeshBasicMaterial({ color:0x26314c, side:T.BackSide })));
-    const panel = (w, h, x, y, z, color, rx, ry) => { const m = new T.Mesh(new T.PlaneGeometry(w, h), new T.MeshBasicMaterial({ color, side:T.DoubleSide })); m.position.set(x, y, z); m.rotation.set(rx || 0, ry || 0, 0); room.add(m); };
-    panel(10, 6, 0, 5.9, 0, 0xb4b4b4, Math.PI / 2);          /* a big softbox overhead */
-    panel(6, 4, -9.9, 3, 0, 0xc9b392, 0, Math.PI / 2);       /* warm light from the left */
-    panel(6, 4, 9.9, 3, 0, 0x7f9bb8, 0, -Math.PI / 2);       /* cool light from the right */
-    panel(10, 1.6, 0, 2.4, -9.9, 0xffffff);                   /* a bright strip behind, for rim highlights */
-    const pm = new T.PMREMGenerator(r);
-    const tex = pm.fromScene(room, 0.04).texture;
-    pm.dispose();
-    return tex;
+  /* cartoon shading: two flat tones (lit and shadow), like the series' cel painting */
+  const TOON_STEPS = (() => { const t = new T.DataTexture(new Uint8Array([150, 150, 150, 255, 255, 255]), 2, 1, T.RGBFormat); t.minFilter = t.magFilter = T.NearestFilter; t.generateMipmaps = false; t.needsUpdate = true; return t; })();
+  const toon = (color, extra) => { const m = new T.MeshToonMaterial(Object.assign({ color, gradientMap:TOON_STEPS }, extra || {})); m.color.convertSRGBToLinear(); return m; };
+  /* ink outlines: the same shape drawn again just behind, pushed out a little and painted ink */
+  const INK = 0x1E2226;
+  function inkMat(w){
+    const m = new T.MeshBasicMaterial({ color:INK, side:T.BackSide }); m.color.convertSRGBToLinear();
+    m.onBeforeCompile = (sh) => { sh.vertexShader = sh.vertexShader.replace("#include <project_vertex>",
+      "vec4 mvPosition = modelViewMatrix * vec4( transformed, 1.0 );\n mvPosition.xyz += normalize( normalMatrix * normal ) * " + w.toFixed(3) + ";\n gl_Position = projectionMatrix * mvPosition;"); };
+    m.customProgramCacheKey = () => "ink" + w;
+    return m;
   }
+  const INK_PIECE = inkMat(0.016), INK_BOARD = inkMat(0.035);
+  function ink(mesh, mat){ const o = new T.Mesh(mesh.geometry, mat || INK_PIECE); o.castShadow = false; o.receiveShadow = false; mesh.add(o); return mesh; }
   /* a flat rounded slab (board frames, tiles), top face at y = 0 */
   function roundedSlab(w, d, depth, radius, bevel){
     const sh = new T.Shape(), x = -w / 2, z = -d / 2, rr = Math.min(radius, w / 2, d / 2);
@@ -803,44 +803,35 @@ function replay(codes){
     return t;
   }
   const WOOD = woodTexture();
-  const woodMat = new T.MeshPhysicalMaterial({ map:WOOD, roughness:0.55, clearcoat:0.25, clearcoatRoughness:0.4 });
-  const walnutMat = new T.MeshPhysicalMaterial({ color:0x3B2416, roughness:0.4, clearcoat:0.6, clearcoatRoughness:0.3 });
+  const woodMat = toon(0xffffff, { map:WOOD });
+  const walnutMat = toon(0x3B2416);
 
   const renderer = setupRenderer(new T.WebGLRenderer({ canvas, antialias:true, alpha:true }));
   const scene = new T.Scene();
-  scene.environment = studioEnv(renderer);
   const camera = new T.PerspectiveCamera(38, 1, 0.1, 100);
-  scene.add(new T.HemisphereLight(0xfff6e8, 0x24304f, 0.25));
-  const sun = new T.DirectionalLight(0xfff1dc, 1.35);
-  sun.position.set(-5, 12, 6); sun.castShadow = true;
+  /* soft, even light: a strong sky light and one gentle sun from the front, so nothing glares */
+  scene.add(new T.HemisphereLight(0xffffff, 0x8a93b0, 0.5));
+  const sun = new T.DirectionalLight(0xfff6ea, 0.6);
+  sun.position.set(-3, 12, 8); sun.castShadow = true;
   sun.shadow.mapSize.set(2048, 2048); sun.shadow.radius = 4; sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.02;
   Object.assign(sun.shadow.camera, { left:-7, right:7, top:7, bottom:-7, near:1, far:40 });
   scene.add(sun);
-  const rim = new T.DirectionalLight(0xa8dcff, 0.3); rim.position.set(5, 6, -9); scene.add(rim);
   /* a see-through floor that only catches the board's shadow, so the board sits on the carpet */
-  const floor = new T.Mesh(new T.PlaneGeometry(60, 60), new T.ShadowMaterial({ opacity:0.38 }));
+  const floor = new T.Mesh(new T.PlaneGeometry(60, 60), new T.ShadowMaterial({ opacity:0.25 }));
   floor.rotation.x = -Math.PI / 2; floor.position.y = -0.66; floor.receiveShadow = true; scene.add(floor);
 
   /* square (row r, file f) sits at x = f - 3.5, z = r - 3.5: White sits at +z */
   const sqX = (s) => (s & 7) - 3.5, sqZ = (s) => (s >> 3) - 3.5;
-  const INK = 0x1E2226;
-  const outlineMat = new T.MeshBasicMaterial({ color:INK, side:T.BackSide });
-  function withOutline(mesh, grow){
-    const o = new T.Mesh(mesh.geometry, outlineMat);
-    o.scale.setScalar(grow || 1.06);
-    mesh.add(o);
-    return mesh;
-  }
-  /* the board: a rounded wooden tray, a walnut border, and 64 glossy tiles */
+  /* the board: a rounded wooden tray with an ink outline, a walnut border, and 64 matte tiles */
   const boardGroup = new T.Group(); scene.add(boardGroup);
   const frame = new T.Mesh(roundedSlab(9.5, 9.5, 0.5, 0.5, 0.09), woodMat);
-  frame.position.y = -0.06; frame.receiveShadow = true; frame.castShadow = true; boardGroup.add(frame);
+  frame.position.y = -0.06; frame.receiveShadow = true; frame.castShadow = true; ink(frame, INK_BOARD); boardGroup.add(frame);
   const border = new T.Mesh(roundedSlab(8.36, 8.36, 0.04, 0.12, 0.02), walnutMat);
   border.position.y = -0.04; border.receiveShadow = true; boardGroup.add(border);
   const LIGHT = 0xE6D2A8, DARK = 0x1C7773;
   const tileMat = {
-    light: new T.MeshStandardMaterial({ color:LIGHT, roughness:0.78 }),
-    dark:  new T.MeshStandardMaterial({ color:DARK, roughness:0.78 })
+    light: toon(LIGHT),
+    dark:  toon(DARK)
   };
   const squares = [];
   const sqGeo = roundedSlab(0.97, 0.97, 0.08, 0.06, 0.02);
@@ -862,7 +853,7 @@ function replay(codes){
   for (let f = 0; f < 8; f++){ for (const z of [4.44, -4.44]){ const l = labelSprite(FILES[f]); l.position.set(f - 3.5, -0.055, z); boardGroup.add(l); labels.push(l); } }
   for (let r = 0; r < 8; r++){ for (const x of [-4.44, 4.44]){ const l = labelSprite(String(8 - r)); l.position.set(x, -0.055, r - 3.5); boardGroup.add(l); labels.push(l); } }
 
-  /* ---------- the pieces: smooth turned shapes, like a lacquered wooden set ---------- */
+  /* ---------- the pieces: smooth turned shapes, painted like cartoon chess pieces with ink outlines ---------- */
   const lathe = (pts) => new T.LatheGeometry(new T.SplineCurve(pts.map(([x, y]) => new T.Vector2(x, y))).getPoints(90), 64);
   const BASE = [[0,0],[0.36,0],[0.385,0.03],[0.375,0.09],[0.32,0.12],[0.3,0.16],[0.24,0.2]];
   const GEO = {
@@ -894,21 +885,19 @@ function replay(codes){
   const maneGeo = new T.TorusGeometry(0.3, 0.035, 8, 24, Math.PI * 0.55);
   const baseGeo = lathe(BASE.concat([[0.22,0.22],[0,0.23]]));
   const MAT = {
-    w: new T.MeshPhysicalMaterial({ color:0xF4E9D2, roughness:0.36, clearcoat:0.6, clearcoatRoughness:0.22 }),
-    b: new T.MeshPhysicalMaterial({ color:0x283250, roughness:0.34, clearcoat:0.6, clearcoatRoughness:0.22 })
+    w: toon(0xF6EBD3),
+    b: toon(0x34416A)
   };
   const TEAM = {
-    w: new T.MeshPhysicalMaterial({ color:0xF5B921, roughness:0.25, metalness:0.55, clearcoat:1 }),
-    b: new T.MeshPhysicalMaterial({ color:0x17B3CE, roughness:0.25, metalness:0.45, clearcoat:1 })
+    w: toon(0xF5B921),
+    b: toon(0x17B3CE)
   };
-  const EYE = new T.MeshStandardMaterial({ color:INK, roughness:0.2 });
-  /* the colors above are the site's (sRGB) colors; the renderer works in linear light, so convert them once */
-  [MAT.w, MAT.b, TEAM.w, TEAM.b, EYE, tileMat.light, tileMat.dark, walnutMat].forEach(m => { m.color.convertSRGBToLinear(); m.envMapIntensity = 0.6; });
+  const EYE = new T.MeshBasicMaterial({ color:INK }); EYE.color.convertSRGBToLinear();
   function makePiece(p){
     const c = p[0], k = p[1], g = new T.Group();
-    const add = (geo, mat) => { const m = new T.Mesh(geo, mat || MAT[c]); m.castShadow = true; m.receiveShadow = true; g.add(m); return m; };
+    const add = (geo, mat, plain) => { const m = new T.Mesh(geo, mat || MAT[c]); m.castShadow = true; m.receiveShadow = true; if (!plain) ink(m); g.add(m); return m; };
     const ball = (r, y, mat) => { const m = add(ballGeo, mat); m.scale.setScalar(r); m.position.y = y; return m; };
-    const team = add(ringGeoPiece, TEAM[c]); team.rotation.x = Math.PI / 2; team.position.y = 0.105;
+    const team = add(ringGeoPiece, TEAM[c], true); team.rotation.x = Math.PI / 2; team.position.y = 0.105;
     if (k === "N"){
       add(baseGeo);
       const h = add(horseGeo);
@@ -919,7 +908,7 @@ function replay(codes){
       add(GEO[k]);
       if (k === "P") ball(0.165, 0.68);
       if (k === "R") for (let i = 0; i < 6; i++){ const a = i * Math.PI / 3, m = add(crenelGeo); m.position.set(Math.cos(a) * 0.255, 0.95, Math.sin(a) * 0.255); m.rotation.y = -a; }
-      if (k === "B"){ ball(0.06, 1.14); const sl = add(slitGeo, EYE); sl.position.set(0.04, 0.94, 0); sl.rotation.z = -0.6; sl.material = MAT[c === "w" ? "b" : "w"]; }
+      if (k === "B"){ ball(0.06, 1.14); const sl = add(slitGeo, EYE, true); sl.position.set(0.04, 0.94, 0); sl.rotation.z = -0.6; sl.material = MAT[c === "w" ? "b" : "w"]; }
       if (k === "Q"){ for (let i = 0; i < 8; i++){ const a = i * Math.PI / 4; const m = ball(0.05, 1.15); m.position.x = Math.cos(a) * 0.23; m.position.z = Math.sin(a) * 0.23; } ball(0.08, 1.24, TEAM[c]); }
       if (k === "K"){ const v = add(crossV, TEAM[c]); v.position.y = 1.34; const hz = add(crossH, TEAM[c]); hz.position.y = 1.38; }
     }
@@ -941,23 +930,42 @@ function replay(codes){
     sel:  new T.MeshBasicMaterial({ color:0xFFD23F, transparent:true, opacity:0.85 }),
     last: new T.MeshBasicMaterial({ color:0xFFD23F, transparent:true, opacity:0.38 }),
     check:new T.MeshBasicMaterial({ color:0xE8463C, transparent:true, opacity:0.6 }),
+    mate: new T.MeshBasicMaterial({ color:0xD62A22 }),                 /* the trapped king's tile turns solid red */
     danger:new T.MeshBasicMaterial({ color:0xFF8A3D }),
     tip:  new T.MeshBasicMaterial({ color:0x8BD346, transparent:true, opacity:0.8 }),
     cursor:new T.MeshBasicMaterial({ color:0xFFD23F, wireframe:true })
   };
-  for (const k in markMat) markMat[k].toneMapped = false;     /* hint colors stay exactly the site's colors */
+  for (const k in markMat){ markMat[k].color.convertSRGBToLinear(); markMat[k].toneMapped = false; }   /* the site's colors, turned into linear light once (without this, red showed as pink) */
   /* the stars in a lesson */
   const starShape = new T.Shape();
   for (let i = 0; i < 10; i++){ const a = Math.PI / 2 + i * Math.PI / 5, r = i % 2 ? 0.14 : 0.32; const x = Math.cos(a) * r, y = Math.sin(a) * r; i ? starShape.lineTo(x, y) : starShape.moveTo(x, y); }
   const starGeo = new T.ExtrudeGeometry(starShape, { depth:0.1, bevelEnabled:true, bevelThickness:0.03, bevelSize:0.03, bevelSegments:1 });
   starGeo.center();
-  const starMat = new T.MeshPhysicalMaterial({ color:0xFFD23F, emissive:0x6a4200, roughness:0.2, metalness:0.3, clearcoat:1 }); starMat.color.convertSRGBToLinear(); starMat.emissive.convertSRGBToLinear();
+  const starMat = toon(0xFFD23F);
   const starLayer = new T.Group(); scene.add(starLayer);
   const starMesh = {};
+  /* checkmate: a red 3D check mark floats over the trapped king (owner, 2026-12-13) */
+  const tickShape = new T.Shape();
+  [[-0.34, 0.04], [-0.2, 0.18], [-0.07, 0.05], [0.24, 0.4], [0.38, 0.26], [-0.07, -0.22]].forEach(([x, y], i) => i ? tickShape.lineTo(x, y) : tickShape.moveTo(x, y));
+  const tickGeo = new T.ExtrudeGeometry(tickShape, { depth:0.12, bevelEnabled:true, bevelThickness:0.035, bevelSize:0.03, bevelSegments:3 });
+  tickGeo.center();
+  const tickMat = toon(0xE8463C);
+  const mateMark = ink(new T.Mesh(tickGeo, tickMat)); mateMark.castShadow = true; mateMark.visible = false; scene.add(mateMark);
+  let mateSq = -1, mateT0 = 0, mateY = 1.2;
+  function updateMateMark(){
+    let ms = -1;
+    if (st.pos && st.over && st.over.kind === "mate") ms = kingSquare(st.pos.b, st.pos.turn);
+    else if (st.pos && st.lesson && st.lesson.mate){ const g = gameStatus(Object.assign(clonePos(st.pos), { turn:"b" })); if (g.over && g.kind === "mate") ms = kingSquare(st.pos.b, "b"); }
+    if (ms === mateSq) return;
+    mateSq = ms; mateT0 = performance.now(); mateMark.visible = ms >= 0;
+    if (ms >= 0){ const g = pieceAt[ms]; mateY = g ? new T.Box3().setFromObject(g).max.y + 0.16 : 1; }
+  }
 
   function flat(geo, mat, sq, y){ const m = new T.Mesh(geo, mat); m.position.set(sqX(sq), y, sqZ(sq)); return m; }
   function drawMarks(){
     markLayer.clear();
+    updateMateMark();
+    if (mateSq >= 0) markLayer.add(flat(glowGeo, markMat.mate, mateSq, 0.077));
     if (st.lastMove){ markLayer.add(flat(glowGeo, markMat.last, st.lastMove.from, 0.071)); markLayer.add(flat(glowGeo, markMat.last, st.lastMove.to, 0.071)); }
     if (st.pos && !st.lesson && inCheck(st.pos, st.pos.turn)){ const k = kingSquare(st.pos.b, st.pos.turn); if (k >= 0) markLayer.add(flat(glowGeo, markMat.check, k, 0.075)); }
     if (st.tip){
@@ -979,6 +987,7 @@ function replay(codes){
       for (const sq of dangerSquares(st.pos)){ const r = flat(ringGeo, markMat.danger, sq, 0.1); r.rotation.x = Math.PI / 2; r.scale.setScalar(0.92); markLayer.add(r); }
     }
     if (st.keyboard){ const c = flat(glowGeo, markMat.cursor, st.cursor, 0.12); c.scale.y = 6; markLayer.add(c); }
+
   }
   /* pieces of the side to move that are attacked and not protected */
   function dangerSquares(s){
@@ -1006,7 +1015,7 @@ function replay(codes){
     starLayer.clear();
     for (const k in starMesh) delete starMesh[k];
     if (!st.lesson) return;
-    for (const sq of st.lessonStars){ const m = new T.Mesh(starGeo, starMat); m.position.set(sqX(sq), 0.5, sqZ(sq)); m.castShadow = true; starLayer.add(m); starMesh[sq] = m; }
+    for (const sq of st.lessonStars){ const m = ink(new T.Mesh(starGeo, starMat)); m.position.set(sqX(sq), 0.5, sqZ(sq)); m.castShadow = true; starLayer.add(m); starMesh[sq] = m; }
   }
   const anims = [];
   const ease = (t) => 1 - Math.pow(1 - t, 3);           /* slows down at the end, never bounces */
@@ -1078,6 +1087,13 @@ function replay(codes){
       const g = pieceAt[i]; if (!g || anims.some(a => a.obj === g)) continue;
       const want = i === st.sel ? LIFT_Y : PIECE_Y;
       if (Math.abs(g.position.y - want) > 0.001) g.position.y += (want - g.position.y) * (reduced ? 1 : 0.22);
+    }
+    if (mateSq >= 0){
+      const p = reduced ? 1 : Math.min(1, (now - mateT0) / 500), e = 1 - Math.pow(1 - p, 3);   /* eases in and settles, never bounces */
+      mateMark.scale.setScalar(Math.max(0.001, e * 0.42));
+      mateMark.position.set(sqX(mateSq), mateY + (reduced ? 0 : Math.sin(spin * 1.5) * 0.04), sqZ(mateSq));
+      mateMark.quaternion.copy(camera.quaternion);                     /* the check mark always faces the screen */
+      if (!reduced) mateMark.rotateY(Math.sin(spin * 0.9) * 0.35);     /* and sways gently so it looks 3D */
     }
     for (const k in starMesh){ const m = starMesh[k]; m.rotation.y = reduced ? 0 : spin; m.position.y = 0.5 + (reduced ? 0 : Math.sin(spin * 1.5 + Number(k)) * 0.04); }
     if (!$("game").hidden) renderer.render(scene, camera);
@@ -1206,7 +1222,7 @@ function replay(codes){
     st.moves.push(m);
     await animateMove(m);
     st.pos = play(st.pos, m); st.lastMove = m;
-    if (m.cap) addToTray(m);
+    if (m.cap) paintTrays();
     say(moveWords(m));
     st.busy = false;
     afterMove(m, mine);
@@ -1237,24 +1253,19 @@ function replay(codes){
     } else if (st.mode === "local") t += " " + COLOR_NAME[me] + "'s turn.";
     bubble(t);
   }
-  function addToTray(m){
-    const side = m.piece[0], tray = $("tray-" + side);
-    const sp = document.createElement("span"); sp.textContent = GLYPH[m.cap]; sp.setAttribute("aria-hidden", "true"); tray.appendChild(sp);
-    paintTrays();
+  /* the points bar: whose points are whose, by name (owner, 2026-12-13: "who is +39 and +61?") */
+  function sideName(c){
+    if (st.mode === "chike") return c === st.myColor ? "You" : "Chike";
+    if (st.mode === "friend") return c === st.myColor ? "You" : "Friend";
+    return COLOR_NAME[c];
   }
   function paintTrays(){
-    for (const c of ["w", "b"]){
-      const tray = $("tray-" + c); let pts = 0;
-      tray.querySelectorAll("span").forEach(sp => { const k = Object.keys(GLYPH).find(x => GLYPH[x] === sp.textContent); if (k) pts += VALUE[k[1]]; });
-      let b = tray.querySelector("b"); if (!b){ b = document.createElement("b"); tray.appendChild(b); }
-      b.textContent = pts ? "+" + pts : ""; tray.appendChild(b);
+    const pts = { w:0, b:0 }; for (const m of st.moves) if (m.cap) pts[m.piece[0]] += VALUE[m.cap[1]];
+    const first = (st.mode === "chike" || st.mode === "friend") ? st.myColor : "w";     /* your own points come first */
+    for (const [slot, c] of [["w", first], ["b", other(first)]]){
+      $("tray-" + slot).innerHTML = "<i class='turn-dot " + c + "'></i>" + "<em>" + sideName(c) + "</em><b>" + pts[c] + "</b><small>" + (pts[c] === 1 ? "point" : "points") + "</small>";
     }
     $("trays").classList.toggle("is-empty", !st.moves.some(m => m.cap));
-  }
-  function rebuildTrays(){
-    for (const c of ["w", "b"]) $("tray-" + c).innerHTML = "";
-    for (const m of st.moves) if (m.cap){ const sp = document.createElement("span"); sp.textContent = GLYPH[m.cap]; sp.setAttribute("aria-hidden", "true"); $("tray-" + m.piece[0]).appendChild(sp); }
-    paintTrays();
   }
 
   /* ---------- Chike's turn ---------- */
@@ -1351,7 +1362,7 @@ function replay(codes){
     let h;
     while (steps-- > 0 && st.history.length){ h = st.history.pop(); st.moves.pop(); }
     st.pos = h.pos; st.lastMove = h.last; st.over = null; st.sel = -1; st.targets = []; st.tip = null;
-    placeAll(); rebuildTrays(); paintHud(); drawMarks();
+    placeAll(); paintTrays(); paintHud(); drawMarks();
     if (st.mode === "local") setView(st.pos.turn);
     bubble("Move taken back. Try something new!");
   });
@@ -1380,13 +1391,13 @@ function replay(codes){
     st.lesson = null; st.over = null; st.busy = false; $("thinking").hidden = true;
     $("game").hidden = true; $("title").hidden = false;
     for (const id of ["over", "menu", "lesson-done", "promo", "room", "lesson-pick"]) $(id).hidden = true;
-    drawPreview();
+    drawPreview(); updateMateMark();
   }
   function newGame(){
     st.pos = startPosition(); st.pos.seen = { [posKey(st.pos)]:1 };
     st.history = []; st.moves = []; st.sel = -1; st.targets = []; st.lastMove = null; st.over = null; st.busy = false; st.tip = null; st.looking = false; st.lesson = null;
     for (const c of ["w", "b"]) $("tray-" + c).innerHTML = "";
-    placeAll(); paintTrays();
+    placeAll(); paintTrays(); updateMateMark();
   }
   function restart(){
     if (st.lesson){ startLesson(st.lesson); return; }
@@ -1482,12 +1493,11 @@ function replay(codes){
     const r = setupRenderer(new T.WebGLRenderer({ canvas:c, antialias:true, alpha:true }));
     r.setSize(c.clientWidth, c.clientHeight, false);
     const sc = new T.Scene(), cam = new T.PerspectiveCamera(34, c.clientWidth / c.clientHeight, 0.1, 50);
-    sc.environment = studioEnv(r);
-    sc.add(new T.HemisphereLight(0xfff6e8, 0x24304f, 0.45));
-    const l = new T.DirectionalLight(0xfff1dc, 1.4); l.position.set(-3, 8, 4); l.castShadow = true; l.shadow.mapSize.set(1024, 1024); l.shadow.radius = 4;
+    sc.add(new T.HemisphereLight(0xffffff, 0x8a93b0, 0.5));
+    const l = new T.DirectionalLight(0xfff6ea, 0.6); l.position.set(-3, 8, 5); l.castShadow = true; l.shadow.mapSize.set(1024, 1024); l.shadow.radius = 4;
     Object.assign(l.shadow.camera, { left:-4, right:4, top:4, bottom:-4 }); sc.add(l);
     const g = new T.Group(); sc.add(g);
-    const fr = new T.Mesh(roundedSlab(4.9, 4.9, 0.36, 0.36, 0.07), woodMat); fr.position.y = -0.06; fr.receiveShadow = true; g.add(fr);
+    const fr = ink(new T.Mesh(roundedSlab(4.9, 4.9, 0.36, 0.36, 0.07), woodMat), INK_BOARD); fr.position.y = -0.06; fr.receiveShadow = true; g.add(fr);
     for (let i = 0; i < 16; i++){ const m = new T.Mesh(sqGeo, ((i >> 2) + (i & 3)) % 2 ? tileMat.dark : tileMat.light); m.position.set((i & 3) - 1.5, 0.06, (i >> 2) - 1.5); m.receiveShadow = true; g.add(m); }
     const put = (p, x, z) => { const k = makePiece(p); k.position.set(x, PIECE_Y, z); g.add(k); };
     put("wN", -0.5, 1.5); put("bQ", 0.5, -1.5); put("wK", 1.5, 0.5); put("bP", -1.5, -0.5);
@@ -1617,7 +1627,7 @@ function replay(codes){
       st.mode = "friend"; st.myColor = "b"; st.lesson = null; st.history = []; st.tip = null; st.sel = -1; st.targets = []; st.looking = false;
       st.pos = r.s; st.moves = r.moves; st.lastMove = r.moves[r.moves.length - 1] || null;
       const g = gameStatus(st.pos); st.over = g.over ? g : null;
-      closeOverlay("room"); closeOverlay("over"); showGame(); setView("b", true); placeAll(); rebuildTrays(); paintHud(); drawMarks();
+      closeOverlay("room"); closeOverlay("over"); showGame(); setView("b", true); placeAll(); paintTrays(); paintHud(); drawMarks();
       if (MP.syncWait){ MP.syncWait(); MP.syncWait = null; bubble("You joined! You play Black, so your friend goes first. Watch for their move.", "chike-pose-wave.png"); }
       else bubble("The board is back in step with your friend's.");
       return;
