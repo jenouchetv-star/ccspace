@@ -18255,6 +18255,7 @@ const ProgressState = {
   reports: {},         /* child id -> what the report action returned */
   reportLoading: {},
   span: "week",        /* "week" or "all" */
+  spanPicked: false,   /* the grown-up chose Week or All time; until then an empty week opens on All time */
   /* the parent report (owner, 2026-11-23) */
   tab: "sum",          /* "sum", "subj", "log" or "method" */
   weekOffset: 0,       /* 0 is the 7 days ending today, 1 the week before, ... (at most 25) */
@@ -18273,6 +18274,7 @@ function progressForget(){
   S.children = null; S.grownUpOk = false; S.reportFor = ""; S.check = null; S.checkMissed = false;
   S.loading = false; S.pending = null; S.error = ""; S.reports = {}; S.reportLoading = {};
   S.editing = ""; S.removing = ""; S.draft = null; S.busy = false; S.formMsg = "";
+  S.span = "week"; S.spanPicked = false;
   S.tab = "sum"; S.weekOffset = 0; S.openSubj = null; S.day = ""; S.calMonth = ""; S.trend = null; S.trendHidden = null;
 }
 function progressOnRoute(){ return !!AppState.route && AppState.route.name === "progress"; }
@@ -18693,6 +18695,11 @@ function progressReportHTML(){
       + '<button type="button" class="btn btn--paper btn--sm" data-act="progress-retry-report" data-id="' + E(child.id) + '" style="margin-top:14px">' + ic("refresh-cw") + ' Try again</button></div>';
   }
   const nowMs = Date.now();
+  /* until the grown-up picks Week or All time, a week with no answers opens on All time (owner, 2026-12-14) */
+  if (!S.spanPicked){
+    const thisWeek = parentReport({ answerRows: raw.answerRows, days: raw.days, progress: raw.progress, now: nowMs, weekOffset: 0, span: "week", childName: child.name });
+    if (thisWeek.totals.n) S.span = "week"; else { S.span = "all"; S.weekOffset = 0; }
+  }
   const all = S.span === "all";
   const rep = parentReport({ answerRows: raw.answerRows, days: raw.days, progress: raw.progress, now: nowMs, weekOffset: S.weekOffset, span: S.span, childName: child.name });
   S.trend = rep.trend;   /* drawn after the page is on screen (progressDrawTrend), as it measures its own width */
@@ -34477,7 +34484,7 @@ const ACTIONS = {
   "portal-retry": () => { PortalState.phase = "idle"; PortalState.gate.state = "idle"; rerender(); },
   /* ---- the progress report (see "PROGRESS REPORT") ---- */
   "progress-child": (el) => { ProgressState.reportFor = el.getAttribute("data-id") || ""; ProgressState.trendHidden = null; ProgressState.openSubj = null; rerender(); },   /* each child's chart starts with every line */
-  "progress-span": (el) => { ProgressState.span = el.getAttribute("data-span") === "all" ? "all" : "week"; rerender(); },
+  "progress-span": (el) => { ProgressState.spanPicked = true; ProgressState.span =el.getAttribute("data-span") === "all" ? "all" : "week"; rerender(); },
   /* the parent report (owner, 2026-11-23) */
   "progress-tab": (el) => {
     const t = el.getAttribute("data-tab");

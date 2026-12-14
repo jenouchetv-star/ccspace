@@ -592,8 +592,23 @@ describe("answers from the site's games, and the report's levels", () => {
     expect(focus).not.toContain("“leaf” for");
   });
 
+  it("opens on All time when this week has no answers, until the grown-up picks a span (owner, 2026-12-14)", () => {
+    const old = [{ g: "solar-system-sandbox", q: "mars-old", s: "science", k: "Mars", c: true, h: 0, at: at(2) }];
+    const S1 = { children: KIDS, reportFor: "c1", reports: { c1: { ok: true, progress: [], answerRows: old, days: [] } } };
+    const h1 = draw(S1.reports.c1, S1);
+    expect(h1).toContain('data-span="all" aria-pressed="true"');
+    expect(h1).toContain("Last 26 weeks");
+    expect(body("progressReportHTML")).toContain('S.span = "all"');         // kept on the state, so the PDF follows it
+    const h2 = draw({ ok: true, progress: [], answerRows: ROWS, days: [] });  // this week has answers: Week
+    expect(h2).toContain('data-span="week" aria-pressed="true"');
+    const h3 = draw({ ok: true, progress: [], answerRows: old, days: [] }, { spanPicked: true });   // Week picked: kept
+    expect(h3).toContain('data-span="week" aria-pressed="true"');
+    expect(h3).toContain("No questions answered this week.");
+    expect(html).toContain('"progress-span": (el) => { ProgressState.spanPicked = true;');
+  });
+
   it("an empty report says so plainly, and the week after today cannot be picked", () => {
-    const h = draw({ ok: true, progress: [] });
+    const h = draw({ ok: true, progress: [] }, { spanPicked: true });
     expect(h).toContain("No questions answered this week.");
     expect(h.match(/Not tried yet/g).length).toBeGreaterThanOrEqual(7);
     expect(h).toContain('aria-label="The week after" disabled');
