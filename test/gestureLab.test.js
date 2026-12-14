@@ -82,8 +82,8 @@ describe("Hands-Free Reader", () => {
   });
 
   it("lets the portal's sealed frames ask for the camera, without opening them up to the site", () => {
-    expect(index).toContain('sandbox="allow-scripts allow-popups" allow="fullscreen; camera; clipboard-write"></iframe>');
-    expect(index).toContain('srcdoc="\' + E(g.srcdoc) + \'" title="\' + E(g.title) + \'" sandbox="allow-scripts allow-popups" allow="fullscreen; camera; clipboard-write; autoplay"');
+    expect(index).toContain('sandbox="allow-scripts allow-popups allow-forms" allow="fullscreen; camera; clipboard-write"></iframe>');
+    expect(index).toContain('srcdoc="\' + E(g.srcdoc) + \'" title="\' + E(g.title) + \'" sandbox="allow-scripts allow-popups allow-forms" allow="fullscreen; camera; clipboard-write; autoplay"');
     expect(index).not.toMatch(/srcdoc="[^>]*allow-same-origin/);
   });
 });

@@ -729,7 +729,7 @@ describe("how the admin screen uses it", () => {
   it("runs pasted games in a sealed box that cannot read the site's storage or sign-ins", () => {
     const stage = body("gameStage");
     expect(stage).toContain('srcdoc="');
-    expect(stage).toContain('sandbox="allow-scripts allow-popups"');
+    expect(stage).toContain('sandbox="allow-scripts allow-popups allow-forms"');
     const srcdoc = stage.split('g.srcdoc !== undefined')[1].split(": '<iframe id=\"gamestage-frame\" src=")[0];
     expect(srcdoc).not.toContain("allow-same-origin");
     expect(body("loadGameHtml")).toContain('sb.from("game_files")');

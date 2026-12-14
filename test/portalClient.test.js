@@ -17,7 +17,7 @@ describe("a members-only game in the page", () => {
     const priv = game.slice(game.indexOf("if (e.privateGameId)"), game.indexOf("if (!path)"));
     expect(priv).toContain('data-act="portal-play-private"');
     expect(priv).toContain('srcdoc="');
-    expect(priv).toContain('sandbox="allow-scripts allow-popups"');
+    expect(priv).toContain('sandbox="allow-scripts allow-popups allow-forms"');
     expect(priv).not.toContain("allow-same-origin");
     expect(priv).not.toMatch(/ src="/);
   });
@@ -452,7 +452,7 @@ describe("how the site wires the portal in", () => {
     const page = body("portalEntryHTML");
     for (const fn of ["portalVideoHTML", "portalGameHTML", "portalEbookHTML", "portalGalleryHTML"]) expect(page).toContain(fn + "(e)");
     expect(body("portalGameHTML")).toContain('data-act="portal-play"');
-    expect(body("portalGameHTML")).toContain('sandbox="allow-scripts allow-same-origin allow-popups"');
+    expect(body("portalGameHTML")).toContain('sandbox="allow-scripts allow-same-origin allow-popups allow-forms"');
     // ebooks here are interactive picture books, free to read in the site's own reader - not downloads
     expect(body("portalEbookHTML")).toContain("Open the book");
     expect(body("portalEbookHTML")).toContain('data-act="portal-play"');
@@ -679,7 +679,7 @@ describe("an AI lesson's example of what its prompt makes", () => {
   it("sits at the very top of the lesson in a sealed frame, with a full-screen icon in its corner, and an admin's view reads its code", () => {
     const ex = body("portalExampleHTML");
     expect(ex).toContain('if (e.layout !== "lesson" || !e.privateGameId) return "";');
-    expect(ex).toContain('sandbox="allow-scripts allow-popups"');
+    expect(ex).toContain('sandbox="allow-scripts allow-popups allow-forms"');
     expect(ex).toContain('<div class="pexample__corner"><span class="pexample__hint" aria-hidden="true">Best viewed in full screen</span>');
     expect(ex).toContain('<button type="button" class="pexample__full" data-act="portal-play-private" data-title="\' + E(e.title) + \'" aria-label="Open the example full screen (best viewed in full screen)" title="Full screen">\' + ic("maximize-2") + \'</button></div></div>\'');
     expect(html).toContain(".pexample__corner{ position:absolute; right:12px; bottom:12px;");
