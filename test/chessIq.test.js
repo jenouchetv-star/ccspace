@@ -271,17 +271,19 @@ describe("the page", () => {
     expect(page).toContain("\"<em>\" + sideName(c) + \"</em><b>\" + pts[c] + \"</b><small>\"");
     expect(page).not.toContain('b.textContent = pts ? "+" + pts : ""');   // the old unlabeled "+39"
   });
-  it("is drawn like the animated series: flat matte cartoon colors, ink outlines, even light, no shine (owner, 2026-12-13)", () => {
-    expect(page).not.toMatch(/MeshPhysicalMaterial|MeshStandardMaterial|clearcoat|metalness|envMap|PMREMGenerator|ACESFilmic/);
-    expect(page).toContain("r.toneMapping = T.NoToneMapping");
-    expect(page).toContain("new T.MeshToonMaterial(");
-    expect(page).toContain("const INK_PIECE = inkMat(");
+  it("keeps the 3D look with less shine, and Black's pieces are black, not navy (owner, 2026-12-13)", () => {
+    expect(page).not.toMatch(/MeshToonMaterial|inkMat|INK_PIECE/);           // the cartoon try was turned back
+    expect(page).toContain("r.toneMapping = T.ACESFilmicToneMapping");
+    expect(page).toContain("b: new T.MeshPhysicalMaterial({ color:0x1C1D21");  // black pieces
+    expect(page).not.toContain("0x283250");                                  // the old navy
+    expect(page).toContain("const SHINE = 0.35;");                           // soft reflections, turned down
+    expect(page).not.toMatch(/clearcoat:1\b/);                               // no full-gloss coats
     // every hint color is turned into linear light once, so the site's red shows as red, not pink
     expect(page).toContain("for (const k in markMat){ markMat[k].color.convertSRGBToLinear();");
   });
   it("floats a red 3D check mark over the checkmated king, in games and in the checkmate lesson (owner, 2026-12-13)", () => {
-    expect(page).toContain("const mateMark = ink(new T.Mesh(tickGeo, tickMat))");
-    expect(page).toContain("const tickMat = toon(0xE8463C)");
+    expect(page).toContain("const mateMark = new T.Mesh(tickGeo, tickMat)");
+    expect(page).toContain("const tickMat = new T.MeshStandardMaterial({ color:0xE8463C");
     expect(page).toContain('st.over && st.over.kind === "mate"');          // a real game
     expect(page).toContain("st.lesson && st.lesson.mate");                 // the checkmate lesson
     expect(page).toContain("1 - Math.pow(1 - p, 3)");                      // it eases in and settles, never bounces
