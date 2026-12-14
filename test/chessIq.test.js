@@ -214,6 +214,9 @@ describe("Play a friend: room codes (security review SEC-14)", () => {
     expect(C.showCode("ABCD2345")).toBe("ABCD 2345");
   });
   it("closes a room to new players after 3 hours", () => {
+    const room = page.split(".room{")[1].split("}")[0];   // the background is a checkered tile, not dots (owner, 2026-12-14)
+    expect(room).toContain("repeating-conic-gradient(");
+    expect(room).not.toMatch(/radial-gradient\(circle/);
     expect(C.roomClosed(1000, 1000 + C.ROOM_MAX_MS - 1)).toBe(false);
     expect(C.roomClosed(1000, 1000 + C.ROOM_MAX_MS)).toBe(true);
     expect(C.roomClosed(0, 5)).toBe(true);
