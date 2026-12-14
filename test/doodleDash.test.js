@@ -169,13 +169,13 @@ describe("the game page", () => {
     expect(page).toContain("ICON_OFF");
   });
 
-  it("does not depend on form submission: the site frames the game with no allow-forms, which blocks submit events", () => {
+  it("does not depend on form submission, so it works in any frame, with or without allow-forms", () => {
     expect(page).not.toContain('type="submit"');
     expect(page).toContain('id="bJoin" type="button"');
     expect(page).toContain('id="bJoin2" type="button"');
     expect(page).toContain("btn.addEventListener('click'");
     expect(page).toContain("e.key==='Enter'");
-    expect(index).not.toMatch(/gamestage-frame[^>]*allow-forms/); // the fix is in the game, not a looser sandbox
+    // since 2026-12-13 the site frames may submit forms too (room codes in the other games), but this game still never needs it
   });
 
   it("shuffles the player buttons but keeps Chike and Zech first, and never reorders the real character list", () => {
