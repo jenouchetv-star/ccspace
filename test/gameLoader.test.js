@@ -37,7 +37,10 @@ const GAMES = {
   "supabase/private-games/color-mix-maze.html": "Color Mix Maze",
   "supabase/private-games/skip-count-bounce.html": "Skip-Count Bounce",
   "supabase/private-games/spelling-summit.html": "Spelling Summit",
-  "supabase/private-games/mental-math-rally.html": "Mental Math Rally"
+  "supabase/private-games/mental-math-rally.html": "Mental Math Rally",
+  "supabase/private-games/sort-the-river.html": "Sort the River",
+  "supabase/private-games/code-the-path.html": "Code the Path",
+  "supabase/private-games/melody-flyer.html": "Melody Flyer"
 };
 const read = (p) => readFileSync(new URL("../" + p, import.meta.url), "utf8");
 const esc = (t) => t.replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");

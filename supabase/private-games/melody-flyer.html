@@ -1,0 +1,1319 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>Melody Flyer</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet">
+<style>
+  /* Melody Flyer (K-5 learning game, 2026-12-15). Stacey's toy plane flies through musical hoops: hoop height is pitch.
+     House rules: recorded instrument samples only (no generated tones), blue Play/Next/Hear buttons, rounded rectangles (<=14px)
+     for big buttons, decelerating motion, shadows only on clickable things. */
+  :root{ --blue:#1273B0; --blue-d:#0C5A8C; --ink:#1B2A41; --soft:#5A6B85; --paper:#FFFDF7; --line:rgba(27,42,65,.12); --ease:cubic-bezier(.2,.7,.2,1); }
+  *{box-sizing:border-box}
+  html,body{margin:0;height:100%;overflow:hidden;background:#BFE3FF;font-family:"Plus Jakarta Sans",system-ui,-apple-system,"Segoe UI",sans-serif;color:var(--ink);-webkit-tap-highlight-color:transparent;-webkit-user-select:none;user-select:none}
+  #cv{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none;outline:none}
+  button{font:inherit;color:inherit;cursor:pointer}
+  .hide{display:none!important}
+
+  /* ---- screens (title, intro, clear, end, pause) ---- */
+  .screen{position:fixed;inset:0;z-index:20;display:flex;align-items:center;justify-content:center;padding:max(14px,env(safe-area-inset-top)) 14px max(14px,env(safe-area-inset-bottom));
+    opacity:0;visibility:hidden;transition:opacity .4s var(--ease),visibility 0s linear .4s}
+  .screen.on{opacity:1;visibility:visible;transition:opacity .4s var(--ease)}
+  .screen .card{transform:translateY(12px);transition:transform .5s var(--ease)}
+  .screen.on .card{transform:none}
+  .dim{background:rgba(27,42,65,.38)}
+  .card{background:var(--paper);border:2px solid var(--line);border-radius:20px;padding:22px 24px;max-width:560px;width:100%}
+  h1,h2,h3{margin:0;font-weight:800;letter-spacing:-.01em}
+  .lbl{font-size:12px;font-weight:800;letter-spacing:.1em;text-transform:uppercase;color:var(--soft)}
+  .btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:52px;padding:0 22px;border-radius:14px;border:2px solid transparent;font-weight:800;font-size:18px;transition:background .2s var(--ease),transform .15s var(--ease)}
+  .btn svg{width:22px;height:22px;flex:0 0 auto}
+  .btn.play{background:var(--blue);color:#fff;box-shadow:0 4px 0 var(--blue-d)}
+  .btn.play:hover{background:#0F67A0}
+  .btn.play:active{transform:translateY(2px);box-shadow:0 2px 0 var(--blue-d)}
+  .btn.play:disabled{opacity:.55;cursor:default}
+  .btn.ghost{background:#fff;border-color:rgba(18,115,176,.35);color:var(--blue);box-shadow:0 3px 0 rgba(18,115,176,.18)}
+  .btn.ghost:hover{background:#F1F7FC}
+  .btn:focus-visible,.pick:focus-visible,.wcard:focus-visible,.icon-btn:focus-visible,#ctrl button:focus-visible{outline:3px solid #FFD23F;outline-offset:2px}
+  .row{display:flex;gap:10px;flex-wrap:wrap}
+
+  /* title */
+  #title{justify-content:flex-start;padding-left:max(4vw,14px);background:linear-gradient(90deg,rgba(255,250,242,.88) 0,rgba(255,250,242,.55) 46%,rgba(255,250,242,0) 72%)}
+  #title .wrap{display:flex;align-items:flex-end;gap:0;max-height:100%;width:100%;max-width:1060px}
+  #title .card{max-width:540px;max-height:calc(100vh - 28px);overflow:auto;position:relative;z-index:1}
+  .game-name{font-size:clamp(32px,5.2vw,50px);line-height:1.02;margin:2px 0 6px;display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+  .game-name svg{width:.9em;height:.9em}
+  .tagline{font-size:18px;font-weight:600;color:var(--soft);margin:0 0 16px}
+  .sec{margin-top:14px}
+  .sec .lbl{margin-bottom:8px;display:block}
+  .picks{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+  .pick{border:2.5px solid var(--line);background:#fff;border-radius:14px;padding:10px 10px 9px;text-align:left;min-height:66px;box-shadow:0 3px 0 rgba(27,42,65,.08);transition:border-color .2s var(--ease),background .2s var(--ease)}
+  .pick b{display:block;font-size:22px;font-weight:800}
+  .pick small{display:block;font-size:12.5px;font-weight:600;color:var(--soft);line-height:1.25;margin-top:2px}
+  .pick[aria-pressed="true"]{border-color:var(--blue);background:#EAF4FB}
+  .pick[aria-pressed="true"] b{color:var(--blue)}
+  .wcard{border:2.5px solid var(--line);background:#fff;border-radius:14px;padding:8px;text-align:center;box-shadow:0 3px 0 rgba(27,42,65,.08);transition:border-color .2s var(--ease),background .2s var(--ease)}
+  .wcard svg{display:block;width:100%;height:auto;border-radius:10px}
+  .wcard .stars svg{width:15px;height:15px}
+  .wcard b{display:block;font-size:14.5px;font-weight:800;margin-top:6px}
+  .wcard .stars{display:flex;justify-content:center;align-items:center;gap:3px;font-size:12.5px;font-weight:700;color:var(--soft);margin-top:2px}
+  .wcard[aria-pressed="true"]{border-color:var(--blue);background:#EAF4FB}
+  .playrow{margin-top:18px;display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+  .playrow .btn.play{min-width:180px;font-size:20px}
+  .sndnote{font-size:13.5px;font-weight:600;color:var(--soft)}
+  .host{position:relative;flex:0 0 auto;margin-left:-6px;display:flex;flex-direction:column;align-items:center;pointer-events:none}
+  .host img{height:min(62vh,470px);width:auto;display:block}
+  .bubble{background:#fff;border:2px solid var(--line);border-radius:16px;padding:10px 14px;font-weight:700;font-size:15px;max-width:230px;margin-bottom:8px;position:relative}
+  .bubble:after{content:"";position:absolute;left:50%;bottom:-9px;width:14px;height:14px;background:#fff;border-right:2px solid var(--line);border-bottom:2px solid var(--line);transform:translateX(-50%) rotate(45deg)}
+
+  /* intro / clear / end cards */
+  .intro .card{text-align:center;max-width:480px}
+  .intro h2{font-size:28px;margin:6px 0 8px}
+  .goal{display:flex;justify-content:center;gap:8px;flex-wrap:wrap;margin:12px 0 6px}
+  .chip{display:inline-flex;align-items:center;gap:7px;border:2px solid var(--line);background:#fff;border-radius:12px;padding:6px 10px 6px 7px;font-weight:800;font-size:15px}
+  .chip svg{width:30px;height:30px;flex:0 0 auto}
+  .nd{display:inline-grid;place-items:center;width:24px;height:24px;border-radius:50%;color:#fff;font-weight:800;font-size:13px;border:2px solid rgba(0,0,0,.15);background:var(--c,#888)}
+  .tip{font-size:16px;font-weight:600;color:var(--soft);margin:10px 0 0;line-height:1.4}
+  .tip.small{font-size:14px;margin-top:6px}
+  .tap{margin-top:16px}
+  .starrow{display:flex;justify-content:center;gap:10px;margin:10px 0 4px}
+  .starrow svg{width:54px;height:54px;opacity:0;transform:scale(.6);transition:opacity .4s var(--ease),transform .5s var(--ease)}
+  .starrow svg.on{opacity:1;transform:none}
+  .why{font-size:15px;font-weight:600;color:var(--soft);margin:2px 0 0}
+  #end .card{max-width:780px;display:flex;gap:18px;align-items:flex-end;padding:20px}
+  #end .side{flex:0 0 auto;display:flex;flex-direction:column;align-items:center}
+  #end .side img{height:min(46vh,330px);width:auto}
+  #end .main{flex:1;min-width:0;max-height:calc(100vh - 70px);overflow:auto}
+  #end h2{font-size:30px;margin:4px 0 4px}
+  .learned{list-style:none;margin:10px 0 0;padding:0;display:grid;gap:8px}
+  .learned li{display:flex;align-items:center;gap:10px;background:#fff;border:2px solid var(--line);border-radius:12px;padding:6px 10px}
+  .learned li svg{width:150px;height:auto;flex:0 0 auto}
+  .learned b{display:block;font-weight:800;font-size:15px}
+  .learned span{display:block;color:var(--soft);font-weight:600;font-size:13.5px;line-height:1.3}
+  .lvstars{display:flex;gap:14px;flex-wrap:wrap;margin-top:10px;font-weight:700;font-size:14px;color:var(--soft)}
+  .lvstars span{display:inline-flex;align-items:center;gap:2px}
+  .endbtns{margin-top:16px;display:flex;gap:10px;flex-wrap:wrap}
+  .linkbtn{background:none;border:0;color:var(--blue);font-weight:800;font-size:15px;padding:10px 4px;text-decoration:underline;text-underline-offset:3px}
+
+  /* ---- in-game HUD ---- */
+  #hud{position:fixed;inset:0;z-index:10;pointer-events:none}
+  #hud.off{display:none}
+  #songCard{position:absolute;left:max(12px,env(safe-area-inset-left));top:max(12px,env(safe-area-inset-top));background:rgba(255,253,247,.95);border:2px solid var(--line);border-radius:16px;padding:8px 10px 8px 8px;display:flex;flex-direction:column;gap:6px;width:min(500px,calc(100vw - 160px));pointer-events:auto}
+  .sc-top{display:flex;align-items:center;gap:9px;min-height:44px}
+  .sc-top p{margin:0;font-weight:700;font-size:15.5px;line-height:1.25;flex:1;min-width:0}
+  .sc-top p.in{animation:sayIn .35s var(--ease)}
+  .sc-top p .big{font-size:22px;font-weight:800}
+  .sc-top p.good{color:#1D7A3A}
+  @keyframes sayIn{from{opacity:0;transform:translateY(3px)}to{opacity:1;transform:none}}
+  .av{width:44px;height:44px;border-radius:50%;overflow:hidden;background:#FFE7C2;flex:0 0 auto;border:2px solid rgba(27,42,65,.12)}
+  .av img{width:66px;height:auto;margin:2px 0 0 -9px;display:block}
+  .dots{display:flex;gap:4px;flex:0 0 auto;align-self:flex-start;margin-top:4px}
+  .dots i{width:9px;height:9px;border-radius:50%;background:#D9DEE6;display:block}
+  .dots i.done{background:#2EAE4F}
+  .dots i.now{background:var(--blue)}
+  .sc-row{display:flex;align-items:center;gap:10px}
+  #strip{flex:1;min-width:0;height:66px;background:#fff;border:2px solid var(--line);border-radius:12px;display:block}
+  .btn.hear{min-height:52px;padding:0 14px;font-size:16px;white-space:nowrap;flex:0 0 auto}
+  .topbtns{position:fixed;z-index:30;right:max(12px,env(safe-area-inset-right));top:max(12px,env(safe-area-inset-top));display:flex;gap:8px}
+  .icon-btn{width:52px;height:52px;border-radius:14px;border:2px solid var(--line);background:rgba(255,253,247,.94);display:grid;place-items:center;box-shadow:0 3px 0 rgba(27,42,65,.12);padding:0}
+  .icon-btn svg{width:26px;height:26px}
+  #ctrl{position:absolute;left:max(12px,env(safe-area-inset-left));bottom:max(12px,env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:10px;pointer-events:auto;touch-action:none}
+  #ctrl button{width:76px;height:76px;border-radius:14px;background:rgba(255,253,247,.86);border:2px solid rgba(27,42,65,.22);display:grid;place-items:center;box-shadow:0 3px 0 rgba(27,42,65,.12);touch-action:none;padding:0}
+  #ctrl button.down{background:rgba(18,115,176,.28)}
+  #ctrl svg{width:34px;height:34px}
+  #ctrl small{display:block;font-size:11px;font-weight:800;color:var(--soft);margin-top:-6px}
+  body:not(.touch) #ctrl button{width:62px;height:62px}
+
+  @media (max-width:760px){
+    #title{background:linear-gradient(180deg,rgba(255,250,242,.9) 0,rgba(255,250,242,.75) 70%,rgba(255,250,242,.5) 100%);padding:10px}
+    #title .wrap{flex-direction:column-reverse;align-items:stretch}
+    #title .card{max-height:none;padding:16px}
+    .host{flex-direction:row-reverse;align-items:flex-end;justify-content:flex-end;margin:0 0 -8px;z-index:2;padding-right:64px}
+    .host img{height:120px}
+    .bubble{margin:0 0 40px 6px;font-size:14px}
+    .bubble:after{left:-9px;bottom:14px;transform:rotate(135deg)}
+    #title{overflow:auto;align-items:flex-start}
+    .pick b{font-size:19px}
+    .pick small{font-size:11.5px}
+    #end .card{flex-direction:column;align-items:stretch}
+    #end .side{flex-direction:row;justify-content:center}
+    #end .side img{height:110px}
+    #end .main{max-height:none}
+    #end{overflow:auto;align-items:flex-start}
+    .playrow .btn.play{flex:1}
+    .learned li svg{width:110px}
+  }
+  /* phones held upright: the card spans the top, the round buttons move to the bottom right while flying */
+  @media (max-aspect-ratio:4/5){
+    #songCard{width:calc(100vw - 24px)}
+    body.playing .topbtns{top:auto;bottom:max(12px,env(safe-area-inset-bottom))}
+    .btn.hear{padding:0 10px;font-size:14.5px}
+    .sc-top p{font-size:14.5px}
+  }
+  @media (max-height:460px){
+    #title .card{padding:14px 16px}
+    .game-name{font-size:30px}
+    .tagline{margin-bottom:6px;font-size:15px}
+    .sec{margin-top:8px}
+    .host img{height:min(70vh,300px)}
+    .wcard > svg{display:none}
+    #title .bubble{max-width:200px}
+    .wcard b{margin-top:0}
+    .pick{min-height:0;padding:7px 10px}
+    .pick b{font-size:18px}
+    .sec .lbl{margin-bottom:5px}
+    .bubble{font-size:13px;padding:8px 10px}
+    .playrow{margin-top:10px}
+    #songCard{flex-direction:row;align-items:center;padding:6px 8px;gap:8px;width:min(640px,calc(100vw - 150px))}
+    .sc-top{flex:1;min-width:0}
+    .sc-top p{font-size:13.5px}
+    .av{width:38px;height:38px}
+    .av img{width:57px;margin-left:-8px}
+    .dots{display:none}
+    #strip{width:200px;flex:0 0 200px;height:54px}
+    .btn.hear{min-height:46px;font-size:14px;padding:0 10px}
+    #ctrl button{width:64px;height:64px}
+    #ctrl{gap:8px}
+    .intro .card{padding:14px 18px}
+    .intro h2{font-size:23px;margin:2px 0 4px}
+    .tip{font-size:14.5px;margin-top:6px}
+    .tap{margin-top:10px}
+    .starrow svg{width:40px;height:40px}
+  }
+  @media (prefers-reduced-motion: reduce){
+    .screen,.screen .card,.starrow svg{transition:opacity .2s linear!important;transform:none!important}
+    .sc-top p.in{animation:none}
+  }
+</style>
+<style id="ccsLoadCss">
+  /* the Chike's Creative Space loading screen (draft: docs/mockups/game-loader-draft.html) */
+  #ccsLoad{position:fixed;inset:0;z-index:2147483000;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:22px;padding:24px;box-sizing:border-box;margin:0;
+    background:radial-gradient(ellipse at 50% 42%,#1f3f86 0,#0f1d45 52%,#081028 100%);font-family:system-ui,-apple-system,"Segoe UI",sans-serif;
+    transition:opacity .45s cubic-bezier(.2,.7,.2,1),visibility 0s linear .45s}
+  #ccsLoad.gone{opacity:0;visibility:hidden;pointer-events:none}
+  #ccsLoad .ccsl-lg{display:block;width:min(320px,70vw);height:auto;opacity:0;transform:translateY(10px) scale(.96);animation:ccsLoadIn .7s cubic-bezier(.2,.7,.2,1) .05s forwards;filter:drop-shadow(0 8px 18px rgba(0,0,0,.45))}
+  #ccsLoad .ccsl-bar{width:min(240px,56vw);height:10px;border-radius:999px;background:rgba(255,255,255,.14);overflow:hidden;box-shadow:inset 0 0 0 2px rgba(0,0,0,.25)}
+  #ccsLoad .ccsl-bar i{display:block;height:100%;width:0;border-radius:999px;background:#ffd23f;animation:ccsLoadFill 2.4s cubic-bezier(.2,.7,.2,1) .2s forwards}
+  #ccsLoad.ready .ccsl-bar i{animation:none;width:100%;transition:width .3s cubic-bezier(.2,.7,.2,1)}
+  #ccsLoad .ccsl-gn{font-weight:800;font-size:16px;letter-spacing:.02em;line-height:1.3;color:#fff;text-align:center;opacity:0;animation:ccsLoadIn .6s cubic-bezier(.2,.7,.2,1) .25s forwards}
+  #ccsLoad .ccsl-gn small{display:block;font-weight:600;font-size:12px;letter-spacing:.12em;text-transform:uppercase;color:#9fb6e8;margin-bottom:4px}
+  @keyframes ccsLoadIn{to{opacity:1;transform:none}}
+  @keyframes ccsLoadFill{0%{width:0}100%{width:86%}}
+  @media (prefers-reduced-motion: reduce){ #ccsLoad .ccsl-lg,#ccsLoad .ccsl-gn{animation:none;opacity:1;transform:none} #ccsLoad .ccsl-bar i{animation:none;width:60%} #ccsLoad{transition:none} }
+</style>
+</head>
+<body>
+<div id="ccsLoad" role="status" aria-live="polite" data-name="Melody Flyer"><img class="ccsl-lg" src="/assets/brand/logo.webp" alt="Chike's Creative Space"><div class="ccsl-bar"><i></i></div><div class="ccsl-gn"><small>Loading</small><b></b></div></div>
+<script id="ccsLoadJs">(function(){ var el = document.getElementById("ccsLoad"); if (!el) return; var t0 = Date.now(), gone = false, hold = 1000, snd = null; var b = el.querySelector(".ccsl-gn b"); if (b) b.textContent = el.getAttribute("data-name") || "";
+  /* the logo sound (owner's pick 1A, 2026-11-17): played a bit faster; quiet when sound is off on the site or the browser blocks it */
+  var on = true; try { on = localStorage.getItem("ccs-sound") !== "off"; } catch (e) { /* a sealed frame can't read the site's setting */ }
+  if (on){ try { snd = new Audio("/assets/games/loader/logo-intro.mp3"); snd.volume = 0.7; snd.playbackRate = 1.5; var p = snd.play(); if (p && p.then) p.then(function(){ hold = 1600; }, function(){ snd = null; }); } catch (e) { snd = null; } }
+  function fade(){ var a = snd; if (!a) return; var t = setInterval(function(){ a.volume = Math.max(0, a.volume - 0.07); if (a.volume <= 0){ clearInterval(t); a.pause(); } }, 90); }
+  function hide(){ if (gone) return; gone = true; el.className = "ready"; setTimeout(function(){ el.className = "ready gone"; fade(); setTimeout(function(){ if (el.parentNode) el.parentNode.removeChild(el); }, 500); }, 320); }
+  function done(){ setTimeout(function(){ setTimeout(hide, Math.max(0, hold - (Date.now() - t0))); }, 60); }
+  if (document.readyState === "complete") done(); else window.addEventListener("load", done);
+  setTimeout(function(){ hide(); }, 9000); })();</script>
+
+<canvas id="cv" aria-label="Melody Flyer game"></canvas>
+
+<!-- in-game HUD -->
+<div id="hud" class="off">
+  <div id="songCard">
+    <div class="sc-top">
+      <div class="av"><img id="avImg" src="/assets/characters/poses/web/stacey-wave.webp" alt=""></div>
+      <p id="say" role="status" aria-live="polite">Listen to my song bird.</p>
+      <div class="dots" id="dots" aria-hidden="true"></div>
+    </div>
+    <div class="sc-row">
+      <svg id="strip" viewBox="0 0 240 66" role="img" aria-label="Song strip"></svg>
+      <button class="btn play hear" id="hearBtn"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z" fill="#fff"/><path d="M15.5 9a4 4 0 0 1 0 6"/><path d="M18 6.5a7.5 7.5 0 0 1 0 11"/></svg><span id="hearTxt">Hear it again</span></button>
+    </div>
+  </div>
+  <div id="ctrl" aria-label="Fly up or down">
+    <button id="upBtn" aria-label="Fly up"><svg viewBox="0 0 28 28" fill="none" stroke="#1B2A41" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"><path d="M7 17l7-7 7 7"/></svg></button>
+    <button id="downBtn" aria-label="Fly down"><svg viewBox="0 0 28 28" fill="none" stroke="#1B2A41" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"><path d="M7 11l7 7 7-7"/></svg></button>
+  </div>
+</div>
+<div class="topbtns">
+  <button class="icon-btn" id="soundBtn" aria-label="Sound" aria-pressed="true"></button>
+  <button class="icon-btn hide" id="pauseBtn" aria-label="Pause"><svg viewBox="0 0 24 24" fill="#1B2A41"><rect x="6" y="5" width="4" height="14" rx="1.5"/><rect x="14" y="5" width="4" height="14" rx="1.5"/></svg></button>
+</div>
+
+<!-- title screen -->
+<section class="screen" id="title" aria-label="Melody Flyer start screen">
+  <div class="wrap">
+    <div class="card">
+      <div class="lbl">Music game</div>
+      <h1 class="game-name"><span style="color:#8B4AD3">Melody</span> <span style="color:#1273B0">Flyer</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18.5V5.5l10-2.5v13" fill="none" stroke="#E5383B" stroke-width="2.4" stroke-linejoin="round"/><ellipse cx="6.5" cy="18.5" rx="3.4" ry="2.6" transform="rotate(-20 6.5 18.5)" fill="#E5383B"/><ellipse cx="16.5" cy="16" rx="3.4" ry="2.6" transform="rotate(-20 16.5 16)" fill="#E5383B"/></svg></h1>
+      <p class="tagline">Hear the tune, then fly through its notes!</p>
+      <div class="sec"><span class="lbl" id="gradeLbl">Your grade</span>
+        <div class="picks" id="gradePicks" role="group" aria-labelledby="gradeLbl"></div>
+      </div>
+      <div class="sec"><span class="lbl" id="worldLbl">Pick a world</span>
+        <div class="picks" id="worldPicks" role="group" aria-labelledby="worldLbl"></div>
+      </div>
+      <div class="playrow"><button class="btn play" id="playBtn">Play</button><span class="sndnote" id="sndNote">Turn your sound on to hear the bird.</span></div>
+    </div>
+    <div class="host" aria-hidden="true">
+      <div class="bubble" id="hostSay">Hi, I'm Stacey! My song bird sings, and you fly the tune.</div>
+      <img src="/assets/characters/poses/web/stacey-wave.webp" alt="">
+    </div>
+  </div>
+</section>
+
+<!-- level intro -->
+<section class="screen intro dim" id="intro" aria-live="polite">
+  <div class="card">
+    <div class="lbl" id="introWhere">Music Room Sky · Level 1</div>
+    <h2 id="introGoal">High or low?</h2>
+    <div class="goal" id="introChips"></div>
+    <p class="tip" id="introTip"></p>
+    <p class="tip small" id="introCtl">Steer up and down with the arrow keys, your mouse, or the big arrow buttons.</p>
+    <div class="tap"><button class="btn play" id="goBtn">Start</button></div>
+  </div>
+</section>
+
+<!-- level clear -->
+<section class="screen intro dim" id="clear" aria-live="polite">
+  <div class="card">
+    <div class="lbl" id="clearWhere">Level 1</div>
+    <h2 id="clearTitle">Level clear!</h2>
+    <div class="starrow" id="clearStars"></div>
+    <p class="why" id="clearWhy"></p>
+    <div class="goal" id="clearMade"></div>
+    <div class="tap row" style="justify-content:center"><button class="btn play" id="nextBtn">Next level</button><button class="btn ghost" id="retryBtn">Try again</button></div>
+  </div>
+</section>
+
+<!-- pause -->
+<section class="screen intro dim" id="pause">
+  <div class="card">
+    <h2>Paused</h2>
+    <p class="tip">Take a break. Your plane will wait.</p>
+    <div class="tap row" style="justify-content:center"><button class="btn play" id="resumeBtn">Keep playing</button><button class="btn ghost" id="restartBtn">Restart level</button></div>
+    <button class="linkbtn" id="menuBtn">Pick a world</button>
+  </div>
+</section>
+
+<!-- end of a world -->
+<section class="screen dim" id="end" aria-live="polite">
+  <div class="card">
+    <div class="side"><div class="bubble" id="endSay">You did it!</div><img src="/assets/characters/poses/web/stacey-cheer.webp" alt="Stacey cheering"></div>
+    <div class="main">
+      <div class="lbl" id="endWhere">Music Room Sky</div>
+      <h2 id="endTitle">World finished!</h2>
+      <div class="lvstars" id="endStars"></div>
+      <h3 style="margin-top:14px;font-size:18px">What you learned</h3>
+      <ul class="learned" id="endLearned"></ul>
+      <div class="endbtns"><button class="btn play" id="endNext">Next world</button><button class="btn play" id="endAgain">Play again</button></div>
+      <button class="linkbtn" id="endMenu">Pick a world or grade</button>
+    </div>
+  </div>
+</section>
+
+<script src="/assets/vendor/three.min.js"></script>
+<script>
+(function(){
+  "use strict";
+  /* The child's grade from the site (0 = K ... 5 = 5th; null = let them pick). Same line as the site's other games. */
+  const CCS_CHILD_GRADE = (() => { try { const raw = window.CCS_GRADE ?? new URLSearchParams(location.search).get("grade"); const n = typeof raw === "number" ? raw : /^[0-6]$/.test(String(raw)) ? Number(raw) : NaN; return Number.isInteger(n) && n >= 0 && n <= 6 ? n : null; } catch (_e) { return null; } })();
+
+  const THREE = window.THREE;
+  const $ = (s) => document.querySelector(s);
+  const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+  const damp = (a, b, rate, dt) => a + (b - a) * (1 - Math.exp(-rate * dt));
+  const easeOut = (t) => 1 - Math.pow(1 - clamp(t, 0, 1), 3);
+  const REDUCE = !!(window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches);
+  const TOUCH = !!(window.matchMedia && matchMedia("(pointer: coarse)").matches) || "ontouchstart" in window;
+  if (TOUCH) document.body.classList.add("touch");
+  const GAME = "melody-flyer";
+
+  /* ================= small helpers ================= */
+  function rngFrom(seed){ let a = seed >>> 0; return () => { a = (a + 0x6D2B79F5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
+  function hashStr(s){ let h = 2166136261; for (let i = 0; i < s.length; i++){ h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; }
+  function mixHex(a, b, t){ const A = parseInt(a.slice(1), 16), B = parseInt(b.slice(1), 16); const ch = (s) => Math.round(((A >> s) & 255) * (1 - t) + ((B >> s) & 255) * t); return "#" + ((1 << 24) + (ch(16) << 16) + (ch(8) << 8) + ch(0)).toString(16).slice(1); }
+  function shuffled(a, r){ a = a.slice(); for (let i = a.length - 1; i > 0; i--){ const j = Math.floor(r() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; }
+  /** Collects geometries, materials and textures so a level or a world can be disposed in one go (no leaks on restart). */
+  function Bag(){ const items = []; return { add(x){ items.push(x); return x; }, dispose(){ items.forEach((x) => { try { x.dispose(); } catch(e){} }); items.length = 0; } }; }
+  function canvasTex(bag, w, h, draw, repeat){
+    const cv = document.createElement("canvas"); cv.width = w; cv.height = h; draw(cv.getContext("2d"), w, h);
+    const t = new THREE.CanvasTexture(cv); if (repeat){ t.wrapS = t.wrapT = THREE.RepeatWrapping; } t.anisotropy = 4;
+    return bag.add(t);
+  }
+  function rr(g, x, y, w, h, r){ g.beginPath(); g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r); g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath(); }
+  const store = {
+    get(k){ try { return JSON.parse(localStorage.getItem("mf-" + k)); } catch(e){ return null; } },
+    set(k, v){ try { localStorage.setItem("mf-" + k, JSON.stringify(v)); } catch(e){} },
+  };
+  const FONT = "'Plus Jakarta Sans',system-ui,sans-serif";
+  const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
+
+  /* ================= music: notes are diatonic steps up from middle C (C4 = 0, D4 = 1 ... G5 = 11) ================= */
+  const LETTERS = ["C", "D", "E", "F", "G", "A", "B"], SEMI = [0, 2, 4, 5, 7, 9, 11];
+  const NOTE_HEX = { C:"#E5383B", D:"#F47B16", E:"#D9A400", F:"#2EAE4F", G:"#11A0A6", A:"#2B6CE0", B:"#8B4AD3" };
+  const mod7 = (s) => ((s % 7) + 7) % 7;
+  const letter = (s) => LETTERS[mod7(s)];
+  const midiOf = (s) => 60 + SEMI[mod7(s)] + 12 * Math.floor(s / 7);
+  const noteHex = (s) => NOTE_HEX[letter(s)];
+  const STEP_H = 1.25, HR = 1.0;                 // world height of one step (line to space), hoop radius
+  const Y = (s) => s * STEP_H;
+  const POS = { 0:"the ledger line below the staff", 1:"the space below the staff", 2:"the bottom line", 3:"the bottom space", 4:"the second line", 5:"the second space", 6:"the middle line", 7:"the third space", 8:"the fourth line", 9:"the top space", 10:"the top line", 11:"the space above the staff" };
+  const isLine = (s) => s >= 2 && s <= 10 && s % 2 === 0;
+  const isSpace = (s) => s >= 3 && s <= 9 && s % 2 === 1;
+  /** One move between two notes, in kid words. */
+  function moveWord(d){ if (d === 0) return "repeat"; const a = Math.abs(d), up = d > 0 ? "up" : "down"; return (a === 1 ? "step " : a === 2 ? "skip " : "leap ") + up; }
+  const PLURAL = { "repeat":"repeats", "step up":"steps up", "step down":"steps down", "skip up":"skips up", "skip down":"skips down", "leap up":"leaps up", "leap down":"leaps down" };
+  function moves(notes){ const out = []; for (let i = 1; i < notes.length; i++) out.push(moveWord(notes[i] - notes[i - 1])); return out; }
+  function patternLabel(notes){ const w = moves(notes); return w.every((x) => x === w[0]) ? PLURAL[w[0]] : w.join(", "); }
+
+  /* ================= sound: the site's recorded kalimba (Sound Space samples), never generated tones ================= */
+  const SND_KEY = "ccs-melody-flyer-sound";
+  const SAMPLE_NOTES = [60, 66, 72, 79, 85, 91];                 // file name = MIDI note of the recording
+  const SAMPLE_BASE = "/assets/apps/sound-space/samples/kalimba/";
+  const AUD = { ctx:null, master:null, raw:new Map(), bufs:new Map(), fetches:0, decodes:0, on:true, vol:.8, played:[], pre:null, ready:null, lastRate:null, starts:0 };
+  try { AUD.on = localStorage.getItem(SND_KEY) !== "off"; } catch(e){}
+  /** Downloads the recordings once (bytes only; decoding waits for the first tap). */
+  function prefetch(){
+    if (AUD.pre) return AUD.pre;
+    AUD.pre = Promise.all(SAMPLE_NOTES.map((m) => { AUD.fetches++; return fetch(SAMPLE_BASE + m + ".wav").then((r) => { if (!r.ok) throw new Error("HTTP " + r.status); return r.arrayBuffer(); }).then((ab) => { AUD.raw.set(m, ab); }).catch(() => {}); }));
+    return AUD.pre;
+  }
+  /** Called on the kid's first tap or key: makes the audio context (browsers only allow it after a gesture) and decodes once. */
+  function unlockAudio(){
+    if (!AUD.ctx){
+      const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return;
+      try { AUD.ctx = new AC(); } catch(e){ return; }
+      AUD.master = AUD.ctx.createGain(); AUD.master.gain.value = AUD.on ? AUD.vol : 0; AUD.master.connect(AUD.ctx.destination);
+      AUD.ready = prefetch().then(() => Promise.all(SAMPLE_NOTES.map((m) => {
+        const ab = AUD.raw.get(m); if (!ab || AUD.bufs.has(m)) return null; AUD.raw.delete(m); AUD.decodes++;
+        return new Promise((res) => { const p = AUD.ctx.decodeAudioData(ab, (b) => { AUD.bufs.set(m, b); res(); }, () => res()); if (p && p.catch) p.catch(() => {}); });
+      })));
+    }
+    if (AUD.ctx.state === "suspended") AUD.ctx.resume().catch(() => {});
+  }
+  ["pointerdown", "keydown"].forEach((t) => addEventListener(t, unlockAudio, { capture:true }));
+  /** The recording closest in pitch (ties go to the lower one, the same as Sound Space). */
+  function nearestSample(midi){ let best = null; for (const m of SAMPLE_NOTES){ if (best === null || Math.abs(m - midi) < Math.abs(best - midi)) best = m; } return best; }
+  const rateFor = (midi) => Math.pow(2, (midi - nearestSample(midi)) / 12);
+  /** Plays a note (a staff step) from the recording, re-pitched by playbackRate. Silent when sound is off. */
+  function playStep(s){
+    const midi = midiOf(s); AUD.played.push(midi); if (AUD.played.length > 60) AUD.played.shift();
+    if (!AUD.on || !AUD.ctx) return false;
+    const buf = AUD.bufs.get(nearestSample(midi)); if (!buf) return false;
+    const src = AUD.ctx.createBufferSource(); src.buffer = buf; src.playbackRate.value = rateFor(midi);
+    const g = AUD.ctx.createGain(); g.gain.value = .9; src.connect(g); g.connect(AUD.master);
+    src.onended = () => { try { src.disconnect(); g.disconnect(); } catch(e){} };
+    src.start(); AUD.lastRate = src.playbackRate.value; AUD.starts++; return true;
+  }
+  const SPK_ON = '<svg viewBox="0 0 24 24" fill="none" stroke="#1B2A41" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z" fill="#1B2A41"/><path d="M15.5 9a4 4 0 0 1 0 6"/><path d="M18 6.5a7.5 7.5 0 0 1 0 11"/></svg>';
+  const SPK_OFF = '<svg viewBox="0 0 24 24" fill="none" stroke="#1B2A41" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z" fill="#1B2A41"/><path d="M16 9.5l5 5M21 9.5l-5 5"/></svg>';
+  function refreshSoundBtn(){
+    const b = $("#soundBtn"); b.innerHTML = AUD.on ? SPK_ON : SPK_OFF; b.setAttribute("aria-pressed", String(AUD.on)); b.setAttribute("aria-label", AUD.on ? "Sound is on. Turn it off" : "Sound is off. Turn it on");
+    $("#sndNote").textContent = AUD.on ? "The bird plays real kalimba notes." : "Sound is off. You can still watch the bird.";
+    $("#hearTxt").textContent = AUD.on ? (G && G.hearLabel) || "Hear it again" : "See it again";
+    if (st && st.tune) renderStrip();
+  }
+  function setSound(on){ AUD.on = on; try { localStorage.setItem(SND_KEY, on ? "on" : "off"); } catch(e){} if (AUD.master) AUD.master.gain.value = on ? AUD.vol : 0; refreshSoundBtn(); }
+
+  /* ================= bands, worlds, levels ================= */
+  const BANDS = [
+    { id:"k1", label:"K–1", sub:"High and low notes", lo:0, hi:11, v:6.2, gap:16, sing:.85 },
+    { id:"g23", label:"2–3", sub:"Melody patterns", lo:0, hi:9, v:7, gap:15, sing:.7 },
+    { id:"g45", label:"4–5", sub:"Read the staff", lo:0, hi:11, v:7.4, gap:15, sing:.65 },
+  ];
+  const WORLDS = [ { id:"room", name:"Music Room Sky" }, { id:"valley", name:"Rainbow Valley" }, { id:"city", name:"City Lights" } ];
+  /* 9 levels per band (3 worlds x 3), 4-6 tunes each. Steps: C4 0, D 1, E 2, F 3, G 4, A 5, B 6, C5 7, D 8, E 9, F 10, G5 11. */
+  const LV = {
+    k1:[
+      [ { kind:"hl", pairs:[[0, 11]], n:4 }, { kind:"hl", lo:[0, 1, 2], hi:[9, 10, 11], n:5 }, { kind:"hl", lo:[0, 1, 2], hi:[6, 7, 8], n:5 } ],
+      [ { kind:"ud", d:[5], n:4 }, { kind:"ud", d:[3, 4], n:5 }, { kind:"ud", d:[2], n:5 } ],
+      [ { kind:"sd", d:[4, 5], n:4 }, { kind:"sd", d:[2, 3], n:5 }, { kind:"uds", d:[2, 3], n:6 } ],
+    ],
+    g23:[
+      [ { kind:"pat", tunes:[[0, 1, 2], [2, 1, 0], [3, 4, 5], [4, 3, 2]], extra:1 },
+        { kind:"pat", tunes:[[4, 4, 4], [0, 2, 4], [2, 1, 0], [4, 2, 0], [5, 4, 3]], extra:1 },
+        { kind:"pat", tunes:[[4, 2, 4], [0, 0, 4], [4, 5, 4], [7, 6, 5], [2, 4, 2]], extra:2 } ],
+      [ { kind:"pat", tunes:[[0, 1, 2, 3], [4, 3, 2, 1], [0, 1, 2, 0], [2, 2, 3, 4]], extra:1 },
+        { kind:"pat", tunes:[[2, 1, 0, 1], [0, 0, 4, 4], [4, 2, 4, 2], [4, 5, 4, 3], [7, 6, 5, 4]], extra:1 },
+        { kind:"pat", tunes:[[0, 2, 4, 2], [4, 3, 2, 4], [2, 4, 0, 1], [7, 4, 2, 0], [3, 2, 1, 0]], extra:2 } ],
+      [ { kind:"fin", tunes:[[0, 1, 2, 3], [4, 3, 2, 1], [1, 2, 3, 4], [5, 4, 3, 2]], extra:1 },
+        { kind:"fin", tunes:[[4, 4, 4, 4], [4, 2, 4, 2], [2, 2, 2, 2], [0, 2, 0, 2], [6, 5, 4, 3]], extra:1 },
+        { kind:"fin", tunes:[[2, 3, 4, 5], [5, 5, 5, 5], [5, 3, 5, 3], [7, 6, 5, 4], [1, 3, 1, 3]], extra:2 } ],
+    ],
+    g45:[
+      [ { kind:"read", targets:[4, 2, 6, 10, 8], pool:"lines" }, { kind:"read", targets:[3, 5, 7, 9, 5], pool:"spaces" }, { kind:"read", targets:[4, 7, 2, 9, 6, 3], pool:"all" } ],
+      [ { kind:"readmel", tunes:[[4, 5, 6], [6, 5, 4], [2, 3, 4], [7, 6, 5]], extra:1 },
+        { kind:"readmel", tunes:[[4, 6, 8], [2, 4, 6, 4], [5, 7, 5], [8, 7, 6, 4], [3, 5, 7, 9]], extra:1 },
+        { kind:"readmel", tunes:[[2, 4, 3, 5], [6, 8, 7, 5], [9, 7, 5, 3], [4, 6, 5, 7], [10, 8, 6, 4]], extra:2 } ],
+      [ { kind:"ear", pairs:[[4, 6], [4, 2], [4, 5], [4, 3]] }, { kind:"ear", pairs:[[2, 4], [6, 5], [8, 6], [4, 3], [3, 5]] }, { kind:"ear", pairs:[[7, 4], [2, 6], [5, 8], [4, 3], [9, 7], [6, 10]] } ],
+    ],
+  };
+  const bandOfGrade = (g) => g == null ? null : g <= 1 ? 0 : g <= 3 ? 1 : 2;
+
+  /** The hoops in one column: the target plus distractors, each at least 2 steps apart so hoops never overlap. */
+  function makeChoices(target, cands, extra, lo, hi){
+    const out = [target], pool = cands.concat([target - 2, target + 2, target - 3, target + 3, target - 4, target + 4, target - 5, target + 5, target - 6, target + 6]);
+    for (const c of pool){ if (out.length >= extra + 1) break; if (!Number.isInteger(c) || c < lo || c > hi) continue; if (out.every((x) => Math.abs(x - c) >= 2)) out.push(c); }
+    return out.sort((a, b) => a - b);
+  }
+  /** A balanced, shuffled list of n picks from k options (so a level never asks "high" five times in a row). */
+  function balanced(n, k, r){ const a = []; for (let i = 0; i < n; i++) a.push(i % k); return shuffled(a, r); }
+
+  /** Plans one level's tunes (seeded, so a level is the same every time). */
+  function planLevel(bi, wi, li){
+    const band = BANDS[bi], spec = LV[band.id][wi][li], r = rngFrom(hashStr("mf-" + band.id + "-" + wi + "-" + li)), lo = band.lo, hi = band.hi;
+    const pick = (a) => a[Math.floor(r() * a.length)], tunes = [];
+    const K = spec.kind;
+    if (K === "hl"){
+      const which = balanced(spec.n, 2, r);
+      for (let i = 0; i < spec.n; i++){ const [a, b] = spec.pairs ? spec.pairs[i % spec.pairs.length] : [pick(spec.lo), pick(spec.hi)]; const t = which[i] ? b : a;
+        tunes.push({ kind:K, notes:[t], other:which[i] ? a : b, cols:[{ step:t, choices:[a, b] }] }); }
+    } else if (K === "ud" || K === "sd" || K === "uds"){
+      const which = balanced(spec.n, K === "uds" ? 3 : 2, r);
+      for (let i = 0; i < spec.n; i++){
+        const d = pick(spec.d); let a = lo + d + Math.floor(r() * (hi - lo - 2 * d + 1)), b, choices;
+        if (K === "ud"){ b = which[i] ? a + d : a - d; choices = [a - d, a + d]; }
+        else if (K === "sd"){ const other = a + (r() < .5 ? d : -d); b = which[i] ? a : other; choices = [a, other].sort((x, y) => x - y); }
+        else { b = a + (which[i] - 1) * d; choices = [a - d, a, a + d]; }
+        tunes.push({ kind:K, notes:[a, b], cols:[{ step:a, choices:[a], fixed:true }, { step:b, choices }] });
+      }
+    } else if (K === "pat" || K === "readmel"){
+      const l2 = K === "readmel" ? 1 : lo;
+      spec.tunes.forEach((notes) => tunes.push({ kind:K, notes:notes.slice(), cols:notes.map((s) => ({ step:s, choices:makeChoices(s, shuffled([s - 2, s + 2], r), spec.extra, l2, hi), neutral:K === "readmel" })) }));
+    } else if (K === "fin"){
+      spec.tunes.forEach((notes) => tunes.push({ kind:K, notes:notes.slice(), cols:notes.map((s, j) => j < 3 ? { step:s, choices:[s], fixed:true } : { step:s, choices:makeChoices(s, shuffled([notes[2], s - 2, s + 2], r), spec.extra, lo, hi) }) }));
+    } else if (K === "read"){
+      const pool = spec.pool === "lines" ? [2, 4, 6, 8, 10] : spec.pool === "spaces" ? [3, 5, 7, 9] : [2, 3, 4, 5, 6, 7, 8, 9, 10];
+      spec.targets.forEach((t) => tunes.push({ kind:K, notes:[t], pool:spec.pool, cols:[{ step:t, choices:makeChoices(t, shuffled(pool.filter((x) => x !== t), r), 2, 1, 11), neutral:true }] }));
+    } else if (K === "ear"){
+      spec.pairs.forEach(([a, m]) => tunes.push({ kind:K, notes:[a, m], cols:[{ step:a, choices:[a], fixed:true }, { step:m, choices:makeChoices(m, [a - (m - a)].concat(shuffled([m + 2, m - 2, m + 3, m - 3], r)), 2, 1, 11), neutral:true }] }));
+    }
+    tunes.forEach((t, i) => { t.idx = i; describe(t, bi); });
+    return { band:bi, world:wi, level:li, spec, tunes };
+  }
+
+  /** The words for a tune: Stacey's lines, the report's question/answer/why/skill, and the strip's look. */
+  function describe(t, bi){
+    const N = t.notes.map(letter), K = t.kind;
+    t.sing = t.notes.map((s, i) => ({ s, i }));               // what the bird sings (and which strip note each shows)
+    t.strip = t.notes.map(() => "ghost");                       // ghost = the tune's shape, shown as the bird sings
+    if (K === "hl"){ const high = t.notes[0] > t.other;
+      Object.assign(t, { q:"Was the bird's note high or low?", ans:(high ? "high" : "low") + " (" + N[0] + ")", why:high ? "It was the higher sound, so its hoop sat higher in the sky." : "It was the lower sound, so its hoop sat lower in the sky.", skill:"high and low",
+        listen:"Listen to my song bird. Is the note high or low?", fly:"High or low? Fly through it!", done:high ? "Yes! A high note sits high." : "Yes! A low note sits low.", goal:"High or low?" }); }
+    else if (K === "ud"){ const up = t.notes[1] > t.notes[0];
+      Object.assign(t, { q:"Did the song go up or down?", ans:(up ? "up" : "down") + " (" + N[0] + " to " + N[1] + ")", why:"The second note was " + (up ? "higher" : "lower") + " than the first, so the song went " + (up ? "up" : "down") + ".", skill:"up and down",
+        listen:"Listen: two notes. Up or down?", fly:"Fly the first note, then go up or down!", done:"Yes! The song went " + (up ? "up" : "down") + "." }); }
+    else if (K === "sd"){ const same = t.notes[0] === t.notes[1], up = t.notes[1] > t.notes[0];
+      Object.assign(t, { q:"Were the two notes the same or different?", ans:same ? "same (" + N[0] + " and " + N[1] + ")" : "different (" + N[0] + " then " + N[1] + ")", why:same ? "Both notes had the same sound, so both hoops sat at the same height." : "The second note sounded " + (up ? "higher" : "lower") + ", so it sat " + (up ? "higher" : "lower") + ".", skill:"same and different",
+        listen:"Listen: two notes. The same or different?", fly:"Same? Fly straight. Different? Fly to the new note!", done:same ? "Yes! The same note, the same height." : "Yes! A different note." }); }
+    else if (K === "uds"){ const d = t.notes[1] - t.notes[0], w = d > 0 ? "up" : d < 0 ? "down" : "the same";
+      Object.assign(t, { q:"Did the song go up, go down, or stay the same?", ans:(d ? "went " + w : "stayed the same") + " (" + N[0] + " to " + N[1] + ")", why:d ? "The second note was " + (d > 0 ? "higher" : "lower") + ", so the song went " + w + "." : "Both notes were the same, so the song stayed at the same height.", skill:"up, down or same",
+        listen:"Listen: did the song go up, down, or stay the same?", fly:"Up, down, or straight ahead?", done:d ? "Yes! It went " + w + "." : "Yes! It stayed the same." }); }
+    else if (K === "pat"){ const lab = patternLabel(t.notes), w = moves(t.notes);
+      Object.assign(t, { label:lab, q:"Fly the tune: " + N.join(" "), ans:N.join(" ") + " (" + lab + ")", why:w.every((x) => x === w[0]) ? (w[0] === "repeat" ? "Every note was the same, so the tune repeated." : "Each note was a " + w[0].replace(" up", "").replace(" down", "") + " " + (w[0].endsWith("up") ? "higher" : "lower") + " than the one before.") : "The tune went " + w.join(", then ") + ".", skill:"melody patterns",
+        listen:"Listen to the tune. How does it move?", fly:"Fly the tune, note by note!", done:"Yes! " + cap(lab) + ": " + N.join(" ") + "." }); }
+    else if (K === "fin"){ const w = moves(t.notes.slice(0, 3)), lab = w[0] === w[1] ? (w[0] === "repeat" ? "kept repeating" : "kept going " + w[0].split(" ")[1] + " by " + w[0].split(" ")[0] + "s") : "went back and forth";
+      t.sing = t.sing.slice(0, 3); t.strip[3] = "hidden";
+      Object.assign(t, { label:lab, q:"Finish the tune: " + N.slice(0, 3).join(" ") + " __", ans:N[3], why:"The tune " + lab + ", so " + N[3] + " comes next.", skill:"finishing a pattern",
+        listen:"Listen to the start of the tune...", fly:"Fly the notes, then finish the tune!", done:"Yes! " + N[3] + " finishes the pattern." }); }
+    else if (K === "read"){ const s = t.notes[0];
+      t.sing = []; t.strip = ["hidden"];
+      Object.assign(t, { q:"Where is " + N[0] + " on the treble staff?", ans:N[0] + " (" + POS[s] + ")", why:isLine(s) ? "The lines are E G B D F from the bottom, so " + N[0] + " is " + POS[s] + "." : "The spaces spell F A C E from the bottom, so " + N[0] + " is " + POS[s] + ".", skill:"reading the staff",
+        listen:'Fly through <span class="big">' + N[0] + "</span>", fly:'Fly through <span class="big">' + N[0] + "</span>", done:"Yes! " + N[0] + " is " + POS[s] + "." }); }
+    else if (K === "readmel"){
+      t.sing = []; t.strip = t.notes.map(() => "written");
+      Object.assign(t, { q:"Read the notes on the staff and fly them", ans:N.join(" "), why:"The written notes were " + N.join(" ") + ", read from left to right.", skill:"reading a melody",
+        listen:"Read the notes on the strip...", fly:"Fly the notes you read, left to right!", done:"Yes! You read " + N.join(" ") + "." }); }
+    else if (K === "ear"){ const [a, m] = t.notes;
+      t.strip = ["named", "hidden"];
+      Object.assign(t, { q:"This is " + N[0] + ". Which note did the bird sing next?", ans:N[1] + " (" + POS[m] + ")", why:"From " + N[0] + " it went " + moveWord(m - a) + ", so the new note is " + N[1] + ", on " + POS[m] + ".", skill:"hearing and reading notes",
+        listen:"This is " + N[0] + ". Listen for the next note...", fly:"Fly " + N[0] + ", then find the new note's line or space!", done:"Yes! That was " + N[1] + ", on " + POS[m] + "." }); }
+  }
+  /** Stacey's hint after a wrong hoop. */
+  function hintFor(t, ci, f, misses){
+    const target = t.cols[ci].step, rel = f > target ? "higher" : "lower", L = letter(f), K = t.kind, prev = ci > 0 ? t.notes[ci - 1] : null;
+    const glow = misses >= 2 ? " Follow the glowing hoop." : "";
+    if (K === "hl") return "That one was " + (f > target ? "high" : "low") + ". Listen again: the bird's note is " + (f > target ? "low" : "high") + "." + glow;
+    if (K === "ud" || K === "sd" || K === "uds"){ const d = target - t.notes[0]; return "That one was " + rel + ". Listen: the song " + (d > 0 ? "went up" : d < 0 ? "went down" : "stayed the same") + "." + glow; }
+    if (K === "pat"){ if (prev == null) return "That one was " + rel + ". Listen: the tune starts " + (rel === "higher" ? "lower" : "higher") + "." + glow;
+      const d = target - prev; return "That one was " + rel + ". Listen: the song " + (d === 0 ? "stayed on the same note" : "went " + (d > 0 ? "up" : "down") + (Math.abs(d) === 1 ? " a step" : Math.abs(d) === 2 ? " a skip" : "")) + "." + glow; }
+    if (K === "fin") return "That one doesn't fit. The tune " + t.label + "." + glow;
+    if (K === "read") return "That was " + L + ", on " + POS[f] + ". " + (isLine(target) ? "Lines from the bottom: E G B D F." : "Spaces from the bottom: F A C E.") + glow;
+    if (K === "readmel") return "That was " + L + ". Look at the written note: it sits on " + POS[target] + "." + glow;
+    if (K === "ear") return "That was " + L + ". The new note went " + (target > t.notes[0] ? "up" : "down") + " from " + letter(t.notes[0]) + ". Listen again." + glow;
+    return "Try again." + glow;
+  }
+  const SKILL_KEY = { "step up":"step", "step down":"step", "skip up":"skip", "skip down":"skip", "leap up":"skip", "leap down":"skip", "repeat":"repeat" };
+  const LESSONS = {
+    hl:{ notes:[0, 11], title:"Higher notes sit higher", note:"A high note sounds high, so it sits higher in the sky and on the staff." },
+    ud:{ notes:[2, 4, 6], title:"Climbing notes make the tune go up", note:"When each note is higher than the last, the tune goes up. Lower and lower goes down." },
+    sd:{ notes:[4, 4], title:"The same note sits at the same height", note:"Two notes that sound the same sit on the same line or space." },
+    uds:{ notes:[4, 6, 6, 3], title:"A tune can go up, down, or stay", note:"Listen to each new note: higher, lower, or the same as the last one." },
+    step:{ notes:[0, 1, 2], title:"A step goes to the very next note", note:"Steps move from a line to the next space, or from a space to the next line." },
+    skip:{ notes:[0, 2, 4], title:"A skip jumps over a note", note:"Skips move from line to line, or from space to space." },
+    repeat:{ notes:[4, 4, 4], title:"A repeat plays the same note again", note:"Repeated notes stay at the same height." },
+    fin:{ notes:[0, 1, 2, 3], title:"Patterns tell you what comes next", note:"If a tune keeps stepping up, the next note is one step higher." },
+    lines:{ notes:[2, 4, 6, 8, 10], title:"The lines are E G B D F", note:"From the bottom up: Every Good Bird Does Fly." },
+    spaces:{ notes:[3, 5, 7, 9], title:"The spaces spell FACE", note:"From the bottom up, the spaces are F, A, C and E." },
+    readmel:{ notes:[4, 5, 6], title:"Read notes left to right", note:"Name each note by its line or space, then play them in order, like reading words." },
+    ear:{ notes:[4, 6], title:"Your ears can read the staff", note:"Up a step is the very next line or space. Up a skip jumps to the next line, or the next space." },
+  };
+  function lessonsOf(t){
+    const K = t.kind;
+    if (K === "pat" || K === "fin") return (K === "fin" ? ["fin"] : []).concat(moves(t.notes).map((w) => SKILL_KEY[w]));
+    if (K === "read") return [isLine(t.notes[0]) ? "lines" : "spaces"];
+    if (K === "readmel") return ["readmel"].concat(t.notes.some(isLine) ? ["lines"] : []).concat(t.notes.some(isSpace) ? ["spaces"] : []);
+    return [K];
+  }
+
+  /* ================= the staff picture (song strip, lessons) ================= */
+  const CLEF = "M16 31 C11 31 10 25 15 23 C21 20 26 27 23 33 C20 40 10 41 7 34 C4 27 9 19 15 14 C20 9 22 3 21 -3 C20 -9 16 -12 14 -9 C12 -6 11 -1 12 4 L17 47 C18 53 12 57 8.5 52";
+  function staffSVG(items, o){
+    o = o || {}; const W = o.w || 240, yOf = (s) => 6 + (12 - s) * 3.6, faint = o.faint;
+    let s = "";
+    [2, 4, 6, 8, 10].forEach((k) => { s += '<line x1="2" x2="' + (W - 2) + '" y1="' + yOf(k) + '" y2="' + yOf(k) + '" stroke="' + (faint ? "#C9D1DC" : "#8E9AAD") + '" stroke-width="1.3"/>'; });
+    if (o.clef !== false) s += '<g transform="translate(5 ' + yOf(10) + ') scale(.72)" opacity="' + (faint ? .45 : .9) + '"><path d="' + CLEF + '" fill="none" stroke="#1B2A41" stroke-width="3" stroke-linecap="round"/><circle cx="9.5" cy="50" r="3.2" fill="#1B2A41"/></g>';
+    const x0 = o.clef === false ? 22 : 50, n = items.length, gap = n > 1 ? Math.min(46, (W - x0 - 18) / (n - 1)) : 0;
+    items.forEach((it, i) => {
+      const x = x0 + i * gap, m = it.mode;
+      if (it.next) s += '<rect x="' + (x - 13) + '" y="3" width="26" height="60" rx="7" fill="rgba(18,115,176,.12)"/>';
+      if (m === "none") return;
+      if (m === "slot"){ s += '<rect x="' + (x - 8) + '" y="' + (yOf(10) - 5) + '" width="16" height="' + (yOf(2) - yOf(10) + 10) + '" rx="5" fill="rgba(142,154,173,.10)" stroke="#AEB8C6" stroke-width="1.4" stroke-dasharray="3 2.4"/>'; return; }
+      if (m === "hidden"){ s += '<circle cx="' + x + '" cy="' + yOf(6) + '" r="8" fill="#fff" stroke="#8E9AAD" stroke-width="1.6" stroke-dasharray="3 2.4"/><text x="' + x + '" y="' + (yOf(6) + 4.6) + '" text-anchor="middle" font-size="13" font-weight="800" fill="#5A6B85" font-family="' + FONT.replace(/'/g, "") + '">?</text>'; return; }
+      const st = it.s, y = yOf(st), col = noteHex(st);
+      if (st <= 0) s += '<line x1="' + (x - 9) + '" x2="' + (x + 9) + '" y1="' + yOf(0) + '" y2="' + yOf(0) + '" stroke="#8E9AAD" stroke-width="1.3"/>';
+      if (st >= 12) s += '<line x1="' + (x - 9) + '" x2="' + (x + 9) + '" y1="' + yOf(12) + '" y2="' + yOf(12) + '" stroke="#8E9AAD" stroke-width="1.3"/>';
+      const head = (fill, stroke, dash) => '<ellipse cx="' + x + '" cy="' + y + '" rx="5.4" ry="3.9" transform="rotate(-20 ' + x + " " + y + ')" fill="' + fill + '" stroke="' + stroke + '" stroke-width="1.4"' + (dash ? ' stroke-dasharray="2.2 1.6"' : "") + "/>";
+      const stem = (c) => st < 6 ? '<line x1="' + (x + 5) + '" x2="' + (x + 5) + '" y1="' + (y - 1) + '" y2="' + (y - 24) + '" stroke="' + c + '" stroke-width="1.5"/>' : '<line x1="' + (x - 5) + '" x2="' + (x - 5) + '" y1="' + (y + 1) + '" y2="' + (y + 24) + '" stroke="' + c + '" stroke-width="1.5"/>';
+      if (m === "ghost") s += head("rgba(255,255,255,.7)", "#5A6B85", true);
+      else if (m === "written") s += stem("#1B2A41") + head("#1B2A41", "#1B2A41");
+      else { s += (o.stems ? stem(mixHex(col, "#000000", .3)) : "") + head(col, mixHex(col, "#000000", .3)); }
+      if ((m === "fill" || m === "named") && o.letters !== false) s += '<text x="' + x + '" y="64" text-anchor="middle" font-size="10.5" font-weight="800" fill="' + mixHex(col, "#000000", .25) + '" font-family="' + FONT.replace(/'/g, "") + '">' + letter(st) + "</text>";
+    });
+    return '<svg viewBox="0 0 ' + W + ' 68" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">' + s + "</svg>";
+  }
+
+  /* ================= 3D: renderer, camera, lights ================= */
+  const canvas = $("#cv");
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias:true, powerPreference:"high-performance" });
+  let pr = Math.min(2, devicePixelRatio || 1); renderer.setPixelRatio(pr);
+  const scene = new THREE.Scene(), FOV = 42, camera = new THREE.PerspectiveCamera(FOV, 1, .5, 900);
+  const YAW = .11;
+  const hemi = new THREE.HemisphereLight("#ffffff", "#8899aa", .9); scene.add(hemi);
+  const sun = new THREE.DirectionalLight("#ffffff", .8); sun.position.set(-20, 40, 30); scene.add(sun);
+  const runBag = Bag();
+  const PVS = "attribute float aSize; attribute float aAlpha; attribute vec3 aColor; varying vec3 vC; varying float vA; uniform float uScale;"
+    + "void main(){ vC = aColor; vA = aAlpha; vec4 mv = modelViewMatrix * vec4(position, 1.0); gl_PointSize = aSize * uScale / max(.1, -mv.z); gl_Position = projectionMatrix * mv; }";
+  const PFS = "varying vec3 vC; varying float vA; void main(){ float d = length(gl_PointCoord - vec2(.5)); float a = smoothstep(.5, 0., d); gl_FragColor = vec4(vC, a * a * vA); }";
+  const U = { uScale:{ value:500 } };
+  /** Soft round particles with velocity, fade and grow (one draw call, a ring buffer). */
+  function emitter(n, additive){
+    const geo = runBag.add(new THREE.BufferGeometry()), pos = new Float32Array(n * 3), col = new Float32Array(n * 3), size = new Float32Array(n), alpha = new Float32Array(n);
+    const at = [["position", pos, 3], ["aColor", col, 3], ["aSize", size, 1], ["aAlpha", alpha, 1]].map(([k, a, s]) => { const b = new THREE.BufferAttribute(a, s); geo.setAttribute(k, b); return b; });
+    const mat = runBag.add(new THREE.ShaderMaterial({ uniforms:{ uScale:U.uScale }, vertexShader:PVS, fragmentShader:PFS, transparent:true, depthWrite:false, blending:additive ? THREE.AdditiveBlending : THREE.NormalBlending }));
+    const pts = new THREE.Points(geo, mat); pts.frustumCulled = false; pts.renderOrder = 8; scene.add(pts);
+    const vel = new Float32Array(n * 3), life = new Float32Array(n), max = new Float32Array(n), s0 = new Float32Array(n), a0 = new Float32Array(n), grow = new Float32Array(n), C = new THREE.Color();
+    let head = 0, live = false;
+    return {
+      emit(x, y, z, vx, vy, vz, hex, sz, lf, al, gr){ const i = head, j = i * 3; head = (head + 1) % n; C.set(hex); pos[j] = x; pos[j + 1] = y; pos[j + 2] = z; vel[j] = vx; vel[j + 1] = vy; vel[j + 2] = vz; col[j] = C.r; col[j + 1] = C.g; col[j + 2] = C.b; s0[i] = size[i] = sz; life[i] = max[i] = lf; a0[i] = alpha[i] = al == null ? 1 : al; grow[i] = gr || 0; live = true; },
+      update(dt){ if (!live) return; let any = false; const dr = Math.pow(.25, dt);
+        for (let i = 0; i < n; i++){ if (life[i] <= 0) continue; life[i] -= dt; if (life[i] <= 0){ alpha[i] = 0; continue; } any = true; const j = i * 3;
+          pos[j] += vel[j] * dt; pos[j + 1] += vel[j + 1] * dt; pos[j + 2] += vel[j + 2] * dt; vel[j] *= dr; vel[j + 1] *= dr; vel[j + 2] *= dr;
+          const k = life[i] / max[i]; alpha[i] = a0[i] * Math.min(1, k * 1.6); size[i] = s0[i] * (1 + grow[i] * (1 - k)); }
+        at.forEach((b) => { b.needsUpdate = true; }); live = any; },
+      clear(){ life.fill(0); alpha.fill(0); at[3].needsUpdate = true; },
+    };
+  }
+  const sparks = emitter(600, true), puffs = emitter(260, false);
+  function burstRing(x, y, z, hex, n, r){ for (let i = 0; i < n; i++){ const a = i / n * Math.PI * 2; sparks.emit(x + Math.cos(a) * r * .3, y + Math.sin(a) * r, z + Math.cos(a) * r * .7, Math.cos(a) * 1.5, Math.sin(a) * 2.6, Math.cos(a) * 2, i % 2 ? "#FFFFFF" : hex, .55, .8 + Math.random() * .3, 1); } }
+
+  /* ---- shared textures: noteheads with letters, the music-note sprite, cloud ribbons, the clef ---- */
+  const headTex = new Map();
+  function noteheadTex(s, neutral){
+    const key = neutral ? "n" : letter(s); if (headTex.has(key)) return headTex.get(key);
+    const t = canvasTex(runBag, 128, 96, (g, W, H) => {
+      const col = neutral ? "#1B2A41" : noteHex(s);
+      g.save(); g.translate(W / 2, H / 2); g.rotate(-.32); g.beginPath(); g.ellipse(0, 0, 52, 35, 0, 0, 7); g.fillStyle = col; g.fill(); g.lineWidth = 7; g.strokeStyle = neutral ? "#FFFFFF" : mixHex(col, "#000000", .3); g.stroke(); g.restore();
+      if (!neutral){ g.fillStyle = "#FFFFFF"; g.font = "800 54px " + FONT; g.textAlign = "center"; g.textBaseline = "middle"; g.fillText(letter(s), W / 2, H / 2 + 3); }
+    });
+    headTex.set(key, t); return t;
+  }
+  const noteSpriteTex = canvasTex(runBag, 64, 64, (g) => {
+    g.fillStyle = "#FFFFFF"; g.save(); g.translate(24, 47); g.rotate(-.35); g.beginPath(); g.ellipse(0, 0, 11, 8, 0, 0, 7); g.fill(); g.restore();
+    g.fillRect(31.5, 9, 4.5, 38); g.beginPath(); g.moveTo(36, 9); g.bezierCurveTo(44, 16, 52, 20, 47, 34); g.bezierCurveTo(47, 26, 42, 22, 36, 21); g.closePath(); g.fill();
+  });
+  const ribbonTex = canvasTex(runBag, 256, 64, (g, W, H) => {
+    const R = rngFrom(77);
+    for (let i = -2; i < 30; i++){ const x = i / 28 * W, r = 9 + R() * 7, y = H / 2 + (R() - .5) * 6;
+      [x, x - W, x + W].forEach((xx) => { const gr = g.createRadialGradient(xx, y, 0, xx, y, r + 8); gr.addColorStop(0, "rgba(255,255,255,1)"); gr.addColorStop(.55, "rgba(255,255,255,.95)"); gr.addColorStop(1, "rgba(255,255,255,0)"); g.fillStyle = gr; g.beginPath(); g.arc(xx, y, r + 8, 0, 7); g.fill(); }); }
+  }, true);
+  const clefTex = canvasTex(runBag, 256, 512, (g) => {
+    const k = 6.5, p = new Path2D(CLEF);
+    g.translate(8 * k, 16 * k); g.scale(k, k); g.lineCap = "round"; g.lineJoin = "round";
+    g.strokeStyle = "rgba(255,255,255,.35)"; g.lineWidth = 7.5; g.stroke(p);
+    g.strokeStyle = "#FFFFFF"; g.lineWidth = 4.6; g.stroke(p);
+    g.fillStyle = "#FFFFFF"; g.beginPath(); g.arc(9.5, 50, 4.2, 0, 7); g.fill();
+  });
+  const glowTex = canvasTex(runBag, 128, 128, (g, S) => { const r = g.createRadialGradient(S / 2, S / 2, 0, S / 2, S / 2, S / 2); r.addColorStop(0, "rgba(255,255,255,1)"); r.addColorStop(.25, "rgba(255,255,255,.6)"); r.addColorStop(1, "rgba(255,255,255,0)"); g.fillStyle = r; g.fillRect(0, 0, S, S); });
+  const torusG = runBag.add(new THREE.TorusGeometry(HR, .16, 12, 48)), haloG = runBag.add(new THREE.TorusGeometry(HR * 1.28, .07, 8, 48));
+
+  /* ---- the toy plane (Stacey's: red body, cream wings, denim-blue trim) and the song bird ---- */
+  function buildPlane(){
+    const B = runBag, g = new THREE.Group();
+    const std = (color, o) => B.add(new THREE.MeshStandardMaterial(Object.assign({ color, roughness:.5, metalness:.05, flatShading:true }, o || {})));
+    const bodyM = std("#E5383B", { emissive:"#E5383B", emissiveIntensity:.1 }), wingM = std("#FFF1D6"), trimM = std("#2F5FA7");
+    const whiteM = std("#FFFFFF", { emissive:"#FFFFFF", emissiveIntensity:.12 }), darkM = std("#1A1A2E", { roughness:.3 }), cheekM = std("#FF8FB1");
+    const lightM = B.add(new THREE.MeshBasicMaterial({ color:"#FFD23F" }));
+    const glassM = B.add(new THREE.MeshStandardMaterial({ color:"#9FD3FF", transparent:true, opacity:.6, roughness:.1, emissive:"#9FD3FF", emissiveIntensity:.3 }));
+    const mesh = (geo, mat, x, y, z, parent) => { const m = new THREE.Mesh(B.add(geo), mat); m.position.set(x, y, z); (parent || g).add(m); return m; };
+    mesh(new THREE.SphereGeometry(1, 18, 12), bodyM, 0, 0, 0).scale.set(.95, .88, 1.75);
+    mesh(new THREE.ConeGeometry(.3, .55, 12), trimM, 0, 0, 2.02).rotation.x = Math.PI / 2;
+    const prop = new THREE.Group(); prop.position.set(0, 0, 1.98); g.add(prop);
+    mesh(new THREE.BoxGeometry(.26, 2.6, .07), whiteM, 0, 0, 0, prop);
+    const blur = mesh(new THREE.CircleGeometry(1.3, 24), B.add(new THREE.MeshBasicMaterial({ color:"#FFFFFF", transparent:true, opacity:.14, depthWrite:false, side:THREE.DoubleSide })), 0, 0, 2.0); blur.renderOrder = 2;
+    for (const s of [-1, 1]){
+      mesh(new THREE.BoxGeometry(2.8, .18, 1.3), wingM, s * 1.45, -.22, .15).rotation.z = s * .08;
+      mesh(new THREE.BoxGeometry(.5, .2, 1.32), trimM, s * 2.55, -.12, .15).rotation.z = s * .08;
+      mesh(new THREE.SphereGeometry(.24, 10, 8), lightM, s * 2.85, -.1, .15);
+      mesh(new THREE.SphereGeometry(.2, 12, 10), whiteM, s * .34, .42, 1.42);
+      mesh(new THREE.SphereGeometry(.1, 10, 8), darkM, s * .34, .44, 1.59);
+      mesh(new THREE.SphereGeometry(.12, 8, 6), cheekM, s * .62, .08, 1.3).scale.set(1, .6, .5);
+    }
+    const smile = mesh(new THREE.TorusGeometry(.2, .045, 6, 14, Math.PI), darkM, 0, .22, 1.66); smile.rotation.set(-.35, 0, Math.PI);
+    const fin = mesh(new THREE.BoxGeometry(.16, 1.05, .85), trimM, 0, .72, -1.45); fin.rotation.x = -.25;
+    mesh(new THREE.BoxGeometry(2.1, .13, .65), wingM, 0, .18, -1.5);
+    mesh(new THREE.SphereGeometry(.62, 16, 10, 0, Math.PI * 2, 0, Math.PI / 2), glassM, 0, .62, .05);
+    const inner = new THREE.Group(); inner.add(g); inner.rotation.order = "YXZ";
+    const root = new THREE.Group(); root.add(inner); root.scale.setScalar(.5); scene.add(root);
+    return { root, inner, prop, tips:[new THREE.Vector3(-2.85, -.1, -.1), new THREE.Vector3(2.85, -.1, -.1)] };
+  }
+  function buildBird(){
+    const B = runBag, g = new THREE.Group();
+    const std = (color, o) => B.add(new THREE.MeshStandardMaterial(Object.assign({ color, roughness:.55, metalness:0 }, o || {})));
+    const blue = std("#2F80ED", { emissive:"#2F80ED", emissiveIntensity:.12 }), cream = std("#FFE9B8"), orange = std("#FF9F1C"), dark = std("#141826"), white = std("#FFFFFF");
+    const mesh = (geo, mat, x, y, z, p) => { const m = new THREE.Mesh(B.add(geo), mat); m.position.set(x, y, z); (p || g).add(m); return m; };
+    mesh(new THREE.SphereGeometry(.42, 20, 14), blue, 0, 0, 0).scale.set(1.25, 1, 1);
+    mesh(new THREE.SphereGeometry(.34, 16, 12), cream, .1, -.12, 0).scale.set(1.1, .78, .95);
+    mesh(new THREE.SphereGeometry(.3, 18, 12), blue, .44, .26, 0);
+    const beak = mesh(new THREE.ConeGeometry(.09, .28, 10), orange, .78, .24, 0); beak.rotation.z = -Math.PI / 2;
+    for (const s of [-1, 1]){ mesh(new THREE.SphereGeometry(.085, 10, 8), white, .6, .34, s * .19); mesh(new THREE.SphereGeometry(.05, 8, 6), dark, .645, .35, s * .225); }
+    const tail = mesh(new THREE.ConeGeometry(.2, .55, 4), blue, -.62, .12, 0); tail.rotation.z = Math.PI / 2 + .35; tail.scale.set(1, 1, .35);
+    const wings = [-1, 1].map((s) => { const p = new THREE.Group(); p.position.set(-.02, .18, s * .3); g.add(p); const w = mesh(new THREE.SphereGeometry(.42, 14, 8), blue, -.1, 0, s * .28, p); w.scale.set(.9, .16, .62); return { p, s }; });
+    const root = new THREE.Group(); root.add(g); root.scale.setScalar(.95); scene.add(root);
+    return { root, body:g, wings };
+  }
+  const plane = buildPlane(), bird = buildBird();
+  // the bird's notes floating up (a small pool, reused)
+  const notePool = [];
+  for (let i = 0; i < 12; i++){ const m = runBag.add(new THREE.SpriteMaterial({ map:noteSpriteTex, color:"#ffffff", transparent:true, opacity:0, depthWrite:false })); const sp = new THREE.Sprite(m); sp.scale.set(.9, .9, 1); sp.visible = false; sp.renderOrder = 9; scene.add(sp); notePool.push({ sp, life:0, vx:0, vy:0 }); }
+  let notePoolHead = 0;
+  function popNote(x, y, hex){ const n = notePool[notePoolHead]; notePoolHead = (notePoolHead + 1) % notePool.length; n.sp.visible = true; n.sp.position.set(x, y, .4); n.sp.material.color.set(hex); n.life = 1; n.vx = .9 + Math.random() * .5; n.vy = 1.2 + Math.random() * .6; }
+
+  /* ================= worlds: sky, scenery that recycles as the plane flies, cloud staff lines ================= */
+  const spanFor = (z) => Math.round(Math.max(140, 2.4 * (45 + Math.abs(z))));
+  function Recycler(){ const items = []; return { add(it){ it.k = null; items.push(it); }, update(cx){ for (const it of items){ const k = Math.ceil((cx - it.span * .5 - it.base) / it.span); if (k !== it.k){ it.k = k; it.place(it.base + k * it.span); } } }, items }; }
+  const M4 = new THREE.Matrix4(), QQ = new THREE.Quaternion(), VV = new THREE.Vector3(), SS = new THREE.Vector3(), EE = new THREE.Euler(), CC = new THREE.Color();
+  function lam(bag, color, o){ return bag.add(new THREE.MeshLambertMaterial(Object.assign({ color }, o || {}))); }
+  function stdm(bag, color, o){ return bag.add(new THREE.MeshStandardMaterial(Object.assign({ color, roughness:.6, metalness:.05 }, o || {}))); }
+  function skyTex(bag, stops){ return canvasTex(bag, 4, 512, (g, W, H) => { const gr = g.createLinearGradient(0, 0, 0, H); stops.forEach(([o, c]) => gr.addColorStop(o, c)); g.fillStyle = gr; g.fillRect(0, 0, W, H); }); }
+
+  /** Builds one world's look. Returns { group, bag, rec, anim, follow, look }. */
+  function buildWorld(wi){
+    const bag = Bag(), group = new THREE.Group(), rec = Recycler(), anim = [], follow = [], R = rngFrom(hashStr("world-" + wi));
+    scene.add(group);
+    const W = { bag, group, rec, anim, follow, R };
+    /** Adds instanced parts grouped in items that recycle along x (each item = a cluster sharing one base x). */
+    W.inst = (geo, mat, items, colors) => {
+      const n = Math.max(1, items.reduce((a, it) => a + it.parts.length, 0)), mesh = new THREE.InstancedMesh(geo, mat, n); mesh.frustumCulled = false; group.add(mesh);
+      let i0 = 0;
+      items.forEach((it) => { it.i0 = i0; i0 += it.parts.length;
+        it.parts.forEach((p, j) => { if (p.color) mesh.setColorAt(it.i0 + j, CC.set(p.color)); });
+        it.place = (x) => { it.x = x; it.parts.forEach((p, j) => { const y = p.yf ? p.yf(x + p.x) : p.y, sy = p.syf ? p.syf(x + p.x) : p.sy; EE.set(p.rx || 0, p.ry || 0, p.rz || 0); QQ.setFromEuler(EE); M4.compose(VV.set(x + p.x, y, p.z), QQ, SS.set(p.sx, sy, p.sz)); mesh.setMatrixAt(it.i0 + j, M4); }); mesh.instanceMatrix.needsUpdate = true; };
+        if (it.span == null) it.span = spanFor(it.z || 0); rec.add(it); });
+      if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+      return mesh;
+    };
+    /** A single object that recycles along x. */
+    W.put = (obj, base, z) => { group.add(obj); const it = { base, span:spanFor(z), place(x){ obj.position.x = x; it.x = x; } }; rec.add(it); return it; };
+    /** Spreads n items over a layer's span. */
+    W.spread = (n, z, fn) => { const sp = spanFor(z), out = []; for (let i = 0; i < n; i++){ const it = fn(i, (i + .2 + R() * .6) / n * sp); if (it){ it.span = sp; out.push(it); } } return out; };
+    /** A puffy cloud cluster (parts for W.inst). */
+    W.cloudParts = (cx, cy, cz, size, n, flat) => { const parts = []; for (let k = 0; k < n; k++){ const s = size * (.55 + R() * .5); parts.push({ x:cx + (k - (n - 1) / 2) * size * .8 + (R() - .5) * size * .4, y:cy + (R() - .3) * size * .35, z:cz + (R() - .5) * size * .6, sx:s * 1.25, sy:s * (flat || .75), sz:s }); } return parts; };
+    const look = [buildRoom, buildValley, buildCity][wi](W);
+    // the five staff lines, made of cloud
+    const lineM = bag.add(new THREE.MeshBasicMaterial({ map:ribbonTex, color:look.lineColor || "#FFFFFF", transparent:true, opacity:.5, depthWrite:false, fog:false }));
+    ribbonTex.repeat.set(320 / 9, 1);
+    const lineG = bag.add(new THREE.PlaneGeometry(320, .62));
+    const lines = [2, 4, 6, 8, 10].map((s) => { const m = new THREE.Mesh(lineG, lineM); m.position.set(0, Y(s), -.45); m.renderOrder = 1; group.add(m); return m; });
+    follow.push((cx) => { const x = Math.round(cx / 9) * 9; lines.forEach((m) => { m.position.x = x; }); });
+    return { group, bag, rec, anim, follow, look, lineM, ledgerG:bag.add(new THREE.PlaneGeometry(3, .62)), wi };
+  }
+
+  /* ---- Music Room Sky: Stacey's music room opens onto a warm sky of cloud seas, floating instruments and sheet music ---- */
+  function buildRoom(W){
+    const { bag, group, R } = W;
+    const look = { sky:[[0, "#7FC2F2"], [.55, "#CDE7FA"], [.8, "#FFE7CC"], [1, "#FFD9B5"]], fog:"#FBE4CF", hemi:["#FFF8EE", "#C9A98A", .95], sun:["#FFF0D8", .85], lineColor:"#FFFFFF", night:false, bg:"#FFE7CC", fogN:12, fogF:120 };
+    // cloud sea below, and soft clouds far behind
+    const puffG = bag.add(new THREE.IcosahedronGeometry(1, 2)), puffM = lam(bag, "#FFFFFF", { emissive:"#9A93A6" });
+    const items = [];
+    items.push(...W.spread(12, -18, (i, b) => ({ base:b, z:-18, parts:W.cloudParts(0, -9.5 + R() * 1.2, -16 - R() * 6, 2.4 + R(), 5, .55) })));
+    items.push(...W.spread(12, -50, (i, b) => ({ base:b, z:-50, parts:W.cloudParts(0, -12 + R() * 2, -44 - R() * 14, 4 + R() * 2, 5, .5) })));
+    items.push(...W.spread(6, -70, (i, b) => ({ base:b, z:-70, parts:W.cloudParts(0, 14 + R() * 12, -60 - R() * 20, 4 + R() * 2, 4, .55) })));
+    items.push(...W.spread(5, -6, (i, b) => ({ base:b, z:-6, parts:W.cloudParts(0, 17 + R() * 3, -5 - R() * 3, 1.6 + R() * .6, 4, .7) })));
+    W.inst(puffG, puffM, items);
+    // sheet music drifting in the clouds
+    const paper = canvasTex(bag, 128, 160, (g, w, h) => { g.fillStyle = "#FFFDF4"; g.fillRect(0, 0, w, h); g.strokeStyle = "rgba(40,50,70,.55)"; g.lineWidth = 1.5; for (let st = 0; st < 3; st++){ for (let l = 0; l < 5; l++){ const y = 22 + st * 46 + l * 5; g.beginPath(); g.moveTo(10, y); g.lineTo(w - 10, y); g.stroke(); } const Rn = rngFrom(st + 5); g.fillStyle = "#23304A"; for (let q = 0; q < 6; q++){ const x = 22 + q * 16, y = 22 + st * 46 + Math.floor(Rn() * 9) * 2.5; g.beginPath(); g.ellipse(x, y, 4, 3, -.3, 0, 7); g.fill(); g.fillRect(x + 3, y - 14, 1.5, 14); } } });
+    const paperM = lam(bag, "#FFFFFF", { map:paper, side:THREE.DoubleSide }), paperG = bag.add(new THREE.PlaneGeometry(1.5, 1.9));
+    const sheets = [];
+    W.spread(14, -12, (i, b) => { const m = new THREE.Mesh(paperG, paperM); const hi = R() < .5; m.position.set(0, hi ? 15.5 + R() * 3 : -3.6 - R() * 2.5, -4 - R() * 14); m.rotation.set((R() - .5) * .6, (R() - .5) * 1.2, (R() - .5) * .8); const s = .9 + R() * .7; m.scale.set(s, s, s); sheets.push({ m, ph:R() * 6, r0:m.rotation.clone(), y0:m.position.y }); return W.put(m, b, -12); });
+    W.anim.push((t) => { if (REDUCE) return; sheets.forEach((s) => { s.m.rotation.z = s.r0.z + Math.sin(t * .8 + s.ph) * .18; s.m.rotation.x = s.r0.x + Math.sin(t * .6 + s.ph) * .12; s.m.position.y = s.y0 + Math.sin(t * .5 + s.ph) * .3; }); });
+    // floating instruments far behind
+    const gold = stdm(bag, "#F2C14E", { metalness:.6, roughness:.3 }), red = stdm(bag, "#E5383B"), white = stdm(bag, "#FFF8EC"), wood = stdm(bag, "#C98A4B"), dark = stdm(bag, "#3A2A22"), black = stdm(bag, "#22222A");
+    const mk = (geo, mat, x, y, z, p) => { const m = new THREE.Mesh(bag.add(geo), mat); m.position.set(x, y, z); p.add(m); return m; };
+    const makers = [
+      (g) => { mk(new THREE.CylinderGeometry(.9, .9, .9, 28), red, 0, 0, 0, g); [-.46, .46].forEach((y) => { mk(new THREE.CylinderGeometry(.92, .92, .06, 28), white, 0, y, 0, g); mk(new THREE.TorusGeometry(.92, .06, 8, 32), gold, 0, y, 0, g).rotation.x = Math.PI / 2; }); [-1, 1].forEach((s) => { const st = mk(new THREE.CylinderGeometry(.04, .05, 1.4, 8), wood, s * .4, .9, 0, g); st.rotation.z = s * .5; }); },
+      (g) => { mk(new THREE.SphereGeometry(.9, 20, 14), wood, 0, -.55, 0, g).scale.set(1, 1, .32); mk(new THREE.SphereGeometry(.68, 20, 14), wood, 0, .5, 0, g).scale.set(1, 1, .32); mk(new THREE.CircleGeometry(.26, 20), dark, 0, 0, .3, g); mk(new THREE.BoxGeometry(.22, 2.2, .12), dark, 0, 1.75, 0, g); mk(new THREE.BoxGeometry(.36, .5, .14), dark, 0, 3, 0, g); },
+      (g) => { const tube = mk(new THREE.CylinderGeometry(.1, .1, 2.2, 10), gold, 0, 0, 0, g); tube.rotation.z = Math.PI / 2; const bell = mk(new THREE.CylinderGeometry(.62, .1, .9, 20, 1, true), gold, 1.45, 0, 0, g); bell.rotation.z = -Math.PI / 2; bell.material.side = THREE.DoubleSide; [-.3, 0, .3].forEach((x) => mk(new THREE.CylinderGeometry(.09, .09, .5, 8), gold, x, .3, 0, g)); mk(new THREE.TorusGeometry(.32, .08, 8, 20), gold, -.2, -.35, 0, g); },
+      (g) => { const cols = ["#E5383B", "#F47B16", "#F5C200", "#2EAE4F", "#11A0A6", "#2B6CE0", "#8B4AD3"]; mk(new THREE.BoxGeometry(3.2, .14, .14), wood, 0, -.3, .5, g); mk(new THREE.BoxGeometry(3.2, .14, .14), wood, 0, -.3, -.5, g); cols.forEach((c, i) => { const len = 1.5 - i * .1; mk(new THREE.BoxGeometry(.36, .12, len), stdm(bag, c), -1.3 + i * .44, -.14, 0, g); }); g.rotation.x = .5; },
+      (g) => { [-1, 1].forEach((s) => { const m = mk(new THREE.SphereGeometry(.45, 16, 12), stdm(bag, s < 0 ? "#2EAE4F" : "#F47B16"), s * .55, .45, 0, g); m.scale.set(1, 1.15, 1); const h = mk(new THREE.CylinderGeometry(.07, .09, .9, 8), wood, s * .55, -.35, 0, g); h.rotation.z = s * .1; }); g.rotation.z = .3; },
+      (g) => { const k = canvasTex(bag, 256, 64, (c, w, h) => { c.fillStyle = "#FFFFFF"; c.fillRect(0, 0, w, h); c.strokeStyle = "#B0B4BC"; for (let i = 0; i <= 14; i++){ c.beginPath(); c.moveTo(i * w / 14, 0); c.lineTo(i * w / 14, h); c.stroke(); } c.fillStyle = "#1B1B22"; [0, 1, 3, 4, 5, 7, 8, 10, 11, 12].forEach((i) => c.fillRect((i + 1) * w / 14 - 5, 0, 10, h * .6)); }); mk(new THREE.BoxGeometry(3.4, .35, 1.1), black, 0, 0, 0, g); const top = mk(new THREE.PlaneGeometry(3.1, .8), lam(bag, "#FFFFFF", { map:k }), 0, .18, .08, g); top.rotation.x = -Math.PI / 2; g.rotation.x = .45; },
+    ];
+    const inst = [];
+    W.spread(10, -55, (i, b) => { const g = new THREE.Group(); makers[i % makers.length](g); const s = 1.6 + R() * .9; g.scale.setScalar(s); g.position.set(0, (i % 2 ? 12 : -4) + R() * 8, -45 - R() * 20); g.rotation.y = (R() - .5) * 1.2; inst.push({ g, ph:R() * 6, y0:g.position.y, ry:g.rotation.y, rz:g.rotation.z }); return W.put(g, b, -55); });
+    W.anim.push((t) => { if (REDUCE) return; inst.forEach((o) => { o.g.position.y = o.y0 + Math.sin(t * .45 + o.ph) * .5; o.g.rotation.y = o.ry + Math.sin(t * .3 + o.ph) * .35; o.g.rotation.z = o.rz + Math.sin(t * .4 + o.ph) * .08; }); });
+    // Stacey's music room, which the plane flies out of at the start of each level
+    const room = new THREE.Group(); group.add(room);
+    const planks = canvasTex(bag, 256, 256, (g, S) => { const Rp = rngFrom(3); for (let k = 0; k < 6; k++){ g.fillStyle = mixHex("#C98F58", Rp() < .5 ? "#FFFFFF" : "#000000", .05 + Rp() * .08); g.fillRect(0, k * S / 6, S, S / 6); g.fillStyle = "rgba(80,45,15,.35)"; g.fillRect(0, k * S / 6, S, 2); } }, true); planks.repeat.set(6, 3);
+    const floor = new THREE.Mesh(bag.add(new THREE.BoxGeometry(30, .7, 16)), lam(bag, "#FFFFFF", { map:planks })); floor.position.set(-15, -3.35, -4); room.add(floor);
+    const wallT = canvasTex(bag, 1024, 512, (g, w, h) => {
+      g.fillStyle = "#F7E3C8"; g.fillRect(0, 0, w, h); g.fillStyle = "rgba(200,150,110,.18)"; for (let x = 0; x < w; x += 64){ g.fillRect(x, 0, 28, h); }
+      g.fillStyle = "#C98A52"; g.fillRect(0, h * .86, w, h * .14);
+      // a window full of sky
+      g.fillStyle = "#9ED3F7"; rr(g, 120, 90, 260, 200, 12); g.fill(); g.fillStyle = "#FFFFFF"; [[180, 170, 30], [210, 160, 26], [240, 172, 22]].forEach(([x, y, r]) => { g.beginPath(); g.arc(x, y, r, 0, 7); g.fill(); }); g.strokeStyle = "#FFFFFF"; g.lineWidth = 12; rr(g, 120, 90, 260, 200, 12); g.stroke(); g.beginPath(); g.moveTo(250, 90); g.lineTo(250, 290); g.moveTo(120, 190); g.lineTo(380, 190); g.stroke();
+      // a poster of notes
+      g.fillStyle = "#FFFFFF"; g.fillRect(500, 100, 170, 220); g.strokeStyle = "#2B6CE0"; g.lineWidth = 8; g.strokeRect(500, 100, 170, 220); g.strokeStyle = "#8E9AAD"; g.lineWidth = 2; for (let l = 0; l < 5; l++){ g.beginPath(); g.moveTo(515, 170 + l * 14); g.lineTo(655, 170 + l * 14); g.stroke(); } ["#E5383B", "#F47B16", "#D9A400", "#2EAE4F", "#2B6CE0"].forEach((c, i) => { g.fillStyle = c; g.beginPath(); g.ellipse(535 + i * 27, 226 - i * 7, 9, 7, -.3, 0, 7); g.fill(); });
+      g.fillStyle = "#1B2A41"; g.font = "800 28px " + FONT; g.textAlign = "center"; g.fillText("Stacey's music", 585, 140);
+      // a guitar hanging up
+      g.fillStyle = "#C98A4B"; g.beginPath(); g.ellipse(830, 280, 60, 66, 0, 0, 7); g.fill(); g.beginPath(); g.ellipse(830, 190, 44, 48, 0, 0, 7); g.fill(); g.fillStyle = "#3A2A22"; g.fillRect(822, 60, 16, 120); g.beginPath(); g.arc(830, 240, 18, 0, 7); g.fill();
+    });
+    const wall = new THREE.Mesh(bag.add(new THREE.PlaneGeometry(30, 15)), lam(bag, "#FFFFFF", { map:wallT })); wall.position.set(-17, 4.5, -16); room.add(wall);
+    const piano = new THREE.Group(); mk(new THREE.BoxGeometry(4.2, 3.4, 1.4), dark, 0, 1.7, 0, piano); mk(new THREE.BoxGeometry(4.2, .3, .9), white, 0, 1.6, .95, piano); mk(new THREE.BoxGeometry(4.4, .2, 1.5), black, 0, 3.45, 0, piano); mk(new THREE.BoxGeometry(2.6, .3, 1), wood, 0, .55, 2, piano); piano.position.set(-17, -3, -9.2); room.add(piano);
+    const plant = new THREE.Group(); mk(new THREE.CylinderGeometry(.6, .45, 1, 14), stdm(bag, "#E9785A"), 0, .5, 0, plant); [[0, 1.6, 0, .8], [.4, 1.3, .2, .6], [-.4, 1.4, -.1, .6]].forEach(([x, y, z, r]) => { const m = mk(new THREE.IcosahedronGeometry(r, 1), stdm(bag, "#3FA247", { flatShading:true }), x, y, z, plant); }); plant.position.set(-6, -3, -9); room.add(plant);
+    const drum = new THREE.Group(); makers[0](drum); drum.scale.setScalar(1.2); drum.position.set(-10, -1.9, -7); room.add(drum);
+    W.room = room;
+    return look;
+  }
+
+  /* ---- Rainbow Valley: rolling hills made of giant piano keys, a rainbow, round trees ---- */
+  function buildValley(W){
+    const { bag, group, R } = W;
+    const look = { sky:[[0, "#5DB4F5"], [.6, "#BFE4FF"], [1, "#EAF8FF"]], fog:"#DDF2FF", hemi:["#F2FAFF", "#B9CFA8", 1], sun:["#FFF6DE", .85], lineColor:"#FFFFFF", night:false, bg:"#BFE4FF", fogN:25, fogF:200 };
+    const hill = (x) => -7.2 + 1.1 * Math.sin(x * .045) + .7 * Math.sin(x * .11 + 1.3);
+    const hillFar = (x) => -4 + 3 * Math.sin(x * .028 + 2) + 1.5 * Math.sin(x * .07);
+    const keyW = 1.9, oct = keyW * 7, keyG = bag.add(new THREE.BoxGeometry(1, 1, 1));
+    const ivory = lam(bag, "#FFFDF6"), ebony = lam(bag, "#2A2932");
+    const rows = [{ z:-30, d:10, s:1.3, f:hill, base:-20 }, { z:-75, d:20, s:2.6, f:hillFar, base:-22 }];
+    rows.forEach((row) => {
+      const ow = oct * row.s, sp = spanFor(row.z), n = Math.ceil(sp / ow), span = n * ow;
+      const whites = [], blacks = [];
+      for (let i = 0; i < n; i++){
+        const wp = [], bp = [];
+        for (let k = 0; k < 7; k++){ const xo = (k + .5) * keyW * row.s; wp.push({ x:xo, z:row.z, sx:keyW * row.s * .94, sz:row.d, yf:(xw) => (row.f(xw) + row.base) / 2, syf:(xw) => row.f(xw) - row.base }); }
+        [0, 1, 3, 4, 5].forEach((k) => { const xo = (k + 1) * keyW * row.s; bp.push({ x:xo, z:row.z - row.d * .22, sx:keyW * row.s * .55, sz:row.d * .56, yf:(xw) => (row.f(xw) + .55 * row.s + row.base) / 2, syf:(xw) => row.f(xw) + .55 * row.s - row.base }); });
+        whites.push({ base:i * ow, span, parts:wp }); blacks.push({ base:i * ow, span, parts:bp });
+      }
+      W.inst(keyG, ivory, whites); W.inst(keyG, ebony, blacks);
+    });
+    // green ground between and behind the keys
+    const grass = canvasTex(bag, 256, 256, (g, S) => { g.fillStyle = "#7CC35E"; g.fillRect(0, 0, S, S); const Rg = rngFrom(9); for (let q = 0; q < 600; q++){ g.fillStyle = Rg() < .5 ? "rgba(40,110,40,.25)" : "rgba(220,255,190,.25)"; g.fillRect(Rg() * S, Rg() * S, 2, 5); } }, true); grass.repeat.set(60, 30);
+    const ground = new THREE.Mesh(bag.add(new THREE.PlaneGeometry(700, 300)), lam(bag, "#FFFFFF", { map:grass })); ground.rotation.x = -Math.PI / 2; ground.position.set(0, -11, -150); group.add(ground);
+    W.follow.push((cx) => { ground.position.x = Math.round(cx / 11.7) * 11.7; });
+    // round trees between the key rows
+    const trunkG = bag.add(new THREE.CylinderGeometry(.25, .35, 1, 8)), leafG = bag.add(new THREE.IcosahedronGeometry(1, 1));
+    const trunks = [], crowns = [];
+    W.spread(16, -50, (i, b) => { const z = -48 - R() * 14, h = 2.5 + R() * 3, s = 1.6 + R() * 1.1, gy = -11; trunks.push({ base:b, parts:[{ x:0, y:gy + h / 2, z, sx:1, sy:h, sz:1 }] }); crowns.push({ base:b, parts:[{ x:0, y:gy + h + s * .6, z, sx:s * 1.4, sy:s * 1.3, sz:s * 1.4, color:["#3F9A3A", "#57B04A", "#2E8A3A"][i % 3] }, { x:s * .8, y:gy + h + s * .1, z:z + .4, sx:s, sy:s * .9, sz:s, color:"#57B04A" }] }); return null; });
+    const sp24 = spanFor(-50); trunks.forEach((t) => { t.span = sp24; }); crowns.forEach((t) => { t.span = sp24; });
+    W.inst(trunkG, lam(bag, "#7A5233"), trunks); W.inst(leafG, stdm(bag, "#FFFFFF", { flatShading:true, roughness:.85 }), crowns);
+    // flowers on the ground in front of the keys
+    const flowerG = bag.add(new THREE.SphereGeometry(.22, 8, 6)), fl = [];
+    W.spread(30, -40, (i, b) => { fl.push({ base:b, parts:[0, 1, 2].map((k) => ({ x:(R() - .5) * 3, y:-10.75, z:-38 - R() * 4, sx:1, sy:.7, sz:1, color:["#FF6F91", "#FFD23F", "#FFFFFF", "#B98CFF", "#FF8A3D"][Math.floor(R() * 5)] })) }); return null; });
+    const sp14 = spanFor(-40); fl.forEach((t) => { t.span = sp14; }); W.inst(flowerG, lam(bag, "#FFFFFF"), fl);
+    // puffy clouds high up and far away
+    const puffG = bag.add(new THREE.IcosahedronGeometry(1, 2)), cl = [];
+    cl.push(...W.spread(6, -30, (i, b) => ({ base:b, z:-30, parts:W.cloudParts(0, 18 + R() * 5, -26 - R() * 10, 2.4 + R(), 5, .65) })));
+    cl.push(...W.spread(5, -90, (i, b) => ({ base:b, z:-90, parts:W.cloudParts(0, 24 + R() * 14, -80 - R() * 20, 5 + R() * 2, 5, .6) })));
+    W.inst(puffG, lam(bag, "#FFFFFF", { emissive:"#8A96A0" }), cl);
+    // the rainbow, far away, drifting slowly
+    const rainbow = new THREE.Group(); ["#E5383B", "#FF8A1E", "#FFD23F", "#2EAE4F", "#2B9BE0", "#3B5CD6", "#8B4AD3"].forEach((c, i) => { const m = new THREE.Mesh(bag.add(new THREE.TorusGeometry(80 - i * 2.2, 1.15, 8, 90, Math.PI)), bag.add(new THREE.MeshBasicMaterial({ color:c, transparent:true, opacity:.55, fog:false }))); rainbow.add(m); });
+    rainbow.position.set(0, -12, -230); group.add(rainbow);
+    W.follow.push((cx) => { const w = 420; rainbow.position.x = cx + ((((60 - cx * .12) % w) + w) % w) - w / 2; });
+    const sunS = new THREE.Sprite(bag.add(new THREE.SpriteMaterial({ map:glowTex, color:"#FFF4C2", transparent:true, depthWrite:false, fog:false }))); sunS.scale.set(40, 40, 1); sunS.position.set(0, 46, -260); group.add(sunS);
+    W.follow.push((cx) => { sunS.position.x = cx + 70; });
+    return look;
+  }
+
+  /* ---- City Lights: a night skyline whose windows glow in a slow light show, a moon, stars and searchlights ---- */
+  function buildCity(W){
+    const { bag, group, R } = W;
+    const look = { sky:[[0, "#0A0F2E"], [.55, "#232060"], [.85, "#4B2F78"], [1, "#7A4A86"]], fog:"#2A2360", hemi:["#B9C4FF", "#2A2050", .75], sun:["#C9D2FF", .55], lineColor:"#DCD6FF", night:true, bg:"#232060" };
+    const winT = canvasTex(bag, 256, 256, (g, S) => {
+      const Rw = rngFrom(31); g.fillStyle = "#171A38"; g.fillRect(0, 0, S, S);
+      for (let r = 0; r < 8; r++) for (let c = 0; c < 8; c++){ const lit = Rw(); g.fillStyle = lit < .5 ? "#FFD27A" : lit < .62 ? "#9FE6FF" : lit < .7 ? "#FFA3D7" : "#2A2F58"; g.fillRect(c * 32 + 7, r * 32 + 6, 18, 20); }
+      g.fillStyle = "#0F1128"; g.fillRect(0, 0, 4, 4);
+    }, true);
+    const mkMat = (unit) => { const m = bag.add(new THREE.MeshBasicMaterial({ map:winT, color:"#FFFFFF" }));
+      m.onBeforeCompile = (sh) => { sh.vertexShader = sh.vertexShader.replace("#include <uv_vertex>", "#include <uv_vertex>\n vec4 wuvP = modelMatrix * instanceMatrix * vec4(position, 1.0);\n vec3 wuvN = abs(normal);\n vUv = wuvN.y > 0.5 ? vec2(0.004, 0.996) : vec2((wuvN.x > 0.5 ? wuvP.z : wuvP.x) / " + unit.toFixed(1) + ", wuvP.y / " + unit.toFixed(1) + ");"); };
+      return m; };
+    const boxG = bag.add(new THREE.BoxGeometry(1, 1, 1));
+    const rows = [{ z:-15, n:30, top:[-5.5, -2.2], w:[2.5, 4.5], unit:4 }, { z:-38, n:30, top:[-1, 9], w:[3.5, 6.5], unit:6 }, { z:-85, n:26, top:[6, 22], w:[6, 11], unit:10 }];
+    const showMeshes = [];
+    rows.forEach((row, ri) => {
+      const items = W.spread(row.n, row.z, (i, b) => { const w = row.w[0] + R() * (row.w[1] - row.w[0]), top = row.top[0] + R() * (row.top[1] - row.top[0]), base = -16, d = 3 + R() * 4; return { base:b, z:row.z, parts:[{ x:0, y:(top + base) / 2, z:row.z - d / 2 - R() * 3, sx:w, sy:top - base, sz:d, color:"#FFFFFF" }], tint:["#FFFFFF", "#FFE2F4", "#DDF6FF", "#FFF1D6"][Math.floor(R() * 4)] }; });
+      const mesh = W.inst(boxG, mkMat(row.unit), items);
+      showMeshes.push({ mesh, items, dim:[1, .8, .55][ri] });
+    });
+    // the light show: a slow wave of brightness rolls across the windows (no flashing)
+    let acc = 0;
+    W.anim.push((t, dt) => { acc += dt; if (acc < 1 / 20) return; acc = 0;
+      showMeshes.forEach(({ mesh, items, dim }) => { items.forEach((it) => { const x = it.x || 0, k = REDUCE ? .85 : .62 + .38 * (.5 + .5 * Math.sin(x * .07 - t * .8)); CC.set(it.tint).multiplyScalar(k * dim); mesh.setColorAt(it.i0, CC); }); mesh.instanceColor.needsUpdate = true; }); });
+    // searchlights sweeping slowly
+    const beamG = bag.add(new THREE.ConeGeometry(2.6, 46, 24, 1, true)); beamG.translate(0, 23, 0);
+    const beamM = bag.add(new THREE.MeshBasicMaterial({ color:"#BFD4FF", transparent:true, opacity:.09, blending:THREE.AdditiveBlending, depthWrite:false, side:THREE.DoubleSide, fog:false }));
+    const beams = [];
+    W.spread(5, -60, (i, b) => { const m = new THREE.Mesh(beamG, beamM); m.position.set(0, -4, -60 - R() * 15); beams.push({ m, ph:R() * 6, sp:.18 + R() * .12 }); return W.put(m, b, -60); });
+    W.anim.push((t) => { beams.forEach((o) => { o.m.rotation.z = REDUCE ? .3 : Math.sin(t * o.sp + o.ph) * .55; }); });
+    // stars and the moon (they stay with the camera: very far away)
+    const starN = 420, sp = new Float32Array(starN * 3); const Rs = rngFrom(5); for (let i = 0; i < starN; i++){ sp[i * 3] = (Rs() - .5) * 700; sp[i * 3 + 1] = 5 + Rs() * 140; sp[i * 3 + 2] = -300; }
+    const sg = bag.add(new THREE.BufferGeometry()); sg.setAttribute("position", new THREE.BufferAttribute(sp, 3));
+    const stars = new THREE.Points(sg, bag.add(new THREE.PointsMaterial({ color:"#FFFFFF", size:1.6, sizeAttenuation:true, map:glowTex, transparent:true, depthWrite:false, fog:false }))); group.add(stars);
+    const moon = new THREE.Group(); const mGlow = new THREE.Sprite(bag.add(new THREE.SpriteMaterial({ map:glowTex, color:"#C9D6FF", transparent:true, opacity:.8, depthWrite:false, fog:false }))); mGlow.scale.set(46, 46, 1); moon.add(mGlow);
+    const disc = new THREE.Mesh(bag.add(new THREE.CircleGeometry(6.5, 40)), bag.add(new THREE.MeshBasicMaterial({ color:"#FFF6DA", fog:false }))); disc.position.z = 4; moon.add(disc); moon.position.set(0, 52, -280); group.add(moon);
+    W.follow.push((cx) => { stars.position.x = cx; moon.position.x = cx + 60; });
+    // a few soft night clouds high up
+    const puffG = bag.add(new THREE.IcosahedronGeometry(1, 2)), cl = W.spread(6, -50, (i, b) => ({ base:b, z:-50, parts:W.cloudParts(0, 22 + R() * 10, -45 - R() * 15, 3.5 + R() * 2, 5, .55) }));
+    W.inst(puffG, lam(bag, "#5B4E95"), cl);
+    return look;
+  }
+
+  let world = null;
+  function setWorld(wi){
+    if (world && world.wi === wi) return;
+    if (world){ scene.remove(world.group); world.bag.dispose(); world = null; }
+    world = buildWorld(wi);
+    const L = world.look;
+    if (G.skyTex) G.skyTex.dispose();
+    G.skyTex = canvasTex(Bag(), 4, 512, (g, W2, H2) => { const gr = g.createLinearGradient(0, 0, 0, H2); L.sky.forEach(([o, c]) => gr.addColorStop(o, c)); g.fillStyle = gr; g.fillRect(0, 0, W2, H2); });
+    scene.background = G.skyTex; scene.fog = new THREE.Fog(L.fog, 60, 260);
+    hemi.color.set(L.hemi[0]); hemi.groundColor.set(L.hemi[1]); hemi.intensity = L.hemi[2]; sun.color.set(L.sun[0]); sun.intensity = L.sun[1];
+    world.lineM.opacity = G.band === 2 ? .92 : G.band === 1 ? .62 : .42;
+    document.body.style.background = L.bg;
+    world.rec.items.forEach((it) => { it.k = null; });
+    fit(true);
+  }
+
+  /* ================= game state ================= */
+  const G = { band:bandOfGrade(CCS_CHILD_GRADE), world:0, level:0, mode:"title", paused:false, lv:null, simT:0, learned:new Map(), stars:[], answers:[], flown:[], auto:null, hearLabel:"Hear it again" };
+  if (G.band == null){ const s = store.get("band"); G.band = Number.isInteger(s) && s >= 0 && s <= 2 ? s : 0; G.bandFromSite = false; } else G.bandFromSite = true;
+  const savedStars = store.get("stars") || {};
+  const st = { x:0, y:Y(5), vy:0, speed:0, phase:"idle", phaseT:0, tune:null, ti:0, ci:0, wrong:0, hoops:[], extras:[], singQ:[], singT:0, singing:false, singEnd:0, loop:null, birdY:Y(6), birdX:0, strip:[], misses:0, posted:false, given:[], done:false, oopsT:0, pitch:0, yawT:0, z:0 };
+
+  /* ---- input: keys, the up/down buttons, and the pointer (mouse hover or a finger held down) ---- */
+  const keys = { u:false, d:false }, btn = { u:false, d:false }, ptr = { on:false, sx:0, sy:0, touch:false };
+  const KEYMAP = { ArrowUp:"u", w:"u", W:"u", ArrowDown:"d", s:"d", S:"d" };
+  addEventListener("keydown", (e) => {
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    if ((e.key === "Escape" || e.key === "p" || e.key === "P") && G.mode === "play"){ setPause(true); e.preventDefault(); return; }
+    if (e.key === "Escape" && G.paused){ setPause(false); e.preventDefault(); return; }
+    if ((e.key === "h" || e.key === "H") && G.mode === "play"){ hearAgain(); return; }
+    const k = KEYMAP[e.key];
+    if (k && G.mode === "intro") startPlay();
+    if (k && G.mode === "play"){ keys[k] = true; ptr.on = false; e.preventDefault(); }
+  });
+  addEventListener("keyup", (e) => { const k = KEYMAP[e.key]; if (k) keys[k] = false; });
+  addEventListener("blur", () => { keys.u = keys.d = btn.u = btn.d = false; ptr.on = false; });
+  canvas.addEventListener("pointerdown", (e) => { if (G.mode === "intro"){ startPlay(); return; } if (G.mode !== "play") return; ptr.on = true; ptr.touch = e.pointerType !== "mouse"; ptr.sx = e.clientX; ptr.sy = e.clientY; try { canvas.setPointerCapture(e.pointerId); } catch(_){} e.preventDefault(); });
+  canvas.addEventListener("pointermove", (e) => { if (G.mode !== "play") return; if (e.pointerType === "mouse" || ptr.on){ ptr.on = true; ptr.touch = e.pointerType !== "mouse"; ptr.sx = e.clientX; ptr.sy = e.clientY; } });
+  const ptrUp = (e) => { if (e.pointerType !== "mouse") ptr.on = false; };
+  ["pointerup", "pointercancel"].forEach((t) => canvas.addEventListener(t, ptrUp));
+  canvas.addEventListener("pointerleave", (e) => { if (e.pointerType === "mouse") ptr.on = false; });
+  [["u", "#upBtn"], ["d", "#downBtn"]].forEach(([k, sel]) => {
+    const b = $(sel);
+    const on = (e) => { e.preventDefault(); if (G.mode === "intro") startPlay(); btn[k] = true; ptr.on = false; b.classList.add("down"); try { b.setPointerCapture(e.pointerId); } catch(_){} };
+    const off = () => { btn[k] = false; b.classList.remove("down"); };
+    b.addEventListener("pointerdown", on); ["pointerup", "pointercancel", "lostpointercapture"].forEach((t) => b.addEventListener(t, off));
+    b.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " "){ btn[k] = true; setTimeout(off, 220); } });
+  });
+  const ray = new THREE.Raycaster(), zPlane = new THREE.Plane(new THREE.Vector3(0, 0, 1), 0), hitV = new THREE.Vector3(), ndc = new THREE.Vector2();
+  function pointerWorldY(){ const r = canvas.getBoundingClientRect(); ndc.set(((ptr.sx - r.left) / r.width) * 2 - 1, -((ptr.sy - r.top) / r.height) * 2 + 1); ray.setFromCamera(ndc, camera); return ray.ray.intersectPlane(zPlane, hitV) ? hitV.y : null; }
+
+  /* ---- HUD ---- */
+  const hudEl = $("#hud"), sayEl = $("#say"), stripEl = $("#strip"), dotsEl = $("#dots"), hearBtn = $("#hearBtn");
+  function say(html, cls){ sayEl.innerHTML = html; sayEl.className = cls || ""; void sayEl.offsetWidth; sayEl.classList.add("in"); $("#avImg").src = "/assets/characters/poses/web/stacey-" + (cls === "good" ? "cheer" : "wave") + ".webp"; }
+  /* Tasks that are done by ear. With sound on, the bird and the strip must not show the notes' heights before the kid flies them. */
+  const EAR_KINDS = new Set(["hl", "ud", "sd", "uds", "pat", "fin", "ear"]);
+  const byEarBlind = (t) => !!t && AUD.on && EAR_KINDS.has(t.kind);
+  function renderStrip(){
+    const t = st.tune; if (!t){ stripEl.innerHTML = ""; return; }
+    const blind = byEarBlind(t);
+    const items = t.notes.map((s, i) => ({ s, mode:blind && (st.strip[i] === "none" || st.strip[i] === "ghost") ? "slot" : st.strip[i], next:G.mode === "play" && i === st.ci && st.phase !== "done" && t.cols.length > 1 }));
+    const svg = staffSVG(items, { w:240, faint:G.band === 0, stems:G.band === 2 });
+    stripEl.innerHTML = svg.replace(/^<svg[^>]*>/, "").replace(/<\/svg>$/, "");
+  }
+  function renderDots(){ const lv = G.lv; if (!lv) return; dotsEl.innerHTML = lv.tunes.map((t, i) => '<i class="' + (i < st.ti ? "done" : i === st.ti ? "now" : "") + '"></i>').join(""); }
+  const STAR = (on) => '<svg viewBox="0 0 24 24" width="16" height="16"><path d="M12 2.6l2.8 5.9 6.4.8-4.7 4.4 1.2 6.4L12 17l-5.7 3.1 1.2-6.4L2.8 9.3l6.4-.8z" fill="' + (on ? "#FFC21F" : "#D9DEE6") + '" stroke="' + (on ? "#C98A00" : "#B5BDC9") + '" stroke-width="1.2" stroke-linejoin="round"/></svg>';
+  const nd = (s) => '<span class="nd" style="--c:' + noteHex(s) + '">' + letter(s) + "</span>";
+
+  /* ---- screens ---- */
+  function show(id){ ["title", "intro", "clear", "pause", "end"].forEach((s) => $("#" + s).classList.toggle("on", s === id)); }
+  const WORLD_ART = [
+    '<svg viewBox="0 0 120 60"><defs><linearGradient id="wa1" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#7FC2F2"/><stop offset="1" stop-color="#FFE3C6"/></linearGradient></defs><rect width="120" height="60" fill="url(#wa1)"/><g stroke="#fff" stroke-width="2" opacity=".8"><line x1="0" y1="18" x2="120" y2="18"/><line x1="0" y1="25" x2="120" y2="25"/><line x1="0" y1="32" x2="120" y2="32"/><line x1="0" y1="39" x2="120" y2="39"/><line x1="0" y1="46" x2="120" y2="46"/></g><rect x="6" y="30" width="26" height="30" fill="#F7E3C8"/><rect x="10" y="34" width="12" height="10" fill="#9ED3F7" stroke="#fff" stroke-width="1.5"/><rect x="0" y="54" width="34" height="6" fill="#C98F58"/><g transform="translate(84 16)"><rect x="-8" y="-5" width="16" height="10" rx="2" fill="#E5383B"/><ellipse cx="0" cy="-5" rx="8" ry="2" fill="#FFF8EC"/></g><rect x="58" y="8" width="10" height="13" fill="#FFFDF4" transform="rotate(-12 63 14)"/><ellipse cx="56" cy="38" rx="4" ry="3" fill="#2EAE4F" transform="rotate(-20 56 38)"/><ellipse cx="96" cy="31" rx="4" ry="3" fill="#E5383B" transform="rotate(-20 96 31)"/></svg>',
+    '<svg viewBox="0 0 120 60"><rect width="120" height="60" fill="#9FD5FF"/><g fill="none" stroke-width="3" opacity=".8"><path d="M10 60 A50 50 0 0 1 110 60" stroke="#E5383B"/><path d="M13 60 A47 47 0 0 1 107 60" stroke="#FFD23F"/><path d="M16 60 A44 44 0 0 1 104 60" stroke="#2EAE4F"/><path d="M19 60 A41 41 0 0 1 101 60" stroke="#3B5CD6"/></g><rect y="48" width="120" height="12" fill="#7CC35E"/>' + Array.from({ length:13 }, (_, i) => '<rect x="' + (i * 9.4) + '" y="' + (44 + Math.sin(i * .7) * 2.5) + '" width="8.6" height="16" fill="#FFFDF6" stroke="#C9CED6" stroke-width=".6"/>').join("") + [0, 1, 3, 4, 5, 7, 8, 10, 11].map((i) => '<rect x="' + (i * 9.4 + 6.6) + '" y="' + (42 + Math.sin(i * .7) * 2.5) + '" width="5" height="9" fill="#2A2932"/>').join("") + '</svg>',
+    '<svg viewBox="0 0 120 60"><defs><linearGradient id="wa3" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#0A0F2E"/><stop offset="1" stop-color="#5B3A7A"/></linearGradient></defs><rect width="120" height="60" fill="url(#wa3)"/><circle cx="98" cy="12" r="6" fill="#FFF6DA"/>' + [[4, 28, 14], [20, 20, 12], [34, 32, 10], [46, 14, 14], [62, 26, 12], [76, 18, 13], [91, 30, 12], [104, 22, 14]].map(([x, y, w]) => '<rect x="' + x + '" y="' + y + '" width="' + w + '" height="' + (60 - y) + '" fill="#1A1D3E"/>' + Array.from({ length:Math.floor((60 - y) / 6) }, (_, r) => [0, 1].map((c) => ((r + c + x) % 3) ? '<rect x="' + (x + 3 + c * 5) + '" y="' + (y + 3 + r * 6) + '" width="3" height="3" fill="' + (((r * 7 + x) % 5) ? "#FFD27A" : "#9FE6FF") + '"/>' : "").join("")).join("")).join("") + '</svg>',
+  ];
+  function buildTitle(){
+    $("#gradePicks").innerHTML = BANDS.map((b, i) => '<button class="pick" data-band="' + i + '" aria-pressed="' + (i === G.band) + '"><b>' + b.label + "</b><small>" + b.sub + "</small></button>").join("");
+    $("#worldPicks").innerHTML = WORLDS.map((w, i) => { const s = [0, 1, 2].reduce((a, l) => a + (savedStars[BANDS[G.band].id + "-" + i + "-" + l] || 0), 0);
+      return '<button class="wcard" data-world="' + i + '" aria-pressed="' + (i === G.world) + '">' + WORLD_ART[i] + "<b>" + w.name + '</b><span class="stars">' + STAR(s > 0) + s + " / 9</span></button>"; }).join("");
+    document.querySelectorAll("#gradePicks .pick").forEach((b) => b.addEventListener("click", () => { G.band = +b.dataset.band; store.set("band", G.band); if (world) world.lineM.opacity = G.band === 2 ? .92 : G.band === 1 ? .62 : .42; buildTitle(); }));
+    document.querySelectorAll("#worldPicks .wcard").forEach((b) => b.addEventListener("click", () => { if (G.world !== +b.dataset.world){ G.world = +b.dataset.world; setWorld(G.world); resetFlight(); } buildTitle(); }));
+    $("#hostSay").textContent = G.bandFromSite ? "Hi, I'm Stacey! I picked your grade. My song bird sings, and you fly the tune." : "Hi, I'm Stacey! My song bird sings, and you fly the tune.";
+  }
+  function clearHoops(){ st.hoops.forEach(disposeHoop); st.hoops = []; st.extras.forEach((o) => { scene.remove(o); }); st.extras = []; }
+  function resetFlight(){ clearHoops(); st.x = 0; st.y = Y(5); st.vy = 0; st.speed = 0; st.phase = "idle"; st.tune = null; st.loop = null; st.singing = false; st.singQ = []; st.z = 0; st.pitch = 0; st.yawT = 0; st.birdY = Y(7); sparks.clear(); puffs.clear(); notePool.forEach((n) => { n.life = 0; n.sp.visible = false; }); if (world && world.look && world.room) world.room.visible = true; }
+  function goTitle(){
+    G.mode = "title"; G.paused = false; hudEl.classList.add("off"); document.body.classList.remove("playing"); $("#pauseBtn").classList.add("hide");
+    buildTitle(); show("title"); setWorld(G.world); resetFlight(); st.x = -4; fit(true);
+    setTimeout(() => { const b = $("#playBtn"); if (b) b.focus({ preventScroll:true }); }, 50);
+  }
+  $("#playBtn").addEventListener("click", () => { G.learned = new Map(); G.stars = []; startLevel(0); });
+  $("#soundBtn").addEventListener("click", () => { unlockAudio(); setSound(!AUD.on); });
+
+  /* ---- levels ---- */
+  const INTRO = {
+    hl:["High or low?", [["hoopHi", "High note: fly high"], ["hoopLo", "Low note: fly low"]], "Listen to the bird's note. High notes sit high in the sky, low notes sit low. Each hoop plays its note when you fly through it."],
+    ud:["Up or down?", [["hoopUp", "Higher: the song goes up"], ["hoopDown", "Lower: it goes down"]], "The bird sings two notes. Fly through the first hoop, then fly up or down to the second note."],
+    sd:["Same or different?", [["hoopSame", "Same note: fly straight"], ["hoopUp", "New note: change height"]], "The bird sings two notes. If they sound the same, fly straight ahead."],
+    uds:["Up, down, or the same?", [["hoopUp", "Up"], ["hoopSame", "Same"], ["hoopDown", "Down"]], "Listen to the second note. Is it higher, lower, or the same as the first?"],
+    pat:["Fly the tune", [["strip", "The strip fills in as you fly"]], "The bird sings a short tune. Fly through the hoops in the same order. Each hoop plays its note, so you hear your tune."],
+    fin:["Finish the tune", [["strip", "Fly the first notes, then pick the last"]], "Fly the notes the bird sang, then choose the note that finishes the pattern."],
+    read:["Read the staff", [["strip", "The cloud lines are a staff"]], ""],
+    readmel:["Read the melody", [["strip", "The notes are written on the strip"]], "Read the written notes left to right, then fly through each one on the sky's staff."],
+    ear:["Hear it, find it", [["strip", "First a note you know, then a new one"]], "The bird sings a note you know, then a new note. Did it step or skip, up or down? Fly to its line or space."],
+  };
+  const ICONS = {
+    hoopHi:'<svg viewBox="0 0 30 30"><line x1="2" y1="27" x2="28" y2="27" stroke="#C9D1DC" stroke-width="2"/><ellipse cx="15" cy="9" rx="6" ry="7" fill="none" stroke="#E5383B" stroke-width="3"/></svg>',
+    hoopLo:'<svg viewBox="0 0 30 30"><line x1="2" y1="3" x2="28" y2="3" stroke="#C9D1DC" stroke-width="2"/><ellipse cx="15" cy="20" rx="6" ry="7" fill="none" stroke="#2B6CE0" stroke-width="3"/></svg>',
+    hoopUp:'<svg viewBox="0 0 30 30"><ellipse cx="8" cy="21" rx="4" ry="5" fill="none" stroke="#11A0A6" stroke-width="2.6"/><ellipse cx="22" cy="9" rx="4" ry="5" fill="none" stroke="#E5383B" stroke-width="2.6"/></svg>',
+    hoopDown:'<svg viewBox="0 0 30 30"><ellipse cx="8" cy="9" rx="4" ry="5" fill="none" stroke="#11A0A6" stroke-width="2.6"/><ellipse cx="22" cy="21" rx="4" ry="5" fill="none" stroke="#2B6CE0" stroke-width="2.6"/></svg>',
+    hoopSame:'<svg viewBox="0 0 30 30"><ellipse cx="8" cy="15" rx="4" ry="5" fill="none" stroke="#11A0A6" stroke-width="2.6"/><ellipse cx="22" cy="15" rx="4" ry="5" fill="none" stroke="#11A0A6" stroke-width="2.6"/></svg>',
+    strip:'<svg viewBox="0 0 30 30"><g stroke="#8E9AAD" stroke-width="1.2"><line x1="1" y1="7" x2="29" y2="7"/><line x1="1" y1="12" x2="29" y2="12"/><line x1="1" y1="17" x2="29" y2="17"/><line x1="1" y1="22" x2="29" y2="22"/></g><ellipse cx="9" cy="19.5" rx="3.4" ry="2.5" fill="#E5383B" transform="rotate(-20 9 19.5)"/><ellipse cx="20" cy="12" rx="3.4" ry="2.5" fill="#2B6CE0" transform="rotate(-20 20 12)"/></svg>',
+  };
+  function startLevel(l){
+    G.level = l; G.mode = "intro"; G.paused = false; setWorld(G.world); resetFlight();
+    G.lv = planLevel(G.band, G.world, l); st.wrong = 0; st.ti = 0; st.levelFlown = [];
+    hudEl.classList.remove("off"); document.body.classList.add("playing"); $("#pauseBtn").classList.remove("hide");
+    const lv = G.lv, w = WORLDS[G.world], K = lv.spec.kind, info = INTRO[K];
+    $("#introWhere").textContent = w.name + " · Level " + (l + 1) + " of 3";
+    let goal = info[0], tip = info[2];
+    if (K === "read"){ goal = lv.spec.pool === "lines" ? "Fly to the lines" : lv.spec.pool === "spaces" ? "Fly to the spaces" : "Lines and spaces"; tip = lv.spec.pool === "lines" ? "The five cloud lines are a treble staff. From the bottom, the lines are E G B D F: Every Good Bird Does Fly." : lv.spec.pool === "spaces" ? "The spaces between the cloud lines spell FACE, from the bottom up." : "Lines: E G B D F. Spaces: F A C E. Read the card, then fly to the right line or space."; }
+    if (K === "pat" && lv.tunes[0].notes.length === 4) goal = "Fly 4-note tunes";
+    $("#introGoal").textContent = goal;
+    $("#introChips").innerHTML = info[1].map(([ic, txt]) => '<span class="chip">' + ICONS[ic] + txt + "</span>").join("");
+    $("#introTip").textContent = tip + (AUD.on ? "" : " Sound is off, so watch the bird and the strip.");
+    G.hearLabel = K === "readmel" ? "Hear it" : "Hear it again"; refreshSoundBtn();
+    hearBtn.classList.toggle("hide", K === "read");
+    st.tune = null; renderStrip(); renderDots(); say(lv.tunes[0].listen);
+    show("intro"); setTimeout(() => $("#goBtn").focus({ preventScroll:true }), 60);
+    fit(true);
+  }
+  function startPlay(){ if (G.mode !== "intro") return; G.mode = "play"; show(null); canvas.focus({ preventScroll:true }); fit(true); st.speed = BANDS[G.band].v * .5; startTune(0); }
+  $("#goBtn").addEventListener("click", startPlay);
+  function setPause(p){ if (p && G.mode !== "play") return; G.paused = p; G.mode = p ? "paused" : "play"; show(p ? "pause" : null); keys.u = keys.d = btn.u = btn.d = false; ptr.on = false; if (p) setTimeout(() => $("#resumeBtn").focus({ preventScroll:true }), 60); else canvas.focus({ preventScroll:true }); }
+  $("#pauseBtn").addEventListener("click", () => { if (G.mode === "play") setPause(true); else if (G.mode === "intro"){ startPlay(); setPause(true); } });
+  $("#resumeBtn").addEventListener("click", () => setPause(false));
+  $("#restartBtn").addEventListener("click", () => { G.paused = false; startLevel(G.level); });
+  $("#menuBtn").addEventListener("click", goTitle);
+  document.addEventListener("visibilitychange", () => { if (document.hidden && G.mode === "play") setPause(true); });
+
+  /* ---- hoops ---- */
+  const isNeutral = (t, ci) => !!t.cols[ci].neutral;
+  function makeHoop(step, x, neutral, fixed){
+    const col = neutral ? "#F2C14E" : noteHex(step), night = world.look.night;
+    const mat = new THREE.MeshStandardMaterial({ color:col, emissive:col, emissiveIntensity:night ? .7 : .32, roughness:.35, metalness:.15, transparent:true, opacity:1 });
+    const g = new THREE.Group(); g.position.set(x, Y(step), 0);
+    const tor = new THREE.Mesh(torusG, mat); tor.rotation.y = -.72; g.add(tor);
+    const headM = new THREE.SpriteMaterial({ map:noteheadTex(step, neutral), transparent:true, depthWrite:false, opacity:.95 });
+    const head = new THREE.Sprite(headM); head.scale.set(1.05, .79, 1); head.position.set(0, 0, -.2); head.renderOrder = 3; g.add(head);
+    let ledger = null;
+    if (step <= 0 || step >= 12){ ledger = new THREE.Mesh(world.ledgerG, world.lineM); ledger.position.set(0, 0, -.45); g.add(ledger); }
+    g.scale.setScalar(.01); scene.add(g);
+    return { g, tor, mat, head, headM, step, x, neutral, fixed, born:0, glow:0, wob:0, fade:1, fadeT:1, hl:null, state:0, revealed:!neutral };
+  }
+  function disposeHoop(h){ scene.remove(h.g); h.mat.dispose(); h.headM.dispose(); if (h.hl){ h.hl.material.dispose(); } }
+  function revealHoop(h){ if (h.revealed) return; h.revealed = true; const col = noteHex(h.step); h.mat.color.set(col); h.mat.emissive.set(col); h.headM.map = noteheadTex(h.step, false); h.headM.needsUpdate = true; }
+  function highlight(h){ if (h.hl) return; const m = new THREE.MeshBasicMaterial({ color:"#FFFFFF", transparent:true, opacity:.8, blending:THREE.AdditiveBlending, depthWrite:false }); h.hl = new THREE.Mesh(haloG, m); h.hl.rotation.y = -.72; h.g.add(h.hl); }
+
+  /* ---- a tune: listen (the bird sings), fly the columns, then the next tune ---- */
+  function startTune(i){
+    const t = G.lv.tunes[i], band = BANDS[G.band];
+    st.ti = i; st.tune = t; st.ci = 0; st.misses = 0; st.posted = false; st.given = []; st.tuneWrong = 0;
+    st.strip = t.strip.map((m) => m === "written" || m === "hidden" ? m : (t.kind === "read" ? "hidden" : "none"));
+    // old hoops that are far behind go away now
+    st.hoops = st.hoops.filter((h) => { if (h.x < st.x - 6){ disposeHoop(h); return false; } return true; });
+    st.extras = st.extras.filter((o) => { if (o.position.x < st.x - 14){ scene.remove(o); return false; } return true; });
+    const x0 = st.x + 28;
+    t.cols.forEach((c, j) => { c.x = x0 + j * band.gap; c.hoops = c.choices.map((s) => { const h = makeHoop(s, c.x, isNeutral(t, j), !!c.fixed); h.born = -j * .18; st.hoops.push(h); return h; }); c.misses = 0; c.done = false; });
+    if (G.band > 0){ const cl = new THREE.Sprite(G.clefM); cl.scale.set(9.85, 19.7, 1); cl.position.set(x0 - 9, Y(5.32), -1.2); cl.renderOrder = 1; scene.add(cl); st.extras.push(cl); }
+    st.phase = "listen"; st.phaseT = 0;
+    renderStrip(); renderDots(); say(t.listen);
+    hearBtn.disabled = true;
+    if (t.sing.length) sing(t.sing); else { st.singing = false; st.listenWait = t.kind === "readmel" ? 2.2 : 1.2; }
+    if (t.kind === "read" || t.kind === "readmel") hearBtn.disabled = t.kind === "read";
+  }
+  function sing(list){ const iv = BANDS[G.band].sing, b = BANDS[G.band]; if (byEarBlind(st.tune)) st.birdY = Y((b.lo + b.hi) / 2); st.singQ = list.map((n, k) => ({ s:n.s, i:n.i, t:.35 + k * iv })); st.singT = 0; st.singing = true; st.singEnd = .35 + (list.length - 1) * iv + .55; }
+  function birdSing(n){
+    const t = st.tune, mode = t.strip[n.i], mystery = (mode === "hidden" && AUD.on) || byEarBlind(t);
+    playStep(n.s);
+    if (!mystery) st.birdY = Y(n.s);
+    popNote(st.birdX + .3, (mystery ? bird.root.position.y : Y(n.s)) + .5, mystery ? "#FFFFFF" : noteHex(n.s));
+    if (st.strip[n.i] !== "fill"){ st.strip[n.i] = mode === "hidden" ? (AUD.on ? "hidden" : "ghost") : mode === "written" ? "written" : mode; renderStrip(); }
+  }
+  function hearAgain(){
+    if (G.mode !== "play" || !st.tune || st.phase === "loop" || st.phase === "done" || st.phase === "oops") return;
+    const t = st.tune;
+    if (t.kind === "read") return;
+    if (t.kind === "readmel"){ sing(t.notes.map((s, i) => ({ s, i }))); return; }
+    sing(t.sing);
+  }
+  hearBtn.addEventListener("click", () => { unlockAudio(); hearAgain(); });
+
+  function givenText(t){
+    const N = st.given.map(letter);
+    if (t.kind === "hl") return (st.given[0] === Math.max(...t.cols[0].choices) ? "high" : "low") + " (" + N[0] + ")";
+    if (t.kind === "ud" || t.kind === "sd" || t.kind === "uds"){ const d = st.given[1] - t.notes[0]; return (t.kind === "sd" ? (d === 0 ? "same" : "different") : d > 0 ? "up" : d < 0 ? "down" : "the same") + " (" + N.join(" to ") + ")"; }
+    if (t.kind === "read" || t.kind === "ear"){ const f = st.given[st.given.length - 1]; return letter(f) + " (" + POS[f] + ")"; }
+    return N.join(" ");
+  }
+  function postAnswer(correct){
+    const t = st.tune, b = BANDS[G.band];
+    const a = { game:GAME, qid:b.id + "-" + (G.world + 1) + "-" + (G.level + 1) + "-" + (t.idx + 1), subject:"music", level:b.id, correct:!!correct, question:t.q, answer:t.ans, why:t.why, given:givenText(t), skill:t.skill };
+    G.answers.push(a); try { if (window.parent && window.parent !== window) window.parent.postMessage({ ccsAnswer:a }, "*"); } catch(_e){}
+  }
+  /** The plane crossed a column of hoops. */
+  function passColumn(c){
+    const t = st.tune;
+    let best = null, bd = 1e9; c.hoops.forEach((h) => { const d = Math.abs(st.y - Y(h.step)); if (d < bd){ bd = d; best = h; } });
+    const through = c.fixed ? best : (bd <= HR * 1.08 ? best : null);
+    if (!through){ st.phase = "oops"; st.oopsT = .55; st.loopCol = c; say("Oops, you flew past the hoops. Let's circle back!"); return; }
+    playStep(through.step); revealHoop(through);
+    st.given[st.ci] = through.step;
+    if (through.step === c.step){
+      through.glow = 1; through.state = 1; st.strip[st.ci] = "fill"; c.done = true;
+      c.hoops.forEach((h) => { if (h !== through){ h.fadeT = .25; } if (h.hl){ h.g.remove(h.hl); h.hl.material.dispose(); h.hl = null; } });
+      burstRing(c.x, Y(c.step), 0, noteHex(c.step), 22, HR);
+      st.ci++; st.misses = 0;
+      if (st.ci >= t.cols.length){ if (!st.posted){ st.posted = true; postAnswer(st.tuneWrong === 0); } tuneDone(); }
+      else if (t.kind !== "read") renderStrip();
+      return;
+    }
+    // a wrong hoop: it plays its own note, wobbles, Stacey hints, and the plane circles back to this column
+    through.wob = 1; st.wrong++; st.tuneWrong++; c.misses++;
+    if (!st.posted){ st.posted = true; postAnswer(false); }
+    if (c.misses >= 2){ const right = c.hoops.find((h) => h.step === c.step); highlight(right); }
+    say(hintFor(t, st.ci, through.step, c.misses));
+    st.phase = "oops"; st.oopsT = .95; st.loopCol = c;
+    renderStrip();
+  }
+  function tuneDone(){
+    const t = st.tune; st.phase = "done"; st.phaseT = 0;
+    renderStrip(); say(t.done, "good");
+    lessonsOf(t).forEach((id) => { if (id && LESSONS[id] && !G.learned.has(id)) G.learned.set(id, LESSONS[id]); });
+    st.levelFlown.push(t.notes.slice());
+    hearBtn.disabled = true;
+  }
+  function startLoop(){
+    const c = st.loopCol; st.phase = "loop"; st.loop = { t:0, x0:st.x, x1:c.x - 22, dur:REDUCE ? 1.1 : 2.1 };
+    c.hoops.forEach((h) => { h.wob = 0; });
+    hearBtn.disabled = true;
+  }
+  function endLoop(){
+    st.loop = null; st.phase = "listen"; st.phaseT = 0; st.speed = 2.2; st.yawT = 0;
+    const t = st.tune;
+    if (t.sing.length) sing(t.sing); else { st.singing = false; st.listenWait = .6; }
+  }
+  function clearLevel(){
+    G.mode = "clear"; st.phase = "finish";
+    const b = BANDS[G.band];
+    let stars = 3 - (st.wrong > 0 ? 1 : 0) - (st.wrong >= 3 ? 1 : 0); stars = clamp(stars, 1, 3);
+    const key = b.id + "-" + G.world + "-" + G.level; savedStars[key] = Math.max(savedStars[key] || 0, stars); store.set("stars", savedStars);
+    G.stars[G.level] = stars;
+    setTimeout(() => {
+      if (G.mode !== "clear") return;
+      $("#clearWhere").textContent = WORLDS[G.world].name + " · Level " + (G.level + 1) + " of 3";
+      $("#clearTitle").textContent = stars === 3 ? "Perfect flying!" : "Level clear!";
+      $("#clearStars").innerHTML = [0, 1, 2].map((i) => STAR(i < stars).replace('width="16" height="16"', "")).join("");
+      document.querySelectorAll("#clearStars svg").forEach((s, i) => setTimeout(() => s.classList.add("on"), REDUCE ? 0 : 250 + i * 260));
+      $("#clearWhy").textContent = stars === 3 ? "Every hoop on the first try!" : "Tip: tap " + (AUD.on ? "Hear it again" : "See it again") + " before you fly.";
+      $("#clearMade").innerHTML = st.levelFlown.slice(0, 6).map((notes) => '<span class="chip">' + notes.map(nd).join("") + "</span>").join("");
+      $("#nextBtn").textContent = G.level < 2 ? "Next level" : "See what you learned";
+      show("clear"); setTimeout(() => $("#nextBtn").focus({ preventScroll:true }), 60);
+    }, REDUCE ? 300 : 900);
+  }
+  $("#nextBtn").addEventListener("click", () => { if (G.level < 2) startLevel(G.level + 1); else showEnd(); });
+  $("#retryBtn").addEventListener("click", () => startLevel(G.level));
+  function showEnd(){
+    G.mode = "end"; hudEl.classList.add("off"); document.body.classList.remove("playing"); $("#pauseBtn").classList.add("hide");
+    const w = WORLDS[G.world], total = G.stars.reduce((a, s) => a + (s || 0), 0);
+    $("#endWhere").textContent = w.name + " · Grade " + BANDS[G.band].label;
+    $("#endTitle").textContent = w.name + " finished!";
+    $("#endSay").textContent = total >= 8 ? "Wow, you have great music ears!" : "You did it! Great flying.";
+    $("#endStars").innerHTML = G.stars.map((s, i) => "<span>Level " + (i + 1) + " " + [0, 1, 2].map((k) => STAR(k < s)).join("") + "</span>").join("") + "<span>Total: " + total + " / 9</span>";
+    $("#endLearned").innerHTML = Array.from(G.learned.values()).map((l) => "<li>" + staffSVG(l.notes.map((s) => ({ s, mode:"fill" })), { w:150, faint:G.band === 0, clef:G.band > 0 }) + "<div><b>" + l.title + "</b><span>" + l.note + "</span></div></li>").join("") || "<li><div><b>You flew the whole world!</b></div></li>";
+    const next = G.world < 2;
+    $("#endNext").classList.toggle("hide", !next);
+    if (next) $("#endNext").textContent = "Next world: " + WORLDS[G.world + 1].name;
+    show("end"); setTimeout(() => (next ? $("#endNext") : $("#endAgain")).focus({ preventScroll:true }), 60);
+  }
+  $("#endNext").addEventListener("click", () => { G.world = Math.min(2, G.world + 1); G.learned = new Map(); G.stars = []; startLevel(0); });
+  $("#endAgain").addEventListener("click", () => { G.learned = new Map(); G.stars = []; startLevel(0); });
+  $("#endMenu").addEventListener("click", goTitle);
+  G.clefM = runBag.add(new THREE.SpriteMaterial({ map:clefTex, transparent:true, opacity:.5, depthWrite:false, fog:false }));
+
+  /* ================= frame loop ================= */
+  const view = { p:30, visW:30, camX:0, camY:Y(5.5), D:30, f:.27, top:0 };
+  let lastW = 0, lastH = 0, lastTop = -1, last = performance.now();
+  function fit(force){
+    const w = innerWidth || 1, h = innerHeight || 1, p = Math.min(2, devicePixelRatio || 1);
+    const playing = G.mode !== "title" && G.mode !== "end";
+    let top = 8;
+    if (playing && !hudEl.classList.contains("off")){ const r = $("#songCard").getBoundingClientRect(); top = r.bottom + 8; if (w / h > .8) top = Math.max(top, 72); }
+    if (!force && w === lastW && h === lastH && p === pr && Math.abs(top - lastTop) < 1) return;
+    lastW = w; lastH = h; lastTop = top; if (p !== pr){ pr = p; renderer.setPixelRatio(pr); }
+    renderer.setSize(w, h, false);
+    const band = BANDS[G.band], yLo = Y(band.lo) - HR - .45, yHi = Y(band.hi) + HR + .45, units = yHi - yLo;
+    const portrait = w / h < .8, avail = h - top - 8;
+    const px = Math.min(avail / units, w / (portrait ? 16.5 : 25), 46);
+    const visH = h / px, D = visH / 2 / Math.tan(FOV * Math.PI / 360);
+    const cyPx = G.mode === "title" ? h * (portrait ? .86 : .5) : top + avail / 2;
+    camera.aspect = w / h; camera.setViewOffset(w, h, 0, h / 2 - cyPx, w, h); camera.updateProjectionMatrix();
+    Object.assign(view, { p:px, visW:w / px, D, camY:(yLo + yHi) / 2, f:G.mode === "title" ? (w > 760 ? .7 : .55) : portrait ? .3 : .27, top });
+    U.uScale.value = renderer.domElement.height / (2 * Math.tan(FOV * Math.PI / 360));
+    scene.fog && world && (scene.fog.near = D + (world.look.fogN || 30), scene.fog.far = D + (world.look.fogF || 220));
+  }
+  addEventListener("resize", () => fit());
+  function placeCamera(){
+    view.camX = st.x + (.5 - view.f) * view.visW;
+    camera.position.set(view.camX - view.D * Math.sin(YAW), view.camY, view.D * Math.cos(YAW));
+    camera.lookAt(view.camX, view.camY, 0);
+  }
+
+  function steer(dt){
+    const band = BANDS[G.band], VY = 7.5;
+    let vyT = 0;
+    const ku = keys.u || btn.u, kd = keys.d || btn.d;
+    const nextCol = st.tune && st.tune.cols[st.ci];
+    if (G.auto && nextCol && st.phase !== "loop"){ const want = G.auto(nextCol, st); vyT = clamp((Y(want) - st.y) * 5, -VY * 1.4, VY * 1.4); }
+    else if (ku || kd) vyT = ((ku ? 1 : 0) - (kd ? 1 : 0)) * VY;
+    else if (ptr.on){ const wy = pointerWorldY(); if (wy != null) vyT = clamp((wy - st.y) * 4.2, -VY * 1.3, VY * 1.3); }
+    else if (nextCol && nextCol.fixed && nextCol.x - st.x < 26) vyT = clamp((Y(nextCol.step) - st.y) * 2.6, -VY, VY);   // a gentle pull to a given note's single hoop
+    st.vy = damp(st.vy, vyT, 9, dt);
+    st.y = clamp(st.y + st.vy * dt, Y(band.lo) - 1.2, Y(band.hi) + 1.2);
+  }
+  function stepPlay(dt){
+    const band = BANDS[G.band], t = st.tune; if (!t) return;
+    st.phaseT += dt;
+    // the bird's song
+    if (st.singing){ st.singT += dt; while (st.singQ.length && st.singQ[0].t <= st.singT) birdSing(st.singQ.shift()); if (!st.singQ.length && st.singT >= st.singEnd){ st.singing = false; if (st.phase === "listen") goFly(); } }
+    else if (st.phase === "listen" && st.listenWait != null){ st.listenWait -= dt; if (st.listenWait <= 0){ st.listenWait = null; goFly(); } }
+    // speed: slow while listening, calm cruise while flying
+    const portrait = innerWidth / innerHeight < .8, V = band.v * (portrait ? .85 : 1);
+    const target = st.phase === "loop" ? 0 : (st.phase === "listen" || st.singing) ? 2.2 : V;
+    st.speed = damp(st.speed, target, 2.4, dt);
+    if (st.phase === "loop"){
+      const L = st.loop; L.t += dt / L.dur; const k = clamp(L.t, 0, 1);
+      st.x = L.x0 + (L.x1 - L.x0) * easeOut(clamp((k - .12) / .8, 0, 1));
+      st.yawT = REDUCE ? 0 : k < .25 ? easeOut(k / .25) : k > .72 ? 1 + easeOut((k - .72) / .28) : 1;
+      st.z = REDUCE ? 0 : -Math.sin(Math.PI * k) * 2.4;
+      st.y = damp(st.y, Y(clamp(Math.round((st.y / STEP_H)), band.lo, band.hi)), 1.5, dt);
+      if (L.t >= 1) endLoop();
+      return;
+    }
+    const prevX = st.x; st.x += st.speed * dt;
+    steer(dt);
+    if (st.phase === "oops"){ st.oopsT -= dt; if (st.oopsT <= 0) startLoop(); return; }
+    if (st.phase === "done"){ if (st.phaseT > 1.5){ if (st.ti + 1 < G.lv.tunes.length) startTune(st.ti + 1); else clearLevel(); } return; }
+    const c = t.cols[st.ci];
+    if (c && prevX < c.x && st.x >= c.x) passColumn(c);
+  }
+  function goFly(){ st.phase = "fly"; say(st.tune.fly); hearBtn.disabled = st.tune.kind === "read"; renderStrip(); }
+
+  function step(dt){
+    G.simT += dt; const t = G.simT;
+    if (world){ world.anim.forEach((f) => f(t, dt)); }
+    if (G.mode === "play") stepPlay(dt);
+    else if (G.mode === "title"){ st.x += 3.2 * dt; st.y = damp(st.y, Y(5.5) + (REDUCE ? 0 : Math.sin(t * .45) * 3.2), 2, dt); st.vy = (REDUCE ? 0 : Math.cos(t * .45) * 1.4); st.speed = 3.2; }
+    else if (G.mode === "clear"){ st.x += st.speed * dt; }
+    // hoops: grow in, glow, wobble, fade
+    st.hoops.forEach((h) => {
+      h.born += dt; const b = easeOut(h.born / .7), k = h.state === 1 ? 1 + .12 * easeOut(Math.min(1, h.glow ? 1 - h.glow + .001 : 1)) : 1;
+      h.g.scale.setScalar(Math.max(.01, b) * k);
+      if (h.glow > 0){ h.glow = Math.max(0, h.glow - dt * .8); h.mat.emissiveIntensity = (world.look.night ? .7 : .32) + h.glow * 1.1 + (h.state === 1 ? .35 : 0); }
+      if (h.wob > 0){ h.wob = Math.max(0, h.wob - dt * 1.3); h.tor.rotation.z = REDUCE ? 0 : Math.sin(h.wob * 20) * .22 * h.wob; }
+      h.fade = damp(h.fade, h.fadeT, 3, dt); h.mat.opacity = h.fade; h.headM.opacity = .95 * h.fade;
+      if (h.hl) h.hl.material.opacity = .45 + .4 * (.5 + .5 * Math.sin(t * 4));
+    });
+    // the plane
+    const pitchT = Math.atan2(st.vy, Math.max(2, st.speed)) * .85;
+    st.pitch = damp(st.pitch, pitchT, 8, dt);
+    const lp = st.loop ? st.loop.t : 0;
+    plane.root.position.set(st.x, st.y + (G.mode === "title" || st.phase === "listen" ? 0 : 0), st.z);
+    plane.root.rotation.set(0, Math.PI / 2 + st.yawT * Math.PI, 0);
+    plane.inner.rotation.x = -st.pitch * (st.yawT > .5 && st.yawT < 1.5 ? -1 : 1);
+    plane.inner.rotation.z = REDUCE ? 0 : -st.vy * .03 + (st.loop ? Math.sin(lp * Math.PI) * .5 : 0);
+    plane.prop.rotation.z += dt * 22;
+    // the bird flies a little ahead and hops to each note it sings
+    st.birdX = damp(st.birdX || st.x + 5, st.x + (G.mode === "title" ? 4 : 5.2), 3, dt);
+    if (!st.singing && (st.phase !== "listen" || st.listenWait != null)) st.birdY = damp(st.birdY, st.y + 1.7, 1.4, dt);
+    const by = damp(bird.root.position.y || st.birdY, st.birdY, 6, dt);
+    bird.root.position.set(st.birdX, by + (REDUCE ? 0 : Math.sin(t * 3) * .12), .6);
+    bird.wings.forEach((w) => { w.p.rotation.x = REDUCE ? w.s * .3 : w.s * (.35 + Math.sin(t * 16) * .55); });
+    bird.root.rotation.y = st.phase === "loop" && st.yawT > .5 && st.yawT < 1.5 ? Math.PI : 0;
+    // note sprites
+    notePool.forEach((n) => { if (n.life <= 0) return; n.life -= dt * .7; n.sp.position.x += n.vx * dt; n.sp.position.y += n.vy * dt; n.vx *= .985; n.vy *= .985; n.sp.material.opacity = Math.min(1, n.life * 2); if (n.life <= 0) n.sp.visible = false; });
+    // contrail
+    G.trailT = (G.trailT || 0) + dt;
+    if (G.trailT > 1 / 30 && st.speed > 1){ G.trailT = 0; plane.root.updateMatrixWorld(); plane.tips.forEach((tp) => { VV.copy(tp).applyMatrix4(plane.inner.children[0].matrixWorld); puffs.emit(VV.x, VV.y, VV.z, 0, 0, 0, world && world.look.night ? "#C9C2FF" : "#FFFFFF", .32, .7, .45, 2); }); }
+    sparks.update(dt); puffs.update(dt);
+    if (world){ placeCamera(); world.rec.update(view.camX); world.follow.forEach((f) => f(view.camX)); }
+  }
+  function draw(){ placeCamera(); renderer.render(scene, camera); }
+  function frame(now){
+    requestAnimationFrame(frame);
+    const dt = Math.min(.05, Math.max(0, (now - last) / 1000)); last = now;
+    fit();
+    if (!G.paused && G.mode !== "paused" && !G.frozen) step(dt);
+    draw();
+  }
+
+  /* ---- test hooks (used by the review bench; harmless in play) ---- */
+  window.__mf = {
+    G, st, LV, BANDS, AUD, planLevel, midiOf, rateFor, nearestSample, letter, answers:G.answers,
+    info(){ return Object.assign({}, renderer.info.memory, { programs:renderer.info.programs.length, hoops:st.hoops.length, extras:st.extras.length, children:scene.children.length }); },
+    advance(sec){ for (let t = 0; t < sec; t += 1 / 60) step(1 / 60); draw(); },
+    start(b, w, l){ G.band = b; G.world = w; G.learned = new Map(); G.stars = []; startLevel(l || 0); startPlay(); },
+    /** Plays the current level by itself: right answers, or one wrong hoop at a chosen tune/column. */
+    autoplay(wrongAt){ let used = false; G.auto = (c, s) => { if (!used && wrongAt && s.ti === wrongAt[0] && s.ci === wrongAt[1]){ const w = c.choices.find((x) => x !== c.step); if (w != null) { if (s.x > c.x - 1) used = true; return w; } } return c.step; }; },
+    stop(){ G.auto = null; },
+    freeze(f){ G.frozen = f !== false; },
+    hearAgain, setSound, unlockAudio, staffSVG,
+  };
+
+  /* ---- go ---- */
+  function boot(){ prefetch(); refreshSoundBtn(); buildTitle(); goTitle(); requestAnimationFrame(frame); }
+  const fontsReady = (document.fonts && document.fonts.load) ? Promise.race([document.fonts.load("800 40px 'Plus Jakarta Sans'"), new Promise((r) => setTimeout(r, 1500))]) : Promise.resolve();
+  fontsReady.then(boot, boot);
+})();
+</script>
+</body>
+</html>
