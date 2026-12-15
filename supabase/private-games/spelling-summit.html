@@ -1,0 +1,1487 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>Spelling Summit</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Andika:wght@400;700&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet">
+<style>
+  /* Spelling Summit (K-5 learning game, 2026-12-15). Zech climbs cut-paper letter holds in spelling order.
+     Letters use Andika (made for early readers: print-style a and g). House rules: blue Play buttons, rounded
+     rectangles (<=14px) for big buttons, decelerating motion, shadows only on clickable things, silent except word clips. */
+  :root{ --blue:#1273B0; --blue-d:#0C5A8C; --ink:#1B2A41; --soft:#5A6B85; --paper:#FFFDF7; --line:rgba(27,42,65,.12); --ease:cubic-bezier(.2,.7,.2,1);
+    --lf:"Andika","Plus Jakarta Sans",system-ui,sans-serif; }
+  *{box-sizing:border-box}
+  html,body{margin:0;height:100%;overflow:hidden;background:#F6E9D8;font-family:"Plus Jakarta Sans",system-ui,-apple-system,"Segoe UI",sans-serif;color:var(--ink);-webkit-tap-highlight-color:transparent;-webkit-user-select:none;user-select:none}
+  #cv{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none;outline:none}
+  button{font:inherit;color:inherit;cursor:pointer}
+  .hide{display:none!important}
+  .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+
+  /* ---- screens (title, intro, clear, end, pause) ---- */
+  .screen{position:fixed;inset:0;z-index:20;display:flex;align-items:center;justify-content:center;padding:max(14px,env(safe-area-inset-top)) 14px max(14px,env(safe-area-inset-bottom));
+    opacity:0;visibility:hidden;transition:opacity .4s var(--ease),visibility 0s linear .4s}
+  .screen.on{opacity:1;visibility:visible;transition:opacity .4s var(--ease)}
+  .screen .card{transform:translateY(12px);transition:transform .5s var(--ease)}
+  .screen.on .card{transform:none}
+  .dim{background:rgba(27,42,65,.38)}
+  .card{background:var(--paper);border:2px solid var(--line);border-radius:20px;padding:22px 24px;max-width:560px;width:100%}
+  h1,h2,h3{margin:0;font-weight:800;letter-spacing:-.01em}
+  .lbl{font-size:12px;font-weight:800;letter-spacing:.1em;text-transform:uppercase;color:var(--soft)}
+  .btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:52px;padding:0 22px;border-radius:14px;border:2px solid transparent;font-weight:800;font-size:18px;transition:background .2s var(--ease),transform .15s var(--ease)}
+  .btn svg{width:22px;height:22px;flex:0 0 auto}
+  .btn.play{background:var(--blue);color:#fff;box-shadow:0 4px 0 var(--blue-d)}
+  .btn.play:hover{background:#0F67A0}
+  .btn.play:active{transform:translateY(2px);box-shadow:0 2px 0 var(--blue-d)}
+  .btn.ghost{background:#fff;border-color:rgba(18,115,176,.35);color:var(--blue);box-shadow:0 3px 0 rgba(18,115,176,.18)}
+  .btn.ghost:hover{background:#F1F7FC}
+  .btn:focus-visible,.pick:focus-visible,.wcard:focus-visible,.icon-btn:focus-visible,.linkbtn:focus-visible{outline:3px solid #FFD23F;outline-offset:2px}
+  .row{display:flex;gap:10px;flex-wrap:wrap}
+
+  /* title */
+  #title{justify-content:flex-start;padding-left:max(4vw,14px);background:linear-gradient(90deg,rgba(255,248,236,.88) 0,rgba(255,248,236,.55) 46%,rgba(255,248,236,0) 72%)}
+  #title .wrap{display:flex;align-items:flex-end;gap:0;max-height:100%;width:100%;max-width:1060px}
+  #title .card{max-width:540px;max-height:calc(100vh - 28px);overflow:auto;position:relative;z-index:1}
+  .game-name{font-size:clamp(32px,5.2vw,50px);line-height:1.02;margin:2px 0 6px}
+  .game-name span{display:inline-block}
+  .tagline{font-size:18px;font-weight:600;color:var(--soft);margin:0 0 16px}
+  .sec{margin-top:14px}
+  .sec .lbl{margin-bottom:8px;display:block}
+  .picks{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+  .pick{border:2.5px solid var(--line);background:#fff;border-radius:14px;padding:10px 10px 9px;text-align:left;min-height:66px;box-shadow:0 3px 0 rgba(27,42,65,.08);transition:border-color .2s var(--ease),background .2s var(--ease)}
+  .pick b{display:block;font-size:22px;font-weight:800}
+  .pick small{display:block;font-size:12.5px;font-weight:600;color:var(--soft);line-height:1.25;margin-top:2px}
+  .pick[aria-pressed="true"]{border-color:var(--blue);background:#EAF4FB}
+  .pick[aria-pressed="true"] b{color:var(--blue)}
+  .wcard{border:2.5px solid var(--line);background:#fff;border-radius:14px;padding:8px;text-align:center;box-shadow:0 3px 0 rgba(27,42,65,.08);transition:border-color .2s var(--ease),background .2s var(--ease)}
+  .wcard svg{display:block;width:100%;height:auto;border-radius:10px}
+  .wcard .stars svg{width:15px;height:15px}
+  .wcard b{display:block;font-size:14.5px;font-weight:800;margin-top:6px}
+  .wcard .stars{display:flex;justify-content:center;align-items:center;gap:3px;font-size:12.5px;font-weight:700;color:var(--soft);margin-top:2px}
+  .wcard[aria-pressed="true"]{border-color:var(--blue);background:#EAF4FB}
+  .playrow{margin-top:18px;display:flex;gap:12px;align-items:center}
+  .playrow .btn.play{min-width:180px;font-size:20px}
+  .host{position:relative;flex:0 0 auto;margin-left:-6px;display:flex;flex-direction:column;align-items:center;pointer-events:none}
+  .host img{height:min(62vh,470px);width:auto;display:block}
+  .bubble{background:#fff;border:2px solid var(--line);border-radius:16px;padding:10px 14px;font-weight:700;font-size:15px;max-width:230px;margin-bottom:8px;position:relative}
+  .bubble:after{content:"";position:absolute;left:50%;bottom:-9px;width:14px;height:14px;background:#fff;border-right:2px solid var(--line);border-bottom:2px solid var(--line);transform:translateX(-50%) rotate(45deg)}
+
+  /* intro / clear / end cards */
+  .intro .card{text-align:center;max-width:480px}
+  .intro h2{font-size:28px;margin:6px 0 8px}
+  .goal{display:flex;justify-content:center;gap:8px;flex-wrap:wrap;margin:12px 0 6px}
+  .chip{display:inline-flex;align-items:center;gap:7px;border:2px solid var(--line);background:#fff;border-radius:12px;padding:6px 11px;font-weight:800;font-size:15px}
+  .chip svg{width:18px;height:18px}
+  .wchip{font-family:var(--lf);font-weight:700;font-size:22px;padding:4px 12px;color:var(--ink)}
+  .wchip i{font-style:normal;color:#B08A3E;margin:0 1px}
+  .tip{font-size:16px;font-weight:600;color:var(--soft);margin:10px 0 0;line-height:1.4}
+  .tap{margin-top:16px}
+  .starrow{display:flex;justify-content:center;gap:10px;margin:10px 0 4px}
+  .starrow svg{width:54px;height:54px;opacity:0;transform:scale(.6);transition:opacity .4s var(--ease),transform .5s var(--ease)}
+  .starrow svg.on{opacity:1;transform:none}
+  .why{font-size:15px;font-weight:600;color:var(--soft);margin:2px 0 0}
+  #end .card{max-width:780px;display:flex;gap:18px;align-items:flex-end;padding:20px}
+  #end .side{flex:0 0 auto;display:flex;flex-direction:column;align-items:center}
+  #end .side img{height:min(46vh,330px);width:auto}
+  #end .main{flex:1;min-width:0;max-height:calc(100vh - 70px);overflow:auto}
+  #end h2{font-size:30px;margin:4px 0 4px}
+  .wordsgot{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+  .learned{list-style:none;margin:10px 0 0;padding:0;display:grid;gap:8px}
+  .learned li{display:flex;align-items:flex-start;gap:10px;background:#fff;border:2px solid var(--line);border-radius:12px;padding:9px 12px;font-weight:700;font-size:15px;line-height:1.4}
+  .learned li svg{width:22px;height:22px;flex:0 0 auto;margin-top:1px}
+  .lvstars{display:flex;gap:14px;flex-wrap:wrap;margin-top:10px;font-weight:700;font-size:14px;color:var(--soft)}
+  .lvstars span{display:inline-flex;align-items:center;gap:2px}
+  .endbtns{margin-top:16px;display:flex;gap:10px;flex-wrap:wrap}
+  .linkbtn{background:none;border:0;color:var(--blue);font-weight:800;font-size:15px;padding:10px 4px;text-decoration:underline;text-underline-offset:3px}
+
+  /* ---- in-game HUD: a column on the left (wide screens) or a band on top (tall screens), never over the wall ---- */
+  #hud{position:fixed;inset:0;z-index:10;pointer-events:none}
+  #hud.off #side,#hud.off #pauseBtn{display:none}
+  #side{position:absolute;left:max(12px,env(safe-area-inset-left));top:max(12px,env(safe-area-inset-top));width:clamp(262px,27vw,340px);display:flex;flex-direction:column;gap:10px}
+  .wordcard{background:rgba(255,253,247,.97);border:2px solid var(--line);border-radius:16px;padding:10px 12px 12px;pointer-events:auto}
+  .wc-head{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:24px}
+  .dots{display:flex;gap:5px}
+  .dots i{width:13px;height:13px;border-radius:4px;border:2px solid rgba(27,42,65,.22);background:#fff;transition:background-color .3s var(--ease),border-color .3s var(--ease)}
+  .dots i.now{border-color:var(--blue);background:#D6E9F6}
+  .dots i.done{background:#2EAE4F;border-color:#22903F}
+  .wc-body{display:flex;flex-direction:column;gap:10px;margin-top:8px}
+  #hearBtn{width:100%;min-height:54px;font-size:19px}
+  #hearBtn svg{width:26px;height:26px}
+  .banner{position:relative;background:#F2E3C6;border-radius:10px;padding:8px 26px 8px 9px;clip-path:polygon(0 0,100% 0,calc(100% - 16px) 50%,100% 100%,0 100%);min-height:64px;display:flex;align-items:center}
+  .slots{display:flex;gap:var(--sg,5px);flex-wrap:nowrap}
+  .slot{flex:0 0 auto;width:var(--sw,42px);height:var(--sh,50px);border-radius:8px;border:2px dashed rgba(27,42,65,.32);background:rgba(255,253,247,.7);display:grid;place-items:center;font-family:var(--lf);font-weight:700;font-size:var(--sf,32px);line-height:1;color:var(--ink);transition:background-color .3s var(--ease),border-color .3s var(--ease),color .2s linear}
+  .slot.on{border:2px solid #C9A86A;background:#FFFDF7}
+  .slot.wait{color:transparent}
+  .slot.ok{border-color:#3FAE62;background:#F1FBF3}
+  #clue{font-size:15px;font-weight:700;color:var(--soft);line-height:1.35;margin:0}
+  #clue .blank{display:inline-block;width:2.6em;border-bottom:2.5px solid var(--soft);margin:0 2px;transform:translateY(-3px)}
+  #peek{display:flex;align-items:center;gap:8px;border:2px dashed rgba(27,42,65,.25);border-radius:10px;padding:6px 10px;min-height:48px;font-weight:700;font-size:14px;color:var(--soft)}
+  #peek b{font-family:var(--lf);font-weight:700;font-size:32px;color:var(--ink);line-height:1}
+  #peek svg{width:22px;height:22px;flex:0 0 auto}
+  #hint{display:flex;align-items:center;gap:10px;background:#fff;border:2px solid var(--line);border-radius:16px;padding:8px 12px 8px 8px;transition:border-color .3s var(--ease),background-color .3s var(--ease)}
+  #hint.warn{border-color:#E9A23B;background:#FFF8EC}
+  #hint.cheer{border-color:#3FAE62;background:#F1FBF3}
+  #hint p{margin:0;font-weight:700;font-size:15.5px;line-height:1.35;min-width:0}
+  #hint p .lf{font-family:var(--lf);font-weight:700;font-size:1.12em}
+  .av{width:48px;height:48px;border-radius:50%;overflow:hidden;background:#FFE7C2;flex:0 0 auto;border:2px solid rgba(27,42,65,.12)}
+  .av img{width:96px;height:auto;margin:-4px 0 0 -24px;display:block}
+  .topbtns{position:absolute;right:max(12px,env(safe-area-inset-right));top:max(12px,env(safe-area-inset-top));display:flex;gap:8px;pointer-events:auto}
+  .icon-btn{width:52px;height:52px;border-radius:14px;border:2px solid var(--line);background:rgba(255,253,247,.95);display:grid;place-items:center;box-shadow:0 3px 0 rgba(27,42,65,.12)}
+  .icon-btn svg{width:26px;height:26px}
+  #toast{position:absolute;left:50%;top:16%;transform:translate(-50%,8px);display:flex;align-items:center;gap:10px;background:rgba(255,253,247,.97);border:2px solid #3FAE62;border-radius:16px;padding:8px 18px;font-size:22px;font-weight:800;white-space:nowrap;opacity:0;transition:opacity .35s var(--ease),transform .45s var(--ease)}
+  #toast.on{opacity:1;transform:translate(-50%,0)}
+  #toast b{font-family:var(--lf);font-size:34px;font-weight:700}
+  #toast svg{width:30px;height:30px}
+  .fly{position:fixed;left:0;top:0;z-index:15;display:grid;place-items:center;background:#FFFDF7;border:2px solid #C9A86A;border-radius:10px;font-family:var(--lf);font-weight:700;color:var(--ink);line-height:1;pointer-events:none;
+    transition:left .6s var(--ease),top .6s var(--ease),width .6s var(--ease),height .6s var(--ease),font-size .6s var(--ease),opacity .25s linear}
+
+  body.lay-top #side{right:max(12px,env(safe-area-inset-right));width:auto;gap:8px}
+  body.lay-top .wc-head{padding-right:100px;min-height:44px}
+  body.lay-top .wc-body{flex-direction:row;flex-wrap:wrap;align-items:center;margin-top:4px;gap:8px}
+  body.lay-top #hearBtn{width:auto;flex:0 0 auto;min-height:54px;padding:0 14px}
+  body.lay-top .banner{flex:1 1 0;min-width:0}
+  body.lay-top #clue,body.lay-top #peek{flex-basis:100%}
+  body.lay-top .topbtns{top:calc(max(12px,env(safe-area-inset-top)) + 7px);right:calc(max(12px,env(safe-area-inset-right)) + 8px)}
+  body.lay-top .icon-btn{width:44px;height:44px;border-radius:12px}
+  body.lay-top #hint{padding:6px 10px 6px 6px}
+  body.lay-top #hint p{font-size:14.5px}
+  body.short #side{gap:6px}
+  body.short .wordcard{padding:7px 10px 9px}
+  body.short .wc-body{gap:6px;margin-top:5px}
+  body.short #hearBtn{min-height:44px;font-size:17px}
+  body.short .banner{min-height:50px;padding:5px 24px 5px 7px}
+  body.short #clue{font-size:13.5px}
+  body.short #hint{padding:5px 9px 5px 5px}
+  body.short #hint p{font-size:13.5px}
+  body.short .av{width:40px;height:40px}
+  body.short .av img{width:80px;margin:-3px 0 0 -20px}
+  body.short .icon-btn{width:46px;height:46px}
+  body.short #toast{top:10px}
+
+  @media (max-width:760px){
+    #title{background:linear-gradient(180deg,rgba(255,248,236,.92) 0,rgba(255,248,236,.78) 70%,rgba(255,248,236,.5) 100%);padding:10px}
+    #title .wrap{flex-direction:column-reverse;align-items:stretch}
+    #title .card{max-height:none;padding:16px}
+    .host{flex-direction:row;align-items:flex-end;justify-content:flex-end;margin:0 0 -8px;z-index:2}
+    .host img{height:120px}
+    .bubble{margin:0 6px 40px 0;font-size:14px}
+    .bubble:after{left:auto;right:-9px;bottom:14px;transform:rotate(-45deg)}
+    #title{overflow:auto;align-items:flex-start}
+    .pick b{font-size:19px}
+    .pick small{font-size:11.5px}
+    #end .card{flex-direction:column;align-items:stretch}
+    #end .side{flex-direction:row;justify-content:center}
+    #end .side img{height:110px}
+    #end .main{max-height:none}
+    #end{overflow:auto;align-items:flex-start}
+    .playrow .btn.play{flex:1}
+  }
+  @media (max-height:460px){
+    #title .card{padding:14px 16px}
+    .game-name{font-size:30px}
+    .tagline{margin-bottom:6px;font-size:15px}
+    .sec{margin-top:8px}
+    .host img{height:min(70vh,300px)}
+    .wcard svg{display:none}
+    .wcard b{margin-top:0}
+    .pick{min-height:0;padding:7px 10px}
+    .pick b{font-size:18px}
+    .sec .lbl{margin-bottom:5px}
+    .bubble{font-size:13px;padding:8px 10px}
+    .playrow{margin-top:10px}
+    .intro .card{padding:14px 18px}
+    .intro h2{font-size:22px}
+    .tip{font-size:14.5px}
+    .starrow svg{width:40px;height:40px}
+  }
+  @media (prefers-reduced-motion: reduce){
+    .screen,.screen .card,#toast,.starrow svg,.fly,.slot{transition:opacity .2s linear!important;transform:none!important}
+    #toast.on,#toast{transform:translate(-50%,0)!important}
+  }
+</style>
+<style id="ccsLoadCss">
+  /* the Chike's Creative Space loading screen (draft: docs/mockups/game-loader-draft.html) */
+  #ccsLoad{position:fixed;inset:0;z-index:2147483000;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:22px;padding:24px;box-sizing:border-box;margin:0;
+    background:radial-gradient(ellipse at 50% 42%,#1f3f86 0,#0f1d45 52%,#081028 100%);font-family:system-ui,-apple-system,"Segoe UI",sans-serif;
+    transition:opacity .45s cubic-bezier(.2,.7,.2,1),visibility 0s linear .45s}
+  #ccsLoad.gone{opacity:0;visibility:hidden;pointer-events:none}
+  #ccsLoad .ccsl-lg{display:block;width:min(320px,70vw);height:auto;opacity:0;transform:translateY(10px) scale(.96);animation:ccsLoadIn .7s cubic-bezier(.2,.7,.2,1) .05s forwards;filter:drop-shadow(0 8px 18px rgba(0,0,0,.45))}
+  #ccsLoad .ccsl-bar{width:min(240px,56vw);height:10px;border-radius:999px;background:rgba(255,255,255,.14);overflow:hidden;box-shadow:inset 0 0 0 2px rgba(0,0,0,.25)}
+  #ccsLoad .ccsl-bar i{display:block;height:100%;width:0;border-radius:999px;background:#ffd23f;animation:ccsLoadFill 2.4s cubic-bezier(.2,.7,.2,1) .2s forwards}
+  #ccsLoad.ready .ccsl-bar i{animation:none;width:100%;transition:width .3s cubic-bezier(.2,.7,.2,1)}
+  #ccsLoad .ccsl-gn{font-weight:800;font-size:16px;letter-spacing:.02em;line-height:1.3;color:#fff;text-align:center;opacity:0;animation:ccsLoadIn .6s cubic-bezier(.2,.7,.2,1) .25s forwards}
+  #ccsLoad .ccsl-gn small{display:block;font-weight:600;font-size:12px;letter-spacing:.12em;text-transform:uppercase;color:#9fb6e8;margin-bottom:4px}
+  @keyframes ccsLoadIn{to{opacity:1;transform:none}}
+  @keyframes ccsLoadFill{0%{width:0}100%{width:86%}}
+  @media (prefers-reduced-motion: reduce){ #ccsLoad .ccsl-lg,#ccsLoad .ccsl-gn{animation:none;opacity:1;transform:none} #ccsLoad .ccsl-bar i{animation:none;width:60%} #ccsLoad{transition:none} }
+</style>
+</head>
+<body>
+<div id="ccsLoad" role="status" aria-live="polite" data-name="Spelling Summit"><img class="ccsl-lg" src="/assets/brand/logo.webp" alt="Chike's Creative Space"><div class="ccsl-bar"><i></i></div><div class="ccsl-gn"><small>Loading</small><b></b></div></div>
+<script id="ccsLoadJs">(function(){ var el = document.getElementById("ccsLoad"); if (!el) return; var t0 = Date.now(), gone = false, hold = 1000, snd = null; var b = el.querySelector(".ccsl-gn b"); if (b) b.textContent = el.getAttribute("data-name") || "";
+  /* the logo sound (owner's pick 1A, 2026-11-17): played a bit faster; quiet when sound is off on the site, in this game, or the browser blocks it */
+  var on = true; try { on = localStorage.getItem("ccs-sound") !== "off" && localStorage.getItem("ccs-spelling-summit-sound") !== "off"; } catch (e) { /* a sealed frame can't read the site's setting */ }
+  if (on){ try { snd = new Audio("/assets/games/loader/logo-intro.mp3"); snd.volume = 0.7; snd.playbackRate = 1.5; var p = snd.play(); if (p && p.then) p.then(function(){ hold = 1600; }, function(){ snd = null; }); } catch (e) { snd = null; } }
+  function fade(){ var a = snd; if (!a) return; var t = setInterval(function(){ a.volume = Math.max(0, a.volume - 0.07); if (a.volume <= 0){ clearInterval(t); a.pause(); } }, 90); }
+  function hide(){ if (gone) return; gone = true; el.className = "ready"; setTimeout(function(){ el.className = "ready gone"; fade(); setTimeout(function(){ if (el.parentNode) el.parentNode.removeChild(el); }, 500); }, 320); }
+  function done(){ setTimeout(function(){ setTimeout(hide, Math.max(0, hold - (Date.now() - t0))); }, 60); }
+  if (document.readyState === "complete") done(); else window.addEventListener("load", done);
+  setTimeout(function(){ hide(); }, 9000); })();</script>
+
+<canvas id="cv" aria-label="Spelling Summit game: Zech's climbing wall" tabindex="-1"></canvas>
+
+<!-- in-game HUD -->
+<div id="hud" class="off">
+  <div id="side">
+    <div class="wordcard">
+      <div class="wc-head"><span class="lbl" id="wordNo">Word 1 of 3</span><span class="dots" id="dots"></span></div>
+      <div class="wc-body">
+        <button class="btn play" id="hearBtn" aria-label="Hear the word"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z" fill="#fff"/><path d="M15.5 9a4 4 0 0 1 0 6"/><path d="M18.3 6.5a7.6 7.6 0 0 1 0 11"/></svg><span>Hear it</span></button>
+        <div class="banner" aria-label="The word so far"><div class="slots" id="slots"></div></div>
+        <div id="peek" class="hide"></div>
+        <p id="clue" class="hide"></p>
+      </div>
+    </div>
+    <div id="hint" role="status" aria-live="polite"><div class="av"><img src="/assets/characters/poses/web/zech-cheer.webp" alt=""></div><p></p></div>
+  </div>
+  <div class="topbtns">
+    <button class="icon-btn" id="soundBtn" aria-label="Sound on" aria-pressed="true"></button>
+    <button class="icon-btn" id="pauseBtn" aria-label="Pause"><svg viewBox="0 0 24 24" fill="#1B2A41"><rect x="6" y="5" width="4" height="14" rx="1.5"/><rect x="14" y="5" width="4" height="14" rx="1.5"/></svg></button>
+  </div>
+  <div id="toast" aria-hidden="true"></div>
+  <div id="live" class="sr" aria-live="polite"></div>
+</div>
+
+<!-- title screen -->
+<section class="screen" id="title" aria-label="Spelling Summit start screen">
+  <div class="wrap">
+    <div class="card">
+      <div class="lbl">Reading game</div>
+      <h1 class="game-name"><span style="color:#1273B0">Spelling</span> <span style="color:#E0533D">Summit</span></h1>
+      <p class="tagline">Listen to the word, then climb its letters in order!</p>
+      <div class="sec"><span class="lbl" id="gradeLbl">Your grade</span>
+        <div class="picks" id="gradePicks" role="group" aria-labelledby="gradeLbl"></div>
+      </div>
+      <div class="sec"><span class="lbl" id="worldLbl">Pick a world</span>
+        <div class="picks" id="worldPicks" role="group" aria-labelledby="worldLbl"></div>
+      </div>
+      <div class="playrow"><button class="btn play" id="playBtn">Play</button></div>
+    </div>
+    <div class="host" aria-hidden="true">
+      <div class="bubble" id="hostSay">Hi, I'm Zech! I make things from paper. Let's climb some letters!</div>
+      <img src="/assets/characters/poses/web/zech-wave.webp" alt="">
+    </div>
+  </div>
+</section>
+
+<!-- level intro -->
+<section class="screen intro dim" id="intro" aria-live="polite">
+  <div class="card">
+    <div class="lbl" id="introWhere">Paper Peak · Level 1 of 3</div>
+    <h2 id="introGoal">Spell 3 words to reach the flag</h2>
+    <div class="goal" id="introChips"></div>
+    <p class="tip" id="introTip"></p>
+    <div class="tap"><button class="btn play" id="goBtn">Start climbing</button></div>
+  </div>
+</section>
+
+<!-- level clear -->
+<section class="screen intro dim" id="clear" aria-live="polite">
+  <div class="card">
+    <div class="lbl" id="clearWhere">Level 1</div>
+    <h2 id="clearTitle">You reached the top!</h2>
+    <div class="starrow" id="clearStars"></div>
+    <p class="why" id="clearWhy"></p>
+    <div class="goal" id="clearWords"></div>
+    <div class="tap row" style="justify-content:center"><button class="btn play" id="nextBtn">Next level</button><button class="btn ghost" id="retryBtn">Climb again</button></div>
+  </div>
+</section>
+
+<!-- pause -->
+<section class="screen intro dim" id="pause">
+  <div class="card">
+    <h2>Paused</h2>
+    <p class="tip">Take a break. Zech will hold on.</p>
+    <div class="tap row" style="justify-content:center"><button class="btn play" id="resumeBtn">Keep playing</button><button class="btn ghost" id="restartBtn">Restart level</button></div>
+    <button class="linkbtn" id="menuBtn">Pick a world</button>
+  </div>
+</section>
+
+<!-- end of a world -->
+<section class="screen dim" id="end" aria-live="polite">
+  <div class="card">
+    <div class="side"><div class="bubble" id="endSay">You did it!</div><img src="/assets/characters/poses/web/zech-cheer.webp" alt="Zech cheering"></div>
+    <div class="main">
+      <div class="lbl" id="endWhere">Paper Peak</div>
+      <h2 id="endTitle">World finished!</h2>
+      <div class="lvstars" id="endStars"></div>
+      <h3 style="margin-top:14px;font-size:18px">What you learned</h3>
+      <div class="wordsgot" id="endWords"></div>
+      <ul class="learned" id="endLearned"></ul>
+      <div class="endbtns"><button class="btn play" id="endNext">Next world</button><button class="btn play" id="endAgain">Play again</button></div>
+      <button class="linkbtn" id="endMenu">Pick a world or grade</button>
+    </div>
+  </div>
+</section>
+
+<script src="/assets/vendor/three.min.js"></script>
+<script>
+(function(){
+  "use strict";
+  /* The child's grade from the site (0 = K ... 5 = 5th; null = let them pick). Same line as the site's other games. */
+  const CCS_CHILD_GRADE = (() => { try { const raw = window.CCS_GRADE ?? new URLSearchParams(location.search).get("grade"); const n = typeof raw === "number" ? raw : /^[0-6]$/.test(String(raw)) ? Number(raw) : NaN; return Number.isInteger(n) && n >= 0 && n <= 6 ? n : null; } catch (_e) { return null; } })();
+
+  const THREE = window.THREE;
+  const $ = (s) => document.querySelector(s);
+  const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+  const lerp = (a, b, t) => a + (b - a) * t;
+  const easeOut = (t) => 1 - Math.pow(1 - clamp(t, 0, 1), 3);
+  const REDUCE = !!(window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches);
+  const TOUCH = !!(window.matchMedia && matchMedia("(pointer: coarse)").matches) || "ontouchstart" in window;
+  if (TOUCH) document.body.classList.add("touch");
+  const GAME = "spelling-summit";
+
+  /* ================= small helpers ================= */
+  function mixHex(a, b, t){
+    const A = parseInt(a.slice(1), 16), B = parseInt(b.slice(1), 16);
+    const ch = (s) => Math.round(((A >> s) & 255) * (1 - t) + ((B >> s) & 255) * t);
+    return "#" + ((1 << 24) + (ch(16) << 16) + (ch(8) << 8) + ch(0)).toString(16).slice(1);
+  }
+  function rngFrom(seed){ let a = seed >>> 0; return () => { a = (a + 0x6D2B79F5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
+  function hashStr(s){ let h = 2166136261; for (let i = 0; i < s.length; i++){ h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; }
+  const hash2 = (i, j) => { const x = Math.sin(i * 127.1 + j * 311.7) * 43758.5453; return x - Math.floor(x); };
+  function rr(g, x, y, w, h, r){ g.beginPath(); g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r); g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath(); }
+  /** Collects geometries, materials and textures so a level can be disposed in one go (no leaks on restart). */
+  function Bag(){ const items = []; return { add(x){ items.push(x); return x; }, dispose(){ items.forEach((x) => { try { x.dispose(); } catch(e){} }); items.length = 0; } }; }
+  function canvasTex(bag, w, h, draw, repeat){
+    const cv = document.createElement("canvas"); cv.width = w; cv.height = h; draw(cv.getContext("2d"), w, h);
+    const t = new THREE.CanvasTexture(cv); if (repeat){ t.wrapS = t.wrapT = THREE.RepeatWrapping; } t.anisotropy = 4;
+    return bag.add(t);
+  }
+  const store = {
+    get(k){ try { return JSON.parse(localStorage.getItem("ss-" + k)); } catch(e){ return null; } },
+    set(k, v){ try { localStorage.setItem("ss-" + k, JSON.stringify(v)); } catch(e){} },
+  };
+  const LF = "Andika";
+  const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
+  const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;" })[c]);
+
+  /* ================= word clips (the only sound in the game) ================= */
+  const SOUND_KEY = "ccs-spelling-summit-sound";
+  let soundOn = (() => { try { return localStorage.getItem(SOUND_KEY) !== "off"; } catch(e){ return true; } })();
+  let gestured = false;
+  addEventListener("pointerdown", () => { gestured = true; }, true);
+  addEventListener("keydown", () => { gestured = true; }, true);
+  /* words whose clip lives in Spelling Detective's folder; every other word is in Word Quest's */
+  const SD = new Set(("cat pig sun bed dog jam cup net map bat hat fan van hen pen bug rug mop box fox nest milk jump bell ball duck sock " +
+    "frog crab drum flag swim snack plant grass stamp sleep ship fish chair beach kitchen thunder cake kite rose smile snake grape plane plate space prize phone " +
+    "butterfly volcano dinosaur umbrella calendar telescope astronaut adventure skeleton celebrate puppy balloon puzzle apple table triangle castle whistle " +
+    "island museum library journey treasure vegetable").split(" "));
+  const clipSrc = (w) => "/assets/games/" + (SD.has(w) ? "spelling-detective" : "word-quest") + "/words/" + w + ".mp3";
+  const clips = new Map(); let playing = null;
+  function clipFor(w){ let a = clips.get(w); if (!a){ a = new Audio(); a.preload = "auto"; a.src = clipSrc(w); clips.set(w, a); } return a; }
+  /** Keeps only this level's clips loaded (memory stays flat over many restarts). */
+  function keepClips(words){ clips.forEach((a, w) => { if (!words.includes(w)){ try { a.pause(); a.removeAttribute("src"); a.load(); } catch(e){} clips.delete(w); } }); words.forEach(clipFor); }
+  function sayWord(w){
+    G.said++;
+    if (!soundOn || !gestured) return false;
+    try { if (playing) playing.pause(); const a = clipFor(w); a.volume = .8; a.currentTime = 0; playing = a; const p = a.play(); if (p && p.catch) p.catch(() => {}); return true; } catch(e){ return false; }
+  }
+  function stopWord(){ if (playing){ try { playing.pause(); } catch(e){} } }
+
+  /* ================= bands, worlds, words ================= */
+  const BANDS = [
+    { id:"k1", label:"K–1", sub:"Short words like cat", level:"k1" },
+    { id:"g23", label:"2–3", sub:"Blends, sh and ch, silent e", level:"g23" },
+    { id:"g45", label:"4–5", sub:"Syllables and tricky words", level:"g45" },
+  ];
+  const WORLDS = [ { id:"paper", name:"Paper Peak" }, { id:"crayon", name:"Crayon Cliffs" }, { id:"snow", name:"Snowy Summit" } ];
+  /* what each world practices in each band; how the holds read (letters or syllable chunks) and how many holds a row has */
+  const SKILLS = { k1:["CVC words", "Word families", "Four-letter words"], g23:["Blends", "Digraphs", "Silent e"], g45:["Syllables", "Double letters and -le", "Tricky words"] };
+  const MODE = { k1:["letter", "letter", "letter"], g23:["letter", "letter", "letter"], g45:["syll", "syll", "letter"] };
+  const HOLDS = { k1:[3, 3, 3], g23:[4, 4, 4], g45:[3, 3, 4] };
+  /* 9 levels per band (3 worlds x 3), 3-4 words a level. Every word has a recorded clip (checked by the review bench). */
+  const LEVELS = {
+    k1:[ [["cat", "pig", "sun"], ["bed", "dog", "jam"], ["cup", "net", "zip", "map"]],
+         [["bat", "hat", "fan", "van"], ["hen", "pen", "bug", "rug"], ["mop", "hop", "box", "fox"]],
+         [["nest", "milk", "sand"], ["jump", "lamp", "desk"], ["bell", "ball", "duck", "sock"]] ],
+    g23:[ [["frog", "crab", "drum"], ["flag", "swim", "snack", "plant"], ["grass", "stamp", "sleep", "truck"]],
+          [["ship", "fish", "sheep"], ["chair", "beach", "teacher", "kitchen"], ["thunder", "whale", "shark", "duck"]],
+          [["cake", "kite", "rose"], ["smile", "snake", "grape", "plane"], ["plate", "space", "prize", "phone"]] ],
+    g45:[ [["butterfly", "volcano", "dinosaur"], ["umbrella", "calendar", "telescope"], ["astronaut", "adventure", "skeleton", "celebrate"]],
+          [["rabbit", "puppy", "balloon", "summer"], ["puzzle", "apple", "table", "turtle"], ["yellow", "triangle", "castle", "whistle"]],
+          [["island", "museum", "science"], ["library", "journey", "treasure"], ["beautiful", "vegetable", "lightning"]] ],
+  };
+  const bandOfGrade = (g) => g == null ? null : g <= 1 ? 0 : g <= 3 ? 1 : 2;
+
+  /* Word specs: c = the holds in order (letters, letter teams or syllables), d = likely mistakes for a hold,
+     h = Zech's hint for a hold, s = a sentence clue (grades 2-5), why = the one-line reason for the parent report. */
+  const WD = {};
+  const def = (w, o) => { WD[w] = Object.assign({ c:w.split("") }, o || {}); };
+  ["cat", "pig", "sun", "bed", "dog", "jam", "cup", "net", "zip", "map", "bat", "hat", "fan", "van", "hen", "pen", "bug", "rug", "mop", "hop", "box", "fox", "nest", "milk", "sand", "jump", "lamp", "desk"].forEach((w) => def(w));
+  def("bell", { d:{ 3:["e", "d"] }, h:{ 3:"Bell ends with two l's. After a short e, the l is doubled." }, why:"bell ends in ll after the short e." });
+  def("ball", { d:{ 3:["e", "d"] }, h:{ 3:"Ball ends with two l's, just like bell." }, why:"ball ends in ll." });
+  def("duck", { d:{ 2:["k", "g"] }, h:{ 2:"After a short u, the k sound is spelled c-k. Which letter comes first?" }, why:"duck ends in ck after the short u." });
+  def("sock", { d:{ 2:["k", "x"] }, h:{ 2:"After a short o, the k sound is spelled c-k. Which letter comes first?" }, why:"sock ends in ck after the short o." });
+  // grades 2-3: blends
+  def("frog", { s:"The ___ hopped into the pond." });
+  def("crab", { s:"A ___ walked sideways on the sand." });
+  def("drum", { s:"Bang the ___ in the parade." });
+  def("flag", { s:"The ___ waved on the pole." });
+  def("swim", { s:"Fish ___ in the lake." });
+  def("snack", { s:"I ate an apple for a ___.", d:{ 3:["k", "g"], 4:["c", "x"] }, h:{ 3:"After a short a, the k sound is spelled c-k. Which letter comes first?" }, why:"snack starts with the sn blend and ends in ck." });
+  def("plant", { s:"Water the ___ so it can grow." });
+  def("grass", { s:"The cows ate the green ___." });
+  def("stamp", { s:"Put a ___ on the letter." });
+  def("sleep", { s:"I ___ in my bed at night.", d:{ 2:["i", "a"], 3:["a", "i"] }, h:{ 3:"The long e sound in sleep is spelled with two letters that match." }, why:"sleep starts with the sl blend, and ee says the long e." });
+  def("truck", { s:"The big ___ carried the logs.", d:{ 3:["k", "g"] }, h:{ 3:"After a short u, the k sound is spelled c-k. Which letter comes first?" }, why:"truck starts with the tr blend and ends in ck." });
+  // grades 2-3: digraphs (some holds are letter teams)
+  def("ship", { c:["sh", "i", "p"], s:"The ___ sailed across the sea.", why:"ship starts with sh: two letters, one sound." });
+  def("fish", { c:["f", "i", "sh"], s:"A gold ___ swam in the bowl.", why:"fish ends with sh: two letters, one sound." });
+  def("sheep", { c:["sh", "ee", "p"], s:"The ___ has soft, white wool.", why:"sheep starts with sh, and ee says the long e." });
+  def("chair", { c:["ch", "air"], s:"Sit on the ___ at the table.", why:"chair starts with ch: two letters, one sound." });
+  def("beach", { c:["b", "ea", "ch"], s:"We built a sand castle at the ___.", why:"beach ends with ch, and ea says the long e." });
+  def("teacher", { c:["t", "ea", "ch", "er"], s:"Our ___ read us a story.", why:"teacher has ch in the middle and ends in er." });
+  def("kitchen", { c:["k", "i", "tch", "e", "n"], d:{ 0:["c", "g", "ch"] }, s:"Dad cooks dinner in the ___.", h:{ 2:"After a short i, the ch sound is often spelled t-c-h." }, why:"kitchen spells the ch sound tch after the short i." });
+  def("thunder", { c:["th", "u", "n", "d", "er"], s:"We heard ___ in the storm.", why:"thunder starts with th: two letters, one sound." });
+  def("whale", { c:["wh", "a", "l", "e"], d:{ 1:["ai", "ay", "e"], 3:["y", "a", "ee"] }, s:"A ___ is a huge animal in the ocean.", h:{ 1:"The a in whale says its name. A silent e at the end does that job.", 3:"Whale ends with a silent e. It makes the a say its name." }, why:"whale starts with wh, and the silent e makes the a say its name." });
+  def("shark", { c:["sh", "ar", "k"], d:{ 1:["or", "er", "a"], 2:["ck", "c", "g"] }, s:"The ___ has sharp teeth.", why:"shark starts with sh, and ar says the sound in car." });
+  WD.duck2 = { c:["d", "u", "ck"], s:"The ___ said quack.", why:"duck ends with ck: two letters, one sound." };
+  // grades 2-3: silent e
+  const E_END = ["y", "a", "i"];
+  def("cake", { d:{ 1:["ai", "e", "ay"], 3:E_END }, s:"We ate birthday ___." });
+  def("kite", { d:{ 0:["c", "g", "t"], 1:["y", "e", "igh"], 3:E_END }, s:"I flew my ___ in the wind." });
+  def("rose", { d:{ 1:["oa", "u", "a"], 2:["z", "c", "sh"], 3:E_END }, s:"The red ___ smells sweet.", h:{ 2:"In rose, the z sound is spelled with an s." } });
+  def("smile", { d:{ 2:["y", "e", "ie"], 4:E_END }, s:"A big ___ shows you are happy." });
+  def("snake", { d:{ 2:["ai", "e", "ay"], 3:["c", "ck", "g"], 4:E_END }, s:"The ___ slid through the grass." });
+  def("grape", { d:{ 2:["ai", "e", "ay"], 4:E_END }, s:"A ___ is a small, round fruit." });
+  def("plane", { d:{ 2:["ai", "e", "ay"], 4:E_END }, s:"The ___ flew above the clouds." });
+  def("plate", { d:{ 2:["ai", "e", "ay"], 4:E_END }, s:"Put your food on a ___." });
+  def("space", { d:{ 2:["ai", "e", "ay"], 3:["s", "k", "ss"], 4:E_END }, s:"Astronauts fly into ___.", h:{ 3:"In space, the s sound at the end is spelled with a c." } });
+  def("prize", { d:{ 2:["y", "e", "igh"], 3:["s", "c", "ss"], 4:E_END }, s:"She won a ___ at the fair.", h:{ 3:"In prize, the buzzing z sound is spelled with a z." } });
+  def("phone", { c:["ph", "o", "n", "e"], d:{ 0:["f", "p", "ff"], 1:["oa", "u", "ow"], 3:E_END }, s:"Mom talked on the ___.", h:{ 0:"In phone, the f sound is spelled with two letters." }, why:"phone starts with ph (the f sound), and the silent e makes the o say its name." });
+  // grades 4-5: syllables (each hold is one part of the word)
+  def("butterfly", { c:["but", "ter", "fly"], d:{ 0:["bat", "bud"], 1:["tur", "der"], 2:["fli", "flie"] }, s:"A ___ landed on the flower." });
+  def("volcano", { c:["vol", "ca", "no"], d:{ 0:["val", "vul"], 1:["ka", "co"], 2:["noe", "nu"] }, s:"Hot lava came out of the ___." });
+  def("dinosaur", { c:["di", "no", "saur"], d:{ 0:["dy", "die"], 1:["na", "noe"], 2:["sore", "sor"] }, s:"A ___ lived long, long ago.", h:{ 2:"The last part sounds like sore, but it is spelled s-a-u-r." } });
+  def("umbrella", { c:["um", "brel", "la"], d:{ 0:["am", "om"], 1:["bril", "brol"], 2:["ler", "lu"] }, s:"Take an ___ when it rains." });
+  def("calendar", { c:["cal", "en", "dar"], d:{ 0:["col", "kal"], 1:["in", "an"], 2:["der", "dur"] }, s:"Mark your birthday on the ___.", h:{ 2:"Calendar ends in dar, even though it sounds like der." } });
+  def("telescope", { c:["tel", "e", "scope"], d:{ 0:["tal", "tell"], 1:["a", "i"], 2:["skope", "scop"] }, s:"Look at the stars with a ___." });
+  def("astronaut", { c:["as", "tro", "naut"], d:{ 0:["es", "is"], 1:["tra", "troe"], 2:["not", "nawt"] }, s:"The ___ floated in the space station." });
+  def("adventure", { c:["ad", "ven", "ture"], d:{ 0:["ed", "at"], 1:["vin", "vent"], 2:["cher", "chur"] }, s:"Our trip to the cave was a big ___.", h:{ 2:"The last part sounds like cher, but it is spelled t-u-r-e." } });
+  def("skeleton", { c:["skel", "e", "ton"], d:{ 0:["scel", "skell"], 1:["i", "a"], 2:["tin", "ten"] }, s:"Your ___ is made of bones." });
+  def("celebrate", { c:["cel", "e", "brate"], d:{ 0:["sel", "sell"], 1:["a", "i"], 2:["brait", "bret"] }, s:"We ___ birthdays with a party.", h:{ 0:"Celebrate starts with a c that says s." } });
+  // grades 4-5: double letters and -le
+  def("rabbit", { c:["rab", "bit"], d:{ 0:["ra", "rap"], 1:["it", "bet"] }, s:"The ___ hopped across the yard.", h:{ 0:"Clap it: rab-bit. The first part ends with a b.", 1:"Clap it: rab-bit. The next part starts with a b too." }, why:"rabbit has a double b: rab-bit." });
+  def("puppy", { c:["pup", "py"], d:{ 0:["pu", "pop"], 1:["pi", "pie"] }, s:"A ___ is a baby dog.", h:{ 0:"Clap it: pup-py. The first part ends with a p.", 1:"The end sounds like ee, and it is spelled with a y." }, why:"puppy has a double p: pup-py, and y says long e at the end." });
+  def("balloon", { c:["bal", "loon"], d:{ 0:["ba", "bel"], 1:["lune", "lon"] }, s:"The red ___ floated up high.", h:{ 0:"Clap it: bal-loon. The first part ends with an l.", 1:"The oo sound here is spelled with two o's." }, why:"balloon has a double l and a double o: bal-loon." });
+  def("summer", { c:["sum", "mer"], d:{ 0:["su", "som"], 1:["mur", "mar"] }, s:"It is hot in the ___.", h:{ 0:"Clap it: sum-mer. The first part ends with an m." }, why:"summer has a double m: sum-mer." });
+  def("puzzle", { c:["puz", "zle"], d:{ 0:["pu", "pus"], 1:["zel", "zul"] }, s:"We put the ___ pieces together.", h:{ 0:"Clap it: puz-zle. The first part ends with a z." }, why:"puzzle has a double z and ends in -le." });
+  def("apple", { c:["ap", "ple"], d:{ 0:["a", "ep"], 1:["pel", "pul"] }, s:"I ate a crunchy red ___.", h:{ 0:"Clap it: ap-ple. The first part ends with a p." }, why:"apple has a double p and ends in -le." });
+  def("table", { c:["ta", "ble"], d:{ 0:["tay", "tab"], 1:["bel", "bul"] }, s:"Set the plates on the ___.", why:"table ends in -le: ta-ble." });
+  def("turtle", { c:["tur", "tle"], d:{ 0:["ter", "tir"], 1:["tel", "tul"] }, s:"The ___ hid inside its shell.", why:"turtle ends in -le, and ur says the sound in fur." });
+  def("yellow", { c:["yel", "low"], d:{ 0:["ye", "yal"], 1:["lo", "loe"] }, s:"The sun is bright ___.", h:{ 0:"Clap it: yel-low. The first part ends with an l.", 1:"The long o at the end is spelled o-w." }, why:"yellow has a double l, and ow says long o: yel-low." });
+  def("triangle", { c:["tri", "an", "gle"], d:{ 0:["try", "tre"], 1:["en", "ang"], 2:["gel", "gul"] }, s:"A ___ has three sides.", why:"triangle ends in -le: tri-an-gle." });
+  def("castle", { c:["cas", "tle"], d:{ 0:["cass", "kas"], 1:["sle", "sel"] }, s:"The king lived in a ___.", h:{ 1:"Castle has a quiet t you can't hear. The end is spelled t-l-e." }, why:"castle has a silent t: cas-tle." });
+  def("whistle", { c:["whis", "tle"], d:{ 0:["wis", "wiss"], 1:["sel", "sle"] }, s:"The coach blew a ___.", h:{ 0:"Whistle starts with wh.", 1:"Whistle has a quiet t you can't hear. The end is spelled t-l-e." }, why:"whistle starts with wh and has a silent t: whis-tle." });
+  // grades 4-5: tricky words, letter by letter
+  def("island", { d:{ 1:["l", "e", "y"] }, s:"An ___ has water all around it.", h:{ 1:"Island has a silent s after the i: is-land." }, why:"island has a silent s: is-land." });
+  def("museum", { d:{ 1:["oo", "y", "e"], 2:["z", "c", "ss"], 3:["i", "a", "u"], 4:["i", "o", "a"] }, s:"We saw old bones at the ___.", h:{ 3:"Say it in parts: mu-se-um. The middle part is se.", 4:"Say it in parts: mu-se-um. The last part is um." }, why:"museum: mu-se-um, with a u in the first and last parts." });
+  def("science", { d:{ 1:["i", "k", "h"], 3:["a", "u", "n"], 5:["s", "ss", "t"], 6:E_END }, s:"In ___ class we test ideas.", h:{ 1:"Science starts with s and then a quiet c.", 5:"The s sound near the end is spelled with a c." }, why:"science starts with sc, and the c is quiet." });
+  def("library", { d:{ 3:["a", "e", "u"], 4:["e", "u", "o"], 5:["y", "e", "w"], 6:["i", "ie", "ey"] }, s:"We borrow books from the ___.", h:{ 3:"Say every part: li-brar-y. There is an r right after the b.", 4:"Li-brar-y: the middle part is b-r-a-r." }, why:"library has two r's: li-brar-y." });
+  def("journey", { d:{ 1:["e", "u", "i"], 2:["r", "o", "e"], 5:["y", "i", "a"], 6:["i", "e", "ie"] }, s:"The long ___ took three days.", h:{ 1:"Journey starts with j-o-u-r, like the word your.", 2:"Journey starts with j-o-u-r, like the word your.", 5:"The end of journey is spelled e-y.", 6:"The end of journey is spelled e-y." }, why:"journey has our in the middle and ends in ey." });
+  def("treasure", { d:{ 2:["a", "i", "u"], 3:["s", "z", "e"], 4:["z", "sh", "ch"], 5:["e", "o", "er"], 7:E_END }, s:"The pirates found the ___.", h:{ 3:"Treasure has e-a together, like in bread.", 4:"The zh sound in treasure is spelled with an s." }, why:"treasure has ea (like in bread) and ends in sure." });
+  def("beautiful", { d:{ 1:["u", "y", "i"], 2:["u", "w", "o"], 3:["t", "w", "o"], 5:["e", "a", "y"], 7:["l", "e", "a"], 8:["ll", "le", "e"] }, s:"The sunset was ___.",
+    h:{ 1:"Beautiful starts with b-e-a-u. Remember: Big Elephants Are Useful!", 2:"Beautiful starts with b-e-a-u. Remember: Big Elephants Are Useful!", 3:"Beautiful starts with b-e-a-u. Remember: Big Elephants Are Useful!", 8:"The ending -ful has just one l." }, why:"beautiful starts with b-e-a-u and ends in -ful with one l." });
+  def("vegetable", { d:{ 1:["a", "i", "u"], 2:["j", "d", "dg"], 3:["t", "a", "i"], 5:["u", "i", "e"], 7:["e", "u", "o"], 8:["y", "l", "a"] }, s:"A carrot is a ___.", h:{ 2:"In vegetable, the j sound is spelled with a g.", 3:"Say it the funny way: veg-e-ta-ble. Don't skip the e!", 7:"Vegetable ends in -ble.", 8:"Vegetable ends in -ble." }, why:"vegetable has a quiet e in the middle: veg-e-ta-ble." });
+  def("lightning", { d:{ 1:["y", "e", "a"], 2:["t", "e", "y"], 3:["t", "e", "g"], 4:["e", "n", "d"], 5:["e", "i", "m"] }, s:"A flash of ___ lit up the sky.", h:{ 2:"Lightning has igh, like in light.", 3:"Lightning has igh, like in light.", 5:"No e here! It is light, then ning: light-ning." }, why:"lightning is light plus ning, with no e: light-ning." });
+  /** The spec for a word in a world (duck is spelled d-u-c-k in K-1 and d-u-ck in the digraph world). */
+  function specOf(word, band, world){ return band === 1 && world === 1 && word === "duck" ? WD.duck2 : WD[word]; }
+
+  /* likely mistakes: single letters, then letter teams */
+  const CONF = { a:["e", "u", "o"], b:["d", "p"], c:["k", "s"], d:["b", "t"], e:["i", "a"], f:["v", "th"], g:["j", "k"], h:["n", "w"], i:["e", "y"], j:["g", "d"], k:["c", "g"], l:["r", "w"],
+    m:["n", "w"], n:["m", "h"], o:["u", "a"], p:["b", "q"], r:["l", "w"], s:["c", "z"], t:["d", "f"], u:["o", "a"], v:["f", "w"], w:["r", "v"], x:["s", "z"], y:["i", "e"], z:["s", "x"] };
+  const TEAM = { sh:["ch", "s", "th"], ch:["sh", "c", "tch"], th:["f", "t", "sh"], wh:["w", "h", "th"], ee:["ea", "e", "ie"], ea:["ee", "e", "ai"], ar:["or", "er", "a"],
+    air:["are", "ar", "ear"], er:["ur", "ir", "ar"], ck:["k", "c", "ch"], tch:["ch", "sh", "th"], ph:["f", "p", "ff"] };
+  const FILL = "abdefghiklmnoprstuw";
+  function distractors(spec, ci, n, rng){
+    const right = spec.c[ci], out = [];
+    const add = (t) => { if (t && t !== right && !out.includes(t) && out.length < n) out.push(t); };
+    ((spec.d && spec.d[ci]) || []).forEach(add);
+    (TEAM[right] || []).forEach(add);
+    if (right.length === 1) (CONF[right] || []).forEach(add);
+    else { const v = right.replace(/[aeiou]/, (m) => ({ a:"e", e:"i", i:"e", o:"u", u:"o" })[m]); add(v); add(right + right.slice(-1)); }
+    // fillers match the kind of sound: vowels for a vowel hold, consonants for a consonant hold
+    const pool = /^[aeiouy]/.test(right) ? "aeiou" : "bdfghklmnprstw";
+    let guard = 0; while (out.length < n && guard++ < 60) add(pool[Math.floor(rng() * pool.length)]);
+    return out;
+  }
+  const VOWELS = new Set(["a", "e", "i", "o", "u"]);
+  const CONT = new Set(["a", "e", "i", "o", "u", "f", "l", "m", "n", "r", "s", "v", "z"]);
+  const stretchChunk = (c) => c.length === 1 ? (CONT.has(c) ? c + c + c : c) : (c === "sh" || c === "th" ? c + "hh" : c);
+  /** "fff-rrr-og": the sounds up to this hold stretched out, then the rest of the word. */
+  function stretch(chunks, i){ const head = chunks.slice(0, i + 1).map(stretchChunk).join("-"), rest = chunks.slice(i + 1).join(""); return rest ? head + "-" + rest : head; }
+  const firstVowel = (w) => (w.match(/[aeiou]/) || ["a"])[0];
+  const TEAMS = new Set(Object.keys(TEAM));
+
+  /** The one-line reason for the parent report. */
+  function whyFor(word, spec, skill){
+    if (spec.why) return spec.why;
+    const c = spec.c;
+    if (skill === "CVC words") return word + " is " + c.join("-") + ", with a short " + firstVowel(word) + " in the middle.";
+    if (skill === "Word families") return word + " is in the -" + word.slice(1) + " family.";
+    if (skill === "Four-letter words") return word + " is " + c.join("-") + ": one letter for each sound.";
+    if (skill === "Blends") return word + " starts with the " + word.slice(0, 2) + " blend: you hear both sounds.";
+    if (skill === "Silent e") return "The silent e at the end of " + word + " makes the " + firstVowel(word) + " say its name.";
+    if (skill === "Syllables") return word + " has " + c.length + " syllables: " + c.join("-") + ".";
+    return word + " is spelled " + word.split("").join("-") + ".";
+  }
+  /** Zech's clue after a first wrong hold. */
+  const SAME = new Set(["k|c", "c|k", "s|c", "c|s", "f|ph", "ph|f", "z|s", "s|z", "j|g", "g|j", "k|ck", "ck|k", "ai|a", "ay|a", "oa|o", "igh|i", "y|i", "ee|e", "ea|e"]);
+  function wrongHint(W, ci, picked){
+    const spec = W.spec, c = spec.c, right = c[ci];
+    if (spec.h && spec.h[ci]) return spec.h[ci];
+    if (picked && SAME.has(picked + "|" + right)) return 'Good listening! <span class="lf">' + esc(picked) + '</span> can make that sound too, but <span class="lf">' + esc(W.word) + "</span> spells it a different way. Try another hold.";
+    if (W.mode === "syll"){
+      const clap = '<span class="lf">' + c.join("-") + "</span>";
+      if (/le$/.test(right) && ci === c.length - 1) return "Clap it: " + clap + ". The end sounds like ul, but it is spelled with -le.";
+      return ci === 0 ? "Clap it: " + clap + ". Which part comes first?" : "Clap it: " + clap + '. Which part comes after <span class="lf">' + esc(c[ci - 1]) + "</span>?";
+    }
+    if (W.skill === "Silent e"){
+      const v = firstVowel(W.word);
+      if (ci === c.length - 1) return cap(W.word) + " ends with a silent e. It makes the " + v + " say its name.";
+      if (right === v) return "The " + v + " in " + W.word + " says its name. One letter is enough when a silent e comes at the end.";
+    }
+    const s = '<span class="lf">' + esc(stretch(c, ci)) + "</span>";
+    if (W.skill === "Tricky words") return "Say it slowly: " + s + ". What comes next?";
+    if (right.length > 1 && TEAMS.has(right)) return (VOWELS.has(right[0]) ? "Listen: " + s + ". Which letters spell that vowel sound?" : "Listen: " + s + ". Which two letters work together to make that sound?");
+    if (ci === 0) return "Listen: " + s + ". What letter makes the first sound?";
+    if (VOWELS.has(right) && (W.skill === "CVC words" || W.skill === "Word families" || W.skill === "Four-letter words" || W.skill === "Blends")) return "Listen: " + s + ". What vowel sound do you hear?";
+    return "Listen: " + s + '. What sound comes after <span class="lf">' + esc(c[ci - 1]) + "</span>?";
+  }
+  const RULES = {
+    "CVC words":["Short words like hut have a consonant, a vowel, then a consonant: h-u-t."],
+    "Word families":["Words in a family share an ending, like cot and dot. Change the first letter to make a new word."],
+    "Four-letter words":["Say each sound slowly and write a letter for each one: m-i-n-t.", "After a short vowel, the k sound is spelled ck (duck), and l is often doubled (bell)."],
+    "Blends":["In a blend you hear both letters, like f and r in frog."],
+    "Digraphs":["In a digraph, two letters make one new sound: sh, ch, th, wh, ck.", "Some vowel sounds use two letters too: ee in sheep, ea in beach."],
+    "Silent e":["A silent e at the end makes the vowel say its name: cake, smile, rose."],
+    "Syllables":["Long words are easier in parts. Clap the syllables, then spell one part at a time: but-ter-fly."],
+    "Double letters and -le":["A double letter often sits between two syllables: rab-bit, sum-mer.", "Many words end in -le, like apple and puzzle. It sounds like ul."],
+    "Tricky words":["Some words have a part you can't hear, like the s in island.", "Say a tricky word the funny way to remember it: veg-e-ta-ble."],
+  };
+  const TIPS = {
+    k1:["Listen for each sound, like h-u-t in hut. Climb a letter for each sound, in order.", "These words rhyme! Cot and dot end the same. Listen for the first sound.", "These words have 4 letters. Say each sound slowly: m-i-n-t."],
+    g23:["A blend is two consonants side by side. In bring you hear the b and the r.", "Two letters can make one sound, like sh in shop. Some holds have two letters.", "A silent e at the end makes the vowel say its name, like the a in game."],
+    g45:["Long words climb in parts. Clap the syllables, like sun-flow-er, then climb each part.", "Watch for double letters (kit-ten) and words that end in -le (can-dle).", "Tricky words have a part you can't hear. Say them the funny way: Wed-nes-day."],
+  };
+
+  /* ================= level plan: rows of holds, ledges and the summit ================= */
+  const STEP = 1.9, FIRST = 2.95, LEDGE_UP = 1.75, TILE_H = 1.45;
+  const tileW = (t) => t.length === 1 ? 1.45 : clamp(.92 + .42 * t.length, 1.6, 3.2);
+  function planLevel(bandIdx, w, l){
+    const band = BANDS[bandIdx], words = LEVELS[band.id][w][l], rng = rngFrom(hashStr("ss-" + band.id + "-" + w + "-" + l));
+    const nh = HOLDS[band.id][w], rows = [], ledges = [{ y:0, ground:true, x:0 }];
+    let base = 0, lastSlot = -1;
+    words.forEach((word, wi) => {
+      const spec = specOf(word, bandIdx, w);
+      spec.c.forEach((ch, ci) => {
+        const y = base + FIRST + ci * STEP;
+        const wrong = distractors(spec, ci, nh - 1, rng);
+        const n = wrong.length + 1;
+        let slot = Math.floor(rng() * n); if (slot === lastSlot && rng() < .7) slot = (slot + 1 + Math.floor(rng() * (n - 1))) % n; lastSlot = slot;
+        const texts = wrong.slice(); for (let q = texts.length - 1; q > 0; q--){ const r = Math.floor(rng() * (q + 1)); [texts[q], texts[r]] = [texts[r], texts[q]]; }
+        texts.splice(slot, 0, ch);
+        const ws = texts.map(tileW), gap = n === 3 ? (MODE[band.id][w] === "syll" ? .42 : 1.15) : n === 4 ? .5 : .35, total = ws.reduce((a, b) => a + b, 0) + gap * (n - 1);
+        let x = -total / 2 + clamp((rng() - .5) * 1.2, -(5.1 - total / 2), 5.1 - total / 2);
+        const holds = texts.map((t, k) => { const h = { text:t, right:k === slot, w:ws[k], h:t.length === 1 ? TILE_H : 1.32, x:x + ws[k] / 2, y:y + (rng() - .5) * .34, tilt:(rng() - .5) * .1 }; x += ws[k] + gap; return h; });
+        rows.push({ wi, ci, y, holds });
+      });
+      base = rows[rows.length - 1].y + LEDGE_UP;
+      ledges.push({ y:base, wi, summit:wi === words.length - 1 });
+    });
+    return { words, rows, ledges, summitY:base, rng };
+  }
+
+  /* ================= renderer, scene, lights ================= */
+  const canvas = $("#cv");
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias:true, powerPreference:"high-performance" });
+  let pr = Math.min(2, devicePixelRatio || 1); renderer.setPixelRatio(pr);
+  renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  const scene = new THREE.Scene(), FOV = 34, camera = new THREE.PerspectiveCamera(FOV, 1, .1, 600), camT = new THREE.Vector3(0, 3, 0);
+  const hemi = new THREE.HemisphereLight("#ffffff", "#888888", .6); scene.add(hemi);
+  const sun = new THREE.DirectionalLight("#ffffff", .8); sun.castShadow = true; sun.shadow.mapSize.set(TOUCH ? 1024 : 2048, TOUCH ? 1024 : 2048); sun.shadow.bias = -.0005; sun.shadow.normalBias = .02;
+  Object.assign(sun.shadow.camera, { left:-9, right:9, top:9, bottom:-9, near:1, far:60 }); scene.add(sun, sun.target);
+  const runBag = Bag();
+  const std = (bag, color, o) => bag.add(new THREE.MeshStandardMaterial(Object.assign({ color, roughness:.85, metalness:0 }, o || {})));
+  const lam = (bag, color, o) => bag.add(new THREE.MeshLambertMaterial(Object.assign({ color }, o || {})));
+  const shadowy = (o) => { o.traverse((c) => { if (c.isMesh){ c.castShadow = true; c.receiveShadow = true; } }); return o; };
+  const TX = {
+    dot:canvasTex(runBag, 64, 64, (g, W) => { const gr = g.createRadialGradient(W / 2, W / 2, 0, W / 2, W / 2, W / 2); gr.addColorStop(0, "rgba(255,255,255,1)"); gr.addColorStop(.45, "rgba(255,255,255,.55)"); gr.addColorStop(1, "rgba(255,255,255,0)"); g.fillStyle = gr; g.fillRect(0, 0, W, W); }),
+    flake:canvasTex(runBag, 32, 32, (g, W) => { g.fillStyle = "#fff"; g.beginPath(); g.arc(W / 2, W / 2, W * .32, 0, 7); g.fill(); }),
+  };
+  let bgTex = null;
+  function setSky(look){
+    if (bgTex) bgTex.dispose();
+    const bb = Bag(); bgTex = canvasTex(bb, 4, 256, (g, W, H) => { const gr = g.createLinearGradient(0, 0, 0, H); gr.addColorStop(0, look.sky[0]); gr.addColorStop(.62, look.sky[1]); gr.addColorStop(1, look.sky[2]); g.fillStyle = gr; g.fillRect(0, 0, W, H); });
+    scene.background = bgTex; scene.fog = new THREE.Fog(look.fog, 45, 170);
+    hemi.color.set(look.hemi[0]); hemi.groundColor.set(look.hemi[1]); hemi.intensity = look.hemi[2];
+    sun.color.set(look.sun[0]); sun.intensity = look.sun[1];
+  }
+
+  /* ---- paper bits: torn holds, word confetti and the summit's celebration (small instanced paper squares) ---- */
+  function makeBits(max){
+    const geo = runBag.add(new THREE.PlaneGeometry(.2, .14)), mat = lam(runBag, "#FFFFFF", { side:THREE.DoubleSide });
+    const mesh = new THREE.InstancedMesh(geo, mat, max); mesh.frustumCulled = false; scene.add(mesh);
+    const P = [], M = new THREE.Matrix4(), Q = new THREE.Quaternion(), E = new THREE.Euler(), V = new THREE.Vector3(), S = new THREE.Vector3(), C = new THREE.Color(), zero = new THREE.Matrix4().makeScale(0, 0, 0); let head = 0;
+    for (let i = 0; i < max; i++){ P.push({ life:0 }); mesh.setMatrixAt(i, zero); mesh.setColorAt(i, C.set("#ffffff")); }
+    return {
+      emit(x, y, z, cols, n, power, up){
+        for (let k = 0; k < n; k++){ const i = head; head = (head + 1) % max; const a = Math.random() * 6.283, s = power * (.35 + Math.random() * .8);
+          P[i] = { x, y, z, vx:Math.cos(a) * s, vy:(up || 0) + Math.sin(a) * s * .7, vz:.6 + Math.random() * power * .6, rx:Math.random() * 6, ry:Math.random() * 6, rz:Math.random() * 6, wx:(Math.random() - .5) * 8, wy:(Math.random() - .5) * 8, life:1, span:1.6 + Math.random() * 1.2, sc:.7 + Math.random() * .7 };
+          mesh.setColorAt(i, C.set(cols[k % cols.length])); }
+        mesh.instanceColor.needsUpdate = true;
+      },
+      update(dt){
+        const damp = Math.exp(-1.8 * dt);
+        for (let i = 0; i < max; i++){ const p = P[i]; if (p.life <= 0) continue;
+          p.life -= dt / p.span; if (p.life <= 0){ mesh.setMatrixAt(i, zero); continue; }
+          p.vy -= 2.2 * dt; p.vx *= damp; p.vy = p.vy * damp - .4 * dt; p.vz *= damp; p.x += p.vx * dt; p.y += p.vy * dt; p.z += p.vz * dt; p.rx += p.wx * dt; p.ry += p.wy * dt;
+          const s = p.sc * Math.min(1, p.life * 2.5); E.set(p.rx, p.ry, p.rz); Q.setFromEuler(E); M.compose(V.set(p.x, p.y, p.z), Q, S.set(s, s, s)); mesh.setMatrixAt(i, M); }
+        mesh.instanceMatrix.needsUpdate = true;
+      },
+      clear(){ for (let i = 0; i < max; i++){ P[i].life = 0; mesh.setMatrixAt(i, zero); } mesh.instanceMatrix.needsUpdate = true; },
+    };
+  }
+  const bits = makeBits(160);
+
+  /* ================= the three worlds ================= */
+  const WALL_X = 8.6;
+  /** How far the wall curves back at x (so its sides turn into a mountain face). */
+  const wallZ = (x) => -Math.pow(Math.max(0, Math.abs(x) - 5.9), 2) * .62;
+  /** A folded, faceted surface: a jittered grid of flat triangles with a color per face. */
+  function facetWall(bag, o){
+    const nx = Math.max(1, Math.ceil((o.x1 - o.x0) / o.cw)), ny = Math.max(1, Math.ceil((o.y1 - o.y0) / o.ch)), P = [];
+    for (let j = 0; j <= ny; j++) for (let i = 0; i <= nx; i++){
+      let x = o.x0 + i * (o.x1 - o.x0) / nx, y = o.y0 + j * (o.y1 - o.y0) / ny;
+      if (i > 0 && i < nx) x += (o.rng() - .5) * o.cw * .55; if (j > 0 && j < ny) y += (o.rng() - .5) * o.ch * .55;
+      P.push([x, y, o.z(x, y)]);
+    }
+    const pos = [], col = [], C = new THREE.Color(), a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3(), n = new THREE.Vector3(), e1 = new THREE.Vector3(), e2 = new THREE.Vector3();
+    const tri = (p, q, r) => { a.fromArray(p); b.fromArray(q); c.fromArray(r); e1.subVectors(b, a); e2.subVectors(c, a); n.crossVectors(e1, e2).normalize(); o.color(C, (a.x + b.x + c.x) / 3, (a.y + b.y + c.y) / 3, n); [a, b, c].forEach((v) => { pos.push(v.x, v.y, v.z); col.push(C.r, C.g, C.b); }); };
+    for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++){
+      const p00 = P[j * (nx + 1) + i], p10 = P[j * (nx + 1) + i + 1], p01 = P[(j + 1) * (nx + 1) + i], p11 = P[(j + 1) * (nx + 1) + i + 1];
+      if ((i + j) % 2){ tri(p00, p10, p11); tri(p00, p11, p01); } else { tri(p00, p10, p01); tri(p10, p11, p01); }
+    }
+    const g = bag.add(new THREE.BufferGeometry()); g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute("color", new THREE.Float32BufferAttribute(col, 3)); g.computeVertexNormals();
+    const m = new THREE.Mesh(g, std(bag, "#FFFFFF", { vertexColors:true, flatShading:true, roughness:.95 })); m.receiveShadow = true; return m;
+  }
+  /** A ground plane drawn on a canvas. */
+  function groundPlane(P, draw, rep){
+    const t = canvasTex(P.bag, 256, 256, (g, S) => draw(g, S, rngFrom(31)), true); t.repeat.set(rep, rep * .5);
+    const g = P.bag.add(new THREE.PlaneGeometry(90, 45)); g.rotateX(-Math.PI / 2);
+    const m = new THREE.Mesh(g, lam(P.bag, "#FFFFFF", { map:t })); m.position.set(0, 0, 20); m.receiveShadow = true; P.group.add(m); return m;
+  }
+  /** A paper-craft cloud sprite. */
+  function cloudTex(bag, fill, edge){ return canvasTex(bag, 256, 128, (g, W, H) => { g.fillStyle = fill; g.strokeStyle = edge; g.lineWidth = 6; g.beginPath(); [[70, 80, 40], [120, 60, 52], [175, 78, 40], [100, 92, 30], [150, 94, 30]].forEach(([x, y, r]) => { g.moveTo(x + r, y); g.arc(x, y, r, 0, 7); }); g.fill(); g.globalCompositeOperation = "destination-over"; g.stroke(); g.globalCompositeOperation = "source-over"; g.fillRect(40, 96, 176, 26); }); }
+  function addClouds(P, tex, n, z){
+    for (let i = 0; i < n; i++){ const s = new THREE.Sprite(P.bag.add(new THREE.SpriteMaterial({ map:tex, transparent:true, depthWrite:false }))); s.scale.set(9 + P.rng() * 6, 4.5 + P.rng() * 2, 1); s.position.set((P.rng() < .5 ? -1 : 1) * (13 + P.rng() * 20), -10 + i * (70 / n) + P.rng() * 4, z - P.rng() * 10); P.mid.add(s); }
+  }
+  /** A flag on the summit: a pole and a gently waving paper flag. */
+  function makeFlag(P, x, y, z, color, mark){
+    const g = new THREE.Group(); g.position.set(x, y, z); P.group.add(g);
+    const pole = new THREE.Mesh(P.bag.add(new THREE.CylinderGeometry(.07, .08, 3.4, 10)), std(P.bag, "#E9E4DA", { roughness:.4, metalness:.2 })); pole.position.y = 1.7; g.add(pole);
+    const knob = new THREE.Mesh(P.bag.add(new THREE.SphereGeometry(.14, 12, 8)), std(P.bag, "#FFC21F", { roughness:.35 })); knob.position.y = 3.45; g.add(knob);
+    const tex = canvasTex(P.bag, 256, 160, (c, W, H) => { c.fillStyle = color; c.fillRect(0, 0, W, H); c.fillStyle = "rgba(255,255,255,.95)"; c.beginPath(); c.moveTo(40, 130); c.lineTo(100, 45); c.lineTo(130, 85); c.lineTo(155, 60); c.lineTo(215, 130); c.closePath(); c.fill(); c.fillStyle = mark; c.beginPath(); c.moveTo(100, 45); c.lineTo(115, 66); c.lineTo(86, 66); c.closePath(); c.fill(); });
+    const fg = P.bag.add(new THREE.PlaneGeometry(1.7, 1.06, 14, 4)); fg.translate(.85, 0, 0);
+    const flag = new THREE.Mesh(fg, std(P.bag, "#FFFFFF", { map:tex, side:THREE.DoubleSide, roughness:.8 })); flag.position.y = 2.75; flag.castShadow = true; g.add(flag);
+    const base = fg.attributes.position.array.slice();
+    P.anim.push((t) => { const a = fg.attributes.position.array; for (let i = 0; i < a.length; i += 3){ const u = base[i]; a[i + 2] = Math.sin(u * 3.2 - t * (REDUCE ? 1 : 2.6)) * .12 * u; } fg.attributes.position.needsUpdate = true; fg.computeVertexNormals(); });
+    shadowy(pole); return g;
+  }
+
+  /* ---- Paper Peak: a mountain of folded paper, origami cranes, paper clouds ---- */
+  const PAPER_FACES = ["#FBF1E1", "#F5E4CD", "#F7DCDD", "#DDE9F6", "#E2F0DD", "#FFF6E7", "#F1E6F6"];
+  const paperLook = {
+    sky:["#BFDDF5", "#FCE6D3", "#FFF3E6"], fog:"#F7E6D8", hemi:["#FFF7EE", "#C8B49A", .62], sun:["#FFF2E0", .78],
+    rims:["#EF7F73", "#F2A93B", "#53B59A", "#5E95E0", "#A77BD8", "#E86FA4"],
+    build(P){
+      const { bag, group, rng, top } = P;
+      const wall = facetWall(bag, { x0:-WALL_X - 4, x1:WALL_X + 4, y0:-3, y1:top - .05, cw:1.45, ch:1.35, rng,
+        z:(x, y) => wallZ(x) - rng() * .36 - (Math.abs(x) < 5.9 ? 0 : rng() * .4),
+        color:(C, x, y, n) => { const k = Math.floor(hash2(Math.floor((x + 30) / 3.4), Math.floor((y + 9) / 2.9)) * PAPER_FACES.length); C.set(PAPER_FACES[k]); C.multiplyScalar(.93 + n.x * .07 + n.y * .05); } });
+      group.add(wall);
+      // the folded paper peak above the summit
+      const peakM = std(bag, "#FAEBDD", { flatShading:true, roughness:.95 });
+      [[0, 7.5, -3.2, 8.5, 10], [-6.5, 4.6, -6, 6, 7], [6.8, 5.2, -6.5, 6.5, 8]].forEach(([x, h, z, r, s]) => { const c = new THREE.Mesh(bag.add(new THREE.ConeGeometry(r, h * 1.6, 5 + (s % 3), 1)), peakM); c.position.set(x, top + h * .8 - .6, z); c.rotation.y = s; c.receiveShadow = true; group.add(c); });
+      // far paper mountains in three layers (light face and shaded face)
+      const far = (zf, n, hMin, hMax, light, dark) => { const pos = [], col = [], A = new THREE.Color(light), B = new THREE.Color(dark); let x = -150;
+        for (let i = 0; i < n && x < 150; i++){ const w = 26 + rng() * 26, h = hMin + rng() * (hMax - hMin), px = x + w * (.35 + rng() * .3), by = -32;
+          pos.push(x, by, 0, px, by + h, 0, px, by, 0); [A, A, A].forEach((c) => col.push(c.r, c.g, c.b)); pos.push(px, by, 0, px, by + h, 0, x + w, by, 0); [B, B, B].forEach((c) => col.push(c.r, c.g, c.b)); x += w * .72; }
+        const g = bag.add(new THREE.BufferGeometry()); g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute("color", new THREE.Float32BufferAttribute(col, 3));
+        const m = new THREE.Mesh(g, bag.add(new THREE.MeshBasicMaterial({ vertexColors:true }))); m.position.z = zf; P.far.add(m); };
+      far(-150, 20, 26, 48, "#E9D7F0", "#D2BEE0"); far(-115, 20, 20, 38, "#F7D6CF", "#E7BBB3"); far(-80, 22, 14, 30, "#DCEBD5", "#C1DABA");
+      addClouds(P, cloudTex(bag, "#FFFDF8", "#E9DCCB"), 8, -26);
+      // origami cranes drifting around the wall
+      const craneCols = ["#F28C8C", "#6FB3E8", "#F6C15A", "#8ED1B0", "#C9A0E8"];
+      for (let i = 0; i < 5; i++){ const cr = makeCrane(bag, craneCols[i]); P.fly.add(cr.g); const side = i % 2 ? 1 : -1, ph = i * 1.7, oy = -3 + i * 1.9, sp = .16 + rng() * .08;
+        P.anim.push((t) => { const a = t * sp + ph, x = side * (8.2 + Math.sin(a) * 2.2), y = oy + Math.sin(a * 1.3) * 1.2, z = 2 + Math.cos(a) * 2.2;
+          const nx = side * Math.cos(a) * 2.2, nz = -Math.sin(a) * 2.2; cr.g.position.set(x, y, z); cr.g.rotation.y = Math.atan2(nx, nz); cr.flap(REDUCE ? .15 * Math.sin(t * 1.2 + ph) : .55 * Math.sin(t * 4.2 + ph)); }); }
+      groundPlane(P, (g, S, R) => { g.fillStyle = "#CFE8B8"; g.fillRect(0, 0, S, S); for (let k = 0; k < 8; k++){ g.fillStyle = k % 2 ? "#C2DFA9" : "#D8EEC4"; g.beginPath(); g.moveTo(0, k * 32); g.lineTo(S, k * 32 + 16); g.lineTo(S, k * 32 + 32); g.lineTo(0, k * 32 + 16); g.fill(); } }, 12);
+      makeFlag(P, 3.9, top, 1.6, "#EF7F73", "#F2A93B");
+      // a big paper crane resting on the summit
+      const big = makeCrane(bag, "#FFFFFF"); big.g.scale.setScalar(1.6); big.g.position.set(-3.6, top + .55, 1.3); big.g.rotation.y = .8; big.flap(.15); group.add(big.g);
+    },
+    ledge(P, L, w, d){
+      const { bag } = P, g = new THREE.Group();
+      const slab = new THREE.Mesh(bag.add(new THREE.BoxGeometry(w, .6, d)), std(bag, "#F6E8D2", { roughness:.95 })); g.add(slab);
+      // a fan-folded paper front
+      const n = Math.round(w / .55), fold = new THREE.Group();
+      for (let i = 0; i < n; i++){ const f = new THREE.Mesh(P.ledgeFoldG, P.ledgeFoldM[i % 2]); f.position.set(-w / 2 + (i + .5) * w / n, 0, d / 2 + .02); f.rotation.y = (i % 2 ? .35 : -.35); f.scale.set(w / n / .55, 1, 1); fold.add(f); }
+      g.add(fold);
+      const trim = new THREE.Mesh(bag.add(new THREE.BoxGeometry(w + .06, .08, d + .06)), std(bag, P.look.rims[L.k % 6], { roughness:.8 })); trim.position.y = .32; g.add(trim);
+      return g;
+    },
+  };
+  function makeCrane(bag, color){
+    const m = std(bag, color, { flatShading:true, side:THREE.DoubleSide, roughness:.9, emissive:color, emissiveIntensity:.38 }), m2 = std(bag, mixHex(color, "#000000", .1), { flatShading:true, side:THREE.DoubleSide, roughness:.9, emissive:color, emissiveIntensity:.3 });
+    const g = new THREE.Group();
+    const body = new THREE.BufferGeometry(); body.setAttribute("position", new THREE.Float32BufferAttribute([
+      0, .1, .7, -.22, 0, 0, 0, .32, 0,   0, .1, .7, 0, .32, 0, .22, 0, 0,   0, .1, -.6, 0, .32, 0, -.22, 0, 0,   0, .1, -.6, .22, 0, 0, 0, .32, 0,
+      0, .1, .7, .22, 0, 0, -.22, 0, 0,   0, .1, -.6, -.22, 0, 0, .22, 0, 0,
+      0, .1, .55, 0, .2, .4, 0, .75, 1.0,   0, .1, -.45, 0, .2, -.3, 0, .62, -1.0 ], 3)); body.computeVertexNormals(); bag.add(body);
+    g.add(new THREE.Mesh(body, m));
+    const wingG = bag.add(new THREE.BufferGeometry()); wingG.setAttribute("position", new THREE.Float32BufferAttribute([0, 0, .32, 0, 0, -.32, 1.1, .05, -.05], 3)); wingG.computeVertexNormals();
+    const wl = new THREE.Group(), wr = new THREE.Group(); wl.position.y = wr.position.y = .26; wl.add(new THREE.Mesh(wingG, m2)); const r = new THREE.Mesh(wingG, m2); r.scale.x = -1; wr.add(r); g.add(wl, wr);
+    return { g, flap(a){ wl.rotation.z = .25 + a; wr.rotation.z = -.25 - a; } };
+  }
+
+  /* ---- Crayon Cliffs: cliffs layered in crayon colors, a waterfall, giant crayons ---- */
+  const CRAYONS = ["#E8473B", "#F28C28", "#F6C945", "#4CAF50", "#3D7DD8", "#8E5BC8", "#F27BA8", "#2BB3B1"];
+  function hatchTex(bag){ return canvasTex(bag, 256, 256, (g, S) => { g.fillStyle = "#FFFFFF"; g.fillRect(0, 0, S, S); const R = rngFrom(5); g.lineCap = "round";
+    for (let i = 0; i < 700; i++){ const x = R() * S, y = R() * S, l = 8 + R() * 22; g.strokeStyle = R() < .7 ? "rgba(0,0,0," + (.05 + R() * .08) + ")" : "rgba(255,255,255,.5)"; g.lineWidth = 2 + R() * 3; g.beginPath(); g.moveTo(x, y); g.lineTo(x + l * .8, y - l * .55); g.stroke(); }
+    for (let i = 0; i < 6; i++){ g.fillStyle = "rgba(255,255,255,.18)"; g.fillRect(0, R() * S, S, 2); } }, true); }
+  function makeCrayon(bag, color, len){
+    const g = new THREE.Group(), m = std(bag, color, { roughness:.55 });
+    const wrap = canvasTex(bag, 128, 64, (c, W, H) => { c.fillStyle = color; c.fillRect(0, 0, W, H); c.fillStyle = "rgba(0,0,0,.28)"; c.fillRect(0, 8, W, 5); c.fillRect(0, H - 13, W, 5); c.strokeStyle = "rgba(255,255,255,.55)"; c.lineWidth = 4; c.beginPath(); for (let x = 0; x <= W; x += 16) c.lineTo(x, x % 32 ? 24 : 40); c.stroke(); });
+    const body = new THREE.Mesh(bag.add(new THREE.CylinderGeometry(.34, .34, len, 20)), m); body.position.y = len / 2; g.add(body);
+    const label = new THREE.Mesh(bag.add(new THREE.CylinderGeometry(.352, .352, len * .62, 20, 1, true)), std(bag, "#FFFFFF", { map:wrap, roughness:.8 })); label.position.y = len * .45; g.add(label);
+    const cone = new THREE.Mesh(bag.add(new THREE.CylinderGeometry(.06, .34, .7, 20)), m); cone.position.y = len + .35; g.add(cone);
+    return shadowy(g);
+  }
+  const crayonLook = {
+    sky:["#8CCBF5", "#D8F0FF", "#FFF8DD"], fog:"#E6F3FB", hemi:["#F4FAFF", "#88A870", .6], sun:["#FFF4D9", .8],
+    rims:["#E8473B", "#F28C28", "#2FA35A", "#3D7DD8", "#8E5BC8", "#E8579A"],
+    build(P){
+      const { bag, group, rng, top } = P, hatch = hatchTex(bag);
+      const mat = std(bag, "#FFFFFF", { map:hatch, roughness:.88 });
+      mat.onBeforeCompile = (sh) => { sh.vertexShader = sh.vertexShader.replace("#include <uv_vertex>", "#include <uv_vertex>\n vec4 wuvP = modelMatrix * instanceMatrix * vec4(position, 1.0);\n vec3 wuvN = abs(normal);\n vUv = wuvN.y > 0.5 ? wuvP.xz / 2.2 : vec2((wuvN.x > 0.5 ? wuvP.z : wuvP.x) / 2.2, wuvP.y / 2.2);"); };
+      const bands = []; let y = -3, ci = Math.floor(rng() * CRAYONS.length);
+      while (y < top){ const h = Math.min(top - y, .75 + rng() * .9); ci = (ci + 1 + Math.floor(rng() * 2)) % CRAYONS.length; bands.push({ y, h, c:CRAYONS[ci], z:-rng() * .32 }); y += h; }
+      const cols = [{ x0:-17, x1:-6.6, dz:-1.3 }, { x0:-6.6, x1:6.9, dz:0 }, { x0:9.7, x1:18, dz:-2.1 }];
+      const unit = bag.add(new THREE.BoxGeometry(1, 1, 1)), im = new THREE.InstancedMesh(unit, mat, bands.length * cols.length), Mx = new THREE.Matrix4(), Q = new THREE.Quaternion(), V = new THREE.Vector3(), S3 = new THREE.Vector3(), C = new THREE.Color();
+      let q = 0; bands.forEach((b) => cols.forEach((c, k) => { const zf = b.z + c.dz + (k !== 1 ? (rng() - .5) * .5 : 0), x0 = c.x0 + (k === 0 ? 0 : (rng() - .5) * .3), x1 = c.x1 + (k === 2 ? 0 : (rng() - .5) * .3);
+        im.setMatrixAt(q, Mx.compose(V.set((x0 + x1) / 2, b.y + b.h / 2, zf - 2), Q, S3.set(x1 - x0, b.h + .002, 4))); im.setColorAt(q, C.set(mixHex(b.c, k === 1 ? "#FFFFFF" : "#FFFFFF", k === 1 ? .18 : .32))); q++; }));
+      im.instanceMatrix.needsUpdate = true; im.instanceColor.needsUpdate = true; im.receiveShadow = true; im.castShadow = true; im.frustumCulled = false; group.add(im);
+      // the waterfall between the cliffs
+      const back = new THREE.Mesh(bag.add(new THREE.PlaneGeometry(3.4, top + 6)), lam(bag, "#2B5E9C")); back.position.set(8.3, (top - 3) / 2, -2.6); group.add(back);
+      const wt = canvasTex(bag, 64, 256, (g, W, H) => { g.clearRect(0, 0, W, H); const R = rngFrom(8); for (let i = 0; i < 46; i++){ const x = R() * W, w = 2 + R() * 6, y0 = R() * H, l = 40 + R() * 120; g.fillStyle = "rgba(255,255,255," + (.25 + R() * .55) + ")"; g.fillRect(x, y0, w, l); g.fillRect(x, y0 - H, w, l); } }, true);
+      wt.repeat.set(1, (top + 6) / 5);
+      const wf = new THREE.Mesh(bag.add(new THREE.PlaneGeometry(2.6, top + 6)), std(bag, "#79C4F2", { map:wt, transparent:true, opacity:.95, roughness:.2, emissive:"#3E8ED0", emissiveIntensity:.25 })); wf.position.set(8.3, (top - 3) / 2, -1.6); group.add(wf);
+      const wf2 = new THREE.Mesh(wf.geometry, bag.add(new THREE.MeshBasicMaterial({ map:wt, transparent:true, opacity:.55, depthWrite:false }))); wf2.position.set(8.3, (top - 3) / 2, -1.45); group.add(wf2);
+      P.anim.push((t, dt) => { wt.offset.y += dt * (REDUCE ? .12 : .75); });
+      const foam = new THREE.Mesh(bag.add(new THREE.CylinderGeometry(.5, .5, 2.8, 12)), std(bag, "#F4FBFF", { roughness:.3 })); foam.rotation.z = Math.PI / 2; foam.scale.set(1, 1, .5); foam.position.set(8.3, top + .1, -1.3); group.add(foam);
+      // giant crayons standing on the summit and at the foot of the cliff
+      [[-4.6, top, 1.5, 0, 3.4], [-5.4, top, .9, 4, 2.6], [-7.2, 0, 2.2, 3, 4.2], [6.2, 0, 2.5, 6, 3.4]].forEach(([x, yy, z, c, l]) => { const cr = makeCrayon(bag, CRAYONS[c], l); cr.position.set(x, yy, z); cr.rotation.z = (rng() - .5) * .12; group.add(cr); });
+      // a crayon sun and crayon hills far away
+      const sunT = canvasTex(bag, 256, 256, (g, S) => { g.strokeStyle = "#F7B529"; g.lineWidth = 10; g.lineCap = "round"; for (let i = 0; i < 12; i++){ const a = i / 12 * 6.283; g.beginPath(); g.moveTo(S / 2 + Math.cos(a) * 78, S / 2 + Math.sin(a) * 78); g.lineTo(S / 2 + Math.cos(a) * 112, S / 2 + Math.sin(a) * 112); g.stroke(); } g.fillStyle = "#FFD23F"; g.beginPath(); g.arc(S / 2, S / 2, 66, 0, 7); g.fill(); g.strokeStyle = "rgba(240,150,30,.5)"; g.lineWidth = 4; for (let i = 0; i < 30; i++){ const y = S / 2 - 60 + i * 4; g.beginPath(); g.moveTo(S / 2 - 50, y); g.lineTo(S / 2 + 50, y + 8); g.stroke(); } });
+      const sunS = new THREE.Sprite(bag.add(new THREE.SpriteMaterial({ map:sunT, fog:false }))); sunS.scale.set(22, 22, 1); sunS.position.set(-38, 18, -150); P.far.add(sunS);
+      const hillT = (c1, c2) => canvasTex(bag, 512, 128, (g, W, H) => { g.clearRect(0, 0, W, H); g.fillStyle = c1; g.beginPath(); g.moveTo(0, H); for (let x = 0; x <= W; x += 8) g.lineTo(x, H * .35 + Math.sin(x / W * 6.283 * 2.2) * 18 + Math.sin(x / 37) * 6); g.lineTo(W, H); g.fill(); g.strokeStyle = c2; g.lineWidth = 3; for (let i = 0; i < 160; i++){ const x = (i * 37) % W, y = H * .5 + (i * 13) % (H * .5); g.beginPath(); g.moveTo(x, y); g.lineTo(x + 14, y - 9); g.stroke(); } });
+      [[-110, "#9BD07A", "#7DB860", -10], [-140, "#7FC0C9", "#66A9B3", -4]].forEach(([z, c1, c2, yy]) => { const m = new THREE.Mesh(bag.add(new THREE.PlaneGeometry(320, 80)), bag.add(new THREE.MeshBasicMaterial({ map:hillT(c1, c2), transparent:true }))); m.position.set(0, yy - 28, z); P.far.add(m); });
+      addClouds(P, cloudTex(bag, "#FFFFFF", "#CFE3F5"), 7, -30);
+      groundPlane(P, (g, S, R) => { g.fillStyle = "#8DCB6A"; g.fillRect(0, 0, S, S); g.lineCap = "round"; for (let i = 0; i < 420; i++){ const x = R() * S, y = R() * S; g.strokeStyle = R() < .5 ? "rgba(40,110,40,.3)" : "rgba(220,255,190,.35)"; g.lineWidth = 3; g.beginPath(); g.moveTo(x, y); g.lineTo(x + 8, y - 6); g.stroke(); } }, 14);
+      makeFlag(P, 3.9, top, 1.6, "#3D7DD8", "#F6C945");
+    },
+    ledge(P, L, w, d){
+      const { bag } = P, g = new THREE.Group(), col = CRAYONS[(L.k * 3 + 1) % CRAYONS.length];
+      const slab = new THREE.Mesh(bag.add(new THREE.BoxGeometry(w, .6, d)), std(bag, mixHex(col, "#FFFFFF", .25), { map:P.hatch, roughness:.85 })); g.add(slab);
+      const lip = new THREE.Mesh(bag.add(new THREE.BoxGeometry(w + .05, .12, d + .05)), std(bag, mixHex(col, "#000000", .15), { roughness:.8 })); lip.position.y = .3; g.add(lip);
+      if (!L.summit && !L.ground){ const cr = makeCrayon(bag, CRAYONS[(L.k * 3 + 4) % CRAYONS.length], 1.9); cr.rotation.z = Math.PI / 2 * (L.k % 2 ? 1 : -1); cr.position.set((L.k % 2 ? 1 : -1) * 3.7 + (L.k % 2 ? 1 : -1) * .9, .65, -.05); cr.rotation.y = (L.k % 2 ? .25 : -.25); g.add(cr); }
+      return g;
+    },
+  };
+
+  /* ---- Snowy Summit: a snowy rock peak, pines, falling snow and a cozy cabin at the top ---- */
+  const ROCKS = ["#7F8CA3", "#8A97AD", "#75829A", "#939FB3", "#6E7A91"];
+  function makePine(bag, mats, s){
+    const g = new THREE.Group();
+    const trunk = new THREE.Mesh(mats.trunkG, mats.trunk); trunk.position.y = .3; g.add(trunk);
+    for (let i = 0; i < 3; i++){ const c = new THREE.Mesh(mats.coneG, mats.needle); c.position.y = .75 + i * .55; c.scale.setScalar(1 - i * .24); g.add(c);
+      const sn = new THREE.Mesh(mats.capG, mats.snow); sn.position.y = .98 + i * .55; sn.scale.setScalar(1 - i * .24); g.add(sn); }
+    g.scale.setScalar(s); return shadowy(g);
+  }
+  const snowLook = {
+    sky:["#9FC6EC", "#DCEBF8", "#F4F7FB"], fog:"#E3EDF7", hemi:["#F2F7FF", "#97A8C2", .66], sun:["#FFF2E2", .72],
+    rims:["#E2533F", "#F2A93B", "#2E9C8F", "#3E78C2", "#B5487D", "#E4823A"],
+    build(P){
+      const { bag, group, rng, top } = P;
+      const wall = facetWall(bag, { x0:-WALL_X - 4, x1:WALL_X + 4, y0:-3, y1:top - .05, cw:1.5, ch:1.3, rng,
+        z:(x, y) => wallZ(x) - rng() * .42,
+        color:(C, x, y, n) => { if (n.y > .26 || (Math.abs(x) > 6.2 && n.y > .1)) { C.set(hash2(x, y) < .5 ? "#F3F7FC" : "#E7EEF7"); return; } const k = Math.floor(hash2(Math.floor((x + 30) / 2.8), Math.floor((y + 9) / 2.4)) * ROCKS.length); C.set(ROCKS[k]); C.multiplyScalar(.92 + n.x * .08); } });
+      group.add(wall);
+      const mats = { trunk:std(bag, "#6B4A33"), needle:std(bag, "#2F6B4F", { flatShading:true }), snow:std(bag, "#F6F9FD", { flatShading:true }),
+        trunkG:bag.add(new THREE.CylinderGeometry(.1, .14, .6, 7)), coneG:bag.add(new THREE.ConeGeometry(.72, 1.0, 8)), capG:bag.add(new THREE.ConeGeometry(.42, .45, 8)) };
+      P.pineMats = mats;
+      // pines on little outcrops along both sides of the face
+      for (let y = 1.5; y < top - 1; y += 2.6 + rng() * 1.6){ [-1, 1].forEach((s) => { if (rng() < .35) return; const x = s * (7.1 + rng() * 1.3), z = wallZ(x) + .7; const out = new THREE.Mesh(bag.add(new THREE.BoxGeometry(1.7, .35, 1.4)), std(bag, "#E9EFF7", { flatShading:true })); out.position.set(x, y - .18, z); out.receiveShadow = true; group.add(out); const p = makePine(bag, mats, .85 + rng() * .5); p.position.set(x, y, z); group.add(p); }); }
+      [[-8, 1.5], [-10.5, 3], [8.6, 2], [11, 4], [-13, 6], [14, 5]].forEach(([x, z]) => { const p = makePine(bag, mats, 1.3 + rng() * .9); p.position.set(x, 0, z); group.add(p); });
+      // the snow cap above the summit and the cabin on it
+      const capM = std(bag, "#F4F8FC", { flatShading:true, roughness:.9 });
+      [[0, 6, -4, 8.5, 6], [-7, 4, -7, 6, 7], [7.5, 4.5, -7.5, 6.5, 5]].forEach(([x, h, z, r, s]) => { const c = new THREE.Mesh(bag.add(new THREE.ConeGeometry(r, h * 1.6, 6 + (s % 2), 2)), capM); c.position.set(x, top + h * .8 - .7, z); c.rotation.y = s; c.receiveShadow = true; group.add(c); });
+      makeCabin(P, -2.9, top, .95);
+      makeFlag(P, 4.2, top, 1.9, "#E2533F", "#F2A93B");
+      // far snowy peaks
+      for (let i = 0; i < 14; i++){ const x = -160 + i * 25 + rng() * 10, h = 30 + rng() * 34, r = 16 + rng() * 12, z = -110 - rng() * 50;
+        const m = new THREE.Mesh(bag.add(new THREE.ConeGeometry(r, h, 5)), bag.add(new THREE.MeshLambertMaterial({ color:"#8FA3C2", flatShading:true }))); m.position.set(x, -32 + h / 2, z); m.rotation.y = rng() * 3; P.far.add(m);
+        const s = new THREE.Mesh(bag.add(new THREE.ConeGeometry(r * .42, h * .42, 5)), bag.add(new THREE.MeshLambertMaterial({ color:"#F6F9FD", flatShading:true }))); s.position.set(x, -32 + h - h * .21 + .02, z); s.rotation.y = m.rotation.y; P.far.add(s); }
+      // falling snow around the camera
+      const n = TOUCH ? 220 : 360, pos = new Float32Array(n * 3), sd = [];
+      for (let i = 0; i < n; i++) sd.push({ x:(rng() - .5) * 30, y:rng() * 24, z:-1 + rng() * 9, s:.35 + rng() * .45, a:rng() * 6 });
+      const geo = bag.add(new THREE.BufferGeometry()); geo.setAttribute("position", new THREE.BufferAttribute(pos, 3));
+      const pts = new THREE.Points(geo, bag.add(new THREE.PointsMaterial({ size:.12, map:TX.flake, transparent:true, depthWrite:false, color:"#FFFFFF", opacity:.9 }))); pts.frustumCulled = false; group.add(pts);
+      P.anim.push((t, dt) => { const cy = camT.y - 12; sd.forEach((f, i) => { f.y -= dt * f.s * (REDUCE ? .25 : 1); let yy = ((f.y % 24) + 24) % 24; pos[i * 3] = f.x + Math.sin(t * .6 + f.a) * .35; pos[i * 3 + 1] = cy + yy; pos[i * 3 + 2] = f.z; }); geo.attributes.position.needsUpdate = true; });
+      groundPlane(P, (g, S, R) => { g.fillStyle = "#F2F6FB"; g.fillRect(0, 0, S, S); for (let i = 0; i < 60; i++){ g.fillStyle = "rgba(170,190,220,.18)"; g.beginPath(); g.ellipse(R() * S, R() * S, 20 + R() * 30, 6 + R() * 8, 0, 0, 7); g.fill(); } }, 8);
+    },
+    ledge(P, L, w, d){
+      const { bag } = P, g = new THREE.Group();
+      const rock = new THREE.Mesh(bag.add(new THREE.BoxGeometry(w, .6, d)), std(bag, "#8592A8", { roughness:.95 })); g.add(rock);
+      const snow = new THREE.Mesh(bag.add(new THREE.BoxGeometry(w + .14, .16, d + .14)), std(bag, "#F5F8FC", { roughness:.9 })); snow.position.y = .34; g.add(snow);
+      const icM = std(bag, "#DDEFFC", { roughness:.2, transparent:true, opacity:.9 });
+      for (let i = 0; i < 7; i++){ const ic = new THREE.Mesh(P.icicleG, icM); ic.position.set(-w / 2 + .5 + i * (w - 1) / 6 + (P.rng() - .5) * .3, -.45, d / 2 - .05); ic.scale.y = .6 + P.rng() * .8; g.add(ic); }
+      if (!L.summit && !L.ground){ const p = makePine(bag, P.pineMats, .7); p.position.set((L.k % 2 ? 1 : -1) * 4.9, .42, -.1); g.add(p); }
+      return g;
+    },
+  };
+  function makeCabin(P, x, y, z){
+    const { bag, group } = P, g = new THREE.Group(); g.position.set(x, y, z); group.add(g);
+    const logs = canvasTex(bag, 128, 128, (c, W, H) => { for (let i = 0; i < 8; i++){ c.fillStyle = i % 2 ? "#8A5A3B" : "#9A6745"; c.fillRect(0, i * 16, W, 16); c.fillStyle = "rgba(0,0,0,.25)"; c.fillRect(0, i * 16 + 14, W, 2); } }, true);
+    logs.repeat.set(2, 1);
+    const body = new THREE.Mesh(bag.add(new THREE.BoxGeometry(2.6, 1.8, 2.0)), std(bag, "#FFFFFF", { map:logs })); body.position.y = .9; g.add(body);
+    const roofG = bag.add(new THREE.CylinderGeometry(1.6, 1.6, 3.0, 3, 1)); roofG.rotateZ(Math.PI / 2); roofG.rotateX(Math.PI / 2);
+    const roof = new THREE.Mesh(roofG, std(bag, "#F6F9FD", { flatShading:true })); roof.position.y = 2.25; roof.scale.set(1, .62, .78); roof.rotation.y = Math.PI / 2; g.add(roof);
+    const door = new THREE.Mesh(bag.add(new THREE.BoxGeometry(.6, 1.1, .06)), std(bag, "#5E3B25")); door.position.set(-.55, .55, 1.01); g.add(door);
+    const win = new THREE.Mesh(bag.add(new THREE.PlaneGeometry(.7, .55)), std(bag, "#FFD976", { emissive:"#FFB938", emissiveIntensity:.85 })); win.position.set(.6, 1.0, 1.012); g.add(win);
+    const frame = new THREE.Mesh(bag.add(new THREE.BoxGeometry(.84, .08, .05)), std(bag, "#F6F9FD")); frame.position.set(.6, .7, 1.03); g.add(frame);
+    const chim = new THREE.Mesh(bag.add(new THREE.BoxGeometry(.4, 1.0, .4)), std(bag, "#9A8F87")); chim.position.set(.75, 2.6, -.3); g.add(chim);
+    const glow = new THREE.PointLight("#FFB24A", .7, 5, 2); glow.position.set(.6, 1.0, 1.6); g.add(glow);
+    shadowy(g);
+    // a few soft smoke puffs rising slowly from the chimney
+    const pm = []; for (let i = 0; i < 6; i++){ const s = new THREE.Sprite(bag.add(new THREE.SpriteMaterial({ map:TX.dot, color:"#E8EDF3", transparent:true, opacity:0, depthWrite:false }))); s.position.set(.75, 3.2, -.3); g.add(s); pm.push({ s, ph:i / 6 }); }
+    P.anim.push((t) => { pm.forEach((p) => { const k = ((t * (REDUCE ? .03 : .12)) + p.ph) % 1; p.s.position.set(.75 + k * .9, 3.2 + k * 2.4, -.3); const sc = .5 + k * 1.4; p.s.scale.set(sc, sc, 1); p.s.material.opacity = Math.sin(k * Math.PI) * .7; }); });
+  }
+  const LOOKS = { paper:paperLook, crayon:crayonLook, snow:snowLook };
+
+  /* ================= letter holds: cut-paper tiles with a big print letter ================= */
+  const INK = "#1B2A41", FACE = "#FFFDF7";
+  function tileShape(w, h, rng){
+    const s = new THREE.Shape(), r = Math.min(.36, h * .26), j = () => (rng() - .5) * .07;
+    const x0 = -w / 2 + j(), x1 = w / 2 + j(), y0 = -h / 2 + j(), y1 = h / 2 + j();
+    s.moveTo(x0 + r, y0); s.lineTo(x1 - r, y0 + j() * .5); s.quadraticCurveTo(x1, y0, x1, y0 + r); s.lineTo(x1 + j() * .5, y1 - r); s.quadraticCurveTo(x1, y1, x1 - r, y1);
+    s.lineTo(x0 + r, y1 + j() * .5); s.quadraticCurveTo(x0, y1, x0, y1 - r); s.lineTo(x0 + j() * .5, y0 + r); s.quadraticCurveTo(x0, y0, x0 + r, y0);
+    return s;
+  }
+  /** The face of a hold: a colored paper rim, a white paper center, and the letter(s) in dark ink. */
+  function faceTex(bag, text, rim, w, h){
+    const H = 256, W = Math.min(768, Math.round(H * w / h));
+    return canvasTex(bag, W, H, (g) => {
+      g.fillStyle = rim; g.fillRect(0, 0, W, H);
+      const ins = Math.round(H * .085); g.fillStyle = FACE; rr(g, ins, ins, W - ins * 2, H - ins * 2, H * .14); g.fill();
+      g.strokeStyle = "rgba(160,130,90,.10)"; g.lineWidth = 1.5; const R = rngFrom(hashStr(text + rim)); for (let i = 0; i < 26; i++){ const x = ins + R() * (W - ins * 2), y = ins + R() * (H - ins * 2); g.beginPath(); g.moveTo(x, y); g.lineTo(x + 10 + R() * 18, y + (R() - .5) * 6); g.stroke(); }
+      if (!text){ g.fillStyle = "rgba(27,42,65,.18)"; g.beginPath(); g.arc(W / 2, H / 2, H * .07, 0, 7); g.fill(); g.fillStyle = "rgba(255,255,255,.6)"; g.beginPath(); g.arc(W / 2 - 4, H / 2 - 4, H * .025, 0, 7); g.fill(); return; }
+      let fs = text.length === 1 ? 182 : 150; g.font = "700 " + fs + "px " + LF + ",sans-serif";
+      const maxW = W - ins * 2 - 34; let mw = g.measureText(text).width; if (mw > maxW){ fs = Math.floor(fs * maxW / mw); g.font = "700 " + fs + "px " + LF + ",sans-serif"; mw = g.measureText(text).width; }
+      const xm = g.measureText("x"), xh = xm.actualBoundingBoxAscent || fs * .5;
+      g.fillStyle = INK; g.textAlign = "center"; g.textBaseline = "alphabetic";
+      // the baseline sits so the x-height is centered: every letter rests on the same line, like on lined paper
+      g.fillText(text, W / 2, H / 2 + xh / 2 + (/[gjpqy]/.test(text) && !/[bdfhklt]/.test(text) ? -fs * .06 : /[bdfhklt]/.test(text) && !/[gjpqy]/.test(text) ? fs * .07 : 0));
+    });
+  }
+
+  /* ================= Zech: a simple stylized 3D climber (blue tee with red raglan sleeves, denim shorts, white socks and sneakers) ================= */
+  const SKIN = "#6E4127", HAIR = "#1A1310", SHIRT = "#6497CF", SLEEVE = "#C8382E", SHORTS = "#2F4D7A";
+  const UP = new THREE.Vector3(0, 1, 0);
+  const Z = (function makeZech(){
+    const bag = runBag, root = new THREE.Group(); scene.add(root);
+    const body = new THREE.Group(); root.add(body);
+    const M = { skin:std(bag, SKIN, { roughness:.6 }), skinD:std(bag, "#5A321D", { roughness:.6 }), shirt:std(bag, SHIRT, { roughness:.8 }), sleeve:std(bag, SLEEVE, { roughness:.8 }), hair:std(bag, HAIR, { roughness:1 }),
+      shorts:std(bag, SHORTS, { roughness:.85 }), white:std(bag, "#F6F6F3", { roughness:.6 }), red:std(bag, "#D13B30", { roughness:.6 }), dark:std(bag, "#1B1411", { roughness:.4 }), mouth:std(bag, "#5B1D18", { roughness:.6 }) };
+    const add = (parent, geo, mat, x, y, z, sx, sy, sz) => { const m = new THREE.Mesh(bag.add(geo), mat); m.position.set(x || 0, y || 0, z || 0); if (sx) m.scale.set(sx, sy, sz); m.castShadow = true; parent.add(m); return m; };
+    // torso, raglan shoulders, shorts, neck
+    add(body, new THREE.CylinderGeometry(.26, .29, .6, 18), M.shirt, 0, .42, 0, 1, 1, .78);
+    add(body, new THREE.SphereGeometry(.27, 18, 10, 0, Math.PI * 2, 0, Math.PI / 2), M.shirt, 0, .7, 0, 1, .5, .78);
+    [-1, 1].forEach((s) => add(body, new THREE.SphereGeometry(.13, 14, 10), M.sleeve, s * .27, .66, 0));
+    add(body, new THREE.CylinderGeometry(.295, .3, .28, 18), M.shorts, 0, .08, 0, 1, 1, .82);
+    add(body, new THREE.CylinderGeometry(.075, .085, .16, 10), M.skin, 0, .8, 0);
+    // head: face on +z, a round curly afro made of many small puffs
+    const head = new THREE.Group(); head.position.y = 1.03; body.add(head);
+    add(head, new THREE.SphereGeometry(.25, 22, 16), M.skin);
+    [-1, 1].forEach((s) => add(head, new THREE.SphereGeometry(.06, 10, 8), M.skin, s * .245, -.01, 0, .6, 1, 1));
+    const puffs = []; const N = 90;
+    for (let i = 0; i < N; i++){ const yv = 1 - (i + .5) / N * 2, rad = Math.sqrt(1 - yv * yv), th = i * 2.399963, d = new THREE.Vector3(Math.cos(th) * rad, yv, Math.sin(th) * rad);
+      if (d.y < -.18) continue; if (d.z > .42 && d.y < .5) continue; if (Math.abs(d.x) > .82 && d.y < .12) continue; puffs.push(d); }
+    const hairG = bag.add(new THREE.IcosahedronGeometry(.105, 1)), hair = new THREE.InstancedMesh(hairG, M.hair, puffs.length), HM = new THREE.Matrix4(), HQ = new THREE.Quaternion(), HS = new THREE.Vector3(), HV = new THREE.Vector3();
+    puffs.forEach((d, i) => { const s = .92 + hash2(i, 3) * .35; hair.setMatrixAt(i, HM.compose(HV.copy(d).multiplyScalar(.255).add(new THREE.Vector3(0, .05, -.015)), HQ, HS.set(s, s, s))); });
+    hair.castShadow = true; head.add(hair);
+    [-1, 1].forEach((s) => { add(head, new THREE.SphereGeometry(.058, 12, 10), M.white, s * .092, .03, .215, 1, 1.12, .55); add(head, new THREE.SphereGeometry(.034, 10, 8), M.dark, s * .092, .025, .243);
+      const brow = add(head, new THREE.BoxGeometry(.075, .018, .02), M.dark, s * .092, .11, .232); brow.rotation.z = -s * .12; });
+    add(head, new THREE.SphereGeometry(.035, 10, 8), M.skinD, 0, -.035, .25);
+    const mouth = add(head, new THREE.CircleGeometry(.075, 16, Math.PI, Math.PI), M.mouth, 0, -.085, .236); mouth.scale.set(1.15, .9, 1);
+    add(head, new THREE.PlaneGeometry(.13, .028), M.white, 0, -.096, .239);
+    // limbs: bone groups along +y, aimed every frame by two-bone IK
+    const bone = (parts) => { const g = new THREE.Group(); parts.forEach(([r0, r1, a, b, mat]) => add(g, new THREE.CylinderGeometry(r1, r0, b - a, 12), mat, 0, (a + b) / 2, 0)); root.add(g); return g; };
+    const joint = (r, mat) => add(root, new THREE.SphereGeometry(r, 12, 10), mat);
+    const AU = .4, AL = .4, LU = .48, LL = .46;
+    const arms = [0, 1].map(() => ({ up:bone([[.1, .095, 0, .17, M.sleeve], [.074, .07, 0, AU, M.skin]]), lo:bone([[.068, .06, 0, AL, M.skin]]), el:joint(.07, M.skin), hand:joint(.085, M.skin) }));
+    const legs = [0, 1].map(() => { const shoe = new THREE.Group(); root.add(shoe);
+      add(shoe, new THREE.SphereGeometry(.12, 14, 10), M.white, 0, .07, .06, .95, .62, 1.6); add(shoe, new THREE.BoxGeometry(.2, .05, .36), M.white, 0, .02, .05);
+      add(shoe, new THREE.TorusGeometry(.115, .014, 6, 18, Math.PI), M.red, 0, .06, .05, 1, 1, 1.6).rotation.y = Math.PI / 2;
+      return { up:bone([[.13, .125, 0, LU * .5, M.shorts], [.088, .082, 0, LU, M.skin]]), lo:bone([[.08, .07, 0, LL * .55, M.skin], [.084, .084, LL * .55, LL, M.white]]), kn:joint(.084, M.skin), shoe }; });
+    // the paper parachute: red and cream stripes, folded away after landing
+    const stripes = canvasTex(bag, 256, 32, (g, W, H) => { for (let i = 0; i < 10; i++){ g.fillStyle = i % 2 ? "#FFF4E2" : "#E8553D"; g.fillRect(i * W / 10, 0, W / 10 + 1, H); } });
+    const chute = new THREE.Group(); scene.add(chute);
+    const canopy = new THREE.Mesh(bag.add(new THREE.SphereGeometry(1.3, 20, 8, 0, Math.PI * 2, 0, 1.2)), std(bag, "#FFFFFF", { map:stripes, side:THREE.DoubleSide, roughness:.9, flatShading:true })); canopy.scale.y = .62; canopy.castShadow = true; chute.add(canopy);
+    const lineGeo = bag.add(new THREE.BufferGeometry()); lineGeo.setAttribute("position", new THREE.BufferAttribute(new Float32Array(8 * 3), 3));
+    const lines = new THREE.LineSegments(lineGeo, bag.add(new THREE.LineBasicMaterial({ color:"#FFFFFF", transparent:true, opacity:.85 }))); lines.frustumCulled = false; scene.add(lines);
+    root.traverse((c) => { if (c.isMesh) c.castShadow = true; });
+    return { root, body, head, arms, legs, chute, canopy, lines, lineGeo, AU, AL, LU, LL, pose:null, anim:null, idle:null, headYaw:0, wob:0 };
+  })();
+
+  /* ---- poses: where his root (hips), hands and feet go; IK bends the elbows and knees ---- */
+  const V3 = (x, y, z) => new THREE.Vector3(x, y, z);
+  const sideL = (f) => V3(Math.cos(f), 0, -Math.sin(f)), frontOf = (f) => V3(Math.sin(f), 0, Math.cos(f));
+  function poseHang(h, alt, t){
+    // he grips the bottom lip of the hold, so the letter above his hands stays in view
+    const br = REDUCE ? 0 : Math.sin((t || 0) * 1.9) * .018, gy = h.y - h.h / 2 + .12, ry = gy - 1.3 + br;
+    return { root:V3(h.x, ry, .55), face:Math.PI, headYaw:0, chute:0,
+      hands:[V3(h.x - .2, gy, .3), V3(h.x + .2, gy, .3)],
+      feet:[V3(h.x - .36, ry - .66 - (alt ? .2 : 0), .2), V3(h.x + .36, ry - .66 - (alt ? 0 : .2), .2)] };
+  }
+  function poseStand(x, y, face, z, t){
+    const L = sideL(face), F = frontOf(face), r = V3(x, y + 1.0 + (REDUCE ? 0 : Math.sin((t || 0) * 1.7) * .01), z);
+    const sh = (s) => r.clone().addScaledVector(L, s * .3).add(V3(0, .64, 0));
+    return { root:r, face, headYaw:0, chute:0, hands:[0, 1].map((i) => { const s = i ? -1 : 1; return sh(s).addScaledVector(L, s * .1).add(V3(0, -.74, 0)).addScaledVector(F, .06); }),
+      feet:[0, 1].map((i) => r.clone().addScaledVector(L, (i ? -1 : 1) * .15).add(V3(0, -.98, 0))) };
+  }
+  function poseCheer(x, y, t){
+    const P = poseStand(x, y, 0, Z.standZ || .85, t), L = sideL(0);
+    P.hands = [0, 1].map((i) => { const s = i ? -1 : 1, w = REDUCE ? 0 : Math.sin(t * 5 + i * Math.PI) * .05; return P.root.clone().addScaledVector(L, s * .5).add(V3(0, 1.38 + w, .08)); });
+    return P;
+  }
+  function poseChute(x, y, t, face){
+    const sway = REDUCE ? 0 : Math.sin(t * 1.6) * .12, P = poseStand(x + sway, y, face, 1.0, 0), L = sideL(face);
+    P.hands = [0, 1].map((i) => { const s = i ? -1 : 1; return P.root.clone().addScaledVector(L, s * .34).add(V3(0, 1.22, 0)); });
+    P.feet = [0, 1].map((i) => P.root.clone().addScaledVector(L, (i ? -1 : 1) * .13).add(V3(0, -.95, .04)));
+    P.chute = 1; return P;
+  }
+  const lerpV = (a, b, k) => a.clone().lerp(b, k);
+  function blendPose(A, B, k){ return { root:lerpV(A.root, B.root, k), face:lerp(A.face, B.face, k), headYaw:lerp(A.headYaw || 0, B.headYaw || 0, k), chute:lerp(A.chute || 0, B.chute || 0, k), hands:[0, 1].map((i) => lerpV(A.hands[i], B.hands[i], k)), feet:[0, 1].map((i) => lerpV(A.feet[i], B.feet[i], k)) }; }
+  /** A reach: the lead hand goes first, then he pulls up (decelerating), then the other hand and the feet follow. */
+  function reachFn(A, B, lead){
+    return (k) => {
+      const k1 = easeOut(k / .42), k2 = easeOut((k - .22) / .78), k3 = easeOut((k - .48) / .52), kf = easeOut((k - .32) / .68);
+      const P = { root:lerpV(A.root, B.root, k2), face:lerp(A.face, B.face, k2), headYaw:0, chute:0 };
+      P.hands = [0, 1].map((i) => { const kk = i === lead ? k1 : k3, v = lerpV(A.hands[i], B.hands[i], kk); v.z += .2 * Math.sin(Math.PI * kk); return v; });
+      P.feet = [0, 1].map((i) => { const v = lerpV(A.feet[i], B.feet[i], kf); v.z += .14 * Math.sin(Math.PI * kf); return v; });
+      return P;
+    };
+  }
+  const T1 = new THREE.Vector3(), T2 = new THREE.Vector3(), T3 = new THREE.Vector3(), T4 = new THREE.Vector3(), T5 = new THREE.Vector3();
+  /** Two-bone IK: the elbow/knee between a and the (reachable) end b, bent toward the pole. */
+  function solveIK(a, b, l1, l2, pole, outE, outB){
+    T1.subVectors(b, a); let d = T1.length(); const mx = (l1 + l2) * .999;
+    if (d > mx){ T1.multiplyScalar(mx / d); d = mx; } d = Math.max(d, .05);
+    outB.copy(a).add(T1); T1.normalize();
+    const x = (l1 * l1 - l2 * l2 + d * d) / (2 * d), h = Math.sqrt(Math.max(0, l1 * l1 - x * x));
+    T2.copy(pole).addScaledVector(T1, -pole.dot(T1)); if (T2.lengthSq() < 1e-6) T2.set(0, 0, 1); T2.normalize();
+    outE.copy(a).addScaledVector(T1, x).addScaledVector(T2, h);
+  }
+  function aimBone(g, a, b){ g.position.copy(a); T3.subVectors(b, a).normalize(); g.quaternion.setFromUnitVectors(UP, T3); }
+  const _E = new THREE.Vector3(), _B = new THREE.Vector3(), _S = new THREE.Vector3(), _P = new THREE.Vector3();
+  function applyPose(P){
+    Z.pose = P;
+    Z.body.position.copy(P.root); Z.body.rotation.y = P.face;
+    const L = sideL(P.face), F = frontOf(P.face);
+    Z.headYaw += ((P.headYaw || 0) - Z.headYaw) * .12;
+    Z.head.rotation.y = Z.headYaw + (Z.wob > 0 ? Math.sin(Z.wob * 18) * .16 * Z.wob : 0);
+    for (let i = 0; i < 2; i++){
+      const s = i ? -1 : 1, arm = Z.arms[i], leg = Z.legs[i];
+      _S.copy(P.root).addScaledVector(L, s * .29).y += .64;
+      _P.copy(L).multiplyScalar(s).add(T4.set(0, -.75, 0)).addScaledVector(F, -.35);
+      solveIK(_S, P.hands[i], Z.AU, Z.AL, _P, _E, _B);
+      aimBone(arm.up, _S, _E); aimBone(arm.lo, _E, _B); arm.el.position.copy(_E); arm.hand.position.copy(_B);
+      _S.copy(P.root).addScaledVector(L, s * .15).y += .0;
+      _P.copy(L).multiplyScalar(s * .9).addScaledVector(F, .7).add(T4.set(0, .15, 0));
+      solveIK(_S, P.feet[i], Z.LU, Z.LL, _P, _E, _B);
+      aimBone(leg.up, _S, _E); aimBone(leg.lo, _E, _B); leg.kn.position.copy(_E); leg.shoe.position.copy(_B).y -= .05; leg.shoe.rotation.set(0, P.face, 0);
+    }
+    // the parachute above his hands
+    const c = P.chute || 0; Z.chute.visible = c > .01; Z.lines.visible = c > .01;
+    if (c > .01){
+      const top = T5.copy(P.root).add(T4.set(0, 2.55, 0)); Z.chute.position.copy(top); Z.chute.scale.set(.25 + .75 * c, .2 + .8 * c, .25 + .75 * c);
+      const a = Z.lineGeo.attributes.position.array, rim = 1.3 * Math.sin(1.2) * (.25 + .75 * c), ry = top.y + Math.cos(1.2) * 1.3 * .62 * (.2 + .8 * c);
+      [[-1, 0], [1, 0], [0, -1], [0, 1]].forEach(([dx, dz], k) => { const h = P.hands[dx < 0 || dz < 0 ? 0 : 1]; a[k * 6] = top.x + dx * rim; a[k * 6 + 1] = ry; a[k * 6 + 2] = top.z + dz * rim; a[k * 6 + 3] = h.x; a[k * 6 + 4] = h.y; a[k * 6 + 5] = h.z; });
+      Z.lineGeo.attributes.position.needsUpdate = true;
+    }
+  }
+  function zAnim(dur, fn, done){ Z.anim = { t:0, dur:REDUCE ? Math.min(dur, .35) : dur, fn, done }; }
+  function zStep(dt, t){
+    if (Z.anim){ const a = Z.anim; a.t += dt; const k = Math.min(1, a.t / a.dur); applyPose(a.fn(k, t)); if (k >= 1){ Z.anim = null; if (a.done) a.done(); } }
+    else if (Z.idle) applyPose(Z.idle(t));
+    if (Z.wob > 0) Z.wob = Math.max(0, Z.wob - dt * 1.4);
+  }
+
+  /* ================= building a level ================= */
+  function buildLevel(bandIdx, w, l){
+    const plan = planLevel(bandIdx, w, l), look = LOOKS[WORLDS[w].id], bag = Bag(), group = new THREE.Group(), far = new THREE.Group(), mid = new THREE.Group(), fly = new THREE.Group();
+    scene.add(group, far, mid, fly);
+    const rng = rngFrom(hashStr("look-" + w + "-" + l + "-" + bandIdx));
+    const P = { bag, group, far, mid, fly, rng, top:plan.summitY, anim:[], look };
+    P.ledgeFoldG = bag.add(new THREE.PlaneGeometry(.55, .58)); P.ledgeFoldM = [std(bag, "#F9EEDC", { roughness:.95, side:THREE.DoubleSide }), std(bag, "#EBD9BE", { roughness:.95, side:THREE.DoubleSide })];
+    P.icicleG = bag.add(new THREE.ConeGeometry(.07, .5, 6)); P.icicleG.rotateX(Math.PI);
+    if (WORLDS[w].id === "crayon") P.hatch = hatchTex(bag);
+    look.build(P);
+    // ledges (the ground is ledge 0)
+    const ledges = plan.ledges.map((L, k) => {
+      L.k = k; if (L.ground) return L;
+      const wd = L.summit ? 15 : 11.4, dp = L.summit ? 3.4 : 1.7;
+      const g = look.ledge(P, L, wd, dp); g.position.set(0, L.y - .3, dp / 2 - .05); shadowy(g); group.add(g);
+      L.depth = dp; L.group = g; return L;
+    });
+    // holds: blank paper tiles now; the letters appear on a row when Zech gets there
+    const rims = look.rims, sideMats = rims.map((c) => std(bag, mixHex(c, "#000000", .12), { roughness:.8 })), blankCache = new Map();
+    const blankMat = (ci, w, h) => { const key = ci + "-" + w.toFixed(2); let m = blankCache.get(key); if (!m){ m = std(bag, "#FFFFFF", { map:faceTex(bag, "", rims[ci], w, h), roughness:.9 }); blankCache.set(key, m); } return m; };
+    const rows = plan.rows.map((row, ri) => {
+      row.holds.forEach((h, k) => {
+        h.ci = (ri * 2 + k * 3 + Math.floor(rng() * 6)) % rims.length; h.row = row;
+        const geo = bag.add(new THREE.ExtrudeGeometry(tileShape(h.w, h.h, rng), { depth:.14, bevelEnabled:true, bevelThickness:.05, bevelSize:.05, bevelSegments:2, curveSegments:4 }));
+        // the face texture covers the tile edge to edge (UVs from the tile's own shape)
+        const uv = geo.attributes.uv, ps = geo.attributes.position; for (let i = 0; i < uv.count; i++) uv.setXY(i, ps.getX(i) / h.w + .5, ps.getY(i) / h.h + .5);
+        const pivot = new THREE.Group(); pivot.position.set(h.x, h.y - h.h / 2, .07); pivot.rotation.z = h.tilt; group.add(pivot);
+        const bm = blankMat(h.ci, h.w, h.h);
+        const mesh = new THREE.Mesh(geo, [bm, sideMats[h.ci]]); mesh.position.y = h.h / 2; mesh.castShadow = true; mesh.receiveShadow = true; pivot.add(mesh);
+        Object.assign(h, { pivot, mesh, state:"blank", anim:null, mat:null, tex:null, hover:0, glow:0, blankMat:bm, sideMat:sideMats[h.ci] });
+      });
+      return row;
+    });
+    // the glow behind the right hold (after two wrong tries) and the keyboard focus ring
+    const glow = new THREE.Sprite(bag.add(new THREE.SpriteMaterial({ map:TX.dot, color:"#FFE45C", transparent:true, opacity:0, depthWrite:false, blending:THREE.AdditiveBlending }))); glow.renderOrder = 2; group.add(glow);
+    const ringShape = (w, h) => { const s = new THREE.Shape(), r = .45, x0 = -w / 2, y0 = -h / 2; s.moveTo(x0 + r, y0); s.lineTo(x0 + w - r, y0); s.quadraticCurveTo(x0 + w, y0, x0 + w, y0 + r); s.lineTo(x0 + w, y0 + h - r); s.quadraticCurveTo(x0 + w, y0 + h, x0 + w - r, y0 + h); s.lineTo(x0 + r, y0 + h); s.quadraticCurveTo(x0, y0 + h, x0, y0 + h - r); s.lineTo(x0, y0 + r); s.quadraticCurveTo(x0, y0, x0 + r, y0); return s; };
+    const focusM = bag.add(new THREE.MeshBasicMaterial({ color:"#1273B0" })), focus = new THREE.Mesh(bag.add(new THREE.ShapeGeometry(ringShape(1, 1), 6)), focusM); focus.visible = false; group.add(focus);
+    return { band:bandIdx, world:w, level:l, plan, look, bag, group, far, mid, fly, anim:P.anim, rows, ledges, top:plan.summitY, glow, focus, ringShape, P,
+      update(t, dt){ P.anim.forEach((f) => f(t, dt)); },
+      dispose(){ scene.remove(group, far, mid, fly); bag.dispose(); } };
+  }
+
+  /* ---- hold animations: letters fold in, wrong holds fold away, used holds go blank ---- */
+  function letterMat(h){ h.tex = faceTex(G.lv.bag, h.text, G.lv.look.rims[h.ci], h.w, h.h); h.mat = std(G.lv.bag, "#FFFFFF", { map:h.tex, roughness:.85, emissive:"#000000" }); return h.mat; }
+  function holdFlip(h, toMat, after){ h.anim = { kind:"flip", t:0, dur:REDUCE ? .2 : .5, to:toMat, swapped:false, after }; }
+  function dropLetter(h){ if (h.tex){ h.tex.dispose(); h.tex = null; } if (h.mat){ h.mat.dispose(); h.mat = null; } }
+  function holdsUpdate(dt, t){
+    const lv = G.lv; if (!lv) return;
+    for (const row of lv.rows) for (const h of row.holds){
+      const a = h.anim;
+      if (a){ a.t += dt; const k = Math.min(1, a.t / a.dur);
+        if (a.kind === "flip"){ if (k < .5){ h.pivot.rotation.x = -Math.PI / 2 * easeOut(k * 2) * .98; } else { if (!a.swapped){ a.swapped = true; h.mesh.material = [a.to, h.sideMat]; if (a.after) a.after(); } h.pivot.rotation.x = -Math.PI / 2 * .98 * (1 - easeOut((k - .5) * 2)); } }
+        else if (a.kind === "tear"){ const e = easeOut(k); h.pivot.rotation.x = 1.45 * e; h.pivot.position.z = .07 + .6 * e; h.pivot.position.y = a.y0 - .5 * e; if (h.mat){ h.mat.opacity = 1 - e; } a.side.opacity = 1 - e; }
+        if (k >= 1){ h.anim = null; if (a.kind === "tear"){ h.pivot.visible = false; h.state = "gone"; dropLetter(h); a.side.dispose(); } if (a.kind === "flip" && a.done) a.done(); } }
+      // hover lift (mouse) and the gentle "pick me" glow on the right hold after two misses
+      const hv = h === G.hover && h.state === "active" ? 1 : 0; h.hover += (hv - h.hover) * (1 - Math.exp(-dt * 12)); const s = 1 + h.hover * .06; h.mesh.scale.set(s, s, 1);
+      if (h.mat && h.glow > 0){ h.mat.emissive.set("#FFC21F"); h.mat.emissiveIntensity = .12 + .14 * (REDUCE ? 1 : (.5 + .5 * Math.sin(t * 4))); }
+    }
+    const gh = G.glowHold;
+    if (gh && gh.state === "active"){ lv.glow.position.set(gh.x, gh.y, .02); const s = Math.max(gh.w, gh.h) * (2.1 + (REDUCE ? 0 : .12 * Math.sin(t * 4))); lv.glow.scale.set(s, s, 1); lv.glow.material.opacity += (.95 - lv.glow.material.opacity) * (1 - Math.exp(-dt * 6)); }
+    else lv.glow.material.opacity += (0 - lv.glow.material.opacity) * (1 - Math.exp(-dt * 8));
+    const sel = G.sel != null ? activeHolds()[G.sel] : null;
+    lv.focus.visible = !!sel && G.kbd;
+    if (sel){ if (lv.focus.userData.h !== sel){ lv.focus.geometry.dispose(); lv.focus.geometry = lv.bag.add(new THREE.ShapeGeometry(lv.ringShape(sel.w + .34, sel.h + .34), 6)); lv.focus.userData.h = sel; } lv.focus.position.set(sel.x, sel.y, .03); lv.focus.rotation.z = sel.tilt; }
+  }
+
+  /* ================= game state ================= */
+  const G = { band:bandOfGrade(CCS_CHILD_GRADE), world:0, level:0, mode:"title", paused:false, lv:null, simT:0, timers:[], stars:[], learned:[], answers:[], said:0, W:null, wi:0, busy:true, lvWrong:0, sel:null, kbd:false, hover:null, glowHold:null, envWorld:-1 };
+  if (G.band == null){ const s = store.get("band"); G.band = Number.isInteger(s) && s >= 0 && s <= 2 ? s : 0; G.bandFromSite = false; } else G.bandFromSite = true;
+  const savedStars = store.get("stars") || {};
+  function later(sec, fn){ G.timers.push({ at:G.simT + (REDUCE ? Math.min(sec, Math.max(.25, sec * .5)) : sec), fn }); }
+  function runTimers(){ if (!G.timers.length) return; const due = G.timers.filter((x) => x.at <= G.simT); if (!due.length) return; G.timers = G.timers.filter((x) => x.at > G.simT); due.forEach((x) => x.fn()); }
+
+  /* ---- HUD ---- */
+  const hudEl = $("#hud");
+  const STAR = (on) => '<svg viewBox="0 0 24 24" width="16" height="16"><path d="M12 2.6l2.8 5.9 6.4.8-4.7 4.4 1.2 6.4L12 17l-5.7 3.1 1.2-6.4L2.8 9.3l6.4-.8z" fill="' + (on ? "#FFC21F" : "#D9DEE6") + '" stroke="' + (on ? "#C98A00" : "#B5BDC9") + '" stroke-width="1.2" stroke-linejoin="round"/></svg>';
+  const CHECK = '<svg viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="11" fill="#2EAE4F"/><path d="M6.5 12.5l3.6 3.6L17.6 8.6" stroke="#fff" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+  const SPK_ON = '<svg viewBox="0 0 24 24" fill="none" stroke="#1B2A41" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z" fill="#1B2A41"/><path d="M15.5 9a4 4 0 0 1 0 6"/><path d="M18.3 6.5a7.6 7.6 0 0 1 0 11"/></svg>';
+  const SPK_OFF = '<svg viewBox="0 0 24 24" fill="none" stroke="#1B2A41" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z" fill="#1B2A41"/><path d="M16 9.5l5 5M21 9.5l-5 5"/></svg>';
+  const EYE = '<svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.6-6.5 10-6.5S22 12 22 12s-3.6 6.5-10 6.5S2 12 2 12z"/><circle cx="12" cy="12" r="3" fill="#fff"/></svg>';
+  const SPK_BTN = '<svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z" fill="#fff"/><path d="M15.5 9a4 4 0 0 1 0 6"/><path d="M18.3 6.5a7.6 7.6 0 0 1 0 11"/></svg>';
+  const RULE_ICON = '<svg viewBox="0 0 24 24" fill="none"><rect x="3" y="3" width="18" height="18" rx="5" fill="#FFE7A6"/><path d="M8 12.5l2.6 2.6L16 9.6" stroke="#B07A12" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+  function refreshSound(){
+    const b = $("#soundBtn"); b.innerHTML = soundOn ? SPK_ON : SPK_OFF; b.setAttribute("aria-pressed", String(soundOn)); b.setAttribute("aria-label", soundOn ? "Sound on. Turn sound off" : "Sound off. Turn sound on");
+    const h = $("#hearBtn"); h.innerHTML = (soundOn ? SPK_BTN : EYE) + "<span>" + (soundOn ? "Hear it" : "Show it") + "</span>"; h.setAttribute("aria-label", soundOn ? "Hear the word" : "Show the word");
+    drawPeek();
+  }
+  $("#soundBtn").addEventListener("click", () => { soundOn = !soundOn; try { localStorage.setItem(SOUND_KEY, soundOn ? "on" : "off"); } catch(e){} if (!soundOn) stopWord(); refreshSound(); if (G.W && G.mode === "play"){ if (soundOn) sayWord(G.W.word); else peek(2.6); } });
+  let hintMood = "";
+  function hint(html, mood){ const el = $("#hint"); el.querySelector("p").innerHTML = html; el.classList.toggle("warn", mood === "warn"); el.classList.toggle("cheer", mood === "cheer"); hintMood = mood || ""; }
+  let toastTimer = 0;
+  function toast(html, ms){ const el = $("#toast"); el.innerHTML = html; el.classList.add("on"); toastTimer = (ms || 1700) / 1000; }
+  const say = (t) => { $("#live").textContent = t; };
+  function defaultHint(){
+    const W = G.W; if (!W) return "";
+    if (!soundOn) return "Look at the word, then climb it from memory.";
+    if (W.mode === "syll") return "Clap the word into parts. Then climb the parts in order.";
+    if (G.band === 0 && G.world === 0 && G.level === 0 && G.wi === 0) return TOUCH ? "Listen to the word. Tap the letters in order to climb!" : "Listen to the word. Click the letters in order to climb!";
+    return "Listen, then climb the letters in spelling order.";
+  }
+  /** The banner's slots: one per hold; sized so the longest word still fits. */
+  function buildSlots(){
+    const W = G.W, el = $("#slots"), c = W.spec.c, avail = Math.max(120, $(".banner").clientWidth - 36), gap = c.length > 7 ? 3 : 5;
+    const units = c.map((x) => x.length === 1 ? 1 : .55 + .42 * x.length), sumU = units.reduce((a, b) => a + b, 0);
+    const u = Math.min(46, (avail - gap * (c.length - 1)) / sumU), hgt = Math.round(clamp(u * 1.18, 30, 52));
+    el.style.setProperty("--sg", gap + "px");
+    el.innerHTML = c.map((x, i) => '<span class="slot" data-i="' + i + '" style="--sw:' + Math.floor(u * units[i]) + "px;--sh:" + hgt + "px;--sf:" + Math.round(Math.min(hgt * .66, u * .8)) + 'px"></span>').join("");
+  }
+  function fillSlot(i, text, hold){
+    const s = document.querySelector('#slots .slot[data-i="' + i + '"]'); if (!s) return;
+    s.textContent = text; s.classList.add("on");
+    // the letter flies from the hold to its place in the banner
+    const from = holdScreen(hold);
+    if (!REDUCE && from && document.visibilityState === "visible"){
+      s.classList.add("wait");
+      const r = s.getBoundingClientRect(), f = document.createElement("div"), sz = clamp(from.r * 1.6, 36, 96);
+      f.className = "fly"; f.textContent = text; Object.assign(f.style, { left:(from.x - sz * (text.length > 1 ? .9 : .5)) + "px", top:(from.y - sz / 2) + "px", width:(sz * (text.length > 1 ? 1.8 : 1)) + "px", height:sz + "px", fontSize:(sz * .62) + "px" });
+      document.body.appendChild(f); void f.offsetWidth;
+      Object.assign(f.style, { left:r.left + "px", top:r.top + "px", width:r.width + "px", height:r.height + "px", fontSize:getComputedStyle(s).fontSize });
+      setTimeout(() => { s.classList.remove("wait"); f.style.opacity = "0"; setTimeout(() => f.remove(), 260); }, 620);
+    }
+  }
+  function updateDots(){ const n = G.lv.plan.words.length; $("#dots").innerHTML = Array.from({ length:n }, (_, i) => '<i class="' + (i < G.wi ? "done" : i === G.wi ? "now" : "") + '"></i>').join(""); $("#wordNo").textContent = "Word " + Math.min(n, G.wi + 1) + " of " + n; }
+  function setClue(){
+    const W = G.W, el = $("#clue");
+    if (G.band === 0 || !W.spec.s){ el.classList.add("hide"); return; }
+    el.classList.remove("hide"); el.innerHTML = esc(W.spec.s).replace("___", '<span class="blank" aria-label="blank"></span>');
+  }
+  let peekT = 0;
+  function peek(sec){ if (soundOn || !G.W) return; peekT = sec; drawPeek(); }
+  function drawPeek(){ const el = $("#peek"); if (soundOn || !G.W){ el.classList.add("hide"); return; } el.classList.remove("hide");
+    el.innerHTML = peekT > 0 ? "Look: <b>" + esc(G.W.word) + "</b>" : '<svg viewBox="0 0 24 24" fill="none" stroke="#5A6B85" stroke-width="2.2" stroke-linecap="round"><path d="M3 12s3.5-6 9-6 9 6 9 6-3.5 6-9 6-9-6-9-6z"/><path d="M4 20L20 4"/></svg>Word covered. Tap Show it to look again.'; }
+
+  /* ---- screens ---- */
+  function show(id){ ["title", "intro", "clear", "pause", "end"].forEach((s) => $("#" + s).classList.toggle("on", s === id)); }
+  const WORLD_ART = [
+    '<svg viewBox="0 0 120 60"><defs><linearGradient id="pk" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#BFDDF5"/><stop offset="1" stop-color="#FCE6D3"/></linearGradient></defs><rect width="120" height="60" fill="url(#pk)"/><path d="M8 60 L48 10 L58 60Z" fill="#FBF1E1"/><path d="M48 10 L92 60 L58 60Z" fill="#EAD5BC"/><path d="M70 60 L92 28 L100 60Z" fill="#F7DCDD"/><path d="M92 28 L116 60 L100 60Z" fill="#E7BBB3"/><rect x="40" y="34" width="12" height="12" rx="3" fill="#EF7F73"/><rect x="41.5" y="35.5" width="9" height="9" rx="2" fill="#FFFDF7"/><text x="46" y="43" font-size="8" font-weight="700" text-anchor="middle" fill="#1B2A41" font-family="Andika,sans-serif">a</text><path d="M18 18 l8 3 l6 -6 l-2 8 l8 2 l-12 1z" fill="#F28C8C"/></svg>',
+    '<svg viewBox="0 0 120 60"><rect width="120" height="60" fill="#BFE3FA"/><g>' + ["#E8473B", "#F28C28", "#F6C945", "#4CAF50", "#3D7DD8", "#8E5BC8", "#F27BA8"].map((c, i) => '<rect x="0" y="' + (8 + i * 7.5) + '" width="80" height="8" fill="' + c + '" opacity=".85"/><rect x="94" y="' + (14 + i * 7) + '" width="26" height="7.5" fill="' + c + '" opacity=".75"/>').join("") + '</g><rect x="80" y="4" width="14" height="56" fill="#5DB3EE"/><g stroke="#fff" stroke-width="1.6" opacity=".8"><line x1="84" y1="8" x2="84" y2="30"/><line x1="89" y1="20" x2="89" y2="46"/><line x1="86" y1="38" x2="86" y2="58"/></g><circle cx="104" cy="8" r="5" fill="#FFD23F"/></svg>',
+    '<svg viewBox="0 0 120 60"><rect width="120" height="60" fill="#CFE3F6"/><path d="M14 60 L58 8 L104 60Z" fill="#8592A8"/><path d="M58 8 L44 26 L52 24 L58 30 L64 24 L72 26Z" fill="#F6F9FD"/><rect y="50" width="120" height="10" fill="#F2F6FB"/>' + [[12, 46], [22, 50], [98, 48], [108, 44]].map(([x, y]) => '<path d="M' + x + " " + (y - 14) + " l-6 14 h12z" + '" fill="#2F6B4F"/><path d="M' + x + " " + (y - 14) + " l-3 6 h6z" + '" fill="#F6F9FD"/>').join("") + '<rect x="50" y="40" width="16" height="10" fill="#8A5A3B"/><path d="M48 41 L58 33 L68 41Z" fill="#F6F9FD"/><rect x="59" y="43" width="4" height="3.5" fill="#FFD976"/></svg>',
+  ];
+  function buildTitle(){
+    $("#gradePicks").innerHTML = BANDS.map((b, i) => '<button class="pick" data-band="' + i + '" aria-pressed="' + (i === G.band) + '"><b>' + b.label + "</b><small>" + b.sub + "</small></button>").join("");
+    $("#worldPicks").innerHTML = WORLDS.map((w, i) => { const s = [0, 1, 2].reduce((a, l) => a + (savedStars[BANDS[G.band].id + "-" + i + "-" + l] || 0), 0);
+      return '<button class="wcard" data-world="' + i + '" aria-pressed="' + (i === G.world) + '">' + WORLD_ART[i] + "<b>" + w.name + '</b><span class="stars">' + STAR(s > 0) + s + " / 9</span></button>"; }).join("");
+    document.querySelectorAll("#gradePicks .pick").forEach((b) => b.addEventListener("click", () => { if (G.band !== +b.dataset.band){ G.band = +b.dataset.band; store.set("band", G.band); loadPreview(); } buildTitle(); }));
+    document.querySelectorAll("#worldPicks .wcard").forEach((b) => b.addEventListener("click", () => { if (G.world !== +b.dataset.world){ G.world = +b.dataset.world; loadPreview(); } buildTitle(); }));
+    $("#hostSay").textContent = G.bandFromSite ? "Hi, I'm Zech! I picked your grade. Let's climb some letters!" : "Hi, I'm Zech! I make things from paper. Let's climb some letters!";
+  }
+  function goTitle(){
+    stopWord(); G.mode = "title"; G.paused = false; G.W = null; G.timers = []; hudEl.classList.add("off"); buildTitle(); show("title"); loadPreview(); fit(true);
+    setTimeout(() => { const b = $("#playBtn"); if (b) b.focus({ preventScroll:true }); }, 50);
+  }
+  $("#playBtn").addEventListener("click", () => { G.learned = []; G.stars = []; startLevel(0); });
+
+  /* ---- levels ---- */
+  function loadLevel(w, l){
+    if (G.lv){ G.lv.dispose(); G.lv = null; }
+    bits.clear(); G.timers = []; G.glowHold = null; G.sel = null; G.hover = null;
+    const look = LOOKS[WORLDS[w].id];
+    if (G.envWorld !== w){ setSky(look); G.envWorld = w; }
+    G.lv = buildLevel(G.band, w, l);
+    Z.anim = null; Z.standZ = 1.0; Z.wob = 0;
+    const t = G.simT; Z.idle = () => poseStand(0, 0, 0, 1.0, G.simT); applyPose(Z.idle(t));
+    camT.set(0, 2.2, 0); fit(true);
+  }
+  function loadPreview(){ loadLevel(G.world, 0); G.previewT = 0; Z.idle = (t) => { const P = poseStand(0, 0, 0, 1.0, t); const L = sideL(0); P.hands[1] = P.root.clone().addScaledVector(L, -.5).add(V3(0, 1.25 + (REDUCE ? 0 : Math.sin(t * 4) * .06), .1)); return P; }; }
+  function startLevel(l){
+    G.level = l; G.mode = "intro"; G.paused = false; G.W = null; loadLevel(G.world, l); G.lvWrong = 0; G.levelWords = [];
+    keepClips(G.lv.plan.words);
+    hudEl.classList.remove("off"); fit(true);
+    const lv = G.lv, w = WORLDS[G.world], b = BANDS[G.band], n = lv.plan.words.length, skill = SKILLS[b.id][G.world];
+    $("#introWhere").textContent = w.name + " · Level " + (l + 1) + " of 3";
+    $("#introGoal").textContent = "Spell " + n + " words to reach the flag";
+    $("#introChips").innerHTML = '<span class="chip">' + RULE_ICON + skill + '</span><span class="chip">' + n + " words</span>" + (MODE[b.id][G.world] === "syll" ? '<span class="chip">Holds are word parts</span>' : "");
+    $("#introTip").textContent = TIPS[b.id][G.world];
+    G.wi = 0; updateDots(); $("#slots").innerHTML = ""; $("#clue").classList.add("hide"); $("#peek").classList.add("hide");
+    hint(soundOn ? "Turn your sound on so you can hear each word." : "Sound is off. I'll show you each word for a moment.");
+    show("intro"); setTimeout(() => $("#goBtn").focus({ preventScroll:true }), 60);
+  }
+  /** Zech floats down on his paper parachute, lands, and turns to the wall. */
+  function startPlay(){
+    if (G.mode !== "intro") return; G.mode = "play"; show(null); canvas.focus({ preventScroll:true }); G.busy = true;
+    hint("Here I come!");
+    const t0 = G.simT;
+    zAnim(2.3, (k, t) => { const y = 7.5 * (1 - easeOut(k * 1.05)), P = poseChute(0, Math.max(0, y), (t || G.simT) - t0, 0); if (k > .82){ const q = easeOut((k - .82) / .18); P.chute = 1 - q; const S = poseStand(0, 0, 0, 1.0, t); return Object.assign(blendPose(P, S, q), { chute:1 - q }); } return P; }, () => {
+      zAnim(.5, (k) => poseStand(0, 0, lerp(0, Math.PI, easeOut(k)), 1.0, 0), () => { Z.idle = (t) => poseStand(0, 0, Math.PI, 1.0, t); Z.at = { stand:true, x:0, y:0, z:1.0 }; startWord(0); });
+    });
+  }
+  $("#goBtn").addEventListener("click", startPlay);
+
+  function startWord(wi){
+    const lv = G.lv, word = lv.plan.words[wi], b = BANDS[G.band];
+    G.wi = wi; G.glowHold = null; G.sel = null;
+    const spec = specOf(word, G.band, G.world);
+    G.W = { word, spec, mode:MODE[b.id][G.world], skill:SKILLS[b.id][G.world], pos:0, wrong:0, wrongAt:{}, first:[], rows:lv.rows.filter((r) => r.wi === wi), posted:false };
+    updateDots(); buildSlots(); setClue(); refreshSound();
+    activateRow(G.W.rows[0], () => { G.busy = false; });
+    later(.3, () => { if (G.mode !== "play" || G.W.word !== word) return; if (!sayWord(word)) peek(3); });
+    hint(defaultHint());
+    say("New word. " + (soundOn ? "Listen." : "Look at the word."));
+  }
+  function activateRow(row, done){
+    let left = row.holds.length;
+    row.holds.forEach((h, k) => { h.state = "flipping"; const m = letterMat(h);
+      holdFlip(h, m, null); h.anim.t = -k * .06; h.anim.done = () => { h.state = "active"; if (--left === 0 && done) done(); }; });
+  }
+  const activeHolds = () => { const W = G.W; if (!W) return []; const row = W.rows[W.pos]; return row ? row.holds.filter((h) => h.state === "active").sort((a, b) => a.x - b.x) : []; };
+
+  function pick(h){
+    const W = G.W; if (!W || G.mode !== "play" || G.busy || !h || h.state !== "active") return false;
+    if (W.first[W.pos] == null) W.first[W.pos] = h.text;
+    if (h.right){ climbTo(h); return true; }
+    // wrong: the paper hold folds and tears away; Zech stays put and gives a clue
+    W.wrong++; G.lvWrong++; W.wrongAt[W.pos] = (W.wrongAt[W.pos] || 0) + 1;
+    h.state = "torn"; const side = h.sideMat.clone(); side.transparent = true; G.lv.bag.add(side); h.mesh.material = [h.mat, side]; h.mat.transparent = true; h.mat.needsUpdate = true;
+    h.anim = { kind:"tear", t:0, dur:REDUCE ? .3 : .75, y0:h.pivot.position.y, side };
+    bits.emit(h.x, h.y, .4, [G.lv.look.rims[h.ci], "#FFFDF7", G.lv.look.rims[h.ci]], 12, 1.6, .4);
+    Z.wob = 1; G.sel = null;
+    if (W.wrongAt[W.pos] >= 2){ const r = W.rows[W.pos].holds.find((x) => x.right); r.glow = 1; G.glowHold = r; hint("The glowing hold is the right one. Reach for it!", "warn"); say("Try the glowing hold."); }
+    else { hint(wrongHint(W, W.pos, h.text), "warn"); say("Not that one. " + $("#hint p").textContent); if (!sayWord(W.word)) peek(2.2); }
+    return true;
+  }
+  function climbTo(h){
+    const W = G.W; G.busy = true; G.glowHold = null; G.sel = null; h.state = "done"; h.glow = 0; if (h.mat){ h.mat.emissive.set("#000000"); h.mat.emissiveIntensity = 0; }
+    fillSlot(W.pos, h.text, h);
+    // the other holds on this row go blank
+    W.rows[W.pos].holds.forEach((o) => { if (o !== h && o.state === "active"){ o.state = "blanking"; holdFlip(o, o.blankMat, () => dropLetter(o)); o.anim.done = () => { o.state = "blank"; }; } });
+    const A = Z.pose, B = poseHang(h, W.pos % 2 === 1, G.simT), lead = B.root.x < A.root.x - .05 ? 0 : B.root.x > A.root.x + .05 ? 1 : (W.pos % 2);
+    if (hintMood === "warn") hint(defaultHint());
+    W.pos++;
+    const more = W.pos < W.spec.c.length;
+    const next = more ? W.rows[W.pos] : null; let landed = false;
+    if (more) later(.32, () => { if (G.W === W) activateRow(next, () => { next.ready = true; if (landed && G.W === W) G.busy = false; }); });
+    zAnim(.85, reachFn(A, B, lead), () => {
+      landed = true;
+      Z.idle = (t) => { const P = poseHang(h, (W.pos - 1) % 2 === 1, t); P.headYaw = hintMood === "warn" ? -1.25 : 0; return P; }; Z.at = { hold:h };
+      if (more){ if (next.ready) G.busy = false; }
+      else wordDone(h);
+    });
+  }
+  function wordDone(h){
+    const W = G.W, lv = G.lv, L = lv.ledges[G.wi + 1];
+    // the parent report: first try counts (no wrong holds)
+    if (!W.posted){ W.posted = true; postAnswer(answerFor(W)); }
+    G.levelWords.push({ word:W.word, ok:W.wrong === 0 });
+    if (!G.learned.some((x) => x.word === W.word)) G.learned.push({ word:W.word, c:W.spec.c, mode:W.mode });
+    document.querySelectorAll("#slots .slot").forEach((s) => s.classList.add("ok"));
+    hint(W.wrong === 0 ? 'Yes! You spelled <span class="lf">' + esc(W.word) + "</span>." : 'You spelled <span class="lf">' + esc(W.word) + "</span>. Nice climbing!", "cheer");
+    say("You spelled " + W.word + ".");
+    toast(CHECK + "<b>" + esc(W.word) + "</b>", 1800);
+    $("#dots").querySelectorAll("i")[G.wi].className = "done";
+    // mantle onto the ledge, then stand and cheer
+    const sx = L.summit ? clamp(h.x, -1.1, 2.6) : clamp(h.x, -3.3, 3.3), top = L.y, zS = L.summit ? 1.25 : .85, A = Z.pose;
+    const M1 = { root:V3(sx, top - .42, .72), face:Math.PI, headYaw:0, chute:0, hands:[V3(sx - .24, top + .03, 1.0), V3(sx + .24, top + .03, 1.0)], feet:[V3(sx - .3, top - 1.2, .3), V3(sx + .3, top - 1.05, .3)] };
+    const S = poseStand(sx, top, Math.PI, zS, G.simT);
+    labelLedge(L, W.word);
+    zAnim(1.1, (k) => k < .5 ? blendPose(A, M1, easeOut(k * 2)) : blendPose(M1, S, easeOut((k - .5) * 2)), () => {
+      Z.standZ = zS;
+      bits.emit(sx, top + 1.6, 1.4, lv.look.rims, L.summit ? 46 : 22, L.summit ? 3.2 : 2.2, 1.8);
+      zAnim(.5, (k) => poseStand(sx, top, lerp(Math.PI, 0, easeOut(k)), zS, 0), () => {
+        const t0 = G.simT; Z.idle = (t) => poseCheer(sx, top, t - t0);
+        if (L.summit){ hint("We made it to the summit!", "cheer"); later(1.6, clearLevel); return; }
+        later(1.2, () => {
+          zAnim(.45, (k) => poseStand(sx, top, lerp(0, Math.PI, easeOut(k)), zS, 0), () => { Z.idle = (t) => poseStand(sx, top, Math.PI, zS, t); Z.at = { stand:true, x:sx, y:top, z:zS }; startWord(G.wi + 1); });
+        });
+      });
+    });
+  }
+  /** The spelled word is painted on the front of its ledge. */
+  function labelLedge(L, word){
+    if (!L.group) return;
+    const lv = G.lv, w = Math.min(3.6, .7 + word.length * .3), t = canvasTex(lv.bag, Math.round(128 * w / .5), 128, (g, W, H) => { g.clearRect(0, 0, W, H); g.fillStyle = "#FFFDF7"; rr(g, 6, 10, W - 12, H - 20, 26); g.fill(); g.strokeStyle = "rgba(27,42,65,.25)"; g.lineWidth = 5; g.stroke(); let fs = 92; g.font = "700 " + fs + "px " + LF + ",sans-serif"; const mw = g.measureText(word).width; if (mw > W - 50){ fs = Math.floor(fs * (W - 50) / mw); g.font = "700 " + fs + "px " + LF + ",sans-serif"; } g.fillStyle = INK; g.textAlign = "center"; g.textBaseline = "middle"; g.fillText(word, W / 2, H / 2 + 4); });
+    const m = new THREE.Mesh(lv.bag.add(new THREE.PlaneGeometry(w, .5)), lv.bag.add(new THREE.MeshBasicMaterial({ map:t, transparent:true, opacity:0, depthWrite:false })));
+    m.position.set(0, -.02, L.depth / 2 + .34); m.renderOrder = 2; L.group.add(m);
+    const t0 = G.simT; lv.anim.push((tt) => { m.material.opacity = easeOut((tt - t0) / .8); });
+  }
+
+  /* ---- the parent report (ccsAnswer), first try only ---- */
+  function answerFor(W){
+    const b = BANDS[G.band];
+    return { game:GAME, qid:b.id + "-" + (G.world + 1) + "-" + (G.level + 1) + "-" + W.word, subject:"reading", level:b.level, correct:W.wrong === 0,
+      question:"Spell: " + W.word, answer:W.word, why:whyFor(W.word, W.spec, W.skill), given:W.first.join("") || W.word, skill:W.skill };
+  }
+  function postAnswer(a){ G.answers.push(a); try { if (window.parent && window.parent !== window) window.parent.postMessage({ ccsAnswer:a }, "*"); } catch(_e){} }
+
+  function clearLevel(){
+    if (G.mode !== "play") return;
+    G.mode = "clear"; G.W = null; stopWord();
+    const b = BANDS[G.band], wrong = G.lvWrong;
+    const stars = clamp(3 - (wrong > 0 ? 1 : 0) - (wrong >= 3 ? 1 : 0), 1, 3);
+    const key = b.id + "-" + G.world + "-" + G.level; savedStars[key] = Math.max(savedStars[key] || 0, stars); store.set("stars", savedStars);
+    G.stars[G.level] = stars;
+    $("#clearWhere").textContent = WORLDS[G.world].name + " · Level " + (G.level + 1) + " of 3";
+    $("#clearTitle").textContent = stars === 3 ? "Perfect spelling climb!" : "You reached the top!";
+    $("#clearStars").innerHTML = [0, 1, 2].map((i) => STAR(i < stars).replace('width="16" height="16"', "")).join("");
+    const svgs = document.querySelectorAll("#clearStars svg"); svgs.forEach((s, i) => setTimeout(() => s.classList.add("on"), REDUCE ? 0 : 250 + i * 260));
+    $("#clearWhy").textContent = stars === 3 ? "Every word on the first try!" : wrong >= 3 ? "Tip: say the word slowly and listen for each sound." : "Tip: listen to the word again before you reach.";
+    $("#clearWords").innerHTML = G.levelWords.map((x) => '<span class="chip wchip">' + (x.ok ? CHECK.replace("<svg", '<svg width="18" height="18"') : "") + esc(x.word) + "</span>").join("");
+    $("#nextBtn").textContent = G.level < 2 ? "Next level" : "See what you learned";
+    show("clear"); setTimeout(() => $("#nextBtn").focus({ preventScroll:true }), 60);
+  }
+  $("#nextBtn").addEventListener("click", () => { if (G.level < 2) startLevel(G.level + 1); else showEnd(); });
+  $("#retryBtn").addEventListener("click", () => startLevel(G.level));
+  function showEnd(){
+    G.mode = "end"; hudEl.classList.add("off");
+    const w = WORLDS[G.world], b = BANDS[G.band], total = G.stars.reduce((a, s) => a + (s || 0), 0), skill = SKILLS[b.id][G.world];
+    $("#endWhere").textContent = w.name + " · Grade " + b.label;
+    $("#endTitle").textContent = w.name + " climbed!";
+    $("#endSay").textContent = total >= 8 ? "You're a spelling star!" : "You did it! Great climbing.";
+    $("#endStars").innerHTML = G.stars.map((s, i) => "<span>Level " + (i + 1) + " " + [0, 1, 2].map((k) => STAR(k < s)).join("") + "</span>").join("") + "<span>Total: " + total + " / 9</span>";
+    $("#endWords").innerHTML = G.learned.map((x) => '<span class="chip wchip">' + (x.mode === "syll" ? x.c.map(esc).join("<i>·</i>") : esc(x.word)) + "</span>").join("");
+    $("#endLearned").innerHTML = (RULES[skill] || []).map((r) => "<li>" + RULE_ICON + "<span>" + esc(r) + "</span></li>").join("");
+    const next = G.world < 2;
+    $("#endNext").classList.toggle("hide", !next);
+    if (next) $("#endNext").textContent = "Next world: " + WORLDS[G.world + 1].name;
+    show("end"); setTimeout(() => (next ? $("#endNext") : $("#endAgain")).focus({ preventScroll:true }), 60);
+  }
+  $("#endNext").addEventListener("click", () => { G.world = Math.min(2, G.world + 1); G.learned = []; G.stars = []; startLevel(0); });
+  $("#endAgain").addEventListener("click", () => { G.learned = []; G.stars = []; startLevel(0); });
+  $("#endMenu").addEventListener("click", goTitle);
+
+  function setPause(p){ if (p && G.mode !== "play") return; G.paused = p; G.mode = p ? "paused" : "play"; show(p ? "pause" : null); if (p){ stopWord(); setTimeout(() => $("#resumeBtn").focus({ preventScroll:true }), 60); } else canvas.focus({ preventScroll:true }); }
+  $("#pauseBtn").addEventListener("click", () => { if (G.mode === "play") setPause(true); else if (G.mode === "intro"){ startPlay(); setPause(true); } });
+  $("#resumeBtn").addEventListener("click", () => setPause(false));
+  $("#restartBtn").addEventListener("click", () => { G.paused = false; startLevel(G.level); });
+  $("#menuBtn").addEventListener("click", goTitle);
+  $("#hearBtn").addEventListener("click", () => { if (!G.W) return; if (soundOn) sayWord(G.W.word); else peek(2.6); });
+
+  /* ---- input: tap/click a hold (nearest one to the finger), or arrows + Enter/Space ---- */
+  const PV = new THREE.Vector3(), PV2 = new THREE.Vector3();
+  function holdScreen(h){
+    if (!h || !h.pivot) return null; h.pivot.updateMatrixWorld();
+    PV.set(0, h.h / 2, .2).applyMatrix4(h.pivot.matrixWorld).project(camera); PV2.set(h.w / 2, h.h / 2, .2).applyMatrix4(h.pivot.matrixWorld).project(camera);
+    const W = innerWidth, H = innerHeight, x = (PV.x + 1) / 2 * W, y = (1 - PV.y) / 2 * H, x2 = (PV2.x + 1) / 2 * W;
+    return { x, y, r:Math.abs(x2 - x) };
+  }
+  function holdAt(cx, cy){
+    let best = null, bd = 1e9;
+    activeHolds().forEach((h) => { const s = holdScreen(h); if (!s) return; const d = Math.hypot(s.x - cx, (s.y - cy) * (h.text.length > 1 ? 1.25 : 1)); const lim = Math.max(s.r * 1.25, 34); if (d < lim && d < bd){ bd = d; best = h; } });
+    return best;
+  }
+  canvas.addEventListener("pointerdown", (e) => { if (G.mode === "intro"){ startPlay(); return; } if (G.mode !== "play") return; G.kbd = false; const h = holdAt(e.clientX, e.clientY); if (h){ pick(h); e.preventDefault(); } });
+  canvas.addEventListener("pointermove", (e) => { if (G.mode !== "play" || e.pointerType === "touch"){ G.hover = null; return; } const h = holdAt(e.clientX, e.clientY); G.hover = h; canvas.style.cursor = h && !G.busy ? "pointer" : "default"; });
+  canvas.addEventListener("pointerleave", () => { G.hover = null; });
+  addEventListener("keydown", (e) => {
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    if ((e.key === "Escape" || e.key === "p" || e.key === "P") && G.mode === "play"){ setPause(true); e.preventDefault(); return; }
+    if (e.key === "Escape" && G.paused){ setPause(false); e.preventDefault(); return; }
+    if (G.mode !== "play") return;
+    if (e.key === "h" || e.key === "H"){ $("#hearBtn").click(); e.preventDefault(); return; }
+    const list = activeHolds(); if (!list.length) return;
+    if (e.key === "ArrowLeft" || e.key === "ArrowRight" || e.key === "ArrowUp" || e.key === "ArrowDown"){
+      e.preventDefault(); G.kbd = true;
+      if (G.sel == null || G.sel >= list.length){ G.sel = Math.floor((list.length - 1) / 2); return; }
+      G.sel = clamp(G.sel + (e.key === "ArrowLeft" || e.key === "ArrowDown" ? -1 : 1), 0, list.length - 1);
+      say(list[G.sel].text.split("").join(" "));
+    } else if ((e.key === "Enter" || e.key === " ") && !(document.activeElement && document.activeElement.tagName === "BUTTON")){
+      e.preventDefault();
+      if (G.sel == null || !G.kbd){ G.kbd = true; G.sel = Math.floor((list.length - 1) / 2); return; }
+      const keep = G.sel, h = list[clamp(G.sel, 0, list.length - 1)];
+      if (pick(h) && !h.right){ G.sel = clamp(keep, 0, activeHolds().length - 1); }
+    }
+  });
+
+  /* ================= layout and camera ================= */
+  let lastW = 0, lastH = 0;
+  /** Wide screens get the HUD as a left column, tall ones as a band on top. */
+  function setLayout(){ const side = innerWidth >= 600 && innerWidth / innerHeight >= 1.15;
+    document.body.classList.toggle("lay-side", side); document.body.classList.toggle("lay-top", !side); document.body.classList.toggle("short", innerHeight <= 460); return side; }
+  /** The part of the screen the HUD leaves free (the wall is framed inside it). */
+  function playRect(w, h){
+    setLayout();
+    if (G.mode === "title" || hudEl.classList.contains("off")) return { x:0, y:0, w, h, title:true };
+    if (document.body.classList.contains("lay-side")){ const x = Math.round($("#side").getBoundingClientRect().right + 8); return { x, y:0, w:w - x, h }; }
+    const y = Math.round(Math.max($("#side").getBoundingClientRect().bottom, $(".topbtns").getBoundingClientRect().bottom) + 6);
+    return { x:0, y, w, h:h - y };
+  }
+  let VIEW_D = 20;
+  function fit(force){
+    const w = innerWidth || 1, h = innerHeight || 1, p = Math.min(2, devicePixelRatio || 1);
+    if (!force && w === lastW && h === lastH && p === pr) return;
+    lastW = w; lastH = h; if (p !== pr){ pr = p; renderer.setPixelRatio(pr); }
+    renderer.setSize(w, h, false);
+    const r = playRect(w, h), a = r.w / r.h, tanH = Math.tan(FOV / 2 * Math.PI / 180);
+    const needH = r.title ? 7.2 : (r.h >= 620 && r.w >= 700 ? 5.0 : 4.4), needW = r.title ? 6.2 : 5.55;
+    VIEW_D = Math.max(needH / tanH, needW / (tanH * a));
+    const cx = r.x + r.w / 2, cy = r.y + r.h / 2, fw = 2 * Math.max(cx, w - cx), fh = 2 * Math.max(cy, h - cy);
+    camera.aspect = fw / fh; camera.fov = 2 * Math.atan(tanH * fh / r.h) * 180 / Math.PI;
+    if (r.x || r.y) camera.setViewOffset(fw, fh, fw / 2 - cx, fh / 2 - cy, w, h); else camera.clearViewOffset();
+    camera.updateProjectionMatrix();
+    $("#toast").style.left = (r.x + r.w / 2) + "px"; $("#toast").style.top = (r.y + Math.min(80, r.h * .12)) + "px";
+    if (G.W) buildSlotsKeep();
+  }
+  /** Re-sizes the banner's slots after a resize, keeping the letters already climbed. */
+  function buildSlotsKeep(){ const got = Array.from(document.querySelectorAll("#slots .slot")).map((s) => s.textContent); buildSlots(); got.forEach((t, i) => { if (t){ const s = document.querySelector('#slots .slot[data-i="' + i + '"]'); if (s){ s.textContent = t; s.classList.add("on"); } } }); }
+  addEventListener("resize", () => fit());
+  function placeCamera(){
+    camera.position.set(camT.x + .9, camT.y + 1.6, VIEW_D); camera.lookAt(camT.x, camT.y, 0);
+    sun.position.set(camT.x - 6, camT.y + 7, 18); sun.target.position.set(camT.x, camT.y, 0); sun.target.updateMatrixWorld();
+    const lv = G.lv; if (lv){ lv.far.position.y = camT.y * .9; lv.mid.position.y = camT.y * .55; lv.fly.position.y = camT.y; }
+  }
+
+  /* ================= frame loop ================= */
+  let last = performance.now();
+  function step(dt){
+    const lv = G.lv; if (!lv) return;
+    G.simT += dt; const t = G.simT;
+    lv.update(t, dt); runTimers(); zStep(dt, t); holdsUpdate(dt, t); bits.update(dt);
+    if (peekT > 0){ peekT -= dt; if (peekT <= 0) drawPeek(); }
+    if (toastTimer > 0){ toastTimer -= dt; if (toastTimer <= 0) $("#toast").classList.remove("on"); }
+    // camera: decelerating follow of Zech (title: a slow drift up the wall and back)
+    let tx = 0, ty;
+    if (G.mode === "title"){ G.previewT = (G.previewT || 0) + dt; const span = Math.min(14, lv.top - 4); ty = 4.6 + (REDUCE ? 0 : (1 - Math.cos(G.previewT * .09)) * .5 * span); tx = innerWidth > 760 ? -Math.min(6, innerWidth / innerHeight * 2.6) : 0; }
+    else { const P = Z.pose; ty = P ? P.root.y + 2.0 : 3; tx = P ? P.root.x * .12 : 0; }
+    const ck = 1 - Math.exp(-dt * (G.mode === "title" ? 2 : 2.6)); camT.x += (tx - camT.x) * ck; camT.y += (ty - camT.y) * ck;
+  }
+  function frame(now){
+    requestAnimationFrame(frame);
+    const dt = Math.min(.05, Math.max(0, (now - last) / 1000)); last = now;
+    fit();
+    if (!G.paused && G.mode !== "paused") step(dt);
+    if (G.lv){ Z.root.visible = G.mode !== "title"; placeCamera(); renderer.render(scene, camera); }
+  }
+
+  /* ---- test hooks (used by the review bench; harmless in play) ---- */
+  window.__ss = {
+    G, Z, WD, LEVELS, SKILLS, specOf, clipSrc, answerFor, distractors,
+    info(){ return Object.assign({}, renderer.info.memory, { programs:renderer.info.programs.length, clips:clips.size }); },
+    advance(sec){ for (let t = 0; t < sec; t += 1 / 60) step(1 / 60); placeCamera(); renderer.render(scene, camera); },
+    start(b, w, l){ G.band = b; G.world = w; G.learned = []; G.stars = []; startLevel(l || 0); startPlay(); },
+    active(){ return activeHolds().map((h) => h.text); },
+    pickRight(){ const h = activeHolds().find((x) => x.right); return h ? pick(h) : false; },
+    pickWrong(){ const h = activeHolds().find((x) => !x.right); return h ? pick(h) : false; },
+    holdScreen(right){ const h = activeHolds().find((x) => !!x.right === !!right); return holdScreen(h); },
+  };
+
+  /* ---- go ---- */
+  function boot(){ refreshSound(); buildTitle(); goTitle(); requestAnimationFrame(frame); }
+  const fontsReady = (document.fonts && document.fonts.load) ? Promise.race([Promise.all([document.fonts.load("700 100px Andika"), document.fonts.load("800 40px 'Plus Jakarta Sans'")]), new Promise((r) => setTimeout(r, 1800))]) : Promise.resolve();
+  fontsReady.then(boot, boot);
+})();
+</script>
+</body>
+</html>

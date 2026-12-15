@@ -35,7 +35,8 @@ const GAMES = {
   "games/drop-2048.html": "Drop 2048",
   "supabase/private-games/ai-game-lab.html": "AI Game Lab",
   "supabase/private-games/color-mix-maze.html": "Color Mix Maze",
-  "supabase/private-games/skip-count-bounce.html": "Skip-Count Bounce"
+  "supabase/private-games/skip-count-bounce.html": "Skip-Count Bounce",
+  "supabase/private-games/spelling-summit.html": "Spelling Summit"
 };
 const read = (p) => readFileSync(new URL("../" + p, import.meta.url), "utf8");
 const esc = (t) => t.replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
@@ -65,6 +66,8 @@ describe("every game opens on the logo loading screen", () => {
       expect(h).toContain('snd = new Audio("/assets/games/loader/logo-intro.mp3"); snd.volume = 0.7; snd.playbackRate = 1.5;');
       /* the site's sound-off setting is honored where the page can read it; a sealed frame can't, and must still play */
       if (file.endsWith("chikes-gravity-four.html")) expect(h).toContain("var on = true; /* this sealed frame can't read the site's sound setting */");
+      /* Spelling Summit also honors its own sound switch (sound off = "Show it" instead of the word clips) */
+      else if (file.endsWith("spelling-summit.html")) expect(h).toContain('var on = true; try { on = localStorage.getItem("ccs-sound") !== "off" && localStorage.getItem("ccs-spelling-summit-sound") !== "off"; } catch (e) {');
       else expect(h).toContain('var on = true; try { on = localStorage.getItem("ccs-sound") !== "off"; } catch (e) {');
       expect(h).toContain("if (on){ try { snd = new Audio(");
       expect(h).toContain("p.then(function(){ hold = 1600; }, function(){ snd = null; })");
