@@ -3,7 +3,8 @@
    (arrows/WASD, or point/drag: the plane eases toward the pointer) through glowing hoops, grab floating gems
    and power-ups, and dodge the purple clouds (they slow you down and take 3 seconds off the clock).
    Reach the checkered finish arch before time runs out to go to the next level. The last level ends
-   with a "Star shower" sprint. c.count = hoops per level (5-20), c.seconds = per-level time limit. */
+   with a "Star shower" sprint. c.count = hoops per level (5-20), c.seconds = per-level time limit.
+   Optional: c.startAt = first level (0-based), c.big = 40% more hoops at the same spacing (a ~40% longer course). */
 (function(){
   "use strict";
   const K = AGM.kit;
@@ -462,9 +463,12 @@
      The game
      ===================================================================================== */
   AGM.games[TYPE] = {
+    supports:{ startAt:true, big:true },
     run(c, canvas, hud, onEnd){
       const P = palette(c), F = P.F, sm = K.speedMult(c) * (F.calm ? .85 : 1);
       const LEVELS = clamp(Math.round(+c.levels || 3), 1, 5), COUNT = clamp(Math.round(+c.count || 10), 5, 20), SIZE = clamp(+c.size || 1, .6, 1.5);
+      const START = clamp(Math.round(+c.startAt || 0), 0, LEVELS - 1) + 1;   // c.startAt (0-based): the first level flown (1-based here)
+      const BIG = c.big ? 1.4 : 1;                                           // c.big: 40% more hoops at the same spacing, so a 40% longer course
       const reduce = !!(window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches);
       const RB = bag(); let LB = bag();
       const U = { uScale:{ value:500 } };
@@ -499,7 +503,7 @@
       function buildLevel(n){
         if (L){ scene.remove(L.group); LB.free(); LB = bag(); }
         const r = rng(1000 + n * 7919 + Math.floor(Math.random() * 1e6)), finale = n === LEVELS;
-        const hoopsN = clamp(Math.round(COUNT * (1 + .25 * (n - 1))), 5, 30), SP = 55, LEAD = 70;
+        const hoopsN = clamp(Math.round(COUNT * (1 + .25 * (n - 1)) * BIG), 5, Math.round(30 * BIG)), SP = 55, LEAD = 70;
         const lastHoopZ = LEAD + (hoopsN - 1) * SP, finishZ = lastHoopZ + 75 + (finale ? 130 : 0);
         const C = makeCourse(P.world, r), group = new THREE.Group(); scene.add(group);
         const world = buildWorld({ world:P.world, P, B:LB, group, C, r, U, dense:!P.plain, z0:-140, z1:finishZ + 340 });
@@ -640,15 +644,18 @@
         wait = 2; waitFn = () => { if (st.level >= LEVELS) win(); else nextLevel(); };
       }
       const SUBS = ["", "", "Some hoops slide now. Watch them!", "Cloud gates! Fly through the gap.", "A longer flight. Grab power-ups!", "The last one. You can do it!"];
+      const levelSub = () => st.level === LEVELS ? "Last level: a star shower waits at the end!" : SUBS[st.level] || SUBS[5];
       function nextLevel(){
         st.level++; buildLevel(st.level); st.state = "intro"; introT = 0;
-        K.banner(hud.root, "Level " + st.level, st.level === LEVELS ? "Last level: a star shower waits at the end!" : SUBS[st.level] || SUBS[5], 1500);
+        K.banner(hud.root, "Level " + st.level, levelSub(), 1500);
         wait = 1.6; waitFn = go;
       }
       function endGame(won, text){ if (st.ended) return; st.ended = true; endT = 0; onEnd({ won, text }); }
       function win(){
         st.state = "won"; const b = K.best(TYPE, st.score);
-        endGame(true, (LEVELS > 1 ? "You cleared all " + LEVELS + " levels" : "You cleared the level") + " with " + st.score + " points and " + st.stars + " stars!" + (b.isNew ? " New best!" : ""));
+        // started part-way (c.startAt)? name the levels actually flown
+        const cleared = START > 1 ? (START === LEVELS ? "You cleared level " + LEVELS : "You cleared levels " + START + " to " + LEVELS) : LEVELS > 1 ? "You cleared all " + LEVELS + " levels" : "You cleared the level";
+        endGame(true, cleared + " with " + st.score + " points and " + st.stars + " star" + (st.stars === 1 ? "" : "s") + "!" + (b.isNew ? " New best!" : ""));
       }
       function lose(){
         st.state = "over"; st.time = 0; const b = K.best(TYPE, st.score);
@@ -777,9 +784,9 @@
         hudTick(); renderer.render(scene, camera);
         if (st.ended && endT > 5) cancelAnimationFrame(raf);   // rest the GPU once the end card has been up a while
       }
-      buildLevel(1); st.state = "intro"; introT = 0;
+      st.level = START; buildLevel(START); st.state = "intro"; introT = 0;   // c.startAt: begin on a later level
       L.C.at(0, 0, 0, ppos); camPos.set(ppos.x - 6.5, ppos.y + 1.8, 11); look.copy(ppos);
-      K.countdown(hud.root, go);
+      K.countdown(hud.root, () => { go(); if (START > 1) setTimeout(() => { if (!dead) K.banner(hud.root, "Level " + st.level, levelSub(), 1800); }, 650); });
       raf = requestAnimationFrame(frame);
 
       return {

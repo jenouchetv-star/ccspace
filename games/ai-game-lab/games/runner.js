@@ -3,7 +3,8 @@
    chain them into combos, pick up power-ups, and walk into the glowing golden door to clear each level.
    Hazards and gaps send the hero back to the last checkpoint flag and cost a heart (3 hearts; level 1 is easy).
    The last level ends with a "Final sprint" star shower. Hero: "Zippy", a round explorer robot drawn with paths.
-   c.count = collectibles per level (default 20, 5-40), c.seconds = optional time limit per level. Silent. */
+   c.count = collectibles per level (default 20, 5-40), c.seconds = optional time limit per level. Silent.
+   Optional: c.startAt = first level (0-based), c.big = courses about 40% longer (same collectible count). */
 (function(){
   "use strict";
   const K = AGM.kit;
@@ -56,11 +57,13 @@
   function makeGame(c){
     const th = K.theme(c), F = K.fx(c), plain = !!c.plain, pc = plain ? gray : (x) => x;
     const world = WORLDS[c.world] ? c.world : "space";
-    const sm = K.speedMult(c) * (F.calm ? .85 : 1);
+    const sm = K.speedMult(c) * (F.calm ? .85 : 1), levels = clamp(Math.round(c.levels || 3), 1, 5);
     return { c, world, ws:WORLDS[world], fx:F, plain, sm, RUN:250 * sm,
+      start:clamp(Math.round(+c.startAt || 0), 0, levels - 1),   /* c.startAt: begin on this level (0-based) */
+      big:!!c.big,                                                /* c.big: every course about 40% longer */
       P:{ th, pc, edge:world === "sky" ? th.neon2 : th.neon, wood:pc("#C08A52"), woodD:pc("#6E4526"), leaf:pc("#46B45E"), leafD:pc("#2A7A3C"),
         dirt:pc("#9C6B3C"), dirt2:pc("#B07C48"), rainbow:RAINBOW.map(pc), power:(k) => pc(POWERS[k].color) },
-      levels:clamp(Math.round(c.levels || 3), 1, 5), count:clamp(Math.round(c.count || 20), 5, 40),
+      levels, count:clamp(Math.round(c.count || 20), 5, 40),
       seconds:c.seconds ? clamp(Math.round(c.seconds), 15, 900) : null, s:clamp(+c.size || 1, .8, 1.3),
       time:0, lt:0, cam:{ x:0, y:0, look:0, ty:0, shake:0 }, W:640, H:400, dpr:1, sc:1, viewW:640, viewH:420, baseCamY:-300,
       parts:K.particles(), pops:K.popups(), rain:[] };
@@ -118,7 +121,16 @@
       cp(){ ground(x, 170); L.flags.push({ x:x + 85, y:0, on:false }); L.powSpots.push({ x:x + 85, y:-95 }); x += 170; },
     };
     ground(-240, 540); x = 300;
-    recipe(li, R).forEach((k) => P[k]());
+    const rec = recipe(li, R);
+    rec.slice(0, -1).forEach((k) => P[k]());
+    /* c.big: keep adding pieces from this level's own mix (a checkpoint first, then one every 4) until the course is ~40% longer */
+    if (G.big){ const mixIn = rec.filter((k) => k !== "run" && k !== "cp"), goal = x * 1.4 + 340; let last   /* +340: the last gap and door run (~860) grow too */ = rec[rec.length - 2];
+      for (let i = 0; x < goal; i++){
+        if (i % 4 === 0){ P.cp(); continue; }
+        let p; do { p = mixIn[Math.floor(R() * mixIn.length)]; } while (p === last && mixIn.length > 1);
+        P[p](); last = p;
+      } }
+    P[rec[rec.length - 1]]();
     L.sprintX = x - 200;                                       // the final sprint starts near the end
     ground(x, 560); L.door = { x:x + 300, y:-128, w:88, h:128, open:0 }; L.w = x + 560;
     /* pick exactly c.count collectibles spread evenly along the course */
@@ -630,7 +642,9 @@
       if (ended) return; ended = true;
       const b = K.best(TYPE, st.score), nb = b.isNew ? " New best!" : "";
       const total = G.orbsTotal, rating = G.stars.map((n) => "★".repeat(n) + "☆".repeat(3 - n)).join(" ");
-      const text = won ? "You cleared all " + G.levels + " level" + (G.levels > 1 ? "s" : "") + " with " + st.score + " points and " + total + " " + G.ws.word.toLowerCase() + "! Level ratings: " + rating + "." + nb
+      /* started part-way (c.startAt)? name the levels actually played */
+      const cleared = !G.start ? "all " + G.levels + " level" + (G.levels > 1 ? "s" : "") : G.start + 1 === G.levels ? "level " + G.levels : "levels " + (G.start + 1) + " to " + G.levels;
+      const text = won ? "You cleared " + cleared + " with " + st.score + " points and " + total + " " + G.ws.word.toLowerCase() + "! Level ratings: " + rating + "." + nb
         : (why === "time" ? "So close! Time ran out on level " + (G.li + 1) + " with " + st.score + " points." : "So close! You reached level " + (G.li + 1) + " with " + st.score + " points. Try again!") + nb;
       onEnd({ won, text });
     }
@@ -798,8 +812,8 @@
       render(ctx, G);
     }
 
-    loadLevel(0);
-    K.countdown(hud.root, () => { if (alive){ G.go = true; setTimeout(() => { if (alive) K.banner(hud.root, "Find the golden door!", NEWS[0], 2600); }, 650); } });
+    loadLevel(G.start);   /* c.startAt jumps straight to a later level (same banner as reaching it) */
+    K.countdown(hud.root, () => { if (alive){ G.go = true; setTimeout(() => { if (alive){ if (G.start) K.banner(hud.root, "Level " + (G.li + 1), NEWS[G.li] || NEWS[1], 2000); else K.banner(hud.root, "Find the golden door!", NEWS[0], 2600); } }, 650); } });
     raf = requestAnimationFrame(frame);
     return {
       st,
@@ -826,5 +840,5 @@
     render(canvas.getContext("2d"), G);
   }
 
-  AGM.games.runner = { run, snapshot };
+  AGM.games.runner = { run, snapshot, supports:{ startAt:true, big:true } };
 })();

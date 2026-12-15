@@ -3,6 +3,7 @@
    far anchor rings, swing on ropes and let go to fly to the next peg, and rest on ledges to refill
    stamina. Each wall is generated route-first, so it can always be climbed with the hooks given.
    c.count = hooks per wall (default 3, 1-8). c.levels = walls (default 3, 1-5). c.seconds = optional limit.
+   Optional: c.startAt = 0-based wall to start on (default 0); c.big = every wall 40% taller.
    World units: the wall area is 100 units wide, y grows upward (0 = the ground). Silent (house rule). */
 (function(){
   "use strict";
@@ -35,8 +36,8 @@
     for (let i = 0; i < 90; i++){ const dt = 1 / 60; vy -= G * dt; x += vx * dt; y += vy * dt; if (vy < -5) return { x, y }; }
     return null;
   }
-  function genLevel(li, hooks, seed){
-    const r = rng(seed), top = 115 + li * 50, holds = [], ropes = [];
+  function genLevel(li, hooks, seed, tall){
+    const r = rng(seed), top = Math.round((115 + li * 50) * (tall || 1)), holds = [], ropes = [];   // tall: c.big height factor
     const add = (o) => { o.crack = -1; o.gone = false; o.fall = 0; holds.push(o); return o; };
     function step(cur, dMin, dMax, spread){
       for (let i = 0; i < 30; i++){
@@ -624,8 +625,10 @@
       const levels = clamp(Math.round(+c.levels || 3), 1, 5), hookMax = clamp(Math.round(+c.count || 3), 1, 8);
       const reduce = !!(window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches);
       const seed = (Math.random() * 1e9) | 0;
+      // optional: start on a later wall (c.startAt, 0-based) and/or taller walls (c.big); the time limit grows with the walls
+      const startAt = clamp(Math.round(+c.startAt || 0), 0, levels - 1), tall = c.big ? 1.4 : 1, limit = c.seconds ? c.seconds * tall : 0;
       const st = { paused:false, c, th, f, art:artFor(c), sz:clamp(+c.size || 1, .75, 1.35), tm:0, live:false, ended:false,
-        li:0, score:0, shown:0, hearts:3, combo:0, mult:1, hooks:hookMax, cpHooks:hookMax, stamina:100,
+        li:startAt, score:0, shown:0, hearts:3, combo:0, mult:1, hooks:hookMax, cpHooks:hookMax, stamina:100,
         holds:[], ropes:[], top:100, p:{ x:50, y:5 }, mode:"hang", at:null, sel:null, hover:null, cands:[], aim:null, rest:false, upPress:false, upT:0, downT:-9, hookCool:0, hookTo:null, backTo:null, lastPump:0, pumpGlow:0,
         swing:null, fly:null, from:null, tgt:null, target:null, tgtFrac:1, t:0, dur:.5, via:"", catching:null, lastLedge:null, maxY:0,
         pu:{ chalk:0, star:0 }, squash:0, wobble:0, shake:0, hintQ:[], hint:null, seen:{}, timers:[], clock:0, slips:0, levelStart:0,
@@ -649,19 +652,20 @@
 
       /* --- levels --- */
       function buildLevel(){
-        const lv = genLevel(st.li, hookMax, seed + st.li * 977);
+        const lv = genLevel(st.li, hookMax, seed + st.li * 977, tall);
         Object.assign(st, { holds:lv.holds, ropes:lv.ropes, top:lv.top, hooks:hookMax, cpHooks:hookMax, stamina:100, mode:"hang", swing:null, fly:null, sel:null, hover:null, aim:null, rest:false, upPress:false, slips:0, levelStart:st.clock, rating:null, combo:0, mult:1 });
         st.at = st.lastLedge = lv.holds[0]; st.p = holdPt(st, st.at); st.maxY = st.p.y; V.cam = -8;
       }
+      function wallBanner(){ K.banner(hud.root, "Wall " + (st.li + 1), ["", "Crumbly pegs ahead!", "Moving pegs too!", "Higher and trickier!", "The biggest wall yet!"][st.li] || "Climb to the flag!", 1500); }
       function nextLevel(){
         st.li++; buildLevel();
         if (st.hearts < 3){ st.hearts++; later(.9, () => popAt(st.p.x, st.p.y + 6, "+1 heart", "#FF7AB6")); }
-        K.banner(hud.root, "Wall " + (st.li + 1), ["", "Crumbly pegs ahead!", "Moving pegs too!", "Higher and trickier!", "The biggest wall yet!"][st.li] || "Climb to the flag!", 1500);
+        wallBanner();
         later(.9, () => { st.live = true; st.levelStart = st.clock; });
       }
       function levelClear(){
         st.live = false; st.mode = "summit"; st.hintQ = []; st.hint = null;
-        const slow = st.clock - st.levelStart > 45 + st.li * 25;
+        const slow = st.clock - st.levelStart > (45 + st.li * 25) * tall;
         const n = clamp(3 - Math.min(2, st.slips) - (slow && st.slips === 0 ? 1 : 0), 1, 3);
         const bonus = 100 * (st.li + 1) + st.hooks * 30 + Math.floor(Math.max(0, st.stamina) / 2) + n * 50;
         st.score += bonus; st.rating = { n, t:0 };
@@ -676,8 +680,9 @@
       function finish(won){
         if (st.ended) return; st.ended = true; st.live = false;
         const b = K.best("climb", st.score), nb = b.isNew ? " New best!" : "";
-        const walls = levels + (levels > 1 ? " walls" : " wall");
-        const text = won ? "You climbed " + (levels > 1 ? "all " : "") + walls + " with " + st.score + " points!" + nb
+        const walls = startAt > 0 ? (startAt === levels - 1 ? "wall " + levels : "walls " + (startAt + 1) + " to " + levels)   // started later: name the walls climbed
+          : (levels > 1 ? "all " : "") + levels + (levels > 1 ? " walls" : " wall");
+        const text = won ? "You climbed " + walls + " with " + st.score + " points!" + nb
           : st.timeUp ? "So close! Time ran out on wall " + (st.li + 1) + " with " + st.score + " points." + nb
           : "So close! You reached wall " + (st.li + 1) + " with " + st.score + " points." + nb;
         onEnd({ won, text });
@@ -839,7 +844,7 @@
         if (dead) return;
         if (st.live){
           st.clock += dt;
-          if (c.seconds && st.clock >= c.seconds){ st.timeUp = true; finish(false); }
+          if (limit && st.clock >= limit){ st.timeUp = true; finish(false); }
         }
         st.pu.chalk = Math.max(0, st.pu.chalk - dt); st.pu.star = Math.max(0, st.pu.star - dt);
         st.squash = Math.max(0, st.squash - dt * 4); st.wobble = Math.max(0, st.wobble - dt * 1.5); st.shake = Math.max(0, st.shake - dt * 2);
@@ -949,7 +954,7 @@
         while (!st.hint && st.hintQ.length){ const q = st.hintQ.shift(); if (st.clock - q.at < 5) st.hint = { text:q.text, t:0 }; }   // stale tips are dropped
         if (st.hint){ st.hint.t += dt; if (st.hint.t > 3.4) st.hint = null; }
         st.shown += (st.score - st.shown) * Math.min(1, dt * 7); if (Math.abs(st.score - st.shown) < 1) st.shown = st.score;
-        const txt = "Wall " + (st.li + 1) + "/" + levels + " · " + Math.round(st.shown) + " pts|" + (c.seconds ? K.clock(c.seconds - st.clock) : K.clock(st.clock)) + " · " + st.hooks + (st.hooks === 1 ? " hook" : " hooks");
+        const txt = "Wall " + (st.li + 1) + "/" + levels + " · " + Math.round(st.shown) + " pts|" + (limit ? K.clock(limit - st.clock) : K.clock(st.clock)) + " · " + st.hooks + (st.hooks === 1 ? " hook" : " hooks");
         if (txt !== hudTxt){ hudTxt = txt; const [a, b] = txt.split("|"); K.hudSet(hud, a, b); }
       }
       function catchStar(s){ if (s.got) return; s.got = .001; st.score += 25 * st.mult; pops.add(s.x, s.y, "+" + 25 * st.mult, "#FFE45C"); sparks.burst(s.x, s.y, "#FFE45C", 12); }
@@ -1088,6 +1093,7 @@
       /* --- start --- */
       buildLevel();
       K.countdown(hud.root, () => { if (dead) return; st.live = true; st.levelStart = st.clock; hint("start", "Arrows to climb, or tap a glowing peg"); });
+      if (startAt > 0) later(1.4, () => { if (!st.ended) wallBanner(); });   // a later start still gets its "Wall N" banner
       raf = requestAnimationFrame(frame);
       /** test helper: jump the climber to this wall's summit */
       st.skip = () => { const s = st.holds.find((h) => h.kind === "summit"); st.from = { x:st.p.x, y:st.p.y }; st.target = s; st.tgt = { x:clamp(st.p.x, 16, 84), y:s.y }; st.t = 0; st.dur = .3; st.mode = "reach"; st.at = null; };
@@ -1118,5 +1124,6 @@
       cands.push({ ref:S.holds[3], type:"hook" });
       render(ctx, V, S, cands); K.finish(ctx, V.W, V.H);
     },
+    supports:{ startAt:true, big:true },   // optional config fields this game understands
   };
 })();

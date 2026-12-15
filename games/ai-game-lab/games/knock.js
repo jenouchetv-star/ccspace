@@ -4,7 +4,9 @@
    power that fires when you tap while they fly. Chains of knocked blocks build a points multiplier, glowing
    pickups float in the air, later levels add moving bumpers, and the last level is a finale with a gold crown block.
    Physics: a small rigid-body engine in this file (boxes + circles, sequential impulses with warm starting,
-   sleeping), stepped at a fixed 1/120 s. Silent (house rule). */
+   sleeping), stepped at a fixed 1/120 s. Silent (house rule).
+   Optional: c.startAt = 0-based level to start on (a new version jumps straight to its new level);
+   c.big = taller/wider structures (one more row or floor each, finale gets an extra pyramid) and one more ball. */
 (function(){
   "use strict";
   const K = AGM.kit, TYPE = "knock";
@@ -209,16 +211,18 @@
     return w;
   }
   function wobbly(o, x, y, n){ const seq = [[.9, .9], [PT, 1.4], [1.5, PT], [.8, .8], [PT, 1.2], [1.3, PT], [.7, .7], [PT, 1], [1.1, PT], [.6, .6]], c = x + .75; for (let i = 0; i < n; i++){ const [w, h] = seq[i]; y = o.put(c - w / 2, y, w, h); } return 1.5; }
-  function ledgeArr(o, big){ const w1 = pyramid(o, 0, 0, big ? 3 : 2), lx = w1 + 1.5, ly = 3.2; o.ledges.push({ x:lx, w:2.6, y:ly }); o.home = ly; if (big) tower(o, lx + .1, ly, 1, 2.4); else pyramid(o, lx + .35, ly, 2); o.home = 0; return w1; }
+  function ledgeArr(o, big, g){ const w1 = pyramid(o, 0, 0, (big ? 3 : 2) + g), lx = w1 + 1.5, ly = 3.2; o.ledges.push({ x:lx, w:2.6, y:ly }); o.home = ly; if (big) tower(o, lx + .1, ly, 1 + g, 2.4); else pyramid(o, lx + .35, ly, 2); o.home = 0; return w1; }
+  /* g = 1 when c.big ("make it bigger"): every structure gets one more row/floor (wobbly stacks two more pieces) */
   const ARR = {
-    pyramid3:(o) => pyramid(o, 0, 0, 3), tower1:(o) => tower(o, 0, 0, 1), wobbly4:(o) => wobbly(o, 0, 0, 4), arch1:(o) => arch(o, 0, 0, 1),
-    pyramid4:(o) => pyramid(o, 0, 0, 4), tower2:(o) => tower(o, 0, 0, 2), twin2:(o) => twin(o, 0, 0, 2), castle:(o) => castle(o, 0, 0, false),
-    ledge:(o) => ledgeArr(o, false), arch2:(o) => arch(o, 0, 0, 2), wobbly6:(o) => wobbly(o, 0, 0, 6),
-    tower3:(o) => tower(o, 0, 0, 3), twin3:(o) => twin(o, 0, 0, 3), castleTall:(o) => castle(o, 0, 0, true), wobbly8:(o) => wobbly(o, 0, 0, 8),
-    ledgeBig:(o) => ledgeArr(o, true), pyramid5:(o) => pyramid(o, 0, 0, 5),
-    pyrTower:(o) => { const a = pyramid(o, 0, 0, 3); return a + 1 + tower(o, a + 1, 0, 2); },
-    archStack:(o) => { const a = arch(o, 0, 0, 2); return a + 1 + wobbly(o, a + 1, 0, 5); },
-    finale:(o) => { const a = castle(o, 0, 0, true); return a + .8 + twin(o, a + .8, 0, 3); },   // the big last-level fortress
+    pyramid3:(o, g) => pyramid(o, 0, 0, 3 + g), tower1:(o, g) => tower(o, 0, 0, 1 + g), wobbly4:(o, g) => wobbly(o, 0, 0, 4 + 2 * g), arch1:(o, g) => arch(o, 0, 0, 1 + g),
+    pyramid4:(o, g) => pyramid(o, 0, 0, 4 + g), tower2:(o, g) => tower(o, 0, 0, 2 + g), twin2:(o, g) => twin(o, 0, 0, 2 + g), castle:(o, g) => castle(o, 0, 0, !!g),
+    ledge:(o, g) => ledgeArr(o, false, g), arch2:(o, g) => arch(o, 0, 0, 2 + g), wobbly6:(o, g) => wobbly(o, 0, 0, 6 + 2 * g),
+    tower3:(o, g) => tower(o, 0, 0, 3 + g), twin3:(o, g) => twin(o, 0, 0, 3 + g), wobbly8:(o, g) => wobbly(o, 0, 0, 8 + 2 * g),
+    castleTall:(o, g) => { const a = castle(o, 0, 0, true); return g ? a + .8 + pyramid(o, a + .8, 0, 3) : a; },
+    ledgeBig:(o, g) => ledgeArr(o, true, g), pyramid5:(o, g) => pyramid(o, 0, 0, 5 + g),
+    pyrTower:(o, g) => { const a = pyramid(o, 0, 0, 3 + g); return a + 1 + tower(o, a + 1, 0, 2 + g); },
+    archStack:(o, g) => { const a = arch(o, 0, 0, 2 + g); return a + 1 + wobbly(o, a + 1, 0, 5 + 2 * g); },
+    finale:(o, g) => { const a = castle(o, 0, 0, true), b = a + .8 + twin(o, a + .8, 0, 3 + g); return g ? b + .8 + pyramid(o, b + .8, 0, 3) : b; },   // the big last-level fortress
   };
   const POOLS = [null, ["pyramid3", "tower1", "wobbly4", "arch1"], ["pyramid4", "tower2", "twin2", "castle", "ledge", "arch2", "wobbly6"],
     ["tower3", "twin3", "castleTall", "wobbly8", "ledgeBig", "pyramid5", "pyrTower", "archStack"]];
@@ -231,7 +235,7 @@
     let name = forced;
     if (!name){ const pool = final && L >= 3 ? ["finale"] : POOLS[Math.min(L, 3)].filter((n) => n !== sc.lastArr); name = pool[Math.random() * pool.length | 0]; }
     sc.lastArr = name;
-    const o = builder(), pw = ARR[name](o);
+    const o = builder(), pw = ARR[name](o, sc.c.big ? 1 : 0);
     let span = pw; o.ledges.forEach((l) => { span = Math.max(span, l.x + l.w); });
     if (final){ let top = o.blocks[0]; o.blocks.forEach((b) => { if (b.y + b.h / 2 > top.y + top.h / 2 + .01) top = b; }); const s = Math.min(.6, top.w); o.blocks.push({ x:top.x, y:top.y + top.h / 2 + s / 2, w:s, h:s, home:top.home, gold:true }); }
     const x0 = clamp(22.8 - span / 2, 12, 29.2 - span);
@@ -540,7 +544,8 @@
   /* ---------- 6. The game ---------- */
   function run(c, canvas, hud, onEnd){
     const sc = makeScene(c), th = sc.th, f = sc.f, ctx = canvas.getContext("2d");
-    const N = clamp(Math.round(c.levels || 3), 1, 5), NB = clamp(Math.round(c.count == null ? 4 : c.count), 2, 8);
+    const N = clamp(Math.round(c.levels || 3), 1, 5), NB = clamp(Math.round(c.count == null ? 4 : c.count), 2, 8) + (c.big ? 1 : 0);   // bigger towers: one more ball
+    const L0 = clamp(Math.round(+c.startAt || 0), 0, N - 1) + 1;   // c.startAt is 0-based; levels here are 1-based
     const tScale = (1 + (K.speedMult(c) - 1) * .55) * (f.calm ? .9 : 1);
     const reduce = !!(window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches);
     const st = { paused:false, level:1, levels:N, score:0, shown:0, left:0, state:"ready", timer:0, chain:0, mult:1, shotKnocks:0, dbl:0, big:0, stars:0, starT:0, used:0, calmT:0 };
@@ -627,16 +632,19 @@
       if (st.level === N) sc.shower = 3.5;
       st.state = "bonus"; st.timer = 2.4;
     }
-    function nextLevel(){
-      if (st.level >= N){ st.state = "finale"; st.timer = 1.4; return; }
-      startLevel(st.level + 1);
+    function levelIntro(){   // the "Level n" banner, then the first ball loads
       K.banner(hud.root, "Level " + st.level, st.level === N ? "Final tower! Knock it all down." : "Knock down every block!", 1600);
       st.state = "intro"; st.timer = 1.5;
+    }
+    function nextLevel(){
+      if (st.level >= N){ st.state = "finale"; st.timer = 1.4; return; }
+      startLevel(st.level + 1); levelIntro();
     }
     function finish(won){
       if (ended) return; ended = true; st.state = "over";
       const b = K.best(TYPE, st.score), nb = b.isNew ? " New best!" : "";
-      onEnd({ won, text:(won ? (N > 1 ? "You knocked down every block in all " + N + " levels with " + st.score + " points!" : "You knocked down every block with " + st.score + " points!")
+      const where = L0 === 1 ? "in all " + N + " levels" : L0 === N ? "in level " + N : "in levels " + L0 + " to " + N;   // started later (c.startAt): name the levels played
+      onEnd({ won, text:(won ? (N > 1 ? "You knocked down every block " + where + " with " + st.score + " points!" : "You knocked down every block with " + st.score + " points!")
         : "So close! " + st.left + (st.left === 1 ? " block was" : " blocks were") + " still standing, and you scored " + st.score + " points.") + nb });
     }
     // test helpers (used by the bench to drive late levels)
@@ -771,10 +779,10 @@
       if (!st.paused) update(dt);
       drawScene(ctx, sc, canvas.width, canvas.height, ui);
     }
-    startLevel(1);
+    startLevel(L0);
     hint = "Drag back from the ball, then let go!"; hintT = 99;
-    K.countdown(hud.root, () => { if (!stopped) loadNext(); });
-    K.hudSet(hud, "Level 1/" + N + " · 0 pts", "Blocks left: " + st.left);
+    K.countdown(hud.root, () => { if (stopped) return; if (L0 > 1) setTimeout(() => { if (!stopped) levelIntro(); }, 650); else loadNext(); });   // a later start: "Level n" banner after "Go!"
+    K.hudSet(hud, "Level " + L0 + "/" + N + " · 0 pts", "Blocks left: " + st.left);
     raf = requestAnimationFrame(frame);
     return {
       st,
@@ -794,5 +802,5 @@
     drawScene(canvas.getContext("2d"), sc, canvas.width, canvas.height, null);
   }
 
-  AGM.games.knock = { run, snapshot };
+  AGM.games.knock = { run, snapshot, supports:{ startAt:true, big:true } };
 })();

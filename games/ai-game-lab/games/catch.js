@@ -536,7 +536,8 @@
     const keys = K.keys(canvas);
     const goalFor = (lv) => Math.min(40, COUNT + 3 * (lv - 1));
     const fall = (lv) => (.2 + .035 * (lv - 1)) * SM;   // screen heights per second
-    const st = { paused:false, phase:"intro", phaseT:0, step:0, level:1, goal:goalFor(1), caught:0, goalShown:0, score:0, shown:0, hearts:3, combo:0, mult:1, total:0,
+    const S0 = clamp(Math.round(+c.startAt || 0), 0, L - 1);   // c.startAt: 0-based level to start on (st.level is 1-based)
+    const st = { paused:false, phase:"intro", phaseT:0, step:0, level:S0 + 1, goal:goalFor(S0 + 1), caught:0, goalShown:0, score:0, shown:0, hearts:3, combo:0, mult:1, total:0,
       power:{}, ents:[], queue:[], levelT:0, playT:0, waveGap:.6, waveNo:0, lastPat:"", lastPower:-99, lastGiant:-99, showerT:0, spawnAcc:0, giantDone:false,
       lvCaught:0, lvMissed:0, lvHits:0, lvStars:0, stars:[], T:0, hx:.5, tx:.5, vel:0, tilt:0, sq:0, wob:0, inv:0, shake:0, meterShake:0, face:1, run:0, last:false };
     let alive = true, ended = false, raf = 0, last = performance.now(), uid = 0, usingKeys = false, hudA = "", hudB = "";
@@ -685,7 +686,7 @@
       if (ended) return; ended = true; st.phase = "done";
       const b = K.best("catch", st.score), pts = fmt(st.score) + " points", nb = b.isNew ? " New best!" : "";
       const text = won
-        ? "You cleared " + (L === 1 ? "the level" : "all " + L + " levels") + " and caught " + st.total + " " + word + " for " + pts + "!" + nb
+        ? "You cleared " + (L === 1 ? "the level" : S0 === L - 1 ? "level " + L : S0 > 0 ? "levels " + (S0 + 1) + " to " + L : "all " + L + " levels") + " and caught " + st.total + " " + word + " for " + pts + "!" + nb
         : (st.level > 1 ? "You reached level " + st.level + " and scored " + pts + ". Try again, you can do it!" : "You caught " + st.total + " " + word + " and scored " + pts + ". Try again, you can do it!") + nb;
       st.result = { won, text };
       onEnd({ won, text });
@@ -750,18 +751,22 @@
       draw();
     }
 
-    K.hudSet(hud, "Level 1/" + L + " · 0 pts", "0:00");
-    K.countdown(hud.root, () => {
+    K.hudSet(hud, "Level " + st.level + "/" + L + " · 0 pts", "0:00");
+    const go = () => { if (alive) K.countdown(hud.root, () => {
       if (!alive || st.phase !== "intro") return;
       st.phase = "play"; st.levelT = 0; st.waveGap = .2;
       const v = view(); big.add(v.W / 2, v.H * .42, "Catch " + st.goal + " " + word + "!", "#FFE45C");
-    });
+    }); };
+    // a later start level gets its normal "Level N" banner first, then the countdown
+    let introTimer = 0;
+    if (S0 > 0){ K.banner(hud.root, "Level " + st.level, "Catch " + st.goal + " " + word + ". " + TIPS[Math.min(4, st.level - 1)], 1600); introTimer = setTimeout(go, 1750); }
+    else go();
     raf = requestAnimationFrame(frame);
 
     return {
       st,
       stop(){
-        alive = false; cancelAnimationFrame(raf); box.dispose(); keys.dispose();
+        alive = false; cancelAnimationFrame(raf); clearTimeout(introTimer); box.dispose(); keys.dispose();
         canvas.removeEventListener("pointermove", ptr); canvas.removeEventListener("pointerdown", down);
         const l = hud.root && hud.root.querySelector(".agm-layer"); if (l) l.replaceChildren();
       },
@@ -783,5 +788,6 @@
     drawWorld(ctx, v); drawEnts(ctx, v, s); drawHero(ctx, v, s, v.heroH * .58); drawUI(ctx, v, s); K.finish(ctx, W, H);
   }
 
-  AGM.games.catch = { run, snapshot };
+  // c.startAt is supported; c.big is a no-op (a single-screen catcher has no bigger play area)
+  AGM.games.catch = { run, snapshot, supports:{ startAt:true, big:false } };
 })();

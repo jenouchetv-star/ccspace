@@ -7,6 +7,7 @@
    Magnet = pulls coins in); place bonus + 1-3 stars per track; the last track's final lap is a "Star sprint"
    with big double-value stars and a star shower at the line.
    c.count = laps per race (default 2, 1-5), c.levels = tracks (default 3, 1-5), c.size = player kart size.
+   Optional: c.startAt = 0-based track to start on (a new version jumps straight to its new track), c.big = 30% bigger loops.
    Any finish moves on (kids always progress); won:false only when c.seconds runs out before the finish. */
 (function(){
   "use strict";
@@ -100,8 +101,8 @@
   /* Samples the spline into evenly spaced points with tangents (D) and right vectors (R), adds bridge humps
      and the jump ramp, and gives track-coordinate helpers: s = distance along the loop, off = sideways. */
   function makeTrack(level, c){
-    const shape = SHAPES[level % SHAPES.length];
-    const curve = new THREE.CatmullRomCurve3(shape.pts().map((p) => new THREE.Vector3(p[0], p[1], p[2])), true, "centripetal");
+    const shape = SHAPES[level % SHAPES.length], grow = c.big ? 1.3 : 1;   // c.big: the loop is 30% wider and longer (heights stay)
+    const curve = new THREE.CatmullRomCurve3(shape.pts().map((p) => new THREE.Vector3(p[0] * grow, p[1], p[2] * grow)), true, "centripetal");
     const n = Math.max(200, Math.round(curve.getLength() / 1.25));
     const P = curve.getSpacedPoints(n).slice(0, n);
     let L = 0; for (let i = 0; i < n; i++){ const a = P[i], b = P[(i + 1) % n]; L += Math.hypot(b.x - a.x, b.z - a.z); }
@@ -112,7 +113,7 @@
       const p = P[i]; T.box.x0 = Math.min(T.box.x0, p.x); T.box.x1 = Math.max(T.box.x1, p.x); T.box.z0 = Math.min(T.box.z0, p.z); T.box.z1 = Math.max(T.box.z1, p.z);
     }
     if (shape.ramp && level >= 2){   // jump ramp on the straightest bit near the target point
-      let bi = 0, bd = 1e18; P.forEach((p, i) => { const d = (p.x - shape.ramp[0]) ** 2 + (p.z - shape.ramp[1]) ** 2; if (d < bd){ bd = d; bi = i; } });
+      let bi = 0, bd = 1e18; P.forEach((p, i) => { const d = (p.x - shape.ramp[0] * grow) ** 2 + (p.z - shape.ramp[1] * grow) ** 2; if (d < bd){ bd = d; bi = i; } });
       let ci = bi, cv = 9; for (let d = -20; d <= 20; d++){ const i = mod(bi + d, n), k = Math.abs(wrapA(T.D[mod(i - 5, n)].h - T.D[mod(i + 5, n)].h)); if (k < cv){ cv = k; ci = i; } }
       T.ramp = { s:mod(ci * T.step - 4, L), len:8, h:1.9 };
     }
@@ -299,7 +300,7 @@
 
   /* ---------- build one track's world: road, start gate, props, hazards, coins, sky, lights ---------- */
   function buildWorld(c, T, level){
-    const th = K.theme(c), f = K.fx(c), tone = toner(c), plain = !!c.plain, deco = plain ? .35 : 1;
+    const th = K.theme(c), f = K.fx(c), tone = toner(c), plain = !!c.plain, deco = (plain ? .35 : 1) * (c.big ? 1.3 : 1);   // a big loop gets more scenery
     const wname = STYLE[c.world] ? c.world : "space", st = STYLE[wname];
     const bin = Bin(), group = new THREE.Group(), anims = [], rnd = rng(9001 + level * 977 + wname.length * 131);
     const tpl = templates(), G = Geo(), Gl = Geo(), F = Geo(), dot = bin.add(dotTex());
@@ -527,6 +528,7 @@
   function run(c, canvas, hud, onEnd){
     const th = K.theme(c), f = K.fx(c), root = hud.root, RM = reduced();
     const laps = clamp(Math.round(c.count || 2), 1, 5), levels = clamp(Math.round(c.levels || 3), 1, 5);
+    const startAt = clamp(Math.round(+c.startAt || 0), 0, levels - 1);   // first track to race (real index, so its ramp/rivals/finale match)
     const size = clamp(+c.size || 1, .8, 1.3), limit = c.seconds ? clamp(+c.seconds, 15, 900) : 0;
     const tops = TOP * K.speedMult(c) * (f.calm ? .88 : 1);
     const st = { paused:false, level:0, lap:1, place:4, state:"count", score:0, shown:0, chain:0, comboT:0, places:[], t:0, raceT:0, finale:false, clean:true, stars:0, starT:0 };
@@ -768,7 +770,9 @@
     }
     function nextTrack(){
       if (st.level + 1 >= levels){ st.state = "over"; if (!ended){ ended = true; const b = K.best(TYPE, st.score), names = st.places.map(ord);
-        const text = (levels === 1 ? "You finished in " + names[0] + " place" : "You finished all " + levels + " tracks (" + names.join(", ") + ")") + " with " + fmt(st.score) + " points!" + (b.isNew ? " New best!" : "");
+        const played = names.length;   // fewer than levels when the run began on a later track (c.startAt)
+        const text = (levels === 1 ? "You finished in " + names[0] + " place" : played === levels ? "You finished all " + levels + " tracks (" + names.join(", ") + ")"
+          : played === 1 ? "You finished track " + levels + " in " + names[0] + " place" : "You finished tracks " + (levels - played + 1) + " to " + levels + " (" + names.join(", ") + ")") + " with " + fmt(st.score) + " points!" + (b.isNew ? " New best!" : "");
         onEnd({ won:true, text }); } return; }
       loadTrack(st.level + 1); startRace();
     }
@@ -908,7 +912,7 @@
       renderer.render(scene, camera);
     }
 
-    loadTrack(0); startRace();
+    loadTrack(startAt); startRace();   // startRace shows the "Track n" banner before the countdown when n > 1
     raf = requestAnimationFrame(frame);
 
     /* handy for the test bench: st.player, st.karts, st.track(), st.skip() finishes the current race */
@@ -941,5 +945,5 @@
     W.bin.dispose(); bin.dispose();
   }
 
-  AGM.games.race = { run, snapshot };
+  AGM.games.race = { run, snapshot, supports:{ startAt:true, big:true } };
 })();

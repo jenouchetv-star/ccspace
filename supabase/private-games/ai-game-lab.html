@@ -115,6 +115,8 @@
   .pc-text{ margin:0; font-size:16.5px; line-height:1.6; color:#F4F1FF; min-height:1.6em; white-space:pre-line; }
   .result{ border:1px solid rgba(169,139,250,.45); border-radius:18px; background:rgba(29,22,72,.7); overflow:hidden; }
   .result header{ display:flex; gap:16px; align-items:center; padding:16px; }
+  .result .play--alt{ margin-left:8px; background:transparent; border:2px solid rgba(255,255,255,.35); color:#fff; box-shadow:none; }
+  .result .play--alt:hover{ border-color:#fff; background:rgba(255,255,255,.08); }
   .result header canvas{ width:200px; height:125px; border-radius:12px; border:1px solid var(--line); flex:none; background:#000; }
   .result h3{ margin:0 0 4px; font-size:26px; letter-spacing:-.02em; }
   .result .sub{ color:var(--soft); margin:0 0 12px; }
@@ -433,7 +435,7 @@ const HEROES = {
   boat:     { name:"paper boat",     noun:"Boat",     art:"h-boat",     words:["boat","boats","ship","sailboat","canoe","raft"] },
   kite:     { name:"paper kite",     noun:"Kite",     art:"h-kite",     words:["kite","kites"] },
   robot:    { name:"robot explorer", noun:"Robot",    art:"h-robot",    words:["robot","robots","bot","droid"] },
-  explorer: { name:"paper explorer", noun:"Explorer", art:"h-explorer", words:["explorer","kid","child","girl","boy","adventurer","person","me"] },
+  explorer: { name:"paper explorer", noun:"Explorer", art:"h-explorer", words:["explorer","kid","child","girl","boy","adventurer","person"] },
 };
 const PLAIN_HERO = { name:"paper ball", noun:"Ball", art:"h-ball" };
 const WORLD_HERO = { space:"rocket", sky:"kite", river:"boat", hills:"explorer", treehouse:"robot", pinwheel:"kite" };   /* Yuna's pick when no hero is named */
@@ -592,7 +594,7 @@ function goalChoice(c){
 }
 function goalText(c){
   if (UNIT[c.type]){
-    const u = UNIT[c.type], n = c.levels, lw = LEVEL_WORD[c.type] + (n === 1 ? "" : "s"), many = (k) => k + " " + (k === 1 ? u.one : u.many);
+    const u = UNIT[c.type], n = c.levels, lw = (c.big ? (c.type === "climb" ? "extra-tall " : "big ") : "") + LEVEL_WORD[c.type] + (n === 1 ? "" : "s"), many = (k) => k + " " + (k === 1 ? u.one : u.many);
     if (c.type === "knock") return "Knock down every block in " + n + " " + lw + ", with " + many(c.count) + " each";
     if (c.type === "maze") return "Roll to the exit of " + n + " " + lw + (c.count ? ", grabbing " + many(c.count) + " in each" : "");
     if (c.type === "runner") return "Reach the golden door in " + n + " " + lw + ", collecting " + many(c.count);
@@ -602,14 +604,18 @@ function goalText(c){
   }
   const lv = c.levels > 1 ? " in each of " + c.levels + " levels" : "";
   if (c.type === "dodge") return "Dodge for " + c.seconds + " seconds" + lv;
-  if (c.type === "path") return "Reach the finish flag" + (c.levels > 1 ? " in " + c.levels + " levels" : "");
+  if (c.type === "path") return "Reach the finish flag" + (c.levels > 1 ? " in " + c.levels + (c.big ? " long" : "") + " levels" : (c.big ? " on a long path" : ""));
   return (c.type === "bounce" ? "Bounce up to " : "Catch ") + c.count + " " + ITEMS[c.item].name + lv;
 }
 
 /** A change typed after playing. Returns the new settings and the list of what changed, or null if nothing matched. */
 function applyFollowUp(s, text){
-  const t = norm(text), tokens = t.trim().split(" "), n = JSON.parse(JSON.stringify(s)), changes = [];
+  const t = norm(text), tokens = t.trim().split(" "), n = JSON.parse(JSON.stringify(s)), changes = [], notes = [];
   const has = (re) => re.test(t);
+  delete n.newLevel;
+  const gameName = () => GAME_TYPES[n.type].long;
+  /* "make the maze bigger" means the play area, not the hero (owner, 2026-12-15: the response must meet the kid's expectation) */
+  const areaAsk = has(/ (maze|mazes|map|level|levels|track|tracks|course|courses|wall|walls|tower|towers|world|area|board) (bigger|larger|taller|longer|wider|huge|giant) /) || has(/ (bigger|larger|taller|longer|wider|huge|giant) (maze|mazes|map|level|levels|track|tracks|course|courses|wall|walls|tower|towers|world|area|board) /);
   /* switching games needs clear words ("make it a race", "turn it into a maze"), so "make the walls taller" stays a maze */
   const ty = firstOf(t, tokens, GAME_TYPES);
   if (ty && ty !== s.type && has(/ (game|instead|turn it into|make it a|make it an|change it to|switch to|switch it to|try a|try an) /)){ n.type = ty; n.count = null; if (NEW_TYPES.includes(ty)) n.hero = null; changes.push("turning it into a " + GAME_TYPES[ty].long + " game"); }
@@ -621,11 +627,11 @@ function applyFollowUp(s, text){
   if (U){
     const num = numberNear(t, U.re);
     if (num != null){ n.count = Math.max(U.min, Math.min(U.max, num)); changes.push("giving you " + n.count + " " + (n.count === 1 ? U.one : U.many) + U.per); }
-    else if (has(new RegExp(" (more|extra|add|another) (" + U.re + ") ")) || has(new RegExp(" add (more|lots of) "))){ n.count = Math.min(U.max, (s.count || U.def) + Math.max(1, Math.round(U.def / 2))); changes.push("giving you " + n.count + " " + U.many + U.per); }
+    else if (has(new RegExp(" (more|extra|add|another) (" + U.re + ") ")) || (has(new RegExp(" add (more|lots of) ")) && !foreignThing(t, U.re))){ n.count = Math.min(U.max, (s.count || U.def) + Math.max(1, Math.round(U.def / 2))); changes.push("giving you " + n.count + " " + U.many + U.per); }
     else if (has(new RegExp(" (fewer|less) (" + U.re + ") "))){ n.count = Math.max(U.min, (s.count || U.def) - Math.max(1, Math.round(U.def / 3))); changes.push("making it " + n.count + " " + U.many + U.per); }
     const lv = numberNear(t, "levels?|stages?|tracks?|walls?|mazes?|courses?|rounds?");
     if (lv){ n.levels = Math.max(1, Math.min(5, lv)); changes.push("making it " + n.levels + " " + LEVEL_WORD[n.type] + (n.levels === 1 ? "" : "s")); }
-    else if (has(/ (more levels|another level|add a level|one more level|longer|more tracks|another track|another wall|another maze) /)){ n.levels = Math.min(5, (s.levels || 3) + 1); changes.push("adding a " + LEVEL_WORD[n.type] + " (" + n.levels + " in all)"); }
+    else if (has(/ (more levels|another level|add a level|one more level|longer|more tracks|another track|another wall|another maze) /)){ n.levels = Math.min(5, (s.levels || 3) + 1); n.newLevel = n.levels - 1; changes.push("adding a " + LEVEL_WORD[n.type] + " (" + n.levels + " in all)"); }
     else if (has(/ (fewer levels|less levels|shorter) /)){ n.levels = Math.max(1, (s.levels || 3) - 1); changes.push("making it " + n.levels + " " + LEVEL_WORD[n.type] + (n.levels === 1 ? "" : "s")); }
     const secs = numberNear(t, "seconds?|secs?"), mins = numberNear(t, "minutes?|minute");
     if (secs || mins){ n.seconds = secs || mins * 60; changes.push("adding a " + (secs ? secs + " second" : mins + " minute") + " time limit"); }
@@ -640,24 +646,73 @@ function applyFollowUp(s, text){
     else if (s.type === "dodge" && has(/ (longer|more time) /)){ n.seconds = Math.min(60, (s.seconds || 30) + 15); changes.push("making it last " + n.seconds + " seconds"); }
     const lv = numberNear(t, "levels?|stages?|rounds?");
     if (lv){ n.levels = Math.max(1, Math.min(5, lv)); changes.push("making it " + n.levels + " level" + (n.levels === 1 ? "" : "s")); }
-    else if (has(/ (more levels|another level|add a level|one more level) /)){ n.levels = Math.min(5, (s.levels || 3) + 1); changes.push("adding a level (" + n.levels + " in all)"); }
+    else if (has(/ (more levels|another level|add a level|one more level|another (maze|track|wall|course|stage|round)|longer) /)){ n.levels = Math.min(5, (s.levels || 3) + 1); if (n.levels === (s.levels || 3)) notes.push("It already has 5 levels, the most I can make"); else { changes.push("adding a level (" + n.levels + " in all)"); n.newLevel = n.levels - 1; } }
     else if (has(/ (fewer levels|less levels) /)){ n.levels = Math.max(1, (s.levels || 3) - 1); changes.push("making it " + n.levels + " level" + (n.levels === 1 ? "" : "s")); }
     const h = firstOf(t, tokens, HEROES); if (h && h !== s.hero){ n.hero = h; changes.push("switching the hero to a " + HEROES[h].name); }
     const it = firstOf(t, tokens, ITEMS); if (it && it !== s.item){ n.item = it; changes.push("collecting " + ITEMS[it].name + " instead"); }
     if (has(/ (clouds|obstacles|rocks) /) && !has(/ no (clouds|obstacles|rocks) /) && !(n.extras || {}).obstacles && n.type !== "dodge"){ n.extras = Object.assign({}, n.extras, { obstacles:true }); changes.push("adding things to avoid"); }
   }
-  if (has(/ (bigger|big|larger) (hero|ball|marble|plane|kart|car|climber|runner|player)? ?/) && has(/ (bigger|larger) /)){ n.size = 1.3; changes.push("making the " + heroOf(n).noun.toLowerCase() + " bigger"); } else if (has(/ (smaller|tiny|little) /)){ n.size = .8; changes.push("making the " + heroOf(n).noun.toLowerCase() + " smaller"); }
-  const w = firstOf(t, tokens, WORLDS); if (w && w !== s.world){ n.world = w; changes.push("moving it to " + WORLDS[w].name); }
+  const heroNoun = () => ((heroOf(n) || HEROES[n.hero] || HEROES[WORLD_HERO[n.world]] || HEROES.explorer).noun || "player").toLowerCase();
+  if (areaAsk){
+    const g = window.AGM && AGM.games[n.type], ok = !!(g && g.supports && g.supports.big), what = BIG_WORD[n.type] || "levels";
+    if (!ok) notes.push("I can’t make the " + what + " bigger in " + gameName() + " yet");
+    else if (s.big) notes.push("The " + what + " are already big");
+    else { n.big = true; changes.push("making the " + what + " bigger"); }
+  }
+  else if (has(/ (bigger|big|larger) (hero|ball|marble|plane|kart|car|climber|runner|player)? ?/) && has(/ (bigger|larger) /)){
+    n.size = 1.3; changes.push("making the " + heroNoun() + " bigger");
+    const g = window.AGM && AGM.games[n.type];
+    if (!has(/ (hero|ball|marble|plane|kart|car|climber|runner|player|boat|rocket|kite|robot|explorer) /) && g && g.supports && g.supports.big && !s.big) notes.push("If you meant a bigger " + (LEVEL_WORD[n.type] || "level") + ", say “make the " + (LEVEL_WORD[n.type] || "level") + " bigger”");
+  } else if (has(/ (smaller|tiny|little) /)){ n.size = .8; changes.push("making the " + heroNoun() + " smaller"); }
+  const w = firstOf(t, tokens, WORLDS); if (w && w !== s.world){ n.world = w; changes.push("moving it to " + WORLDS[w].name); } else if (w && w === s.world && !areaAsk) notes.push("It’s already in " + WORLDS[w].name);
   for (const e of allOf(t, tokens, EFFECTS)){
     const off = new RegExp(" (no|without|remove|stop|less) (the )?(" + EFFECTS[e].words.join("|") + ") ").test(t);
     if (off && n.effects.includes(e)){ n.effects = n.effects.filter((x) => x !== e); changes.push("taking away the " + EFFECTS[e].name.toLowerCase()); }
     else if (!off && !n.effects.includes(e)){ n.effects.push(e); changes.push("adding " + EFFECTS[e].name.toLowerCase()); }
+    else if (!off) notes.push("It already has " + EFFECTS[e].name.toLowerCase());
   }
-  if (!changes.length) return null;
+  /* a thing the kid named that this game doesn't have (gems in a kart race): say so */
+  const named = foreignThing(t, U ? U.re : "stars?|gems?|jewels?|crystals?|diamonds?");
+  if (named && !changes.some((x) => x.indexOf(named) >= 0)) notes.push("There are no " + named + " in " + gameName() + (U ? " (it has " + U.many + ")" : ""));
+  /* a timer, for the games that can keep one */
+  if (has(/ (add|put|give it|with) (a )?(timer|time limit|clock) | timed /) && !(numberNear(t, "seconds?|secs?|minutes?|minute"))){
+    if (n.type === "dodge") notes.push("Dodge already has a clock. Tell me how many seconds, like “make it 45 seconds”");
+    else if (TIMER_TYPES.includes(n.type)){ if (s.seconds) notes.push("It already has a timer"); else { n.seconds = 90; changes.push("adding a 90 second timer"); } }
+    else notes.push("I can’t add a timer to " + gameName() + " yet");
+  }
+  if (has(/ no (time limit|timer|clock) /) && !s.seconds && n.type !== "dodge") notes.push("There’s no timer now");
+  /* things CCS AI 1.0 can't make yet: an honest answer, not a quiet change */
+  for (const [re, say] of CANT_YET) if (re.test(t)) notes.push(say);
+  if (n.type === "dodge" && has(/ (more|add) (obstacles|things|rocks|asteroids|stuff|enemies) /)) notes.push("Dodge already sends lots of things at you. Say “make it harder” and they come faster");
+  if (n.type === "dodge" && has(/ no (time limit|timer|clock) /)) notes.push("Dodge needs its clock: you win when you last until it runs out");
+  if (U && has(/ (obstacles|things to avoid|harder stuff) /)) notes.push("I can’t add more obstacles to " + gameName() + " yet, but “make it harder” speeds it up");
+  /* "make it look cooler": glow and a magic trail are the cool parts I have */
+  if (!changes.length && has(/ (cooler|cool|awesome|epic|prettier|fancier|more fun|better looking|look better) /)){
+    ["glow", "magic"].forEach((e) => { if (!n.effects.includes(e)){ n.effects.push(e); changes.push("adding " + EFFECTS[e].name.toLowerCase()); } });
+  }
+  if (!changes.length) return notes.length ? { settings:null, changes, notes } : null;
   n.typed = Math.max(s.typed, 3);   /* a change is a detail: the game stops being plain */
   n.picked = {};
-  return { settings:n, changes };
+  return { settings:n, changes, notes };
 }
+/** A countable thing the kid named that isn't this game's own ("gems" in a race), or "". */
+function foreignThing(t, ownRe){
+  const own = new RegExp("^(" + ownRe + ")$");
+  const m = t.match(/ (gems?|coins?|stars?|orbs?|hoops?|rings?|laps?|hooks?|balls?|jewels?|diamonds?|crystals?|points?) /g) || [];
+  for (const raw of m){ const w = raw.trim(); if (!own.test(w)) return /s$/.test(w) ? w : w + "s"; }
+  return "";
+}
+const BIG_WORD = { maze:"mazes", climb:"walls", runner:"levels", flight:"courses", race:"tracks", knock:"towers", path:"paths", catch:"levels", dodge:"levels", bounce:"levels" };
+const TIMER_TYPES = ["maze", "climb", "flight"];
+const COLOR_RE = "red|blue|green|yellow|orange|purple|pink|black|white|silver|brown|gray|grey";
+const CANT_YET = [
+  [/ (boss|bosses|monster|monsters|enemy|enemies|bad guys?|villains?|zombies?|aliens?) /, "I can’t add enemies or a boss yet"],
+  [/ (lava|spikes?|traps?|bombs?) /, "I can’t add lava or traps yet"],
+  [/ (two|2) (players?|people)|multiplayer|with (a |my )?friends? /, "I can’t make it for two players yet"],
+  [/ (music|songs?|sounds?|noise) /, "I can’t add music or sounds yet"],
+  [/ (night|nighttime|dark|darker) /, "I can’t make it night yet, but Space is a starry place if you want to move there"],
+  [new RegExp(" (make|paint|color|colour|turn) (it|the \\w+) (" + COLOR_RE + ") | (" + COLOR_RE + ") (marble|ball|kart|car|plane|robot|boat|rocket|kite|climber|runner|hero|player|walls?|hedges?|track|blocks?) "), "I can’t change colors yet"],
+];
 
 /* =====================================================================
    THE GAME ENGINE: 4 templates on one canvas
@@ -1219,6 +1274,7 @@ function writePrompt(c){
   lines.push(c.plain ? "Keep the look simple with soft colors." : LOOK[c.world]);
   if (c.speed !== "medium") lines.push(c.speed === "fast" ? "Make it fast and exciting." : "Make it slow and calm.");
   if (c.seconds && c.type !== "dodge") lines.push("Add a " + c.seconds + "-second timer.");
+  if (c.big) lines.push("Make every " + (LEVEL_WORD[c.type] || "level") + " extra big, so there is more to explore.");
   const fx = c.effects.filter((e) => e !== "calm").map((e) => ({ glow:"a glow effect", wind:"wind that pushes things", starry:"twinkling sparkles", magic:"a magic sparkle trail" })[e]);
   if (fx.length) lines.push("Add " + (fx.length > 1 ? fx.slice(0, -1).join(", ") + " and " + fx[fx.length - 1] : fx[0]) + ".");
   lines.push("Show the score at the top, with fun pop-ups like “+10” and “Combo x2!”.");
@@ -1254,6 +1310,7 @@ async function build(s, lines, ms, intro, lead){
 }
 
 function showResult(s, c, turn){
+  c.seed = versions.length;   /* each version's picture is its own (the maze card no longer repeats) */
   versions.push({ s, c }); current = versions.length - 1;
   const h = heroOf(c), v = versions.length;
   const row = (k, val, chosen, said) => '<div><small>' + k + '</small><b>' + esc(val) + '</b>' + (chosen ? "<em>I chose " + esc(said || val) + "</em>" : "") + "</div>";
@@ -1267,7 +1324,15 @@ function showResult(s, c, turn){
   turn.querySelector(".ai-body").appendChild(card);
   versions[current].card = card;
   requestAnimationFrame(() => snapshot(card.querySelector("canvas"), c));
-  card.querySelector(".play").addEventListener("click", () => playVersion(+card.dataset.v));
+  const nl = NEW_LEVEL; NEW_LEVEL = null;
+  if (nl){
+    const play = card.querySelector(".play"), word = nl.word === "level" ? "level" : nl.word;
+    play.innerHTML = '<svg><use href="#ic-play"/></svg>Play the new ' + esc(word);
+    play.insertAdjacentHTML("afterend", '<button class="play play--alt" type="button">Play from the start</button>');
+    play.addEventListener("click", () => playVersion(+card.dataset.v, nl.at));
+    card.querySelector(".play--alt").addEventListener("click", () => playVersion(+card.dataset.v));
+  }
+  else card.querySelector(".play").addEventListener("click", () => playVersion(+card.dataset.v));
   yuna("Your game is ready! Press Play.");
   box.placeholder = "Tell Yuna what to change..."; setSugg(suggestions(c)); showVersions(); setBusy(false); scrollDown();
 }
@@ -1291,8 +1356,8 @@ function onFullscreen(){
 }
 document.addEventListener("fullscreenchange", onFullscreen); document.addEventListener("webkitfullscreenchange", onFullscreen);
 
-function playVersion(i){
-  const v = versions[i]; current = i; showVersions();
+function playVersion(i, startAt){
+  const v0 = versions[i], v = startAt ? Object.assign({}, v0, { c:Object.assign({}, v0.c, { startAt }) }) : v0; current = i; showVersions();
   if (RUN) RUN.stop();
   log.querySelectorAll(".gamewrap").forEach((x) => x.remove());
   const g = document.createElement("div"); g.className = "gamewrap";
@@ -1337,6 +1402,7 @@ function suggestions(c){
   return out;
 }
 
+let NEW_LEVEL = null;   /* set by a change that adds a level: that version's Play starts on the new level */
 async function refine(text){
   setBusy(true); setSugg([]);
   const back = () => { setBusy(false); setSugg(suggestions(versions[current].c)); };
@@ -1346,10 +1412,18 @@ async function refine(text){
   const talk = smallTalk(text, "playing");
   if (talk){ await aiSay(talk.say); back(); return; }
   const res = applyFollowUp(versions[current].s, text);
-  if (!res){ await aiSay("I’m not sure what to change in your " + GAME_TYPES[versions[current].c.type].long + " game. Try " + suggestions(versions[current].c).map((x) => "“" + x.toLowerCase() + "”").join(", ").replace(/, ([^,]*)$/, " or $1") + "."); back(); return; }
+  const tryThese = () => "Try " + suggestions(versions[current].c).map((x) => "“" + x.toLowerCase() + "”").join(", ").replace(/, ([^,]*)$/, " or $1") + ".";
+  const said = (list) => list.map((x) => x.replace(/[.!]$/, "") + ".").join(" ");
+  if (!res){ await aiSay("I’m not sure how to change that in your " + GAME_TYPES[versions[current].c.type].long + " game. I can change the speed, add a " + (LEVEL_WORD[versions[current].c.type] || "level") + ", move it to a new world, or add glow and sparkles. " + tryThese()); back(); return; }
+  /* nothing I can do for this ask: say so plainly, and keep the game as it is */
+  if (!res.settings){ await aiSay(said(res.notes) + " Your game stays the same for now. " + tryThese()); back(); return; }
   if (RUN) RUN.stop();
   log.querySelectorAll(".gamewrap").forEach((x) => x.remove());
-  await build(res.settings, ["Reading your change...", "Updating the game...", "Ready!"], 2400, "Updating your game now.", "On it! I’m " + res.changes.join(", ").replace(/, ([^,]*)$/, " and $1") + ". Here’s my new prompt:");
+  /* a new level is played first, so the kid sees the change right away */
+  NEW_LEVEL = res.settings.newLevel != null ? { at:res.settings.newLevel, word:LEVEL_WORD[res.settings.type] || "level" } : null;
+  const extra = res.notes.length ? " (" + said(res.notes).replace(/\.$/, "") + ".)" : "";
+  const where = NEW_LEVEL ? " Your new " + NEW_LEVEL.word + " is " + NEW_LEVEL.word + " " + (NEW_LEVEL.at + 1) + ". Press “Play the new " + NEW_LEVEL.word + "” to try it first." : "";
+  await build(res.settings, ["Reading your change...", "Updating the game...", where ? "Your new " + NEW_LEVEL.word + " is ready!" : "Ready!"], 2400, "Updating your game now." + where, "On it! I’m " + res.changes.join(", ").replace(/, ([^,]*)$/, " and $1") + "." + extra + " Here’s my new prompt:");
 }
 
 /* Yuna now talks inside the chat; the corner Yuna was removed (owner, 2026-12-15). These stay as no-ops for the callers. */

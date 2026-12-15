@@ -667,7 +667,9 @@
     const box = K.fitCanvas(canvas, (W, H) => { if (G) resize(G, W, H); });
     G = makeState(c, box.W, box.H, 56 * dpr);
     G.touch = !!(window.matchMedia && matchMedia("(pointer: coarse)").matches);
-    buildLevel(G, 0);
+    // c.startAt (0-based): begin on that level ("add another level" jumps straight to it); the finale still means the real last level
+    const start = G.start = clamp(Math.round(+c.startAt || 0), 0, G.n - 1);
+    buildLevel(G, start); G.pwCur = G.pwTarget;   // paddle starts at this level's width
     const keys = K.keys(canvas);
     st.G = G;
     // keep pop-ups out of the HUD strip and away from the side edges
@@ -832,7 +834,8 @@
       if (G.phase === "over") return;
       G.phase = "over"; G.pt = 0; G.won = won;
       const b = K.best(TYPE, G.score), pts = fmt(G.score);
-      G.endText = won ? (G.n === 1 ? "You cleared the level" : "You cleared all " + G.n + " levels") + " with " + pts + " points and " + G.totalStars + " stars!" + (b.isNew ? " New best!" : "")
+      const which = G.n === 1 ? "the level" : !start ? "all " + G.n + " levels" : start === G.n - 1 ? "level " + G.n : "levels " + (start + 1) + " to " + G.n;   // only the levels actually played
+      G.endText = won ? "You cleared " + which + " with " + pts + " points and " + G.totalStars + " stars!" + (b.isNew ? " New best!" : "")
                       : "So close! You reached level " + (G.li + 1) + " with " + pts + " points." + (b.isNew ? " New best!" : "");
       if (won) K.banner(hud.root, "Finish!", null, 1100);
     }
@@ -917,7 +920,12 @@
       hudTick();
     }
     raf = requestAnimationFrame(frame);
-    K.countdown(hud.root, () => { if (alive && G.phase === "count"){ G.phase = "play"; G.pt = 0; } });
+    const go = () => K.countdown(hud.root, () => { if (alive && G.phase === "count"){ G.phase = "play"; G.pt = 0; } });
+    let startT = 0;
+    if (start){   // a later level: its usual level banner first, then "Ready? Go!"
+      K.banner(hud.root, G.d.finale ? "Final level" : "Level " + (start + 1), G.d.intro(G.need, G.noun), 1300);
+      startT = setTimeout(() => { if (alive) go(); }, 1400);
+    } else go();
 
     // test helpers (draft bench): st.skip() clears the current level, st.miss() drops every hero
     st.skip = () => { if (G.big) G.big.hp = 0; else G.items.forEach((it) => { if (it.alive){ it.alive = false; G.left--; } }); };
@@ -925,7 +933,7 @@
 
     return {
       st,
-      stop(){ alive = false; cancelAnimationFrame(raf); keys.dispose(); box.dispose(); canvas.removeEventListener("pointerdown", onDown); canvas.removeEventListener("pointermove", onMove); canvas.removeEventListener("pointerup", onUp); canvas.removeEventListener("pointercancel", onUp); },
+      stop(){ alive = false; cancelAnimationFrame(raf); clearTimeout(startT); keys.dispose(); box.dispose(); canvas.removeEventListener("pointerdown", onDown); canvas.removeEventListener("pointermove", onMove); canvas.removeEventListener("pointerup", onUp); canvas.removeEventListener("pointercancel", onUp); },
       pause(p){ st.paused = !!p; last = performance.now(); },
     };
   }
@@ -946,5 +954,6 @@
     render(ctx, G);
   }
 
-  AGM.games.bounce = { run, snapshot };
+  // c.big is a no-op: bounce is one fixed screen, so there is no bigger area to give it
+  AGM.games.bounce = { run, snapshot, supports:{ startAt:true, big:false } };
 })();

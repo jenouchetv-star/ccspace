@@ -83,7 +83,7 @@
     const segs = [], L = clamp(lv, 1, 5) - 1, last = lv === nLv;
     const ex = c.extras || {}, itemsOn = ex.items !== false, obsOn = ex.obstacles !== false;
     const curveMax = [2.2, 3.0, 3.6, 4.2, 4.8][L], hillMax = [280, 750, 1100, 1350, 1600][L], railP = [1, .7, .5, .38, .28][L];
-    const len = 500 + 150 * (lv - 1);
+    const len = Math.round((500 + 150 * (lv - 1)) * (c.big ? 1.35 : 1));   // c.big: a 35% longer path on every level
     let y = 0;
     // a section eases its curve in and out, and eases its height toward dy
     function section(n, curve, dy, rail){
@@ -113,7 +113,7 @@
     const lane = () => Math.floor(rnd() * 3);
     const finaleI = last ? finishI - 132 : finishI;
     const cps = [Math.round(finaleI * .36), Math.round(finaleI * .68)];
-    const nPow = lv === 1 ? 2 : 3, pows = [];
+    const nPow = (lv === 1 ? 2 : 3) + (c.big ? 1 : 0), pows = [];   // one more power-up on a longer path
     for (let k = 1; k <= nPow; k++) pows.push(Math.round(48 + (finaleI - 110) * (k - .45) / nPow));
     const reserved = cps.concat(pows);
     const blocked = (a, b) => reserved.some((p) => p >= a - 10 && p <= b + 10);
@@ -580,6 +580,7 @@
   function createGame(c, canvas, hud, onEnd, still){
     const st = makeStyle(c), f = st.f, ctx = canvas.getContext("2d");
     const nLv = clamp(Math.round(+c.levels || 3), 1, 5);
+    const startAt = clamp(Math.round(+c.startAt || 0), 0, nLv - 1);   // c.startAt: 0-based level to start on (levels are 1-based here)
     const size = clamp(+c.size || 1, .75, 1.35);
     const heroKind = HEROES.includes(c.hero) ? c.hero : "rocket";
     const obsKind = c.obstacle === "rock" ? "rock" : "puff";
@@ -710,7 +711,9 @@
       if (last){
         G.phase = "won"; G.endT = 3;
         const b = K.best("path", G.score);
-        G.result = { won:true, text:(nLv === 1 ? "You finished the path" : "You cleared all " + nLv + " levels") + " with " + fmt(G.score) + " points and " + G.totalStars + " stars!" + (b.isNew ? " New best!" : "") };
+        // started on a later level (c.startAt): say which levels were played, not "all"
+        const cleared = nLv === 1 ? "You finished the path" : startAt === nLv - 1 ? "You cleared level " + nLv : startAt > 0 ? "You cleared levels " + (startAt + 1) + " to " + nLv : "You cleared all " + nLv + " levels";
+        G.result = { won:true, text:cleared + " with " + fmt(G.score) + " points and " + G.totalStars + " stars!" + (b.isNew ? " New best!" : "") };
       } else G.phase = "clear";
     }
     function lose(reason){
@@ -1061,8 +1064,12 @@
     }
 
     /* ----- loop and lifecycle ----- */
-    startLevel(1);
-    K.countdown(root, () => { if (!G.stopped) G.introT = .01; });
+    startLevel(startAt + 1);
+    const go = () => { if (!G.stopped) K.countdown(root, () => { if (!G.stopped) G.introT = .01; }); };
+    // a later start level gets its normal "Level N" banner first, then the countdown
+    let introTimer = 0;
+    if (startAt > 0){ if (root) K.banner(root, "Level " + G.level, hint(G.level), 1500); introTimer = setTimeout(go, 1650); }
+    else go();
     let raf = 0, last = performance.now(), lastHud = "";
     function frame(now){
       raf = requestAnimationFrame(frame);
@@ -1076,7 +1083,7 @@
     return {
       st:G,
       stop(){
-        G.stopped = true; cancelAnimationFrame(raf);
+        G.stopped = true; cancelAnimationFrame(raf); clearTimeout(introTimer);
         if (keys) keys.dispose(); if (fit) fit.dispose();
         canvas.removeEventListener("pointerdown", onDown); canvas.removeEventListener("pointermove", onMove);
         canvas.removeEventListener("pointerup", onUp); canvas.removeEventListener("pointercancel", onUp);
@@ -1087,6 +1094,7 @@
   }
 
   AGM.games.path = {
+    supports:{ startAt:true, big:true },   // optional config: c.startAt (0-based level), c.big (35% longer path)
     run(c, canvas, hud, onEnd){ return createGame(c, canvas, hud, onEnd, false); },
     snapshot(canvas, c){ createGame(c, canvas, null, null, true); },
   };

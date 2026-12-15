@@ -3,7 +3,8 @@
    through a freshly generated maze to the glowing exit pad and picks up spinning gems on the way.
    Controls: arrows / WASD push the ball in screen directions; press and hold anywhere to roll toward
    that spot; touch screens also get a small 4-way pad (bottom-left). Silent game (house rule).
-   c.count = gems per level (default 5, 0-12). c.seconds = optional time limit per level. */
+   c.count = gems per level (default 5, 0-12). c.seconds = optional time limit per level.
+   Optional: c.startAt = 0-based level to start on (default 0); c.big = every maze 4 cells wider (max 17). */
 (function(){
   "use strict";
   const K = AGM.kit;
@@ -562,6 +563,7 @@
     const L = look(c), f = L.fx, root = hud.root;
     const levels = clamp(Math.round(+c.levels || 3), 1, 5), gemsPer = c.count == null ? 5 : clamp(Math.round(+c.count) || 0, 0, 12);
     const limitBase = c.seconds ? clamp(+c.seconds, 10, 900) : 0;
+    const startAt = clamp(Math.round(+c.startAt || 0), 0, levels - 1), big = !!c.big;   // optional: start on a later level, bigger mazes
     const sm = K.speedMult(c) * (f.calm ? .8 : 1), R = .42 * clamp(+c.size || 1, .8, 1.3);
     const ACC = 15 * sm, VMAX = 6 * sm, WIND = { x:(RIGHT.x - FWD.x * .3) * 1.4, z:(RIGHT.z - FWD.z * .3) * 1.4 };
     const reduce = !!(window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches);
@@ -669,16 +671,16 @@
     }
     const later = (ms, fn) => { timers.push(setTimeout(() => { if (!stopped) fn(); }, ms)); };
 
-    /** Builds level i (0-based): maze 7, 9, 11, 13, 15 cells; more and faster bumpers each level. */
+    /** Builds level i (0-based): maze 7, 9, 11, 13, 15 cells (c.big: 11, 13, 15, 17, 17); more and faster bumpers each level. */
     function startLevel(i){
       if (world){ world.dispose(); world = null; }
       falling = []; starPop = [];
       levelBag = Bag();
-      const N = Math.min(15, 7 + 2 * i), powerCount = i === 0 ? 2 : 3;
+      const N0 = Math.min(15, 7 + 2 * i), N = big ? Math.min(17, N0 + 4) : N0, powerCount = i === 0 ? 2 : 3;
       world = buildWorld(L, N, Math.random, levelBag, tx, gemsPer, pr, powerCount); scene.add(world.group);
       Object.assign(st.ball, { x:world.start.x, z:world.start.z, vx:0, vz:0 });
       st.level = i; st.time = 0; st.gems = 0; st.gemsTotal = world.gems.length; st.gemsAll += world.gems.length; st.levelBumps = 0;
-      st.limit = limitBase ? Math.round(limitBase * (1 + .35 * i)) : 0; st.par = N * N * .9;
+      st.limit = limitBase ? Math.round(limitBase * (1 + .35 * i) * (N * N) / (N0 * N0)) : 0; st.par = N * N * .9;   // a bigger maze gets more time
       // power-up tokens (level 1 has no bumpers, so only magnet and double points there)
       const pool = i === 0 ? ["magnet", "double"] : ["magnet", "double", "shield", "slow"];
       for (let k = pool.length - 1; k > 0; k--){ const q = Math.floor(Math.random() * (k + 1)); [pool[k], pool[q]] = [pool[q], pool[k]]; }
@@ -700,14 +702,15 @@
       });
       camT.set(world.start.x + (world.E / 2 - world.start.x) * .22, 0, world.start.z + (world.E / 2 - world.start.z) * .22); placeCamera();
       st.drop = .6; hero.scale.set(1, 1, 1);
-      if (nb && i === 1) later(1500, () => { if (st.bumpers[0]) pops.add(st.bumpers[0].g.position.x, 2, st.bumpers[0].g.position.z, "Dodge the bumpers!", "#FFFFFF"); });
+      if (nb && (i === 1 || i === startAt)) later(1500, () => { if (st.bumpers[0]) pops.add(st.bumpers[0].g.position.x, 2, st.bumpers[0].g.position.z, "Dodge the bumpers!", "#FFFFFF"); });
     }
 
     function finish(won){
       if (ended) return; ended = true; st.state = "over"; st.won = won;
       const b = K.best(TYPE, st.score);
+      const played = levels - startAt;   // started on a later level: name the mazes actually rolled through
       const text = won
-        ? (levels === 1 ? "You rolled through the maze" : "You rolled through all " + levels + " mazes") + (st.starsCaught ? ", caught " + st.starsCaught + " falling stars" : "") + " and scored " + st.score + " points!" + (b.isNew ? " New best!" : "")
+        ? (startAt > 0 ? (played === 1 ? "You rolled through maze " + levels : "You rolled through mazes " + (startAt + 1) + " to " + levels) : levels === 1 ? "You rolled through the maze" : "You rolled through all " + levels + " mazes") + (st.starsCaught ? ", caught " + st.starsCaught + " falling stars" : "") + " and scored " + st.score + " points!" + (b.isNew ? " New best!" : "")
         : "So close! " + (st.why === "hearts" ? "You ran out of hearts" : "The clock ran out") + " on level " + (st.level + 1) + (st.score > 0 ? ", but you still scored " + st.score + " points." : ". Roll again, you can do it!") + (b.isNew ? " New best!" : "");
       onEnd({ won, text });
     }
@@ -968,8 +971,9 @@
     }
 
     st.advance = (sec) => { for (let t = 0; t < sec && !stopped; t += 1 / 60){ if (!st.paused){ simT += 1 / 60; step(1 / 60); } } if (!stopped) draw(); };   // test helper: run the game for sec seconds
-    startLevel(0); fit(); draw();
+    startLevel(startAt); fit(); draw();
     K.countdown(root, () => { if (!stopped && st.state === "ready") st.state = "play"; });
+    if (startAt > 0) later(1400, () => K.banner(root, "Level " + (startAt + 1), "Find the glowing exit!"));   // a later start still feels like a new level
     raf = requestAnimationFrame(frame);
 
     return {
@@ -992,7 +996,7 @@
     if (!window.THREE) return;
     const L = look(c || {}), bag = Bag(), tx = makeTextures(bag), pr = Math.min(2, devicePixelRatio || 1), scene = new THREE.Scene();
     setupScene(scene, L, bag);
-    const world = buildWorld(L, 5, rngFrom(12345), bag, tx, 3, pr, 1); scene.add(world.group); world.update(1.3, 0);
+    const world = buildWorld(L, 5, rngFrom(12345 + (Math.round(+(c && c.seed)) || 0) * 7919), bag, tx, 3, pr, 1); scene.add(world.group); world.update(1.3, 0);
     const R = .42 * clamp(+(c && c.size) || 1, .8, 1.3), ball = makeBall(bag, L, R); ball.position.set(cellCenter(3), R, cellCenter(2)); ball.rotation.set(.6, .4, 0); scene.add(ball);
     const run = world.runs[0];
     if (run){ const bm = makeBumper(makeBumperKit(bag, L, tx), false), along = cellCenter(run.a + 1), fixed = cellCenter(run.fixed); bm.g.position.set(run.ax === "x" ? along : fixed, .55, run.ax === "x" ? fixed : along); scene.add(bm.g); }
@@ -1004,5 +1008,5 @@
     world.dispose(); bag.dispose();
   }
 
-  AGM.games.maze = { run, snapshot };
+  AGM.games.maze = { run, snapshot, supports:{ startAt:true, big:true } };
 })();

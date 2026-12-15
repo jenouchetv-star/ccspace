@@ -395,6 +395,7 @@
   function run(c, canvas, hud, onEnd){
     const th = K.theme(c), F = K.fx(c), ctx = canvas.getContext("2d");
     const N = clamp(Math.round(c.levels || 3), 1, 5), SECS = clamp(Math.round(c.seconds || 30), 15, 60);
+    const S0 = clamp(Math.round(+c.startAt || 0), 0, N - 1);   /* c.startAt (0-based): begin on that level ("add another level" jumps straight to it) */
     const spdCfg = K.speedMult(c) * (F.calm ? .85 : 1);
     const heroKind = HEROES[c.hero] ? c.hero : "rocket", main = c.obstacle === "rock" ? "rock" : "puff", extraLook = EXTRA[c.world] || "comet";
     const itemKind = c.item === "gem" ? "gem" : "star", lotsOfItems = !!(c.more || (c.extras && c.extras.items === true));
@@ -668,7 +669,8 @@
     function finish(won){
       if (ended) return; ended = true; st.phase = "done";
       const b = K.best("dodge", st.score), nb = b.isNew ? " New best!" : "", total = st.stars.reduce((a, x) => a + x, 0);
-      const text = won ? "You survived " + (N > 1 ? "all " + N + " levels" : "the level") + " with " + st.score + " points and " + total + " of " + (N * 3) + " stars!" + nb
+      const played = N - S0, which = N === 1 ? "the level" : !S0 ? "all " + N + " levels" : played === 1 ? "level " + N : "levels " + (S0 + 1) + " to " + N;   /* only the levels actually played */
+      const text = won ? "You survived " + which + " with " + st.score + " points and " + total + " of " + (played * 3) + " stars!" + nb
                        : "So close! You made it to level " + L + " with " + st.score + " points." + nb;
       onEnd({ won, text });
     }
@@ -782,8 +784,8 @@
     }
 
     /* ----- start: level banner, then "Ready? Go!" ----- */
-    setupLevel(1);
-    K.banner(hud.root, "Level 1", subFor(1), 1300);
+    setupLevel(S0 + 1);   /* levels are 1-based here */
+    K.banner(hud.root, "Level " + L, subFor(L), 1300);
     later(1400, () => K.countdown(hud.root, () => { if (alive && st.phase === "ready") st.phase = "play"; }));
     hudUpdate(); raf = requestAnimationFrame(frame);
 
@@ -819,5 +821,6 @@
     ctx.setTransform(1, 0, 0, 1, 0, 0); K.finish(ctx, W, H);
   }
 
-  AGM.games.dodge = { run, snapshot };
+  /* c.big is a no-op: dodge is one fixed screen, so there is no bigger area to give it. */
+  AGM.games.dodge = { run, snapshot, supports:{ startAt:true, big:false } };
 })();
