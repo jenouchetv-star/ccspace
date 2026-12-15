@@ -58,13 +58,13 @@ describe("openGameStage", () => {
     const open = new Function(
       "db", "loadGameHtml", "toast", "$", "gameStage", "rootAssetPaths", "document", "drawIcons",
       "siteGrade", "withChildGrade", "closeGameStage", "progressPickedName", "withChildName",
-      "gameStageLoadingTimer", "gameStageLoaded", "GAMESTAGE_LOAD_T0",
+      "gameStageLoadingTimer", "gameStageLoaded", "GAMESTAGE_LOAD_T0", "gameStageCoverFit", "withLoaderHandoff", "gameStageHandoff",
       fn("openGameStage") + "; return openGameStage;",
     )(
       { find: (_t, id) => games[id] || null }, async () => HTML, () => {},
       (sel) => (sel === "#modal-root" ? modal : sel === ".gamestage" ? {} : null), (g) => { staged = g; return ""; }, () => {},
       { body: { classList: { add() {} } } }, () => {}, () => grade, withChildGrade, () => {}, () => name, withChildName,
-      () => {}, () => {}, 0,
+      () => {}, () => {}, 0, () => {}, (h) => h, () => {},
     );
     await open(record);
     return staged;

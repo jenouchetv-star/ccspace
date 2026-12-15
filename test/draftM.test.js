@@ -35,7 +35,11 @@ describe("draft M", () => {
     expect(html).toContain("animation:toast-in .26s cubic-bezier(.16,.84,.3,1) both;");
   });
   it("shows Loading and the game's name until it arrives, and Back to games after 5 seconds", () => {
-    expect(fn("gameStage")).toContain("'<p>Loading <b>' + nameHTML(g.title) + '</b></p>");
+    expect(fn("gameStage")).toContain("'<p><small>Loading</small><b>' + nameHTML(g.title) + '</b></p>'");
+    /* one loading screen, not two (owner, 2026-12-15): the cover looks like the games' own loader and hands over to it */
+    expect(html).toContain("background:radial-gradient(ellipse at 50% 42%,#1f3f86 0,#0f1d45 52%,#081028 100%); transition:opacity .2s");
+    expect(fn("withLoaderHandoff")).toContain("#ccsLoad .ccsl-lg,#ccsLoad .ccsl-gn{animation:none!important;opacity:1!important;transform:none!important}");
+    expect(fn("openGameStage")).toContain("if (frame && !g.bare) gameStageHandoff(frame, g);");
     expect(fn("gameStageLoadingTimer")).toContain("5000 - (Date.now() - GAMESTAGE_LOAD_T0)");
     expect(html).toContain(".gamestage__back[hidden]{ display:none; }");
   });
