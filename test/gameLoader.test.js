@@ -33,7 +33,8 @@ const GAMES = {
   "games/write-with-yuna.html": "Write with Yuna",
   "games/tell-time.html": "Tell Time with Chike",
   "games/drop-2048.html": "Drop 2048",
-  "supabase/private-games/ai-game-lab.html": "AI Game Lab"
+  "supabase/private-games/ai-game-lab.html": "AI Game Lab",
+  "supabase/private-games/color-mix-maze.html": "Color Mix Maze"
 };
 const read = (p) => readFileSync(new URL("../" + p, import.meta.url), "utf8");
 const esc = (t) => t.replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
