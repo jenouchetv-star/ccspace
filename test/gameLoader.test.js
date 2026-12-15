@@ -40,7 +40,8 @@ const GAMES = {
   "supabase/private-games/mental-math-rally.html": "Mental Math Rally",
   "supabase/private-games/sort-the-river.html": "Sort the River",
   "supabase/private-games/code-the-path.html": "Code the Path",
-  "supabase/private-games/melody-flyer.html": "Melody Flyer"
+  "supabase/private-games/melody-flyer.html": "Melody Flyer",
+  "supabase/private-games/coin-catch.html": "Coin Catch"
 };
 const read = (p) => readFileSync(new URL("../" + p, import.meta.url), "utf8");
 const esc = (t) => t.replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");

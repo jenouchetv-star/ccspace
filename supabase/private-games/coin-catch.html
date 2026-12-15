@@ -1,0 +1,1538 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>Coin Catch</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet">
+<style>
+  /* Coin Catch (K-5 learning game, math: money; 2026-12-15). Look: warm paper cards over three hand-made 3D shops.
+     House rules: silent, blue Play buttons, rounded rectangles (<=14px) for big buttons, decelerating motion,
+     shadows only on clickable things, no all-caps headings. Same conventions as color-mix-maze.html. */
+  :root{ --blue:#1273B0; --blue-d:#0C5A8C; --ink:#1B2A41; --soft:#5A6B85; --paper:#FFFDF7; --line:rgba(27,42,65,.12); --ease:cubic-bezier(.2,.7,.2,1); }
+  *{box-sizing:border-box}
+  html,body{margin:0;height:100%;overflow:hidden;background:#F3E3CB;font-family:"Plus Jakarta Sans",system-ui,-apple-system,"Segoe UI",sans-serif;color:var(--ink);-webkit-tap-highlight-color:transparent;-webkit-user-select:none;user-select:none}
+  #cv{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none;outline:none}
+  button{font:inherit;color:inherit;cursor:pointer}
+  .hide{display:none!important}
+
+  /* ---- screens (title, intro, clear, end, pause) ---- */
+  .screen{position:fixed;inset:0;z-index:20;display:flex;align-items:center;justify-content:center;padding:max(14px,env(safe-area-inset-top)) 14px max(14px,env(safe-area-inset-bottom));
+    opacity:0;visibility:hidden;transition:opacity .4s var(--ease),visibility 0s linear .4s}
+  .screen.on{opacity:1;visibility:visible;transition:opacity .4s var(--ease)}
+  .screen .card{transform:translateY(12px);transition:transform .5s var(--ease)}
+  .screen.on .card{transform:none}
+  .dim{background:rgba(27,42,65,.38)}
+  .card{background:var(--paper);border:2px solid var(--line);border-radius:20px;padding:22px 24px;max-width:560px;width:100%}
+  h1,h2,h3{margin:0;font-weight:800;letter-spacing:-.01em}
+  .lbl{font-size:12px;font-weight:800;letter-spacing:.1em;text-transform:uppercase;color:var(--soft)}
+  .btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:52px;padding:0 22px;border-radius:14px;border:2px solid transparent;font-weight:800;font-size:18px;transition:background .2s var(--ease),transform .15s var(--ease)}
+  .btn.play{background:var(--blue);color:#fff;box-shadow:0 4px 0 var(--blue-d)}
+  .btn.play:hover{background:#0F67A0}
+  .btn.play:active{transform:translateY(2px);box-shadow:0 2px 0 var(--blue-d)}
+  .btn.ghost{background:#fff;border-color:rgba(18,115,176,.35);color:var(--blue);box-shadow:0 3px 0 rgba(18,115,176,.18)}
+  .btn.ghost:hover{background:#F1F7FC}
+  .btn:focus-visible,.pick:focus-visible,.wcard:focus-visible,.icon-btn:focus-visible,.cchip:focus-visible,.padbtn:focus-visible{outline:3px solid #FFD23F;outline-offset:2px}
+  .row{display:flex;gap:10px;flex-wrap:wrap}
+  svg.cs{display:block;flex:0 0 auto}
+
+  /* title */
+  #title{justify-content:flex-start;padding-left:max(4vw,14px);background:linear-gradient(90deg,rgba(255,248,236,.88) 0,rgba(255,248,236,.58) 46%,rgba(255,248,236,0) 72%)}
+  #title .wrap{display:flex;align-items:flex-end;gap:0;max-height:100%;width:100%;max-width:1060px}
+  #title .card{max-width:540px;max-height:calc(100vh - 28px);overflow:auto;position:relative;z-index:1}
+  .game-name{font-size:clamp(32px,5.2vw,50px);line-height:1.02;margin:2px 0 6px;display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+  .game-name .nm span{display:inline-block}
+  .game-name .coins{display:flex;align-items:flex-end;gap:3px}
+  .tagline{font-size:18px;font-weight:600;color:var(--soft);margin:0 0 16px}
+  .sec{margin-top:14px}
+  .sec .lbl{margin-bottom:8px;display:block}
+  .picks{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+  .pick{border:2.5px solid var(--line);background:#fff;border-radius:14px;padding:10px 10px 9px;text-align:left;min-height:66px;box-shadow:0 3px 0 rgba(27,42,65,.08);transition:border-color .2s var(--ease),background .2s var(--ease)}
+  .pick b{display:block;font-size:22px;font-weight:800}
+  .pick small{display:block;font-size:12.5px;font-weight:600;color:var(--soft);line-height:1.25;margin-top:2px}
+  .pick[aria-pressed="true"]{border-color:var(--blue);background:#EAF4FB}
+  .pick[aria-pressed="true"] b{color:var(--blue)}
+  .wcard{border:2.5px solid var(--line);background:#fff;border-radius:14px;padding:8px;text-align:center;box-shadow:0 3px 0 rgba(27,42,65,.08);transition:border-color .2s var(--ease),background .2s var(--ease)}
+  .wcard svg{display:block;width:100%;height:auto;border-radius:10px}
+  .wcard .stars svg{width:15px;height:15px}
+  .wcard b{display:block;font-size:14.5px;font-weight:800;margin-top:6px}
+  .wcard .stars{display:flex;justify-content:center;align-items:center;gap:3px;font-size:12.5px;font-weight:700;color:var(--soft);margin-top:2px}
+  .wcard[aria-pressed="true"]{border-color:var(--blue);background:#EAF4FB}
+  .playrow{margin-top:18px;display:flex;gap:12px;align-items:center}
+  .playrow .btn.play{min-width:180px;font-size:20px}
+  .host{position:relative;flex:0 0 auto;margin-left:-6px;display:flex;flex-direction:column;align-items:center;pointer-events:none}
+  .host img{height:min(62vh,470px);width:auto;display:block}
+  .bubble{background:#fff;border:2px solid var(--line);border-radius:16px;padding:10px 14px;font-weight:700;font-size:15px;max-width:230px;margin-bottom:8px;position:relative}
+  .bubble:after{content:"";position:absolute;left:50%;bottom:-9px;width:14px;height:14px;background:#fff;border-right:2px solid var(--line);border-bottom:2px solid var(--line);transform:translateX(-50%) rotate(45deg)}
+
+  /* intro / clear / end cards */
+  .intro .card{text-align:center;max-width:490px}
+  .intro h2{font-size:28px;margin:6px 0 8px}
+  .goal{display:flex;justify-content:center;gap:8px;flex-wrap:wrap;margin:12px 0 6px}
+  .chip{display:inline-flex;align-items:center;gap:7px;border:2px solid var(--line);background:#fff;border-radius:12px;padding:6px 10px 6px 7px;font-weight:800;font-size:15px}
+  .chip small{display:block;font-size:12px;font-weight:700;color:var(--soft)}
+  .chip .cn{text-align:left;line-height:1.15}
+  .tip{font-size:16px;font-weight:600;color:var(--soft);margin:10px 0 0;line-height:1.4}
+  .tap{margin-top:16px}
+  .starrow{display:flex;justify-content:center;gap:10px;margin:10px 0 4px}
+  .starrow svg{width:54px;height:54px;opacity:0;transform:scale(.6);transition:opacity .4s var(--ease),transform .5s var(--ease)}
+  .starrow svg.on{opacity:1;transform:none}
+  .why{font-size:15px;font-weight:600;color:var(--soft);margin:2px 0 0}
+  #end .card{max-width:780px;display:flex;gap:18px;align-items:flex-end;padding:20px}
+  #end .side{flex:0 0 auto;display:flex;flex-direction:column;align-items:center}
+  #end .side img{height:min(46vh,330px);width:auto}
+  #end .main{flex:1;min-width:0;max-height:calc(100vh - 70px);overflow:auto}
+  #end h2{font-size:30px;margin:4px 0 4px}
+  .learned{list-style:none;margin:10px 0 0;padding:0;display:grid;gap:8px}
+  .learned li{display:flex;align-items:center;gap:8px;flex-wrap:wrap;background:#fff;border:2px solid var(--line);border-radius:12px;padding:8px 10px;font-weight:700;font-size:15px}
+  .learned .eq{display:inline-flex;align-items:center;gap:5px;font-weight:800;flex-wrap:wrap}
+  .learned .note{color:var(--soft);font-weight:600;font-size:13.5px;width:100%;padding-left:2px}
+  .lvstars{display:flex;gap:14px;flex-wrap:wrap;margin-top:10px;font-weight:700;font-size:14px;color:var(--soft)}
+  .lvstars span{display:inline-flex;align-items:center;gap:2px}
+  .endbtns{margin-top:16px;display:flex;gap:10px;flex-wrap:wrap}
+  .linkbtn{background:none;border:0;color:var(--blue);font-weight:800;font-size:15px;padding:10px 4px;text-decoration:underline;text-underline-offset:3px}
+
+  /* ---- in-game HUD ---- */
+  #hud{position:fixed;inset:0;z-index:10;pointer-events:none}
+  #hud.off{display:none}
+  /* The HUD never sits over the lane the coins fall through: on wide screens it is a column on the left and the
+     camera centers the stage in the space to its right; on tall screens it is a band on top and the stage sits below it. */
+  #top{position:absolute;left:max(12px,env(safe-area-inset-left));top:max(12px,env(safe-area-inset-top));width:clamp(250px,27vw,330px);display:flex;flex-direction:column;gap:8px;align-items:stretch}
+  body.lay-top #top{width:auto;right:calc(max(12px,env(safe-area-inset-right)) + 62px);gap:6px}
+  .order{min-width:0;background:rgba(255,253,247,.96);border:2px solid var(--line);border-radius:16px;padding:10px 14px 11px}
+  .order .who{font-size:17px;font-weight:800;line-height:1.25;margin-top:3px}
+  .order .pr{display:flex;align-items:center;gap:10px;margin-top:7px;flex-wrap:wrap}
+  .tag{display:inline-flex;align-items:center;gap:7px;background:#FFE58A;border:2px solid #D9AE2A;border-radius:10px 14px 14px 10px;padding:2px 14px 2px 9px;font-size:27px;font-weight:800;color:var(--ink);line-height:1.25}
+  .tag:before{content:"";width:9px;height:9px;border-radius:50%;background:#fff;border:2px solid #D9AE2A;flex:0 0 auto}
+  .order .sub{font-size:14.5px;font-weight:700;color:var(--soft);line-height:1.3}
+  .goalchip{display:inline-flex;align-items:center;gap:5px;border:2px solid #E0B530;background:#FFF6D6;color:#6B5310;border-radius:10px;padding:3px 8px;font-size:13px;font-weight:800}
+  .goalchip svg{width:15px;height:15px}
+  .chg{display:grid;grid-template-columns:auto auto;gap:1px 12px;font-size:15px;font-weight:700;color:var(--soft);margin-top:7px}
+  .chg b{color:var(--ink);font-weight:800;text-align:right}
+  .chg .ans b{color:#1E7A3C}
+  .countup{margin-top:6px;font-size:14px;font-weight:700;color:var(--soft)}
+  .countup b{color:var(--ink)}
+  .lastway{display:inline-flex;align-items:center;gap:3px;flex-wrap:wrap;vertical-align:middle}
+  .jarbox{min-width:0;background:rgba(255,253,247,.96);border:2px solid var(--line);border-radius:16px;padding:8px 10px 6px;pointer-events:auto}
+  .jarbox .lbl{display:flex;justify-content:space-between;gap:8px}
+  .jarbox .lbl span{letter-spacing:0;text-transform:none;font-size:12.5px}
+  .chips{display:flex;flex-wrap:wrap;gap:2px 3px;align-items:flex-end;min-height:48px;margin-top:3px}
+  .chips .empty{font-size:14px;font-weight:600;color:var(--soft);align-self:center;padding:4px 2px}
+  .cchip{border:2px solid transparent;background:none;border-radius:10px;padding:3px 3px 1px;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;gap:1px;min-width:40px;min-height:46px;transition:background .2s var(--ease),border-color .2s var(--ease)}
+  .cchip:hover{background:#F1F7FC;border-color:rgba(18,115,176,.3)}
+  .cchip small{font-size:12px;font-weight:800;color:var(--soft);line-height:1.1}
+  .cchip.fix{border-color:#E9822A;background:#FFF1E2;animation:fixPulse 1.6s ease-in-out infinite}
+  .cchip.fix small{color:#B45A12}
+  @keyframes fixPulse{0%,100%{border-color:#E9822A}50%{border-color:rgba(233,130,42,.35)}}
+  .topbtns{position:absolute;right:max(12px,env(safe-area-inset-right));top:max(12px,env(safe-area-inset-top));display:flex;gap:8px;pointer-events:auto}
+  .icon-btn{width:52px;height:52px;border-radius:14px;border:2px solid var(--line);background:rgba(255,253,247,.94);display:grid;place-items:center;box-shadow:0 3px 0 rgba(27,42,65,.12)}
+  .icon-btn svg{width:24px;height:24px}
+  #jarTag{position:absolute;left:0;top:0;transform:translate(-50%,0);background:#fff;border:2px solid var(--line);border-radius:12px;padding:2px 10px;font-size:21px;font-weight:800;white-space:nowrap;transition:background-color .3s var(--ease),border-color .3s var(--ease),color .3s var(--ease)}
+  #jarTag.over{background:#FFE7D3;border-color:#E9822A;color:#A04A0C}
+  #jarTag.exact{background:#DDF5E3;border-color:#3FAE62;color:#1E6B36}
+  #jarTag small{font-size:13px;font-weight:700;color:var(--soft);margin-left:4px}
+  body.short #jarTag,body.lay-top #jarTag{font-size:16px;padding:1px 7px;border-radius:10px}
+  body.short #jarTag small,body.lay-top #jarTag small{display:none}
+  body.short .pop{font-size:18px}
+  body.short .pop.k1{font-size:24px}
+  .pop{position:absolute;left:0;top:0;transform:translate(-50%,-50%);font-size:24px;font-weight:800;color:var(--ink);white-space:nowrap;opacity:0;transition:transform .9s var(--ease),opacity .9s var(--ease);
+    text-shadow:0 0 6px #fff,0 0 3px #fff}
+  .pop.k1{font-size:34px;color:var(--blue)}
+  #hint{display:flex;align-items:center;gap:10px;background:#fff;border:2px solid var(--line);border-radius:16px;padding:8px 12px 8px 8px;transition:border-color .3s var(--ease),background-color .3s var(--ease)}
+  #hint.cheer{border-color:#3FAE62;background:#F1FBF3}
+  #hint p{margin:0;font-weight:700;font-size:15.5px;line-height:1.35;min-width:0}
+  #hint p b.big{display:block;font-size:20px;font-weight:800;line-height:1.2}
+  #hint p small{display:block;font-size:13.5px;font-weight:700;color:var(--soft)}
+  body.lay-top #hint{min-height:62px}
+  body.lay-top #hint p{font-size:14px}
+  body.lay-top .chips{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}
+  body.lay-top .order.ischg .pr,body.short .order.ischg .pr{display:none}
+  body.lay-top .chg,body.short .chg{grid-template-columns:none;grid-template-rows:auto auto;grid-auto-flow:column;justify-content:space-between;gap:0 10px;font-size:12.5px}
+  body.lay-top .chg b,body.short .chg b{text-align:left;font-size:16px}
+  .ci{display:inline-flex;align-items:center;vertical-align:middle;gap:2px;margin:0 2px;flex-wrap:wrap}
+  .ci svg{display:block;flex:none}
+  .av{width:46px;height:46px;border-radius:50%;overflow:hidden;background:#D9EEDC;flex:0 0 auto;border:2px solid rgba(27,42,65,.12)}
+  .av img{width:64px;height:auto;margin:2px 0 0 -9px;display:block}
+  #hint.cheer .av img{width:80px;margin:1px 0 0 -17px}
+  .padbtn{position:absolute;bottom:max(12px,env(safe-area-inset-bottom));width:78px;height:64px;border-radius:14px;background:rgba(255,253,247,.82);border:2px solid rgba(27,42,65,.22);display:grid;place-items:center;pointer-events:auto;touch-action:none;box-shadow:0 3px 0 rgba(27,42,65,.12)}
+  .padbtn.down{background:rgba(18,115,176,.28)}
+  .padbtn svg{width:32px;height:32px}
+  #padL{left:max(12px,env(safe-area-inset-left))}
+  #padR{right:max(12px,env(safe-area-inset-right))}
+
+  @media (max-width:760px){
+    #title{background:linear-gradient(180deg,rgba(255,248,236,.92) 0,rgba(255,248,236,.78) 70%,rgba(255,248,236,.5) 100%);padding:10px}
+    #title .wrap{flex-direction:column-reverse;align-items:stretch}
+    #title .card{max-height:none;padding:16px}
+    .host{flex-direction:row;align-items:flex-end;justify-content:flex-end;margin:0 0 -8px;z-index:2}
+    .host img{height:120px}
+    .bubble{margin:0 6px 40px 0;font-size:14px}
+    .bubble:after{left:auto;right:-9px;bottom:14px;transform:rotate(-45deg)}
+    #title{overflow:auto;align-items:flex-start}
+    .pick b{font-size:19px}
+    .pick small{font-size:11.5px}
+    #end .card{flex-direction:column;align-items:stretch}
+    #end .side{flex-direction:row;justify-content:center}
+    #end .side img{height:110px}
+    #end .main{max-height:none}
+    #end{overflow:auto;align-items:flex-start}
+    body.lay-top .order{padding:7px 12px 8px}
+    .order .who{font-size:15.5px}
+    .tag{font-size:23px}
+    .playrow .btn.play{flex:1}
+  }
+  @media (max-height:460px){
+    #title .card{padding:14px 16px}
+    .game-name{font-size:30px}
+    .tagline{margin-bottom:6px;font-size:15px}
+    .sec{margin-top:8px}
+    .host img{height:min(70vh,300px)}
+    .wcard svg{display:none}
+    .wcard b{margin-top:0}
+    .pick{min-height:0;padding:7px 10px}
+    .pick b{font-size:18px}
+    .sec .lbl{margin-bottom:5px}
+    .bubble{font-size:13px;padding:8px 10px}
+    .playrow{margin-top:10px}
+    .order{padding:6px 10px 7px}
+    .order .who{font-size:14.5px;margin-top:1px}
+    .order .pr{margin-top:4px}
+    .tag{font-size:20px}
+    .chg{font-size:13.5px;margin-top:4px}
+    .countup{font-size:13px;margin-top:3px}
+    .chips{min-height:40px}
+    .cchip{min-height:40px}
+    #hint p{font-size:14px}
+    .padbtn{width:70px;height:58px}
+    .intro .card{padding:14px 18px}
+    .intro h2{font-size:22px;margin:3px 0 4px}
+    .goal{margin:6px 0 2px}
+    .tip{font-size:14.5px;margin-top:6px}
+    .tap{margin-top:10px}
+    .starrow svg{width:40px;height:40px}
+  }
+  @media (prefers-reduced-motion: reduce){
+    .screen,.screen .card,.starrow svg,.pop{transition:opacity .2s linear!important;transform:none!important}
+    .pop{transform:translate(-50%,-50%)!important}
+    #jarTag{transform:translate(-50%,0)!important}
+    .cchip.fix{animation:none}
+  }
+</style>
+<style id="ccsLoadCss">
+  /* the Chike's Creative Space loading screen (draft: docs/mockups/game-loader-draft.html) */
+  #ccsLoad{position:fixed;inset:0;z-index:2147483000;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:22px;padding:24px;box-sizing:border-box;margin:0;
+    background:radial-gradient(ellipse at 50% 42%,#1f3f86 0,#0f1d45 52%,#081028 100%);font-family:system-ui,-apple-system,"Segoe UI",sans-serif;
+    transition:opacity .45s cubic-bezier(.2,.7,.2,1),visibility 0s linear .45s}
+  #ccsLoad.gone{opacity:0;visibility:hidden;pointer-events:none}
+  #ccsLoad .ccsl-lg{display:block;width:min(320px,70vw);height:auto;opacity:0;transform:translateY(10px) scale(.96);animation:ccsLoadIn .7s cubic-bezier(.2,.7,.2,1) .05s forwards;filter:drop-shadow(0 8px 18px rgba(0,0,0,.45))}
+  #ccsLoad .ccsl-bar{width:min(240px,56vw);height:10px;border-radius:999px;background:rgba(255,255,255,.14);overflow:hidden;box-shadow:inset 0 0 0 2px rgba(0,0,0,.25)}
+  #ccsLoad .ccsl-bar i{display:block;height:100%;width:0;border-radius:999px;background:#ffd23f;animation:ccsLoadFill 2.4s cubic-bezier(.2,.7,.2,1) .2s forwards}
+  #ccsLoad.ready .ccsl-bar i{animation:none;width:100%;transition:width .3s cubic-bezier(.2,.7,.2,1)}
+  #ccsLoad .ccsl-gn{font-weight:800;font-size:16px;letter-spacing:.02em;line-height:1.3;color:#fff;text-align:center;opacity:0;animation:ccsLoadIn .6s cubic-bezier(.2,.7,.2,1) .25s forwards}
+  #ccsLoad .ccsl-gn small{display:block;font-weight:600;font-size:12px;letter-spacing:.12em;text-transform:uppercase;color:#9fb6e8;margin-bottom:4px}
+  @keyframes ccsLoadIn{to{opacity:1;transform:none}}
+  @keyframes ccsLoadFill{0%{width:0}100%{width:86%}}
+  @media (prefers-reduced-motion: reduce){ #ccsLoad .ccsl-lg,#ccsLoad .ccsl-gn{animation:none;opacity:1;transform:none} #ccsLoad .ccsl-bar i{animation:none;width:60%} #ccsLoad{transition:none} }
+</style>
+</head>
+<body>
+<div id="ccsLoad" role="status" aria-live="polite" data-name="Coin Catch"><img class="ccsl-lg" src="/assets/brand/logo.webp" alt="Chike's Creative Space"><div class="ccsl-bar"><i></i></div><div class="ccsl-gn"><small>Loading</small><b></b></div></div>
+<script id="ccsLoadJs">(function(){ var el = document.getElementById("ccsLoad"); if (!el) return; var t0 = Date.now(), gone = false, hold = 1000, snd = null; var b = el.querySelector(".ccsl-gn b"); if (b) b.textContent = el.getAttribute("data-name") || "";
+  /* the logo sound (owner's pick 1A, 2026-11-17): played a bit faster; quiet when sound is off on the site or the browser blocks it */
+  var on = true; try { on = localStorage.getItem("ccs-sound") !== "off"; } catch (e) { /* a sealed frame can't read the site's setting */ }
+  if (on){ try { snd = new Audio("/assets/games/loader/logo-intro.mp3"); snd.volume = 0.7; snd.playbackRate = 1.5; var p = snd.play(); if (p && p.then) p.then(function(){ hold = 1600; }, function(){ snd = null; }); } catch (e) { snd = null; } }
+  function fade(){ var a = snd; if (!a) return; var t = setInterval(function(){ a.volume = Math.max(0, a.volume - 0.07); if (a.volume <= 0){ clearInterval(t); a.pause(); } }, 90); }
+  function hide(){ if (gone) return; gone = true; el.className = "ready"; setTimeout(function(){ el.className = "ready gone"; fade(); setTimeout(function(){ if (el.parentNode) el.parentNode.removeChild(el); }, 500); }, 320); }
+  function done(){ setTimeout(function(){ setTimeout(hide, Math.max(0, hold - (Date.now() - t0))); }, 60); }
+  if (document.readyState === "complete") done(); else window.addEventListener("load", done);
+  setTimeout(function(){ hide(); }, 9000); })();</script>
+
+<canvas id="cv" aria-label="Coin Catch game: move the jar to catch coins"></canvas>
+
+<!-- in-game HUD -->
+<div id="hud" class="off">
+  <div id="top">
+    <div class="order" id="order" aria-live="polite">
+      <div class="lbl" id="ordLbl">Buy 1 of 3</div>
+      <div class="who" id="ordWho"></div>
+      <div class="pr" id="ordPr"></div>
+      <div class="sub" id="ordSub"></div>
+    </div>
+    <div class="jarbox" id="jarBox"><div class="lbl">In the jar <span id="jarCount"></span></div><div class="chips" id="jarChips"></div></div>
+    <div id="hint" role="status" aria-live="polite"><div class="av"><img src="/assets/characters/poses/web/corey-wave.webp" alt=""></div><p></p></div>
+  </div>
+  <div class="topbtns">
+    <button class="icon-btn" id="pauseBtn" aria-label="Pause"><svg viewBox="0 0 24 24" fill="#1B2A41"><rect x="6" y="5" width="4" height="14" rx="1.5"/><rect x="14" y="5" width="4" height="14" rx="1.5"/></svg></button>
+  </div>
+  <div id="jarTag" aria-hidden="true">0¢</div>
+  <div id="pops" aria-hidden="true"></div>
+  <button class="padbtn hide" id="padL" aria-label="Move the jar left"><svg viewBox="0 0 28 28" fill="none" stroke="#1B2A41" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 7l-7 7 7 7"/></svg></button>
+  <button class="padbtn hide" id="padR" aria-label="Move the jar right"><svg viewBox="0 0 28 28" fill="none" stroke="#1B2A41" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 7l7 7-7 7"/></svg></button>
+</div>
+
+<!-- title screen -->
+<section class="screen" id="title" aria-label="Coin Catch start screen">
+  <div class="wrap">
+    <div class="card">
+      <div class="lbl">Math game</div>
+      <h1 class="game-name"><span class="nm"><span style="color:#B8683B">Coin</span> <span style="color:#1273B0">Catch</span></span><span class="coins" id="titleCoins" aria-hidden="true"></span></h1>
+      <p class="tagline">Catch the right coins to pay for toys, snacks and tickets!</p>
+      <div class="sec"><span class="lbl" id="gradeLbl">Your grade</span>
+        <div class="picks" id="gradePicks" role="group" aria-labelledby="gradeLbl"></div>
+      </div>
+      <div class="sec"><span class="lbl" id="worldLbl">Pick a world</span>
+        <div class="picks" id="worldPicks" role="group" aria-labelledby="worldLbl"></div>
+      </div>
+      <div class="playrow"><button class="btn play" id="playBtn">Play</button></div>
+    </div>
+    <div class="host" aria-hidden="true">
+      <div class="bubble" id="hostSay">Hi, I'm Corey! My friends want to buy some fun stuff.</div>
+      <img src="/assets/characters/poses/web/corey-wave.webp" alt="">
+    </div>
+  </div>
+</section>
+
+<!-- level intro -->
+<section class="screen intro dim" id="intro" aria-live="polite">
+  <div class="card">
+    <div class="lbl" id="introWhere">Corey's Toy Shop · Level 1</div>
+    <h2 id="introGoal">Help 3 friends pay</h2>
+    <div class="goal" id="introChips"></div>
+    <p class="tip" id="introTip"></p>
+    <div class="tap"><button class="btn play" id="goBtn">Start</button></div>
+  </div>
+</section>
+
+<!-- level clear -->
+<section class="screen intro dim" id="clear" aria-live="polite">
+  <div class="card">
+    <div class="lbl" id="clearWhere">Level 1</div>
+    <h2 id="clearTitle">Level clear!</h2>
+    <div class="starrow" id="clearStars"></div>
+    <p class="why" id="clearWhy"></p>
+    <div class="goal" id="clearMade"></div>
+    <div class="tap row" style="justify-content:center"><button class="btn play" id="nextBtn">Next level</button><button class="btn ghost" id="retryBtn">Try again</button></div>
+  </div>
+</section>
+
+<!-- pause -->
+<section class="screen intro dim" id="pause">
+  <div class="card">
+    <h2>Paused</h2>
+    <p class="tip">Take a break. The coins will wait.</p>
+    <div class="tap row" style="justify-content:center"><button class="btn play" id="resumeBtn">Keep playing</button><button class="btn ghost" id="restartBtn">Restart level</button></div>
+    <button class="linkbtn" id="menuBtn">Pick a world</button>
+  </div>
+</section>
+
+<!-- end of a world -->
+<section class="screen dim" id="end" aria-live="polite">
+  <div class="card">
+    <div class="side"><div class="bubble" id="endSay">You did it!</div><img src="/assets/characters/poses/web/corey-cheer.webp" alt="Corey cheering"></div>
+    <div class="main">
+      <div class="lbl" id="endWhere">Corey's Toy Shop</div>
+      <h2 id="endTitle">World finished!</h2>
+      <div class="lvstars" id="endStars"></div>
+      <h3 style="margin-top:14px;font-size:18px">What you learned</h3>
+      <ul class="learned" id="endLearned"></ul>
+      <div class="endbtns"><button class="btn play" id="endNext">Next world</button><button class="btn play" id="endAgain">Play again</button></div>
+      <button class="linkbtn" id="endMenu">Pick a world or grade</button>
+    </div>
+  </div>
+</section>
+
+<script src="/assets/vendor/three.min.js"></script>
+<script>
+(function(){
+  "use strict";
+  /* The child's grade from the site (0 = K ... 5 = 5th; null = let them pick). Same line as the site's other games. */
+  const CCS_CHILD_GRADE = (() => { try { const raw = window.CCS_GRADE ?? new URLSearchParams(location.search).get("grade"); const n = typeof raw === "number" ? raw : /^[0-6]$/.test(String(raw)) ? Number(raw) : NaN; return Number.isInteger(n) && n >= 0 && n <= 6 ? n : null; } catch (_e) { return null; } })();
+
+  const THREE = window.THREE;
+  const $ = (s) => document.querySelector(s);
+  const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+  const REDUCE = !!(window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches);
+  const TOUCH = !!(window.matchMedia && matchMedia("(pointer: coarse)").matches) || "ontouchstart" in window;
+  if (TOUCH) document.body.classList.add("touch");
+  const GAME = "coin-catch";
+  const easeOut = (t) => 1 - Math.pow(1 - clamp(t, 0, 1), 3);
+
+  /* ================= small helpers ================= */
+  function mixHex(a, b, t){
+    const A = parseInt(a.slice(1), 16), B = parseInt(b.slice(1), 16);
+    const ch = (s) => Math.round(((A >> s) & 255) * (1 - t) + ((B >> s) & 255) * t);
+    return "#" + ((1 << 24) + (ch(16) << 16) + (ch(8) << 8) + ch(0)).toString(16).slice(1);
+  }
+  function rngFrom(seed){ let a = seed >>> 0; return () => { a = (a + 0x6D2B79F5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
+  function hashStr(s){ let h = 2166136261; for (let i = 0; i < s.length; i++){ h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; }
+  function rr(g, x, y, w, h, r){ g.beginPath(); g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r); g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath(); }
+  function starPath(g, x, y, r, inner){ g.beginPath(); for (let i = 0; i < 10; i++){ const a = -Math.PI / 2 + i * Math.PI / 5, q = i % 2 ? r * (inner || .48) : r; g.lineTo(x + Math.cos(a) * q, y + Math.sin(a) * q); } g.closePath(); }
+  /** Collects geometries, materials and textures so a world or an item can be disposed in one go (no leaks on restart). */
+  function Bag(){ const items = []; return { add(x){ items.push(x); return x; }, dispose(){ items.forEach((x) => { try { x.dispose(); } catch(e){} }); items.length = 0; } }; }
+  function canvasTex(bag, w, h, draw, repeat){
+    const cv = document.createElement("canvas"); cv.width = w; cv.height = h; draw(cv.getContext("2d"), w, h);
+    const t = new THREE.CanvasTexture(cv); if (repeat){ t.wrapS = t.wrapT = THREE.RepeatWrapping; } t.anisotropy = 4;
+    return bag.add(t);
+  }
+  const store = {
+    get(k){ try { return JSON.parse(localStorage.getItem("cc-" + k)); } catch(e){ return null; } },
+    set(k, v){ try { localStorage.setItem("cc-" + k, JSON.stringify(v)); } catch(e){} },
+  };
+  const FONT = "'Plus Jakarta Sans',system-ui,sans-serif";
+  const pickOf = (arr, r) => arr[Math.floor((r == null ? Math.random() : r) * arr.length) % arr.length];
+
+  /* ================= money ================= */
+  /* Real US sizes (mm): dime 17.91, penny 19.05, nickel 21.21, quarter 24.26, all scaled by the same factor. */
+  const MM = .7 / 12.13;
+  const COIN = {
+    p:{ v:1, name:"penny", plural:"pennies", label:"1¢", word:"PENNY", r:9.525 * MM, t:.1, copper:true },
+    n:{ v:5, name:"nickel", plural:"nickels", label:"5¢", word:"NICKEL", r:10.605 * MM, t:.13 },
+    d:{ v:10, name:"dime", plural:"dimes", label:"10¢", word:"DIME", r:8.955 * MM, t:.085, reeded:true },
+    q:{ v:25, name:"quarter", plural:"quarters", label:"25¢", word:"QUARTER", r:12.13 * MM, t:.11, reeded:true },
+    b1:{ v:100, name:"one-dollar bill", plural:"one-dollar bills", label:"$1", word:"ONE DOLLAR", bill:true, r:.42 },
+    b5:{ v:500, name:"five-dollar bill", plural:"five-dollar bills", label:"$5", word:"FIVE DOLLARS", bill:true, r:.42 },
+  };
+  const ORDER = ["b5", "b1", "q", "d", "n", "p"];
+  const SETCODE = { p:"p", n:"n", d:"d", q:"q", B:"b1", F:"b5" };
+  const parseSet = (s) => s.split("").map((ch) => SETCODE[ch]);
+  const val = (t) => COIN[t].v;
+  const sumOf = (list) => list.reduce((a, t) => a + val(t), 0);
+  const countOf = (list) => { const c = {}; list.forEach((t) => { c[t] = (c[t] || 0) + 1; }); return c; };
+  /** Money as the band reads it: K-1 always cents, 2-3 cents until a dollar, 4-5 dollars and cents. */
+  function fmt(c, band){ const b = band == null ? G.band : band; if (b === 2 || (b === 1 && c >= 100)) return "$" + (c / 100).toFixed(2); return c + "¢"; }
+  /** The fewest coins and bills for an amount (greedy is exact for US money). null when it can't be made. */
+  function greedy(amount, set){ const out = []; let r = amount; ORDER.filter((t) => set.includes(t)).forEach((t) => { while (r >= val(t)){ out.push(t); r -= val(t); } }); return r === 0 ? out : null; }
+  function describe(list){ const c = countOf(list); return ORDER.filter((t) => c[t]).map((t) => c[t] + " " + (c[t] === 1 ? COIN[t].name : COIN[t].plural)).join(", "); }
+  function sumLine(list, band){ const c = countOf(list); return ORDER.filter((t) => c[t]).map((t) => c[t] + " " + (c[t] === 1 ? COIN[t].name : COIN[t].plural) + " (" + fmt(c[t] * val(t), band) + ")").join(" + ") + " = " + fmt(sumOf(list), band); }
+  const sameMulti = (a, b) => a.length === b.length && a.slice().sort().join() === b.slice().sort().join();
+
+  /** A coin or bill drawn for the HUD (real relative sizes; q = the quarter's diameter in px). Generic art, a value on every one. */
+  function coinSVG(t, q){
+    const c = COIN[t];
+    if (c.bill){ const w = Math.round(q * 1.55), h = Math.round(q * .68);
+      return '<svg class="cs" width="' + w + '" height="' + h + '" viewBox="0 0 90 40" aria-hidden="true"><rect x="1.5" y="1.5" width="87" height="37" rx="4" fill="' + (t === "b5" ? "#D3E3C6" : "#CFE6C6") + '" stroke="#3F7D49" stroke-width="3"/><rect x="7" y="6" width="76" height="28" rx="3" fill="none" stroke="#86B686" stroke-width="1.6"/><circle cx="20" cy="20" r="7" fill="none" stroke="#86B686" stroke-width="1.6"/><circle cx="70" cy="20" r="7" fill="none" stroke="#86B686" stroke-width="1.6"/><text x="45" y="21" text-anchor="middle" dominant-baseline="middle" font-family="Plus Jakarta Sans,system-ui,sans-serif" font-weight="800" font-size="22" fill="#1F4D2A">' + c.label + "</text></svg>"; }
+    const d = Math.round(q * c.r / COIN.q.r), cu = !!c.copper;
+    const fill = cu ? "#C9794A" : t === "n" ? "#C3C8CF" : "#D5DAE1", rim = cu ? "#7E3F1E" : "#7D8592", ink = cu ? "#3B1A08" : "#1F2733";
+    const fs = c.label.length > 2 ? 33 : 38;
+    return '<svg class="cs" width="' + d + '" height="' + d + '" viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="47" fill="' + fill + '" stroke="' + rim + '" stroke-width="5"/>' +
+      (c.reeded ? '<circle cx="50" cy="50" r="46" fill="none" stroke="' + rim + '" stroke-width="3" stroke-dasharray="2 2.4" opacity=".7"/>' : "") +
+      '<circle cx="50" cy="50" r="38" fill="none" stroke="' + (cu ? "#F1B48C" : "#FFFFFF") + '" stroke-width="2.5" opacity=".9"/><ellipse cx="35" cy="28" rx="13" ry="7" fill="#fff" opacity=".28" transform="rotate(-30 35 28)"/>' +
+      '<text x="50" y="54" text-anchor="middle" dominant-baseline="middle" font-family="Plus Jakarta Sans,system-ui,sans-serif" font-weight="800" font-size="' + fs + '" fill="' + ink + '">' + c.label + "</text></svg>";
+  }
+  const coinsHTML = (list, q) => '<span class="ci">' + list.map((t) => coinSVG(t, q || 26)).join("") + "</span>";
+
+  /* ================= bands, worlds, levels ================= */
+  const BANDS = [
+    { id:"k1", label:"K–1", sub:"Pennies, nickels and dimes" },
+    { id:"g23", label:"2–3", sub:"Coins up to $1.00" },
+    { id:"g45", label:"4–5", sub:"Dollars, cents and change" },
+  ];
+  const WORLDS = [
+    { id:"shop", name:"Corey's Toy Shop" },
+    { id:"lemon", name:"Lemonade Stand" },
+    { id:"fair", name:"Fun Fair" },
+  ];
+  /* 9 levels per band (3 worlds x 3). c = coins and bills that fall (p n d q, B = $1, F = $5); b = prices in cents
+     ("w50" = make 50¢ a different way than the last 50¢); ch = [price, paid] for making change; fewest = star goal. */
+  const LEVELS = {
+    k1:[
+      [ { c:"p", b:[3, 5, 6], tip:"pennies" },
+        { c:"pn", b:[5, 7, 9], tip:"nickel" },
+        { c:"pn", b:[10, 8, 12, 11], tip:"counton" } ],
+      [ { c:"pn", b:[6, 11, 13, 10] },
+        { c:"pn", b:[15, 12, 16, 14] },
+        { c:"pn", b:[17, 19, 15, 20] } ],
+      [ { c:"pnd", b:[10, 11, 15, 12], tip:"dime" },
+        { c:"pnd", b:[16, 20, 13, 18] },
+        { c:"pnd", b:[17, 14, 20, 19, 15] } ],
+    ],
+    g23:[
+      [ { c:"pnd", b:[16, 23, 30], tip:"dimesfirst" },
+        { c:"pnd", b:[35, 42, 27, 50] },
+        { c:"pndq", b:[25, 31, 45, 60], tip:"quarter" } ],
+      [ { c:"pndq", b:[40, 55, 63, 75] },
+        { c:"pndq", b:[50, "w50", 36, 70], tip:"twoways" },
+        { c:"pndq", b:[30, 65, 41, 80], fewest:true, tip:"fewest" } ],
+      [ { c:"pndq", b:[85, 72, 100, 58], tip:"dollar" },
+        { c:"pndq", b:[90, 47, 100, 66], fewest:true, tip:"fewest" },
+        { c:"pndq", b:[64, 50, "w50", 95, 100], tip:"twoways" } ],
+    ],
+    g45:[
+      [ { c:"pndqB", b:[125, 160, 210], tip:"dollars" },
+        { c:"pndqB", b:[235, 182, 306, 250] },
+        { c:"pndqB", b:[347, 419, 268, 455] } ],
+      [ { c:"pndqBF", b:[525, 610, 375, 700], tip:"five" },
+        { c:"pndqBF", b:[585, 640, 495, 760], fewest:true, tip:"fewestbills" },
+        { c:"pndqB", ch:[[65, 100], [40, 100], [15, 100], [72, 100]], show:true, tip:"change1" } ],
+      [ { c:"pndqB", ch:[[365, 500], [420, 500], [275, 500], [150, 500]], show:true, tip:"change5" },
+        { c:"pndqBF", ch:[[315, 500], [460, 500], [205, 500], [390, 500]], tip:"changehidden" },
+        { c:"pndqBF", ch:[[625, 1000], [840, 1000], [550, 1000], [715, 1000], [399, 1000]], tip:"change10" } ],
+    ],
+  };
+  const bandOfGrade = (g) => g == null ? null : g <= 1 ? 0 : g <= 3 ? 1 : 2;
+  const FRIENDS = ["Chike", "Zech", "Kiyah", "Yuna", "Stacey", "Mateo", "Averi"];
+  /* each friend's own thing (character roles): the toy that fits them goes to them */
+  const OWNER = { robot:"Chike", rocket:"Zech", crayons:"Kiyah", book:"Yuna", drum:"Stacey", clay:"Mateo", ribbon:"Averi" };
+  const ITEMS = {
+    ball:{ the:"the beach ball" }, duck:{ the:"the rubber duck" }, top:{ the:"the spinning top" }, yoyo:{ the:"the yo-yo" }, car:{ the:"the toy car" },
+    blocks:{ the:"the letter blocks" }, teddy:{ the:"the teddy bear" }, robot:{ the:"the robot" }, rocket:{ the:"the paper rocket" }, book:{ the:"the storybook" },
+    crayons:{ the:"the crayons" }, drum:{ the:"the toy drum" }, clay:{ the:"the clay set" }, ribbon:{ the:"the dance ribbon" },
+    lemonade:{ the:"a cup of lemonade" }, cookie:{ the:"a cookie" }, icepop:{ the:"an ice pop" }, muffin:{ the:"a muffin" }, pretzel:{ the:"a pretzel" }, apple:{ the:"an apple" },
+    ticket:{ the:"a ride ticket" }, balloon:{ the:"a balloon" }, cotton:{ the:"cotton candy" }, popcorn:{ the:"popcorn" }, pinwheel:{ the:"a pinwheel" }, prize:{ the:"the prize bear" }, wand:{ the:"a star wand" },
+  };
+  const WORLD_ITEMS = [
+    ["ball", "duck", "top", "yoyo", "car", "robot", "crayons", "blocks", "book", "teddy", "drum", "rocket", "clay", "ribbon"],
+    ["lemonade", "cookie", "icepop", "muffin", "pretzel", "apple"],
+    ["ticket", "balloon", "cotton", "popcorn", "pinwheel", "prize", "wand"],
+  ];
+
+  /* ================= renderer, scene, camera ================= */
+  const canvas = $("#cv");
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias:true, powerPreference:"high-performance" });
+  let pr = Math.min(2, devicePixelRatio || 1); renderer.setPixelRatio(pr);
+  renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  const scene = new THREE.Scene();
+  const FOV = 42, PITCH = 8 * Math.PI / 180;
+  const camera = new THREE.PerspectiveCamera(FOV, 1, .1, 400);
+  const hemi = new THREE.HemisphereLight("#ffffff", "#888888", .8); scene.add(hemi);
+  const sun = new THREE.DirectionalLight("#ffffff", 1); sun.castShadow = true; sun.shadow.mapSize.set(TOUCH ? 1024 : 2048, TOUCH ? 1024 : 2048); sun.shadow.bias = -.0005; sun.shadow.normalBias = .02;
+  Object.assign(sun.shadow.camera, { left:-14, right:14, top:10, bottom:-8, near:1, far:60 }); sun.shadow.camera.updateProjectionMatrix();
+  sun.position.set(-6, 16, 12); sun.target.position.set(0, 0, -3); scene.add(sun, sun.target);
+  const runBag = Bag();
+  const pmrem = new THREE.PMREMGenerator(renderer);
+  let envRT = null, bgTex = null;
+
+  /* the stage: the jar slides along the front counter (top at FLOOR_Y); the thing to buy sits on the back table */
+  const FLOOR_Y = -1, GROUND_Y = -1.8, BACK_Y = .35, BACK_Z = -5;
+  const ITEM_POS = new THREE.Vector3(.7, BACK_Y, BACK_Z), BAG_POS = new THREE.Vector3(-2.75, BACK_Y, BACK_Z - .1), REG_POS = new THREE.Vector3(3.35, BACK_Y, BACK_Z - .15);
+  let FW = 5, SPAWN_Y = 10, VIEW_H = 5.3;
+
+  function std(bag, color, o){ return bag.add(new THREE.MeshStandardMaterial(Object.assign({ color, roughness:.7, metalness:0, envMapIntensity:.5 }, o || {}))); }
+  function lam(bag, color, o){ return bag.add(new THREE.MeshLambertMaterial(Object.assign({ color }, o || {}))); }
+  function shadowy(o, recv){ o.traverse((c) => { if (c.isMesh){ c.castShadow = true; if (recv !== false) c.receiveShadow = true; } }); return o; }
+
+  /** Soft reflections for the metal coins and glass: a tiny gradient room baked into an environment map. */
+  function setEnvironment(look){
+    if (envRT){ envRT.dispose(); envRT = null; }
+    const eb = Bag(), es = new THREE.Scene();
+    const tex = canvasTex(eb, 8, 256, (g, W, H) => { const gr = g.createLinearGradient(0, 0, 0, H); gr.addColorStop(0, mixHex(look.env[0], "#000000", .45)); gr.addColorStop(.5, mixHex(look.env[1], "#000000", .55)); gr.addColorStop(1, mixHex(look.env[2], "#000000", .6)); g.fillStyle = gr; g.fillRect(0, 0, W, H); });
+    es.add(new THREE.Mesh(eb.add(new THREE.SphereGeometry(10, 32, 16)), eb.add(new THREE.MeshBasicMaterial({ map:tex, side:THREE.BackSide }))));
+    [[-4, 6, 3, 4], [5, 5, -2, 3], [0, 8, -5, 2.5], [0, 2, 8, 5]].forEach(([x, y, z, s]) => { const m = new THREE.Mesh(eb.add(new THREE.PlaneGeometry(s, s)), eb.add(new THREE.MeshBasicMaterial({ color:"#C8C8C8", side:THREE.DoubleSide }))); m.position.set(x, y, z); m.lookAt(0, 0, 0); es.add(m); });
+    envRT = pmrem.fromScene(es, .04); scene.environment = envRT.texture; eb.dispose();
+    if (bgTex) bgTex.dispose();
+    const bb = Bag(); bgTex = canvasTex(bb, 4, 256, (g, W, H) => { const gr = g.createLinearGradient(0, 0, 0, H); look.bg.forEach((c, i) => gr.addColorStop(i / (look.bg.length - 1), c)); g.fillStyle = gr; g.fillRect(0, 0, W, H); });
+    scene.background = bgTex; scene.fog = new THREE.Fog(look.fog, look.fogNear, look.fogFar);
+    hemi.color.set(look.hemi[0]); hemi.groundColor.set(look.hemi[1]); hemi.intensity = look.hemi[2];
+    sun.color.set(look.sun[0]); sun.intensity = look.sun[1];
+  }
+
+  /* ================= coins and bills (shared meshes, pooled) ================= */
+  function coinFaceTex(t){
+    const c = COIN[t], cu = !!c.copper;
+    return canvasTex(runBag, 256, 256, (g, S) => {
+      const base = cu ? ["#F0B184", "#C27443", "#8E4B26"] : t === "n" ? ["#EEF0F2", "#BFC4CB", "#8A919B"] : ["#FAFBFC", "#CDD2D9", "#8E96A3"];
+      const gr = g.createRadialGradient(S * .36, S * .3, S * .04, S * .5, S * .5, S * .56); gr.addColorStop(0, base[0]); gr.addColorStop(.62, base[1]); gr.addColorStop(1, base[2]);
+      g.fillStyle = gr; g.fillRect(0, 0, S, S);
+      g.lineWidth = 12; g.strokeStyle = cu ? "#7A3E1E" : "#78808C"; g.beginPath(); g.arc(S / 2, S / 2, S / 2 - 7, 0, 7); g.stroke();
+      g.lineWidth = 3.5; g.strokeStyle = cu ? "rgba(255,222,196,.8)" : "rgba(255,255,255,.95)"; g.beginPath(); g.arc(S / 2, S / 2, S / 2 - 17, 0, 7); g.stroke();
+      g.fillStyle = cu ? "rgba(96,44,16,.45)" : "rgba(60,70,85,.38)";
+      for (let i = 0; i < 44; i++){ const a = i / 44 * 6.283; g.beginPath(); g.arc(S / 2 + Math.cos(a) * (S / 2 - 27), S / 2 + Math.sin(a) * (S / 2 - 27), 2.7, 0, 7); g.fill(); }
+      g.fillStyle = cu ? "rgba(70,30,10,.55)" : "rgba(40,50,64,.45)"; starPath(g, S / 2, S * .24, 15); g.fill();
+      g.fillStyle = cu ? "#3B1A08" : "#18202B"; g.textAlign = "center"; g.textBaseline = "middle";
+      g.font = "800 " + (c.label.length > 2 ? 88 : 100) + "px " + FONT; g.fillText(c.label, S / 2, S * .53);
+      g.font = "800 " + (c.word.length > 6 ? 23 : 26) + "px " + FONT; g.fillText(c.word, S / 2, S * .79);
+    });
+  }
+  function edgeTex(t){
+    const c = COIN[t], cu = !!c.copper;
+    return canvasTex(runBag, 512, 16, (g, W, H) => {
+      g.fillStyle = cu ? "#A85E33" : "#AEB4BD"; g.fillRect(0, 0, W, H);
+      if (c.reeded){ g.fillStyle = cu ? "#6E3818" : "#6F7782"; for (let x = 0; x < W; x += 5) g.fillRect(x, 0, 2, H); }
+      else { g.fillStyle = "rgba(255,255,255,.25)"; g.fillRect(0, 2, W, 3); }
+    });
+  }
+  function billTex(t){
+    const c = COIN[t];
+    return canvasTex(runBag, 512, 220, (g, W, H) => {
+      g.fillStyle = t === "b5" ? "#D6E6C9" : "#D2E8C9"; g.fillRect(0, 0, W, H);
+      g.strokeStyle = "rgba(63,125,73,.18)"; g.lineWidth = 2;
+      for (let k = 0; k < 9; k++){ g.beginPath(); for (let x = 0; x <= W; x += 8) g.lineTo(x, 24 + k * 22 + Math.sin(x / 26 + k) * 6); g.stroke(); }
+      g.lineWidth = 12; g.strokeStyle = "#3F7D49"; g.strokeRect(6, 6, W - 12, H - 12);
+      g.lineWidth = 3; g.strokeStyle = "#7FB07F"; g.strokeRect(22, 22, W - 44, H - 44);
+      g.fillStyle = "#E7F2DE"; g.beginPath(); g.ellipse(W / 2, H / 2, 62, 70, 0, 0, 7); g.fill(); g.lineWidth = 4; g.strokeStyle = "#3F7D49"; g.stroke();
+      g.fillStyle = "#3F7D49"; starPath(g, W / 2, H / 2 - 4, 34); g.fill();
+      g.fillStyle = "#1F4D2A"; g.textAlign = "center"; g.textBaseline = "middle"; g.font = "800 92px " + FONT;
+      g.fillText(c.label, 108, H / 2 + 4); g.fillText(c.label, W - 108, H / 2 + 4);
+      g.font = "800 24px " + FONT; g.fillText(c.word, W / 2, H - 36);
+      g.font = "800 28px " + FONT; [[44, 40], [W - 44, 40], [44, H - 38], [W - 44, H - 38]].forEach(([x, y]) => g.fillText(t === "b5" ? "5" : "1", x, y));
+    });
+  }
+  const COINGEO = {}, COINMAT = {}, POOL = {};
+  Object.keys(COIN).forEach((t) => {
+    const c = COIN[t];
+    if (c.bill){
+      COINGEO[t] = runBag.add(new THREE.BoxGeometry(1.9, .82, .014));
+      const face = std(runBag, "#FFFFFF", { map:billTex(t), roughness:.85, envMapIntensity:.2 }), edge = std(runBag, "#9CC49A", { roughness:.9 });
+      COINMAT[t] = [edge, edge, edge, edge, face, face];
+    } else {
+      const g = runBag.add(new THREE.CylinderGeometry(c.r, c.r, c.t, 48, 1)); g.rotateX(Math.PI / 2); g.rotateZ(Math.PI / 2); COINGEO[t] = g;
+      const ft = coinFaceTex(t), bt = runBag.add(ft.clone()); bt.needsUpdate = true; bt.center.set(.5, .5); bt.rotation = Math.PI;
+      const o = { roughness:.36, metalness:.32, envMapIntensity:.95 };
+      COINMAT[t] = [std(runBag, "#FFFFFF", Object.assign({ map:edgeTex(t) }, o)), std(runBag, "#FFFFFF", Object.assign({ map:ft }, o)), std(runBag, "#FFFFFF", Object.assign({ map:bt }, o))];
+    }
+    POOL[t] = [];
+  });
+  function takeMesh(t){ const m = POOL[t].pop() || new THREE.Mesh(COINGEO[t], COINMAT[t]); m.castShadow = false; m.visible = true; m.scale.setScalar(1); m.rotation.set(0, 0, 0); m.userData.t = t; return m; }
+  function giveMesh(m){ if (m.parent) m.parent.remove(m); POOL[m.userData.t].push(m); }
+
+  /* ================= the jar ================= */
+  const JR = .95, JH = 1.75;
+  const jar = new THREE.Group(); scene.add(jar);
+  const jarIn = new THREE.Group(); jar.add(jarIn);   // coins inside
+  const glassM = runBag.add(new THREE.MeshStandardMaterial({ color:"#E4F5FF", transparent:true, opacity:.16, roughness:.04, metalness:0, envMapIntensity:1.1, side:THREE.DoubleSide, depthWrite:false }));
+  { const gg = runBag.add(new THREE.CylinderGeometry(JR, JR * .95, JH, 48, 1, true)); gg.translate(0, JH / 2, 0);
+    const glass = new THREE.Mesh(gg, glassM); glass.renderOrder = 10; jar.add(glass);
+    const base = new THREE.Mesh(runBag.add(new THREE.CylinderGeometry(JR * .95, JR * .93, .12, 48)), runBag.add(new THREE.MeshStandardMaterial({ color:"#CBE9F7", transparent:true, opacity:.55, roughness:.05, envMapIntensity:1.4, depthWrite:false }))); base.position.y = .06; base.renderOrder = 9; jar.add(base);
+    const rim = new THREE.Mesh(runBag.add(new THREE.TorusGeometry(JR, .075, 12, 48)), runBag.add(new THREE.MeshStandardMaterial({ color:"#D7F0FF", transparent:true, opacity:.7, roughness:.05, envMapIntensity:1.6 }))); rim.rotation.x = Math.PI / 2; rim.position.y = JH; rim.renderOrder = 11; jar.add(rim);
+    const shine = new THREE.Mesh(runBag.add(new THREE.PlaneGeometry(.13, JH * .78)), runBag.add(new THREE.MeshBasicMaterial({ color:"#FFFFFF", transparent:true, opacity:.42, depthWrite:false }))); shine.position.set(-.6, JH * .52, .72); shine.rotation.y = -.7; shine.renderOrder = 12; jar.add(shine);
+    const shine2 = shine.clone(); shine2.scale.set(.5, .6, 1); shine2.position.set(-.42, JH * .5, .84); jar.add(shine2);
+  }
+  const mouthM = runBag.add(new THREE.MeshBasicMaterial({ color:"#FFE45C", transparent:true, opacity:.0, depthWrite:false, side:THREE.DoubleSide }));
+  const mouth = new THREE.Mesh(runBag.add(new THREE.RingGeometry(JR * .55, JR * .92, 40)), mouthM); mouth.rotation.x = -Math.PI / 2; mouth.position.y = JH + .01; mouth.renderOrder = 13; jar.add(mouth);
+  const jarShadow = new THREE.Mesh(runBag.add(new THREE.CircleGeometry(1.25, 32)), runBag.add(new THREE.MeshBasicMaterial({ color:"#000000", transparent:true, opacity:.16, depthWrite:false }))); jarShadow.rotation.x = -Math.PI / 2; scene.add(jarShadow);
+  /** Where the i-th coin rests in the jar (local): a loose pile, back row then front row, layer on layer. */
+  function slotOf(i, t){
+    const layer = Math.floor(i / 5), k = i % 5, back = k < 3, R = rngFrom(i * 977 + 13);
+    const x = back ? (k - 1) * .44 : (k === 3 ? -.23 : .23), z = back ? -.28 : .26;
+    const bill = COIN[t].bill;
+    return { x:x + (R() - .5) * .08, y:(bill ? .3 : .34) + layer * .34 + (back ? 0 : .1) + (R() - .5) * .05, z, rz:(R() - .5) * (bill ? .5 : .9), ry:(R() - .5) * .6, s:bill ? .46 : .68 };
+  }
+
+  /* ================= the three worlds ================= */
+  function planks(g, S, R, base, n, vertical){
+    const w = S / n;
+    for (let k = 0; k < n; k++){
+      g.fillStyle = mixHex(base, R() < .5 ? "#FFFFFF" : "#000000", .04 + R() * .08);
+      if (vertical) g.fillRect(k * w, 0, w, S); else g.fillRect(0, k * w, S, w);
+      g.strokeStyle = "rgba(70,40,15,.14)"; g.lineWidth = 1.5;
+      for (let q = 0; q < 5; q++){ const o = k * w + 5 + q * (w - 10) / 4 + (R() - .5) * 4; g.beginPath(); if (vertical){ g.moveTo(o, 0); g.bezierCurveTo(o + 5, S * .3, o - 5, S * .65, o + 2, S); } else { g.moveTo(0, o); g.bezierCurveTo(S * .3, o + 5, S * .65, o - 5, S, o + 2); } g.stroke(); }
+      g.fillStyle = "rgba(60,30,10,.32)"; if (vertical) g.fillRect(k * w, 0, 2, S); else g.fillRect(0, k * w, S, 2);
+    }
+  }
+  function stripes(g, W, H, cols, n, vertical){ const w = (vertical ? W : H) / n; for (let k = 0; k < n; k++){ g.fillStyle = cols[k % cols.length]; if (vertical) g.fillRect(k * w, 0, w + 1, H); else g.fillRect(0, k * w, W, w + 1); } }
+  function signTex(bag, text, o){
+    return canvasTex(bag, 1024, 220, (g, W, H) => {
+      g.fillStyle = o.board; rr(g, 6, 6, W - 12, H - 12, 34); g.fill(); g.lineWidth = 12; g.strokeStyle = o.edge; g.stroke();
+      g.lineWidth = 4; g.strokeStyle = o.inner || "rgba(255,255,255,.5)"; rr(g, 26, 26, W - 52, H - 52, 22); g.stroke();
+      g.font = "800 " + (o.size || 120) + "px " + FONT; g.textAlign = "center"; g.textBaseline = "middle";
+      if (o.colors){ const parts = text.split(""), widths = parts.map((ch) => g.measureText(ch).width), tw = widths.reduce((a, b) => a + b, 0); let x = W / 2 - tw / 2; parts.forEach((ch, i) => { g.fillStyle = ch === " " ? "transparent" : o.colors[i % o.colors.length]; g.textAlign = "left"; g.fillText(ch, x, H / 2 + 6); x += widths[i]; }); }
+      else { g.fillStyle = o.ink; g.fillText(text, W / 2, H / 2 + 6); }
+    });
+  }
+  const TOYC = ["#E5383B", "#2B6CE0", "#FFCB1F", "#2EAE4F", "#FF8A1E", "#8B4AD3", "#FF6F91", "#2FA3A0"];
+
+  const LOOKS = {
+    shop:{ bg:["#FFF1DC", "#F5D9B0"], fog:"#F6E2C6", fogNear:30, fogFar:85, hemi:["#FFF6E8", "#8A6A4E", .55], sun:["#FFF0D8", .75], env:["#FFF9F0", "#F2D7B4", "#7C5B3E"],
+      laneTop(g, S, R){ planks(g, S, R, "#D9A66A", 4, false); }, laneFront(g, W, H, R){ planks(g, W, R, "#9C6436", 5, true); g.fillStyle = "#C98A52"; g.fillRect(0, 0, W, 26); g.fillStyle = "rgba(255,255,255,.3)"; g.fillRect(0, 4, W, 4); },
+      tableTop:"#E8C08A", tableFront(g, W, H){ stripes(g, W, H, ["#2B6CE0", "#2462C9"], 12, true); g.fillStyle = "#FFCB1F"; g.fillRect(0, 0, W, 22); g.fillRect(0, H - 22, W, 22); }, trim:"#F3D9A7" },
+    lemon:{ bg:["#6EC3F2", "#BFE6FF", "#F2FAFF"], fog:"#D9EFFC", fogNear:40, fogFar:120, hemi:["#EAF7FF", "#7AA35A", .6], sun:["#FFF6DE", .85], env:["#EAF6FF", "#BFE3FF", "#5E8A44"],
+      laneTop(g, S, R){ planks(g, S, R, "#E9D2A8", 4, false); }, laneFront(g, W, H){ stripes(g, W, H, ["#FFD23F", "#FFFDF2"], 16, true); g.fillStyle = "#F2B705"; g.fillRect(0, 0, W, 18); },
+      tableTop:"#F1DDB5", tableFront(g, W, H){ stripes(g, W, H, ["#FFFDF2", "#FFD23F"], 10, true); g.fillStyle = "rgba(255,255,255,.6)"; for (let k = 0; k < 10; k++){ g.beginPath(); g.ellipse(W * (k + .5) / 10, H * .55, 14, 10, 0, 0, 7); g.fill(); } }, trim:"#FFFFFF" },
+    fair:{ bg:["#2D2A6E", "#6C4AA0", "#E9839A", "#FFC38A"], fog:"#B983B4", fogNear:45, fogFar:140, hemi:["#FFE3D0", "#4A3A6E", .62], sun:["#FFD9B0", .7], env:["#FFE1EC", "#C99AD0", "#3E2E60"],
+      laneTop(g, S, R){ planks(g, S, R, "#E7C59A", 4, false); }, laneFront(g, W, H){ stripes(g, W, H, ["#E5383B", "#FFF6EC"], 14, true); g.fillStyle = "#F2B705"; g.fillRect(0, 0, W, 22); g.fillStyle = "#B07A12"; g.fillRect(0, 22, W, 4); },
+      tableTop:"#F2D7AE", tableFront(g, W, H){ stripes(g, W, H, ["#FFF6EC", "#E5383B"], 10, true); g.fillStyle = "#F2B705"; g.fillRect(0, 0, W, 20); }, trim:"#F2B705" },
+  };
+
+  function buildWorld(w){
+    const id = WORLDS[w].id, look = LOOKS[id], bag = Bag(), group = new THREE.Group(), anim = [], rng = rngFrom(hashStr("cc-world-" + w));
+    scene.add(group);
+    const W = { id, look, bag, group, anim, dispose(){ scene.remove(group); bag.dispose(); } };
+    /* the front counter the jar slides on */
+    const lt = canvasTex(bag, 256, 256, (g, S) => look.laneTop(g, S, rngFrom(3)), true); lt.repeat.set(40, 1);
+    const lf = canvasTex(bag, 512, 256, (g, Wd, H) => look.laneFront(g, Wd, H, rngFrom(4)), true); lf.repeat.set(12, 1);
+    const sideM = std(bag, mixHex(look.tableTop, "#000000", .25)), laneTopM = std(bag, "#FFFFFF", { map:lt, roughness:.6 }), laneFrontM = std(bag, "#FFFFFF", { map:lf, roughness:.8 });
+    const lane = new THREE.Mesh(bag.add(new THREE.BoxGeometry(120, 6, 2.6)), [sideM, sideM, laneTopM, sideM, laneFrontM, sideM]); lane.position.set(0, FLOOR_Y - 3, 0); lane.receiveShadow = true; group.add(lane);
+    const trim = new THREE.Mesh(bag.add(new THREE.BoxGeometry(120, .12, .16)), std(bag, look.trim, { roughness:.5 })); trim.position.set(0, FLOOR_Y - .02, 1.3); group.add(trim);
+    /* the back table where the item waits */
+    const tf = canvasTex(bag, 512, 128, (g, Wd, H) => look.tableFront(g, Wd, H), true); tf.repeat.set(2, 1);
+    const tableH = BACK_Y - GROUND_Y, tTop = std(bag, look.tableTop, { roughness:.6 }), tFront = std(bag, "#FFFFFF", { map:tf, roughness:.8 }), tSide = std(bag, mixHex(look.tableTop, "#000000", .3));
+    const table = new THREE.Mesh(bag.add(new THREE.BoxGeometry(11.6, tableH, 2.8)), [tSide, tSide, tTop, tSide, tFront, tSide]); table.position.set(.3, GROUND_Y + tableH / 2, BACK_Z); shadowy(table); group.add(table);
+    if (id === "shop") worldShop(W, rng); else if (id === "lemon") worldLemon(W, rng); else worldFair(W, rng);
+    corBag(W);
+    return W;
+  }
+
+  /** Corey's shopping bag on the back table. */
+  function corBag(W){
+    const { bag, group } = W;
+    const kraft = canvasTex(bag, 256, 256, (g, S) => { g.fillStyle = "#C9935C"; g.fillRect(0, 0, S, S); g.strokeStyle = "rgba(120,80,40,.16)"; g.lineWidth = 2; for (let x = 0; x < S; x += 9){ g.beginPath(); g.moveTo(x, 0); g.lineTo(x + 3, S); g.stroke(); }
+      g.fillStyle = "#2EAE4F"; g.beginPath(); g.arc(S / 2, S * .5, 62, 0, 7); g.fill(); g.fillStyle = "#FFFDF2"; g.font = "800 46px " + FONT; g.textAlign = "center"; g.textBaseline = "middle"; g.fillText("Corey", S / 2, S * .5 + 2); });
+    const plain = lam(bag, "#C9935C", { side:THREE.DoubleSide }), front = lam(bag, "#FFFFFF", { map:kraft, side:THREE.DoubleSide }), hidden = bag.add(new THREE.MeshBasicMaterial({ visible:false }));
+    const b = new THREE.Mesh(bag.add(new THREE.BoxGeometry(1.45, 1.55, .9)), [plain, plain, hidden, plain, front, plain]); b.position.set(BAG_POS.x, BACK_Y + .775, BAG_POS.z); b.castShadow = true; group.add(b);
+    const inside = new THREE.Mesh(bag.add(new THREE.PlaneGeometry(1.42, .86)), lam(bag, "#8E6238")); inside.rotation.x = -Math.PI / 2; inside.position.set(BAG_POS.x, BACK_Y + 1.1, BAG_POS.z); group.add(inside);
+    const hm = std(bag, "#A8743F", { roughness:.8 });
+    [-.42, .42].forEach((dz) => { const h = new THREE.Mesh(bag.add(new THREE.TorusGeometry(.36, .04, 8, 20, Math.PI)), hm); h.position.set(BAG_POS.x, BACK_Y + 1.55, BAG_POS.z + dz); group.add(h); });
+  }
+
+  function instanced(bag, group, geo, mat, list, colors){
+    const m = new THREE.InstancedMesh(geo, mat, list.length), M = new THREE.Matrix4(), C = new THREE.Color(), Q = new THREE.Quaternion(), E = new THREE.Euler(), V = new THREE.Vector3(), S = new THREE.Vector3();
+    list.forEach((p, i) => { E.set(p.rx || 0, p.ry || 0, p.rz || 0); Q.setFromEuler(E); m.setMatrixAt(i, M.compose(V.set(p.x, p.y, p.z), Q, S.set(p.sx || 1, p.sy || 1, p.sz || 1))); if (colors) m.setColorAt(i, C.set(p.c)); });
+    m.instanceMatrix.needsUpdate = true; if (m.instanceColor) m.instanceColor.needsUpdate = true; m.frustumCulled = false; group.add(m); return m;
+  }
+
+  /* ---- Corey's Toy Shop: wood floor, wallpaper, shelves full of toys, a sign, pendant lamps, a big teddy, a register ---- */
+  function worldShop(W, rng){
+    const { bag, group, anim } = W;
+    const ft = canvasTex(bag, 256, 256, (g, S) => planks(g, S, rngFrom(8), "#B98352", 4, false), true); ft.repeat.set(24, 8);
+    const floor = new THREE.Mesh(bag.add(new THREE.PlaneGeometry(120, 40)), lam(bag, "#FFFFFF", { map:ft })); floor.rotation.x = -Math.PI / 2; floor.position.set(0, GROUND_Y, -10); floor.receiveShadow = true; group.add(floor);
+    const wt = canvasTex(bag, 256, 256, (g, S) => { stripes(g, S, S, ["#FFF0D6", "#FBE3BD"], 8, true); g.fillStyle = "rgba(229,56,59,.18)"; for (let k = 0; k < 8; k++){ starPath(g, (k + .5) * S / 8, (k % 2 ? .3 : .75) * S, 7); g.fill(); } }, true); wt.repeat.set(30, 9);
+    const wall = new THREE.Mesh(bag.add(new THREE.PlaneGeometry(120, 36)), lam(bag, "#FFFFFF", { map:wt })); wall.position.set(0, GROUND_Y + 18, -12); wall.receiveShadow = true; group.add(wall);
+    const wain = canvasTex(bag, 256, 128, (g, Wd, H) => planks(g, Wd, rngFrom(9), "#A86E3C", 4, true), true); wain.repeat.set(30, 1);
+    const wb = new THREE.Mesh(bag.add(new THREE.BoxGeometry(120, 2.2, .2)), lam(bag, "#FFFFFF", { map:wain })); wb.position.set(0, GROUND_Y + 1.1, -11.9); group.add(wb);
+    // shelves with dividers
+    const shelfM = std(bag, "#B07A45", { roughness:.6 }), rows = [1.2, 2.75, 4.3, 5.85, 7.4];
+    rows.forEach((y) => { const s = new THREE.Mesh(bag.add(new THREE.BoxGeometry(27, .16, 1.1)), shelfM); s.position.set(0, y, -11.4); s.receiveShadow = true; s.castShadow = true; group.add(s); });
+    [-13.5, -6.75, 0, 6.75, 13.5].forEach((x) => { const d = new THREE.Mesh(bag.add(new THREE.BoxGeometry(.2, 6.6, 1.1)), shelfM); d.position.set(x, 4.3, -11.4); group.add(d); });
+    const back = new THREE.Mesh(bag.add(new THREE.PlaneGeometry(27, 6.6)), lam(bag, "#F3D9B0")); back.position.set(0, 4.3, -11.88); group.add(back);
+    // toys on the shelves (instanced: blocks, balls, bears, cars, drums, rockets)
+    const L = { block:[], ball:[], bearB:[], bearH:[], car:[], drum:[], rocket:[], cone:[] };
+    rows.slice(0, 4).forEach((y, ri) => {
+      for (let x = -13.1; x < 13.1; x += .62 + rng() * .25){
+        if (Math.abs(x % 6.75) < .3 || rng() < .12) continue;
+        const k = rng(), c = TOYC[Math.floor(rng() * TOYC.length)], z = -11.3 + (rng() - .5) * .3, y0 = y + .08;
+        if (k < .26) L.block.push({ x, y:y0 + .21, z, ry:rng(), c, sx:.42, sy:.42, sz:.42 });
+        else if (k < .44) L.ball.push({ x, y:y0 + .26, z, c, sx:.26, sy:.26, sz:.26 });
+        else if (k < .6){ const bc = ["#A0683C", "#C98A52", "#E8C29A", "#8B5A33"][Math.floor(rng() * 4)]; L.bearB.push({ x, y:y0 + .25, z, c:bc, sx:.24, sy:.27, sz:.22 }); L.bearH.push({ x, y:y0 + .6, z:z + .02, c:bc, sx:.18, sy:.18, sz:.18 }); }
+        else if (k < .74) L.car.push({ x, y:y0 + .14, z, ry:(rng() - .5) * .6, c, sx:.6, sy:.24, sz:.3 });
+        else if (k < .88) L.drum.push({ x, y:y0 + .2, z, c, sx:.24, sy:.4, sz:.24 });
+        else { L.rocket.push({ x, y:y0 + .33, z, c:"#F1F2F4", sx:.12, sy:.6, sz:.12 }); L.cone.push({ x, y:y0 + .75, z, c, sx:.12, sy:.25, sz:.12 }); }
+      }
+    });
+    const bx = bag.add(new THREE.BoxGeometry(1, 1, 1)), sp = bag.add(new THREE.SphereGeometry(1, 16, 12)), cy = bag.add(new THREE.CylinderGeometry(1, 1, 1, 16)), cn = bag.add(new THREE.ConeGeometry(1, 1, 14));
+    const toyM = std(bag, "#FFFFFF", { roughness:.45 });
+    [[bx, L.block], [sp, L.ball], [sp, L.bearB], [sp, L.bearH], [bx, L.car], [cy, L.drum], [cy, L.rocket], [cn, L.cone]].forEach(([g, list]) => { if (list.length) instanced(bag, group, g, toyM, list, true).castShadow = true; });
+    // the top shelf: big letter blocks spell TOYS
+    const letterTex = (ch, col) => canvasTex(bag, 128, 128, (g, S) => { g.fillStyle = col; g.fillRect(0, 0, S, S); g.lineWidth = 10; g.strokeStyle = "rgba(255,255,255,.75)"; g.strokeRect(8, 8, S - 16, S - 16); g.fillStyle = "#FFFFFF"; g.font = "800 84px " + FONT; g.textAlign = "center"; g.textBaseline = "middle"; g.fillText(ch, S / 2, S / 2 + 4); });
+    "TOYS".split("").forEach((ch, i) => { const m = new THREE.Mesh(bag.add(new THREE.BoxGeometry(.9, .9, .9)), lam(bag, "#FFFFFF", { map:letterTex(ch, TOYC[i]) })); m.position.set(-1.6 + i * 1.05, 7.48 + .45, -11.3); m.rotation.y = (rng() - .5) * .25; m.castShadow = true; group.add(m); });
+    // the shop sign
+    const sign = new THREE.Mesh(bag.add(new THREE.PlaneGeometry(9.6, 2.06)), lam(bag, "#FFFFFF", { map:signTex(bag, "Corey's Toy Shop", { board:"#FFFDF2", edge:"#B07A45", colors:["#E5383B", "#2B6CE0", "#2EAE4F", "#FF8A1E", "#8B4AD3", "#FFB400"], size:118 }), transparent:true }));
+    sign.position.set(0, 9.85, -11.85); group.add(sign);
+    // pendant lamps
+    const cordM = lam(bag, "#3A2A20"), shadeM = std(bag, "#2FA3A0", { roughness:.5, side:THREE.DoubleSide }), bulbM = bag.add(new THREE.MeshBasicMaterial({ color:"#FFF4C8" }));
+    [-6, 0, 6].forEach((x, i) => { const g = new THREE.Group(); const cord = new THREE.Mesh(bag.add(new THREE.CylinderGeometry(.025, .025, 8, 6)), cordM); cord.position.y = 4; g.add(cord);
+      const shade = new THREE.Mesh(bag.add(new THREE.ConeGeometry(.75, .65, 24, 1, true)), i === 1 ? std(bag, "#FFCB1F", { roughness:.5, side:THREE.DoubleSide }) : shadeM); shade.position.y = -.1; g.add(shade);
+      const bulb = new THREE.Mesh(bag.add(new THREE.SphereGeometry(.2, 12, 8)), bulbM); bulb.position.y = -.38; g.add(bulb);
+      g.position.set(x, 11.6, -8.2); group.add(g); });
+    const pl = new THREE.PointLight("#FFE2B0", .5, 18, 2); pl.position.set(0, 9, -6); group.add(pl);
+    // a big teddy and a stack of big blocks behind the table
+    const bigTeddy = ITEM_BUILD.teddy(bag, "#B7814E"); bigTeddy.scale.setScalar(2.4); bigTeddy.position.set(-7.6, GROUND_Y, -8.6); bigTeddy.rotation.y = .4; group.add(shadowy(bigTeddy));
+    [[8, 0, -8.4, "#2B6CE0"], [9.3, 0, -8.2, "#FFCB1F"], [8.65, 1.25, -8.3, "#E5383B"]].forEach(([x, y, z, c], i) => { const m = new THREE.Mesh(bag.add(new THREE.BoxGeometry(1.25, 1.25, 1.25)), lam(bag, "#FFFFFF", { map:letterTex("ABC"[i], c) })); m.position.set(x, GROUND_Y + .625 + y, z); m.rotation.y = (rng() - .5) * .4; group.add(shadowy(m)); });
+    // the cash register
+    register(W, { body:"#2FA3A0", top:"#E9F6F5", screen:"#173A3A" });
+  }
+
+  function register(W, c){
+    const { bag, group } = W, g = new THREE.Group();
+    const body = new THREE.Mesh(bag.add(new THREE.BoxGeometry(1.5, .7, 1.1)), std(bag, c.body, { roughness:.45 })); body.position.y = .35; g.add(body);
+    const drawer = new THREE.Mesh(bag.add(new THREE.BoxGeometry(1.4, .22, .1)), std(bag, mixHex(c.body, "#000000", .18))); drawer.position.set(0, .18, .56); g.add(drawer);
+    const keys = new THREE.Mesh(bag.add(new THREE.BoxGeometry(1.2, .12, .55)), std(bag, c.top)); keys.position.set(0, .76, .18); keys.rotation.x = .35; g.add(keys);
+    const scr = canvasTex(bag, 128, 64, (x, Wd, H) => { x.fillStyle = c.screen; x.fillRect(0, 0, Wd, H); x.fillStyle = "#7CF0B8"; x.font = "800 40px " + FONT; x.textAlign = "center"; x.textBaseline = "middle"; x.fillText("$", Wd / 2, H / 2 + 2); });
+    const disp = new THREE.Mesh(bag.add(new THREE.BoxGeometry(.8, .45, .1)), [std(bag, c.body), std(bag, c.body), std(bag, c.body), std(bag, c.body), lam(bag, "#FFFFFF", { map:scr }), std(bag, c.body)]); disp.position.set(0, 1.0, -.3); disp.rotation.x = -.2; g.add(disp);
+    g.position.copy(REG_POS); g.rotation.y = -.35; group.add(shadowy(g));
+  }
+
+  /* ---- Lemonade Stand: a sunny street, houses, trees, clouds, a striped awning ---- */
+  function worldLemon(W, rng){
+    const { bag, group, anim } = W;
+    const gt = canvasTex(bag, 256, 256, (g, S) => { g.fillStyle = "#7CC45E"; g.fillRect(0, 0, S, S); for (let q = 0; q < 600; q++){ const x = rngFrom(q)() * S, y = rngFrom(q + 999)() * S; g.strokeStyle = q % 2 ? "rgba(40,110,30,.25)" : "rgba(220,255,190,.25)"; g.lineWidth = 1.5; g.beginPath(); g.moveTo(x, y); g.lineTo(x + 1, y - 6); g.stroke(); } }, true); gt.repeat.set(50, 50);
+    const ground = new THREE.Mesh(bag.add(new THREE.PlaneGeometry(240, 240)), lam(bag, "#FFFFFF", { map:gt })); ground.rotation.x = -Math.PI / 2; ground.position.set(0, GROUND_Y - .01, -40); ground.receiveShadow = true; group.add(ground);
+    const slab = canvasTex(bag, 256, 256, (g, S) => { g.fillStyle = "#DCD8CF"; g.fillRect(0, 0, S, S); g.strokeStyle = "rgba(110,100,90,.35)"; g.lineWidth = 3; g.strokeRect(1.5, 1.5, S - 3, S - 3); for (let q = 0; q < 120; q++){ g.fillStyle = "rgba(255,255,255,.18)"; g.fillRect(rngFrom(q + 5)() * S, rngFrom(q + 77)() * S, 3, 3); } }, true); slab.repeat.set(40, 2);
+    const walk = new THREE.Mesh(bag.add(new THREE.PlaneGeometry(120, 6)), lam(bag, "#FFFFFF", { map:slab })); walk.rotation.x = -Math.PI / 2; walk.position.set(0, GROUND_Y + .01, -8.5); walk.receiveShadow = true; group.add(walk);
+    const curb = new THREE.Mesh(bag.add(new THREE.BoxGeometry(120, .25, .4)), lam(bag, "#C8C3B8")); curb.position.set(0, GROUND_Y + .1, -11.6); group.add(curb);
+    const road = canvasTex(bag, 256, 256, (g, S) => { g.fillStyle = "#4A4F57"; g.fillRect(0, 0, S, S); for (let q = 0; q < 300; q++){ g.fillStyle = "rgba(255,255,255,.06)"; g.fillRect(rngFrom(q + 3)() * S, rngFrom(q + 33)() * S, 2, 2); } g.fillStyle = "#FFD23F"; g.fillRect(0, S / 2 - 5, S * .55, 10); }, true); road.repeat.set(20, 1);
+    const st = new THREE.Mesh(bag.add(new THREE.PlaneGeometry(120, 8)), lam(bag, "#FFFFFF", { map:road })); st.rotation.x = -Math.PI / 2; st.position.set(0, GROUND_Y + .005, -15.8); group.add(st);
+    const walk2 = new THREE.Mesh(bag.add(new THREE.PlaneGeometry(120, 3)), lam(bag, "#FFFFFF", { map:slab })); walk2.rotation.x = -Math.PI / 2; walk2.position.set(0, GROUND_Y + .01, -21.3); group.add(walk2);
+    // houses across the street
+    const winM = lam(bag, "#BFE6FF"), frameM = lam(bag, "#FFFFFF"), doorCols = ["#2B6CE0", "#E5383B", "#2EAE4F", "#8B4AD3", "#FF8A1E"];
+    for (let i = 0, x = -38; x < 40; i++){
+      const w = 6 + rng() * 2.5, h = 4 + rng() * 2.4, d = 6, col = ["#F7D9A8", "#BFE0F2", "#F9C9C2", "#D4E8C4", "#FFF1C2", "#E2D2F2"][i % 6], z = -27.5;
+      const g = new THREE.Group();
+      const body = new THREE.Mesh(bag.add(new THREE.BoxGeometry(w, h, d)), lam(bag, col)); body.position.y = h / 2; g.add(body);
+      const sh = new THREE.Shape(); sh.moveTo(-w / 2 - .4, 0); sh.lineTo(w / 2 + .4, 0); sh.lineTo(0, 2.4); sh.closePath();
+      const roofG = bag.add(new THREE.ExtrudeGeometry(sh, { depth:d + .6, bevelEnabled:false })); roofG.translate(0, 0, -(d + .6) / 2);
+      const roof = new THREE.Mesh(roofG, lam(bag, ["#B5523B", "#5B6B82", "#7A5A44", "#3E6E8E"][i % 4])); roof.position.y = h; g.add(roof);
+      const door = new THREE.Mesh(bag.add(new THREE.BoxGeometry(1.1, 2, .1)), lam(bag, doorCols[i % 5])); door.position.set(-w * .18, 1, d / 2 + .05); g.add(door);
+      [[w * .22, h * .6], [-w * .18 - (w > 7.5 ? 0 : 99), h * .8]].forEach(([wx, wy]) => { if (Math.abs(wx) > w) return; const f = new THREE.Mesh(bag.add(new THREE.BoxGeometry(1.5, 1.3, .1)), frameM); f.position.set(wx, wy, d / 2 + .04); g.add(f); const p = new THREE.Mesh(bag.add(new THREE.PlaneGeometry(1.25, 1.05)), winM); p.position.set(wx, wy, d / 2 + .1); g.add(p); });
+      const win2 = new THREE.Mesh(bag.add(new THREE.PlaneGeometry(1.1, .9)), winM); win2.position.set(w * .2, h * .32 + .2, d / 2 + .06); if (h > 5) g.add(win2);
+      g.position.set(x + w / 2, GROUND_Y, z); group.add(g);
+      // a tree between houses
+      if (i % 2 === 0){ const t = new THREE.Group(); const tr = new THREE.Mesh(bag.add(new THREE.CylinderGeometry(.22, .3, 2.4, 8)), lam(bag, "#7A5233")); tr.position.y = 1.2; t.add(tr);
+        [[0, 3.2, 0, 1.6], [.9, 2.6, .3, 1.15], [-.8, 2.7, -.3, 1.2]].forEach(([a, b, c2, r], k) => { const m = new THREE.Mesh(bag.add(new THREE.IcosahedronGeometry(r, 1)), lam(bag, ["#3F9A3A", "#57B04A", "#2E7D32"][k])); m.position.set(a, b, c2); t.add(m); });
+        t.position.set(x + w + .6, GROUND_Y, -23.4); group.add(shadowy(t)); }
+      x += w + 1.4 + rng() * 1.5;
+    }
+    // the sun and drifting clouds
+    const glow = canvasTex(bag, 128, 128, (g, S) => { const r = g.createRadialGradient(S / 2, S / 2, 0, S / 2, S / 2, S / 2); r.addColorStop(0, "rgba(255,250,220,1)"); r.addColorStop(.3, "rgba(255,240,170,.9)"); r.addColorStop(1, "rgba(255,240,170,0)"); g.fillStyle = r; g.fillRect(0, 0, S, S); });
+    const sunS = new THREE.Sprite(bag.add(new THREE.SpriteMaterial({ map:glow, transparent:true, depthWrite:false, fog:false }))); sunS.scale.set(22, 22, 1); sunS.position.set(26, 30, -90); group.add(sunS);
+    const cloudM = lam(bag, "#FFFFFF", { fog:false }), puff = bag.add(new THREE.SphereGeometry(1, 16, 12)), clouds = [];
+    for (let i = 0; i < 7; i++){ const g = new THREE.Group(); [[0, 0, 2.2], [2, .3, 1.7], [-2, .1, 1.6], [.9, 1.2, 1.5], [-1, 1, 1.3]].forEach(([a, b, r]) => { const m = new THREE.Mesh(puff, cloudM); m.position.set(a, b, 0); m.scale.set(r, r * .8, r * .7); g.add(m); });
+      g.position.set(-60 + i * 19 + rng() * 6, 18 + rng() * 8, -70 - rng() * 15); g.scale.setScalar(1.2 + rng() * .8); group.add(g); clouds.push(g); }
+    anim.push((t, dt) => { if (REDUCE) return; clouds.forEach((c, i) => { c.position.x += dt * (.5 + i * .06); if (c.position.x > 75) c.position.x = -75; }); });
+    // the stand: posts, a striped awning with a scalloped edge, and a sign
+    const postM = std(bag, "#FFFFFF", { roughness:.5 });
+    [-5.4, 6].forEach((x) => { const p = new THREE.Mesh(bag.add(new THREE.BoxGeometry(.24, 6.6, .24)), postM); p.position.set(x, GROUND_Y + 3.3, BACK_Z - 1.1); p.castShadow = true; group.add(p); });
+    const aw = canvasTex(bag, 512, 64, (g, Wd, H) => stripes(g, Wd, H, ["#FFD23F", "#FFFDF2"], 16, true));
+    const awning = new THREE.Mesh(bag.add(new THREE.BoxGeometry(12.6, .12, 3.2)), lam(bag, "#FFFFFF", { map:aw })); awning.position.set(.3, GROUND_Y + 6.75, BACK_Z - .3); awning.rotation.x = .28; awning.castShadow = true; group.add(awning);
+    const scal = canvasTex(bag, 1024, 96, (g, Wd, H) => { const n = 16, w = Wd / n; for (let k = 0; k < n; k++){ g.fillStyle = k % 2 ? "#FFFDF2" : "#FFD23F"; g.beginPath(); g.moveTo(k * w, 0); g.lineTo(k * w + w, 0); g.lineTo(k * w + w, H * .35); g.arc(k * w + w / 2, H * .35, w / 2, 0, Math.PI); g.closePath(); g.fill(); } });
+    const val2 = new THREE.Mesh(bag.add(new THREE.PlaneGeometry(12.6, .75)), lam(bag, "#FFFFFF", { map:scal, transparent:true, alphaTest:.5, side:THREE.DoubleSide })); val2.position.set(.3, GROUND_Y + 6.0, BACK_Z + 1.25); group.add(val2);
+    const sign = new THREE.Mesh(bag.add(new THREE.PlaneGeometry(6.4, 1.38)), lam(bag, "#FFFFFF", { map:signTex(bag, "Lemonade", { board:"#FFFDF2", edge:"#F2B705", ink:"#E08A00", size:128 }), transparent:true })); sign.position.set(.3, GROUND_Y + 7.95, BACK_Z - .2); sign.rotation.x = -.1; group.add(sign);
+    // a pitcher and a stack of cups for the money tin side, a cooler on the ground
+    const pit = new THREE.Group(); const gl = new THREE.Mesh(bag.add(new THREE.CylinderGeometry(.45, .4, 1.1, 24, 1, true)), bag.add(new THREE.MeshStandardMaterial({ color:"#EAF7FF", transparent:true, opacity:.35, roughness:.05, envMapIntensity:1.3, side:THREE.DoubleSide, depthWrite:false }))); gl.position.y = .55; pit.add(gl);
+    const liq = new THREE.Mesh(bag.add(new THREE.CylinderGeometry(.42, .38, .85, 24)), std(bag, "#FFE36B", { roughness:.2, transparent:true, opacity:.9 })); liq.position.y = .45; pit.add(liq);
+    const hnd = new THREE.Mesh(bag.add(new THREE.TorusGeometry(.26, .05, 8, 16, Math.PI)), gl.material); hnd.rotation.z = -Math.PI / 2; hnd.position.set(.45, .6, 0); pit.add(hnd);
+    [[-.12, .7, .2], [.15, .5, -.18]].forEach(([a, b, c2]) => { const s = new THREE.Mesh(bag.add(new THREE.CylinderGeometry(.18, .18, .04, 16)), std(bag, "#F7E04B")); s.rotation.x = Math.PI / 2; s.position.set(a, b, c2); pit.add(s); });
+    pit.position.set(REG_POS.x + 1.4, BACK_Y, BACK_Z + .2); group.add(pit);
+    for (let k = 0; k < 4; k++){ const cup = new THREE.Mesh(bag.add(new THREE.CylinderGeometry(.26, .2, .5, 16, 1, true)), std(bag, "#FFFFFF", { side:THREE.DoubleSide })); cup.position.set(REG_POS.x + 2.35, BACK_Y + .25 + k * .12, BACK_Z - .3); group.add(cup); }
+    register(W, { body:"#3E9BD6", top:"#FFFFFF", screen:"#123049" });
+    const cool = new THREE.Group(); const cb = new THREE.Mesh(bag.add(new THREE.BoxGeometry(2.2, 1.3, 1.4)), std(bag, "#3E9BD6", { roughness:.45 })); cb.position.y = .65; cool.add(cb); const cl = new THREE.Mesh(bag.add(new THREE.BoxGeometry(2.3, .25, 1.5)), std(bag, "#FFFFFF", { roughness:.45 })); cl.position.y = 1.4; cool.add(cl);
+    cool.position.set(-8.2, GROUND_Y, -7.5); cool.rotation.y = .3; group.add(shadowy(cool));
+    // bushes along the lawn
+    const bushM = lam(bag, "#4E9E45"), bushG = bag.add(new THREE.IcosahedronGeometry(1, 1));
+    [[-11, -6.6], [10.5, -6.4], [-14.5, -9.8], [14, -10.2]].forEach(([x, z]) => { const m = new THREE.Mesh(bushG, bushM); m.scale.set(1.3, .8, 1); m.position.set(x, GROUND_Y + .4, z); group.add(shadowy(m)); });
+  }
+
+  /* ---- Fun Fair: evening sky, a turning Ferris wheel, striped tents, string lights, the prize booth ---- */
+  function worldFair(W, rng){
+    const { bag, group, anim } = W;
+    const gt = canvasTex(bag, 256, 256, (g, S) => { g.fillStyle = "#6F9A55"; g.fillRect(0, 0, S, S); for (let q = 0; q < 500; q++){ const x = rngFrom(q)() * S, y = rngFrom(q + 7)() * S; g.strokeStyle = q % 2 ? "rgba(30,70,30,.3)" : "rgba(200,240,170,.2)"; g.lineWidth = 1.5; g.beginPath(); g.moveTo(x, y); g.lineTo(x + 1, y - 5); g.stroke(); } }, true); gt.repeat.set(50, 50);
+    const ground = new THREE.Mesh(bag.add(new THREE.PlaneGeometry(240, 240)), lam(bag, "#FFFFFF", { map:gt })); ground.rotation.x = -Math.PI / 2; ground.position.set(0, GROUND_Y - .01, -40); ground.receiveShadow = true; group.add(ground);
+    const dirt = canvasTex(bag, 256, 256, (g, S) => { g.fillStyle = "#C9A57A"; g.fillRect(0, 0, S, S); for (let q = 0; q < 200; q++){ g.fillStyle = q % 2 ? "rgba(120,90,50,.18)" : "rgba(255,240,210,.2)"; g.beginPath(); g.arc(rngFrom(q + 1)() * S, rngFrom(q + 50)() * S, 2 + q % 3, 0, 7); g.fill(); } }, true); dirt.repeat.set(30, 4);
+    const path = new THREE.Mesh(bag.add(new THREE.PlaneGeometry(120, 16)), lam(bag, "#FFFFFF", { map:dirt })); path.rotation.x = -Math.PI / 2; path.position.set(0, GROUND_Y + .005, -10); path.receiveShadow = true; group.add(path);
+    // stars
+    { const n = 120, pos = new Float32Array(n * 3); for (let i = 0; i < n; i++){ pos[i * 3] = (rng() - .5) * 260; pos[i * 3 + 1] = 40 + rng() * 70; pos[i * 3 + 2] = -120 - rng() * 30; }
+      const geo = bag.add(new THREE.BufferGeometry()); geo.setAttribute("position", new THREE.BufferAttribute(pos, 3));
+      group.add(new THREE.Points(geo, bag.add(new THREE.PointsMaterial({ color:"#FFF6D8", size:2.2 * pr, sizeAttenuation:false, fog:false, transparent:true, opacity:.85 })))); }
+    // the Ferris wheel (the seats stay level while it turns)
+    const fw = new THREE.Group(), wheel = new THREE.Group(); fw.add(wheel); fw.position.set(16, 15, -58); group.add(fw);
+    const steel = std(bag, "#F2F0FA", { roughness:.4, metalness:.2 }), Rw = 12;
+    [-.7, .7].forEach((z) => { const r = new THREE.Mesh(bag.add(new THREE.TorusGeometry(Rw, .22, 8, 64)), steel); r.position.z = z; wheel.add(r); const r2 = new THREE.Mesh(bag.add(new THREE.TorusGeometry(Rw * .55, .14, 8, 48)), steel); r2.position.z = z; wheel.add(r2); });
+    for (let k = 0; k < 16; k++){ const a = k / 16 * Math.PI * 2, s = new THREE.Mesh(bag.add(new THREE.BoxGeometry(.14, Rw, .14)), steel); s.position.set(Math.cos(a) * Rw / 2, Math.sin(a) * Rw / 2, 0); s.rotation.z = a - Math.PI / 2; wheel.add(s); }
+    const hub = new THREE.Mesh(bag.add(new THREE.CylinderGeometry(.9, .9, 1.8, 20)), std(bag, "#E5383B")); hub.rotation.x = Math.PI / 2; fw.add(hub);
+    const bulbs = []; for (let k = 0; k < 48; k++){ const a = k / 48 * Math.PI * 2; bulbs.push({ x:Math.cos(a) * Rw, y:Math.sin(a) * Rw, z:.8, c:["#FFE45C", "#FF6F91", "#7DE3FF", "#FFFFFF"][k % 4], sx:.28, sy:.28, sz:.28 }); }
+    instanced(bag, wheel, bag.add(new THREE.SphereGeometry(1, 8, 6)), bag.add(new THREE.MeshBasicMaterial({ color:"#FFFFFF", fog:false })), bulbs, true);
+    const legM = std(bag, "#D9D4EA", { roughness:.5 });
+    [-1, 1].forEach((s) => { [-1.6, 1.6].forEach((z) => { const l = new THREE.Mesh(bag.add(new THREE.BoxGeometry(.35, 19, .35)), legM); l.position.set(s * 4.3, -7.6, z); l.rotation.z = s * .25; fw.add(l); }); });
+    const seats = []; for (let k = 0; k < 12; k++){ const s = new THREE.Group(); const box = new THREE.Mesh(bag.add(new THREE.BoxGeometry(1.7, 1.2, 1.3)), std(bag, TOYC[k % TOYC.length], { roughness:.45 })); box.position.y = -1.1; s.add(box); const roof = new THREE.Mesh(bag.add(new THREE.BoxGeometry(1.9, .14, 1.5)), std(bag, "#FFFFFF")); roof.position.y = -.35; s.add(roof); fw.add(s); seats.push({ s, a:k / 12 * Math.PI * 2 }); }
+    let spin = .3; const place = () => { wheel.rotation.z = spin; seats.forEach((q) => { const a = q.a + spin; q.s.position.set(Math.cos(a) * Rw, Math.sin(a) * Rw, 1.6); }); }; place();
+    anim.push((t, dt) => { if (REDUCE) return; spin += dt * .09; place(); });
+    // striped tents with flags
+    const tentTex = (a, b) => canvasTex(bag, 512, 64, (g, Wd, H) => stripes(g, Wd, H, [a, b], 16, true));
+    [[-24, -26, 4.2, "#E5383B"], [-12, -30, 5, "#2B6CE0"], [-30, -38, 4.6, "#8B4AD3"], [28, -26, 4.4, "#2EAE4F"], [5, -34, 3.8, "#FF8A1E"]].forEach(([x, z, r, c]) => {
+      const g = new THREE.Group(), tx = tentTex(c, "#FFF6EC");
+      const wall = new THREE.Mesh(bag.add(new THREE.CylinderGeometry(r, r, 3.4, 32, 1, true)), lam(bag, "#FFFFFF", { map:tx, side:THREE.DoubleSide })); wall.position.y = 1.7; g.add(wall);
+      const roof = new THREE.Mesh(bag.add(new THREE.ConeGeometry(r * 1.12, 3.2, 32, 1, true)), lam(bag, "#FFFFFF", { map:tx, side:THREE.DoubleSide })); roof.position.y = 5; g.add(roof);
+      const pole = new THREE.Mesh(bag.add(new THREE.CylinderGeometry(.06, .06, 1.6, 6)), lam(bag, "#6B5A45")); pole.position.y = 7.2; g.add(pole);
+      const flag = new THREE.Mesh(bag.add(new THREE.PlaneGeometry(1.1, .6)), lam(bag, "#FFD23F", { side:THREE.DoubleSide })); flag.position.set(.55, 7.7, 0); g.add(flag);
+      const door = new THREE.Mesh(bag.add(new THREE.PlaneGeometry(r * .7, 2.6)), lam(bag, "#3A2A4E")); door.position.set(0, 1.3, r + .02); g.add(door);
+      g.position.set(x, GROUND_Y, z); group.add(g);
+    });
+    // string lights across the fair
+    const bulbsL = [], wireM = bag.add(new THREE.LineBasicMaterial({ color:"#3A2A4E" }));
+    [[-22, 22, -9, 9.6, 1.8], [-22, 22, -14, 11.4, 2.2]].forEach(([x0, x1, z, y, sag]) => {
+      const pts = []; for (let k = 0; k <= 60; k++){ const u = k / 60, x = x0 + (x1 - x0) * u, yy = y - sag * 4 * u * (1 - u) * 1.0 - Math.abs(Math.sin(u * Math.PI * 4)) * .5; pts.push(new THREE.Vector3(x, yy, z)); if (k % 2 === 1) bulbsL.push({ x, y:yy - .2, z, c:["#FFE45C", "#FF6F91", "#7DE3FF", "#B9F27C"][k % 4], sx:.17, sy:.22, sz:.17 }); }
+      const geo = bag.add(new THREE.BufferGeometry().setFromPoints(pts)); group.add(new THREE.Line(geo, wireM));
+    });
+    instanced(bag, group, bag.add(new THREE.SphereGeometry(1, 8, 6)), bag.add(new THREE.MeshBasicMaterial({ color:"#FFFFFF", fog:false })), bulbsL, true);
+    // the prize booth: back board, shelves of prize bears, canopy, sign
+    const board = canvasTex(bag, 512, 256, (g, Wd, H) => { g.fillStyle = "#FFD23F"; g.fillRect(0, 0, Wd, H); g.fillStyle = "rgba(255,255,255,.45)"; for (let k = 0; k < 18; k++){ starPath(g, rngFrom(k)() * Wd, rngFrom(k + 40)() * H, 10 + (k % 3) * 4); g.fill(); } });
+    const bb = new THREE.Mesh(bag.add(new THREE.PlaneGeometry(12.4, 6)), lam(bag, "#FFFFFF", { map:board })); bb.position.set(.3, GROUND_Y + 3, BACK_Z - 1.6); group.add(bb);
+    [1.95, 3.55].forEach((y) => { const s = new THREE.Mesh(bag.add(new THREE.BoxGeometry(12, .14, .7)), std(bag, "#B07A45")); s.position.set(.3, y, BACK_Z - 1.3); s.castShadow = true; group.add(s); });
+    const prizes = { b:[], h:[], e:[] };
+    [2.02, 3.62].forEach((y) => { for (let x = -5.4; x <= 6; x += .82){ const c = ["#FF8FB8", "#7DC3FF", "#B98CFF", "#FFB25C", "#8FE3A0", "#FFE45C"][Math.floor(rng() * 6)], z = BACK_Z - 1.25; prizes.b.push({ x, y:y + .3, z, c, sx:.3, sy:.33, sz:.26 }); prizes.h.push({ x, y:y + .76, z:z + .03, c, sx:.23, sy:.23, sz:.23 }); prizes.e.push({ x:x - .17, y:y + .96, z, c, sx:.09, sy:.09, sz:.06 }, { x:x + .17, y:y + .96, z, c, sx:.09, sy:.09, sz:.06 }); } });
+    const sp = bag.add(new THREE.SphereGeometry(1, 14, 10)), pm = std(bag, "#FFFFFF", { roughness:.85 });
+    instanced(bag, group, sp, pm, prizes.b, true); instanced(bag, group, sp, pm, prizes.h, true); instanced(bag, group, sp, pm, prizes.e, true);
+    const postM = std(bag, "#FFF6EC", { roughness:.5 });
+    [-5.9, 6.5].forEach((x) => { const p = new THREE.Mesh(bag.add(new THREE.BoxGeometry(.26, 6.9, .26)), postM); p.position.set(x, GROUND_Y + 3.45, BACK_Z - 1.2); p.castShadow = true; group.add(p); });
+    const aw = canvasTex(bag, 512, 64, (g, Wd, H) => stripes(g, Wd, H, ["#E5383B", "#FFF6EC"], 16, true));
+    const can = new THREE.Mesh(bag.add(new THREE.BoxGeometry(13, .12, 3.2)), lam(bag, "#FFFFFF", { map:aw })); can.position.set(.3, GROUND_Y + 7.05, BACK_Z - .4); can.rotation.x = .28; group.add(can);
+    const sign = new THREE.Mesh(bag.add(new THREE.PlaneGeometry(6.6, 1.42)), lam(bag, "#FFFFFF", { map:signTex(bag, "Prize Booth", { board:"#2D2A6E", edge:"#FFD23F", inner:"rgba(255,210,63,.6)", ink:"#FFE45C", size:120 }), transparent:true })); sign.position.set(.3, GROUND_Y + 8.25, BACK_Z - .3); sign.rotation.x = -.1; group.add(sign);
+    const pen = []; for (let k = 0; k < 15; k++) pen.push({ x:-5.8 + k * .88, y:GROUND_Y + 6.05, z:BACK_Z + 1.2, rz:Math.PI, c:TOYC[k % TOYC.length], sx:.36, sy:.5, sz:.02 });
+    instanced(bag, group, bag.add(new THREE.ConeGeometry(1, 1, 3)), lam(bag, "#FFFFFF", { side:THREE.DoubleSide }), pen, true);
+    register(W, { body:"#8B4AD3", top:"#FFF6EC", screen:"#2D2A6E" });
+    [[-3, 8, -2.5, "#FFC27A"], [4, 7, -2, "#FFB0C8"]].forEach(([x, y, z, c]) => { const l = new THREE.PointLight(c, .55, 16, 2); l.position.set(x, y, z); group.add(l); });
+  }
+
+  /* ================= the things to buy (small hand-made models, base at y = 0) ================= */
+  function kit(bag){
+    const M = (c, o) => (typeof c === "string" ? std(bag, c, Object.assign({ roughness:.45 }, o || {})) : c);
+    const put = (m, p, x, y, z) => { m.position.set(x || 0, y || 0, z || 0); p.add(m); return m; };
+    return {
+      M,
+      box:(p, w, h, d, c, x, y, z, o) => put(new THREE.Mesh(bag.add(new THREE.BoxGeometry(w, h, d)), M(c, o)), p, x, y, z),
+      sph:(p, r, c, x, y, z, sx, sy, sz, o) => { const m = put(new THREE.Mesh(bag.add(new THREE.SphereGeometry(r, 22, 16)), M(c, o)), p, x, y, z); m.scale.set(sx || 1, sy || sx || 1, sz || sx || 1); return m; },
+      cyl:(p, rt, rb, h, c, x, y, z, o) => put(new THREE.Mesh(bag.add(new THREE.CylinderGeometry(rt, rb, h, 24)), M(c, o)), p, x, y, z),
+      cone:(p, r, h, c, x, y, z, o) => put(new THREE.Mesh(bag.add(new THREE.ConeGeometry(r, h, 24)), M(c, o)), p, x, y, z),
+      tex:(w, h, draw) => canvasTex(bag, w, h, draw),
+    };
+  }
+  const ITEM_BUILD = {
+    teddy(bag, col){ const K = kit(bag), g = new THREE.Group(), c = col || "#B7814E";
+      K.sph(g, .38, c, 0, .44, 0, 1, 1.1, .95); K.sph(g, .3, c, 0, 1.0, 0); [-1, 1].forEach((s) => { K.sph(g, .11, c, s * .22, 1.24, 0); K.sph(g, .065, "#F2D2A9", s * .22, 1.24, .06, 1, 1, .5); K.sph(g, .13, c, s * .37, .52, .1); K.sph(g, .15, c, s * .2, .12, .18, 1, .8, 1.1); K.sph(g, .04, "#1B1B1B", s * .1, 1.06, .27); });
+      K.sph(g, .13, "#F2D2A9", 0, .94, .25, 1, .8, .7); K.sph(g, .045, "#2B1B10", 0, .98, .35); K.sph(g, .16, "#F2D2A9", 0, .46, .3, 1, 1.1, .4); return g; },
+    ball(bag){ const K = kit(bag), g = new THREE.Group(); const t = K.tex(256, 128, (x, Wd, H) => stripes(x, Wd, H, ["#E5383B", "#FFFFFF", "#2B6CE0", "#FFCB1F", "#FFFFFF", "#2EAE4F"], 6, true));
+      const m = new THREE.Mesh(bag.add(new THREE.SphereGeometry(.5, 32, 20)), std(bag, "#FFFFFF", { map:t, roughness:.3 })); m.position.y = .5; g.add(m); K.cyl(g, .1, .1, .04, "#FFFFFF", 0, 1.0, 0); return g; },
+    duck(bag){ const K = kit(bag), g = new THREE.Group(); K.sph(g, .42, "#FFD23F", 0, .38, 0, 1.25, .85, 1); K.sph(g, .27, "#FFD23F", .3, .88, 0); const b = K.cone(g, .11, .25, "#FF8A1E", .6, .86, 0); b.rotation.z = -Math.PI / 2; K.sph(g, .045, "#1B1B1B", .42, .96, .17); K.sph(g, .045, "#1B1B1B", .42, .96, -.17); const t = K.cone(g, .14, .3, "#FFD23F", -.55, .55, 0); t.rotation.z = .9; K.sph(g, .2, "#F2BE1F", -.05, .45, .3, 1.2, .6, .4); g.rotation.y = -.5; return g; },
+    top(bag){ const K = kit(bag), g = new THREE.Group(); const t = K.tex(256, 64, (x, Wd, H) => stripes(x, Wd, H, ["#E5383B", "#FFCB1F", "#2B6CE0", "#FFFFFF"], 12, true));
+      const c = new THREE.Mesh(bag.add(new THREE.ConeGeometry(.5, .62, 32)), std(bag, "#FFFFFF", { map:t, roughness:.35 })); c.rotation.x = Math.PI; c.position.y = .31; g.add(c);
+      const cap = new THREE.Mesh(bag.add(new THREE.CylinderGeometry(.5, .45, .18, 32)), std(bag, "#E5383B")); cap.position.y = .71; g.add(cap); K.cyl(g, .07, .07, .45, "#B07A45", 0, 1.0, 0); K.sph(g, .1, "#B07A45", 0, 1.25, 0); return g; },
+    yoyo(bag){ const K = kit(bag), g = new THREE.Group(); [-.12, .12].forEach((z) => { const d = K.cyl(g, .42, .42, .16, "#E5383B", 0, .6, z); d.rotation.x = Math.PI / 2; const r = K.cyl(g, .3, .3, .17, "#FFFFFF", 0, .6, z); r.rotation.x = Math.PI / 2; r.scale.set(1, 1.02, 1); }); const ax = K.cyl(g, .08, .08, .1, "#FFCB1F", 0, .6, 0); ax.rotation.x = Math.PI / 2; K.cyl(g, .012, .012, .7, "#FFFFFF", 0, 1.35, 0); K.box(g, .5, .16, .3, "#B07A45", 0, .08, 0); return g; },
+    car(bag){ const K = kit(bag), g = new THREE.Group(); K.box(g, 1.3, .34, .64, "#E5383B", 0, .36, 0); K.box(g, .7, .32, .58, "#E5383B", -.08, .68, 0); K.box(g, .72, .22, .6, "#BFE6FF", -.08, .69, 0, { roughness:.1 }); K.box(g, .1, .1, .5, "#FFE45C", .66, .4, 0);
+      [[-.42, .3], [-.42, -.3], [.42, .3], [.42, -.3]].forEach(([x, z]) => { const w = K.cyl(g, .18, .18, .12, "#2A2932", x, .18, z); w.rotation.x = Math.PI / 2; const h = K.cyl(g, .08, .08, .13, "#D9DEE6", x, .18, z); h.rotation.x = Math.PI / 2; }); g.rotation.y = -.45; return g; },
+    blocks(bag){ const K = kit(bag), g = new THREE.Group(); const L = (ch, c) => K.tex(128, 128, (x, S) => { x.fillStyle = c; x.fillRect(0, 0, S, S); x.lineWidth = 10; x.strokeStyle = "rgba(255,255,255,.8)"; x.strokeRect(8, 8, S - 16, S - 16); x.fillStyle = "#fff"; x.font = "800 84px " + FONT; x.textAlign = "center"; x.textBaseline = "middle"; x.fillText(ch, S / 2, S / 2 + 4); });
+      [["A", "#E5383B", -.28, .26, 0, .1], ["B", "#2B6CE0", .28, .26, .02, -.15], ["C", "#2EAE4F", 0, .78, 0, .2]].forEach(([ch, c, x, y, z, r]) => { const m = new THREE.Mesh(bag.add(new THREE.BoxGeometry(.52, .52, .52)), lam(bag, "#FFFFFF", { map:L(ch, c) })); m.position.set(x, y, z); m.rotation.y = r; g.add(m); }); return g; },
+    robot(bag){ const K = kit(bag), g = new THREE.Group(); [-1, 1].forEach((s) => { K.box(g, .24, .32, .3, "#58779E", s * .19, .16, 0); const a = K.cyl(g, .07, .07, .5, "#7FA7D9", s * .5, .62, 0); a.rotation.z = s * .25; K.sph(g, .09, "#58779E", s * .56, .38, 0); K.sph(g, .07, "#FFE45C", s * .13, 1.2, .23, 1, 1, .5, { emissive:"#FFD23F", emissiveIntensity:.6 }); });
+      K.box(g, .78, .62, .48, "#7FA7D9", 0, .62, 0); K.box(g, .38, .24, .03, "#FFD23F", 0, .66, .25); K.box(g, .6, .44, .44, "#A9C6EA", 0, 1.18, 0); K.box(g, .24, .05, .02, "#1B2A41", 0, 1.05, .23); K.cyl(g, .02, .02, .26, "#555F70", 0, 1.52, 0); K.sph(g, .07, "#E5383B", 0, 1.68, 0); return g; },
+    rocket(bag){ const K = kit(bag), g = new THREE.Group(); K.cyl(g, .26, .3, 1.0, "#F5F5F2", 0, .66, 0); K.cone(g, .26, .45, "#E5383B", 0, 1.38, 0); K.sph(g, .12, "#5FB8F0", 0, .86, .24, 1, 1, .45); K.box(g, .05, .1, .1, "#2B6CE0", 0, .5, .3);
+      for (let k = 0; k < 4; k++){ const a = k * Math.PI / 2, f = K.box(g, .06, .38, .3, "#2B6CE0", Math.sin(a) * .3, .28, Math.cos(a) * .3); f.rotation.y = a; } K.cyl(g, .2, .2, .1, "#555F70", 0, .12, 0); return g; },
+    book(bag){ const K = kit(bag), g = new THREE.Group(); const t = K.tex(128, 160, (x, Wd, H) => { x.fillStyle = "#8B4AD3"; x.fillRect(0, 0, Wd, H); x.fillStyle = "#FFE45C"; starPath(x, Wd / 2, H * .42, 28); x.fill(); x.fillStyle = "#fff"; x.fillRect(18, H * .72, Wd - 36, 8); x.fillRect(30, H * .8, Wd - 60, 6); });
+      const cov = new THREE.Mesh(bag.add(new THREE.BoxGeometry(.82, 1.04, .2)), [std(bag, "#6E35B0"), std(bag, "#FFF8E7"), std(bag, "#FFF8E7"), std(bag, "#FFF8E7"), lam(bag, "#FFFFFF", { map:t }), std(bag, "#6E35B0")]); cov.position.y = .58; cov.rotation.x = -.18; g.add(cov); K.box(g, .7, .1, .5, "#B07A45", 0, .05, .05); return g; },
+    crayons(bag){ const K = kit(bag), g = new THREE.Group(); K.box(g, .86, .62, .32, "#FFCB1F", 0, .31, 0); K.box(g, .87, .14, .33, "#2EAE4F", 0, .42, 0); ["#E5383B", "#FF8A1E", "#2B6CE0", "#8B4AD3", "#2EAE4F", "#FF6F91"].forEach((c, i) => { const x = -.33 + i * .13; K.cyl(g, .05, .05, .34, c, x, .72, 0); K.cone(g, .05, .14, c, x, .96, 0); }); return g; },
+    drum(bag){ const K = kit(bag), g = new THREE.Group(); const t = K.tex(256, 64, (x, Wd, H) => { x.fillStyle = "#E5383B"; x.fillRect(0, 0, Wd, H); x.strokeStyle = "#FFE45C"; x.lineWidth = 6; x.beginPath(); for (let k = 0; k <= 16; k++) x.lineTo(k * Wd / 16, k % 2 ? 10 : H - 10); x.stroke(); });
+      const d = new THREE.Mesh(bag.add(new THREE.CylinderGeometry(.46, .46, .55, 32)), [std(bag, "#FFFFFF", { map:t }), std(bag, "#FFF6EC"), std(bag, "#FFF6EC")]); d.position.y = .3; g.add(d); [.04, .56].forEach((y) => { const r = new THREE.Mesh(bag.add(new THREE.TorusGeometry(.46, .035, 8, 32)), std(bag, "#2B6CE0")); r.rotation.x = Math.PI / 2; r.position.y = y; g.add(r); });
+      [-1, 1].forEach((s) => { const st = K.cyl(g, .025, .025, .8, "#E8C38F", s * .18, .82, 0); st.rotation.z = s * .7; K.sph(g, .055, "#FFFFFF", s * .45, 1.1, 0); }); return g; },
+    clay(bag){ const K = kit(bag), g = new THREE.Group(); [["#E5383B", -.3, 0], ["#2B6CE0", .3, 0], ["#2EAE4F", 0, .2], ["#FFCB1F", 0, -.24]].forEach(([c, x, z], i) => { K.cyl(g, .22, .22, .32, "#FFFFFF", x, .16 + (i === 3 ? .32 : 0), z); K.cyl(g, .23, .23, .08, c, x, .34 + (i === 3 ? .32 : 0), z); }); K.sph(g, .14, "#FF8A1E", .55, .14, .2, 1, .8, 1); return g; },
+    ribbon(bag){ const K = kit(bag), g = new THREE.Group(); K.cyl(g, .035, .035, 1.0, "#B07A45", -.3, .5, 0).rotation.z = .25; K.box(g, .4, .1, .3, "#B07A45", -.2, .05, 0);
+      const pts = []; for (let k = 0; k <= 30; k++){ const u = k / 30; pts.push(new THREE.Vector3(-.42 + u * .9, 1.0 - u * .85 + Math.sin(u * 9) * .16, Math.cos(u * 7) * .18)); }
+      const tube = new THREE.Mesh(bag.add(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 60, .045, 6, false)), std(bag, "#FF6F91", { roughness:.35 })); tube.scale.set(1, 1, 2.2); g.add(tube); return g; },
+    lemonade(bag){ const K = kit(bag), g = new THREE.Group(); const cup = new THREE.Mesh(bag.add(new THREE.CylinderGeometry(.34, .26, .82, 28, 1, true)), bag.add(new THREE.MeshStandardMaterial({ color:"#F2FBFF", transparent:true, opacity:.35, roughness:.05, envMapIntensity:1.4, side:THREE.DoubleSide, depthWrite:false }))); cup.position.y = .41; cup.renderOrder = 3; g.add(cup);
+      K.cyl(g, .31, .25, .66, "#FFE36B", 0, .35, 0, { roughness:.15, emissive:"#FFD23F", emissiveIntensity:.12 }); const s = K.cyl(g, .2, .2, .04, "#F7E04B", .22, .82, .05); s.rotation.set(Math.PI / 2, 0, .4); const s2 = K.cyl(g, .16, .16, .045, "#FFFDF0", .22, .82, .05); s2.rotation.set(Math.PI / 2, 0, .4);
+      const straw = K.cyl(g, .03, .03, 1.0, "#FF6F91", -.08, .9, 0); straw.rotation.z = -.25; [.2, .5].forEach((y) => K.sph(g, .07, "#DFF5FF", -.05 + y * .2, y, .2, 1, 1, 1, { roughness:.05, transparent:true, opacity:.6 })); return g; },
+    cookie(bag){ const K = kit(bag), g = new THREE.Group(); K.cyl(g, .55, .55, .06, "#FFFFFF", 0, .03, 0); const c = K.cyl(g, .46, .46, .13, "#D9A066", 0, .55, 0, { roughness:.85 }); c.rotation.x = Math.PI / 2 - .2; const R = rngFrom(5);
+      for (let k = 0; k < 8; k++){ const a = R() * 6.28, d = R() * .34; K.sph(g, .055, "#4A2A14", Math.cos(a) * d, .55 + Math.sin(a) * d, .08 + Math.sin(a) * d * .2, 1, 1, .6); } K.box(g, .5, .08, .25, "#E8C38F", 0, .08, -.15); return g; },
+    icepop(bag){ const K = kit(bag), g = new THREE.Group(); K.box(g, .12, .45, .05, "#E8C38F", 0, .22, 0); K.box(g, .5, .32, .22, "#FF9F43", 0, .58, 0, { roughness:.25 }); K.box(g, .5, .3, .22, "#FFE45C", 0, .89, 0, { roughness:.25 }); K.box(g, .5, .3, .22, "#FF5C6C", 0, 1.19, 0, { roughness:.25 }); K.sph(g, .25, "#FF5C6C", 0, 1.33, 0, 1, .4, .44, { roughness:.25 }); K.cyl(g, .25, .25, .05, "#9FD3F0", 0, .02, 0); return g; },
+    muffin(bag){ const K = kit(bag), g = new THREE.Group(); const t = K.tex(256, 64, (x, Wd, H) => stripes(x, Wd, H, ["#6FB7FF", "#5AA3EE"], 24, true)); const cup = new THREE.Mesh(bag.add(new THREE.CylinderGeometry(.38, .28, .45, 24)), std(bag, "#FFFFFF", { map:t })); cup.position.y = .225; g.add(cup);
+      K.sph(g, .44, "#C98A52", 0, .52, 0, 1, .72, 1, { roughness:.85 }); const R = rngFrom(11); for (let k = 0; k < 9; k++){ const a = R() * 6.28, d = .12 + R() * .25; K.sph(g, .055, "#3F3A8E", Math.cos(a) * d, .66 + (.3 - d) * .5, Math.sin(a) * d + .05); } return g; },
+    pretzel(bag){ const K = kit(bag), g = new THREE.Group(), m = std(bag, "#A86330", { roughness:.6 }); [[-.18, .62, .6], [.18, .62, -.6], [0, .42, 0]].forEach(([x, y, r], i) => { const t = new THREE.Mesh(bag.add(new THREE.TorusGeometry(i === 2 ? .38 : .24, .08, 10, 28)), m); t.position.set(x, y, 0); t.rotation.z = r; if (i === 2) t.scale.set(1, .7, 1); g.add(t); });
+      const R = rngFrom(3); for (let k = 0; k < 14; k++) K.box(g, .03, .03, .03, "#FFFFFF", (R() - .5) * .7, .3 + R() * .5, .09); K.cyl(g, .5, .5, .05, "#FFFFFF", 0, .025, 0); return g; },
+    apple(bag){ const K = kit(bag), g = new THREE.Group(); K.sph(g, .42, "#E5383B", 0, .42, 0, 1, .95, 1, { roughness:.3 }); K.cyl(g, .025, .035, .22, "#6B4A2A", 0, .88, 0); const l = K.sph(g, .12, "#3FA14A", .12, .9, 0, 1.4, .4, .7); l.rotation.z = -.5; K.sph(g, .1, "#FFFFFF", -.18, .6, .3, 1, 1.4, .5, { transparent:true, opacity:.35 }); return g; },
+    ticket(bag){ const K = kit(bag), g = new THREE.Group(); const t = K.tex(256, 128, (x, Wd, H) => { x.fillStyle = "#FF6F91"; rr(x, 0, 0, Wd, H, 14); x.fill(); x.setLineDash([8, 6]); x.strokeStyle = "#fff"; x.lineWidth = 4; rr(x, 10, 10, Wd - 20, H - 20, 10); x.stroke(); x.setLineDash([]); x.fillStyle = "#fff"; x.font = "800 36px " + FONT; x.textAlign = "center"; x.textBaseline = "middle"; x.fillText("RIDE", Wd / 2, H * .38); x.font = "800 30px " + FONT; x.fillText("TICKET", Wd / 2, H * .7); });
+      [[-.12, .62, -.08, .12], [.1, .56, .02, -.1]].forEach(([x, y, z, r]) => { const m = new THREE.Mesh(bag.add(new THREE.BoxGeometry(1.0, .5, .02)), [std(bag, "#FF6F91"), std(bag, "#FF6F91"), std(bag, "#FF6F91"), std(bag, "#FF6F91"), lam(bag, "#FFFFFF", { map:t }), lam(bag, "#FFFFFF", { map:t })]); m.position.set(x, y, z); m.rotation.z = r; g.add(m); }); K.box(g, .5, .25, .3, "#B07A45", 0, .12, 0); return g; },
+    balloon(bag){ const K = kit(bag), g = new THREE.Group(); K.sph(g, .42, "#E5383B", 0, 1.32, 0, 1, 1.15, 1, { roughness:.18 }); K.cone(g, .07, .12, "#E5383B", 0, .82, 0); K.cyl(g, .008, .008, .7, "#FFFFFF", 0, .44, 0); K.box(g, .3, .12, .3, "#555F70", 0, .06, 0); K.sph(g, .12, "#FFFFFF", -.15, 1.5, .3, .6, 1, .3, { transparent:true, opacity:.4 }); return g; },
+    cotton(bag){ const K = kit(bag), g = new THREE.Group(); const c = K.cone(g, .12, .7, "#FFFFFF", 0, .35, 0); c.rotation.x = Math.PI; const R = rngFrom(9); for (let k = 0; k < 9; k++) K.sph(g, .2 + R() * .1, k % 3 ? "#FF9FC8" : "#FFC2DD", (R() - .5) * .45, .95 + R() * .35, (R() - .5) * .35, 1, 1, 1, { roughness:1 }); return g; },
+    popcorn(bag){ const K = kit(bag), g = new THREE.Group(); const t = K.tex(256, 64, (x, Wd, H) => stripes(x, Wd, H, ["#E5383B", "#FFFFFF"], 10, true)); const b = new THREE.Mesh(bag.add(new THREE.CylinderGeometry(.4, .3, .75, 4, 1, true)), std(bag, "#FFFFFF", { map:t, side:THREE.DoubleSide })); b.position.y = .375; b.rotation.y = Math.PI / 4; g.add(b);
+      const R = rngFrom(21); for (let k = 0; k < 22; k++) K.sph(g, .1 + R() * .04, R() < .3 ? "#FFE9A6" : "#FFF8E6", (R() - .5) * .5, .78 + R() * .28, (R() - .5) * .5, 1, .85, 1, { roughness:1 }); return g; },
+    pinwheel(bag){ const K = kit(bag), g = new THREE.Group(); K.cyl(g, .03, .03, 1.2, "#FFFFFF", 0, .6, 0); const head = new THREE.Group(); head.position.set(0, 1.22, .06); g.add(head);
+      ["#E5383B", "#FFCB1F", "#2B6CE0", "#2EAE4F"].forEach((c, k) => { const s = new THREE.Shape(); s.moveTo(0, 0); s.lineTo(.06, .5); s.lineTo(.42, .36); s.closePath(); const m = new THREE.Mesh(bag.add(new THREE.ShapeGeometry(s)), std(bag, c, { side:THREE.DoubleSide })); m.rotation.z = k * Math.PI / 2; head.add(m); }); K.sph(head, .06, "#FFFFFF"); g.userData.spin = head; K.box(g, .4, .1, .3, "#B07A45", 0, .05, 0); return g; },
+    prize(bag){ const g = ITEM_BUILD.teddy(bag, "#B98CFF"); const K = kit(bag); K.sph(g, .09, "#FFD23F", 0, .76, .3); [-1, 1].forEach((s) => { const b = K.cone(g, .1, .2, "#FFD23F", s * .12, .76, .3); b.rotation.z = s * Math.PI / 2; }); return g; },
+    wand(bag){ const K = kit(bag), g = new THREE.Group(); K.cyl(g, .035, .035, 1.0, "#B98CFF", 0, .5, 0); const s = new THREE.Shape(); for (let i = 0; i < 10; i++){ const a = Math.PI / 2 + i * Math.PI / 5, r = i % 2 ? .16 : .36; if (i === 0) s.moveTo(Math.cos(a) * r, Math.sin(a) * r); else s.lineTo(Math.cos(a) * r, Math.sin(a) * r); } s.closePath();
+      const st = new THREE.Mesh(bag.add(new THREE.ExtrudeGeometry(s, { depth:.12, bevelEnabled:true, bevelSize:.03, bevelThickness:.03, bevelSegments:2 })), std(bag, "#FFD23F", { emissive:"#FFB400", emissiveIntensity:.35, roughness:.3 })); st.position.set(0, 1.18, -.06); g.add(st); K.box(g, .4, .1, .3, "#B07A45", 0, .05, 0); return g; },
+  };
+
+  /** The price tag that hangs over the item. */
+  function tagTex(bag, text, sub){
+    return canvasTex(bag, 320, 190, (g, W, H) => {
+      g.fillStyle = "#FFE58A"; g.beginPath(); g.moveTo(52, 14); g.lineTo(W - 16, 14); g.arcTo(W - 6, 14, W - 6, 30, 16); g.lineTo(W - 6, H - 30); g.arcTo(W - 6, H - 14, W - 22, H - 14, 16); g.lineTo(52, H - 14); g.lineTo(8, H / 2); g.closePath(); g.fill();
+      g.lineWidth = 6; g.strokeStyle = "#C89A1C"; g.stroke();
+      g.fillStyle = "#FFFFFF"; g.beginPath(); g.arc(46, H / 2, 11, 0, 7); g.fill(); g.lineWidth = 4; g.stroke();
+      g.fillStyle = "#1B2A41"; g.textAlign = "center"; g.textBaseline = "middle"; g.font = "800 " + (text.length > 5 ? 70 : 82) + "px " + FONT; g.fillText(text, W / 2 + 22, H / 2 + (sub ? -12 : 4));
+      if (sub){ g.font = "700 26px " + FONT; g.fillStyle = "#6B5310"; g.fillText(sub, W / 2 + 22, H / 2 + 44); }
+    });
+  }
+
+  /* ================= game state ================= */
+  const G = { band:bandOfGrade(CCS_CHILD_GRADE), world:0, level:0, mode:"title", paused:false, wb:null, envWorld:-1, simT:0, stars:[], learned:new Map(), answers:[], buys:[], bi:0, bagged:[], levelPaid:[], overs:0, allFewest:true };
+  if (G.band == null){ const s = store.get("band"); G.band = Number.isInteger(s) && s >= 0 && s <= 2 ? s : 0; G.bandFromSite = false; } else G.bandFromSite = true;
+  const savedStars = store.get("stars") || {};
+  let P = null;          // the purchase being paid
+  const air = [];        // coins and bills in the air, rolling, flying
+  let uid = 0, jarX = 0, jarV = 0, wob = 0, dragX = null;
+  const ctl = { l:false, r:false, pl:false, pr:false };
+
+  /* ---- input ---- */
+  const KEYMAP = { ArrowLeft:"l", a:"l", A:"l", ArrowRight:"r", d:"r", D:"r" };
+  addEventListener("keydown", (e) => {
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    if ((e.key === "Escape" || e.key === "p" || e.key === "P") && G.mode === "play"){ setPause(true); e.preventDefault(); return; }
+    if (e.key === "Escape" && G.paused){ setPause(false); e.preventDefault(); return; }
+    const k = KEYMAP[e.key];
+    if (k && G.mode === "intro"){ startPlay(); }
+    if (k && G.mode === "play"){ ctl[k] = true; dragX = null; e.preventDefault(); }
+    if ((e.key === "Backspace" || e.key === "Delete") && G.mode === "play" && P && P.jar.length){ removeCoin(P.jar[P.jar.length - 1].id); e.preventDefault(); }
+  });
+  addEventListener("keyup", (e) => { const k = KEYMAP[e.key]; if (k) ctl[k] = false; });
+  addEventListener("blur", () => { ctl.l = ctl.r = ctl.pl = ctl.pr = false; });
+  const ray = new THREE.Raycaster(), ndc = new THREE.Vector2(), plane0 = new THREE.Plane(new THREE.Vector3(0, 0, 1), 0), hitV = new THREE.Vector3();
+  function pointerWorldX(e){ const r = canvas.getBoundingClientRect(); ndc.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1); ray.setFromCamera(ndc, camera); return ray.ray.intersectPlane(plane0, hitV) ? hitV.x : null; }
+  let dragId = null;
+  canvas.addEventListener("pointerdown", (e) => {
+    if (G.mode === "intro"){ startPlay(); return; }
+    if (G.mode !== "play") return;
+    const x = pointerWorldX(e);
+    // a tap on a coin in the jar puts it back
+    if (P && P.jar.length){ const hits = ray.intersectObjects(P.jar.map((j) => j.mesh), false); if (hits.length){ const j = P.jar.find((q) => q.mesh === hits[0].object); if (j){ removeCoin(j.id); e.preventDefault(); return; } } }
+    dragId = e.pointerId; if (x != null) dragX = x; try { canvas.setPointerCapture(e.pointerId); } catch(_){} e.preventDefault();
+  });
+  canvas.addEventListener("pointermove", (e) => {
+    if (G.mode !== "play") return;
+    if (e.pointerId === dragId || e.pointerType === "mouse"){ const x = pointerWorldX(e); if (x != null) dragX = x; }
+  });
+  const ptrUp = (e) => { if (e.pointerId === dragId){ dragId = null; if (e.pointerType !== "mouse") dragX = null; } };
+  ["pointerup", "pointercancel", "lostpointercapture"].forEach((t) => canvas.addEventListener(t, ptrUp));
+  canvas.addEventListener("pointerleave", (e) => { if (e.pointerType === "mouse" && dragId == null) dragX = null; });
+  [["#padL", "pl"], ["#padR", "pr"]].forEach(([sel, k]) => {
+    const b = $(sel);
+    const on = (e) => { e.preventDefault(); if (G.mode === "intro") startPlay(); ctl[k] = true; dragX = null; b.classList.add("down"); try { b.setPointerCapture(e.pointerId); } catch(_){} };
+    const off = () => { ctl[k] = false; b.classList.remove("down"); };
+    b.addEventListener("pointerdown", on); ["pointerup", "pointercancel", "lostpointercapture"].forEach((t) => b.addEventListener(t, off));
+  });
+
+  /* ---- HUD ---- */
+  const hudEl = $("#hud"), tagEl = $("#jarTag");
+  const STAR = (on) => '<svg viewBox="0 0 24 24" width="16" height="16"><path d="M12 2.6l2.8 5.9 6.4.8-4.7 4.4 1.2 6.4L12 17l-5.7 3.1 1.2-6.4L2.8 9.3l6.4-.8z" fill="' + (on ? "#FFC21F" : "#D9DEE6") + '" stroke="' + (on ? "#C98A00" : "#B5BDC9") + '" stroke-width="1.2" stroke-linejoin="round"/></svg>';
+  let hintT = 0;
+  const COREY_WAVE = "/assets/characters/poses/web/corey-wave.webp", COREY_CHEER = "/assets/characters/poses/web/corey-cheer.webp";
+  function say(html, ms, cheer){ const el = $("#hint"), img = el.querySelector(".av img"); el.querySelector("p").innerHTML = html; el.classList.toggle("cheer", !!cheer);
+    const src = cheer ? COREY_CHEER : COREY_WAVE; if (img.getAttribute("src") !== src) img.setAttribute("src", src); hintT = ms ? ms / 1000 : 0; }
+  function hint(html, ms){ say(html, ms || 4800, false); }
+  function toast(html, ms){ const m = /^(.*?)(<small>[\s\S]*)?$/.exec(html); say('<b class="big">' + m[1] + "</b>" + (m[2] || ""), (ms || 1800) + 600, true); }
+  function restLine(){ if (P && P.phase === "play") say(firstHint(), 0, false); }
+  (new Image()).src = COREY_CHEER;
+  function placeHint(){}
+  function refreshOrder(){
+    if (!P) return;
+    const b = G.band, n = G.buys.length;
+    $("#ordLbl").textContent = (P.change ? "Make change · " : P.twoWays ? "New way · " : "Buy · ") + (G.bi + 1) + " of " + n;
+    $("#ordWho").textContent = P.change ? P.who + " buys " + ITEMS[P.item].the + "." : P.who + " wants " + ITEMS[P.item].the + ".";
+    let pr = "", sub = "";
+    if (P.change){
+      const known = P.show || P.reveal;
+      pr = '<span class="tag">' + fmt(P.price) + "</span>";
+      sub = '<div class="chg"><span>Price</span><b>' + fmt(P.price) + "</b><span>They paid</span><b>" + fmt(P.paid) + '</b><span class="ans">Change to give</span><b class="ans" style="color:#1E7A3C">' + (known ? fmt(P.target) : "?") + "</b></div>" +
+        '<div class="countup">Counted up to <b>' + fmt(P.price + P.total) + "</b> of " + fmt(P.paid) + "</div>";
+    } else {
+      pr = '<span class="tag">' + fmt(P.target) + "</span>";
+      if (P.fewest) pr += '<span class="goalchip">' + STAR(true) + "Star goal: fewest coins</span>";
+      if (P.twoWays) sub = 'Make it a new way. Last time: <span class="lastway">' + P.prev.map((t) => coinSVG(t, 24)).join("") + "</span>";
+      else if (b === 0) sub = P.total === 0 ? "Catch coins to make " + fmt(P.target) + "." : P.total < P.target ? "You have " + fmt(P.total) + ". Need " + fmt(P.target - P.total) + " more." : P.total > P.target ? "That's " + fmt(P.total) + ". Too much!" : "";
+    }
+    $("#ordPr").innerHTML = pr; $("#ordSub").innerHTML = sub; $("#ordPr").closest(".order").classList.toggle("ischg", !!P.change);
+  }
+  function refreshJar(){
+    if (!P) return;
+    const sorted = P.jar.slice().sort((a, b) => val(b.t) - val(a.t) || a.id - b.id), cum = G.band < 2;
+    let run = 0;
+    const html = sorted.map((j) => { run += val(j.t); const fix = P.fixIds && P.fixIds.has(j.id);
+      return '<button class="cchip' + (fix ? " fix" : "") + '" data-id="' + j.id + '" aria-label="Take out ' + (COIN[j.t].bill ? "a " : "a ") + COIN[j.t].name + '">' + coinSVG(j.t, TOUCH ? 30 : 32) + (cum ? "<small>" + fmt(run) + "</small>" : fix ? "<small>out</small>" : "") + "</button>"; }).join("");
+    $("#jarChips").innerHTML = html || '<span class="empty">Empty. Catch some coins!</span>';
+    $("#jarCount").textContent = P.jar.length ? "Tap one to put it back" : "";
+    document.querySelectorAll("#jarChips .cchip").forEach((el) => el.addEventListener("click", () => removeCoin(+el.dataset.id)));
+    tagEl.innerHTML = fmt(P.total) + (P.change ? "<small>change</small>" : "");
+    tagEl.classList.toggle("over", P.total > P.target); tagEl.classList.toggle("exact", P.total === P.target);
+    refreshOrder();
+    placeHint();
+  }
+  const popPool = [];
+  function pop(text, wx, wy, k1){
+    const v = new THREE.Vector3(wx, wy, 0).project(camera), el = popPool.find((p) => !p.busy) || (() => { const d = document.createElement("div"); d.className = "pop"; $("#pops").appendChild(d); const p = { el:d, busy:false }; popPool.push(p); return p; })();
+    el.busy = true; const d = el.el; d.textContent = text; d.className = "pop" + (k1 ? " k1" : "");
+    const x = (v.x + 1) / 2 * innerWidth, y = (1 - v.y) / 2 * innerHeight;
+    d.style.transition = "none"; d.style.left = x + "px"; d.style.top = y + "px"; d.style.opacity = "1"; d.style.transform = "translate(-50%,-50%)";
+    void d.offsetWidth; d.style.transition = "";
+    d.style.opacity = "0"; if (!REDUCE) d.style.transform = "translate(-50%,-50%) translateY(-56px)";
+    setTimeout(() => { el.busy = false; }, 950);
+  }
+
+  /* ---- screens ---- */
+  function show(id){ ["title", "intro", "clear", "pause", "end"].forEach((s) => $("#" + s).classList.toggle("on", s === id)); }
+  const WORLD_ART = [
+    '<svg viewBox="0 0 120 60"><rect width="120" height="60" fill="#FBE6C4"/><g fill="#B07A45"><rect x="6" y="18" width="108" height="3"/><rect x="6" y="34" width="108" height="3"/></g><rect x="12" y="10" width="7" height="8" fill="#E5383B"/><circle cx="27" cy="14" r="4" fill="#2B6CE0"/><rect x="34" y="11" width="6" height="7" fill="#FFCB1F"/><circle cx="50" cy="14" r="4" fill="#2EAE4F"/><rect x="58" y="12" width="9" height="6" fill="#8B4AD3"/><circle cx="76" cy="14" r="4" fill="#FF8A1E"/><rect x="86" y="10" width="7" height="8" fill="#2B6CE0"/><circle cx="102" cy="14" r="4" fill="#E5383B"/><circle cx="16" cy="30" r="4" fill="#C98A52"/><rect x="26" y="27" width="8" height="7" fill="#2EAE4F"/><circle cx="44" cy="30" r="4" fill="#FFCB1F"/><rect x="54" y="26" width="7" height="8" fill="#E5383B"/><circle cx="72" cy="30" r="4" fill="#2B6CE0"/><rect x="82" y="27" width="8" height="7" fill="#FF8A1E"/><circle cx="100" cy="30" r="4" fill="#8B4AD3"/><rect y="44" width="120" height="16" fill="#9C6436"/><rect y="44" width="120" height="3" fill="#D9A66A"/><circle cx="60" cy="41" r="5" fill="#D5DAE1" stroke="#7D8592"/><circle cx="72" cy="42" r="4" fill="#C9794A" stroke="#7E3F1E"/></svg>',
+    '<svg viewBox="0 0 120 60"><rect width="120" height="60" fill="#BFE6FF"/><circle cx="100" cy="12" r="7" fill="#FFE45C"/><rect y="40" width="120" height="20" fill="#7CC45E"/><rect x="20" y="16" width="80" height="8" fill="#FFD23F"/><g fill="#FFFDF2"><rect x="30" y="16" width="10" height="8"/><rect x="50" y="16" width="10" height="8"/><rect x="70" y="16" width="10" height="8"/><rect x="90" y="16" width="10" height="8"/></g><rect x="22" y="24" width="3" height="20" fill="#fff"/><rect x="95" y="24" width="3" height="20" fill="#fff"/><rect x="24" y="36" width="72" height="10" fill="#F1DDB5"/><rect x="40" y="28" width="7" height="9" fill="#FFE36B" stroke="#fff"/><rect x="58" y="29" width="7" height="8" fill="#FFE36B" stroke="#fff"/><rect y="50" width="120" height="10" fill="#FFD23F"/></svg>',
+    '<svg viewBox="0 0 120 60"><defs><linearGradient id="fg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2D2A6E"/><stop offset=".6" stop-color="#C9729C"/><stop offset="1" stop-color="#FFC38A"/></linearGradient></defs><rect width="120" height="60" fill="url(#fg)"/><circle cx="88" cy="24" r="17" fill="none" stroke="#F2F0FA" stroke-width="2"/><g stroke="#F2F0FA" stroke-width="1"><line x1="71" y1="24" x2="105" y2="24"/><line x1="88" y1="7" x2="88" y2="41"/><line x1="76" y1="12" x2="100" y2="36"/><line x1="100" y1="12" x2="76" y2="36"/></g><path d="M14 46 L26 26 L38 46Z" fill="#E5383B"/><path d="M20 46 L26 26 L32 46Z" fill="#FFF6EC"/><rect y="46" width="120" height="14" fill="#C9A57A"/><g fill="#FFE45C"><circle cx="10" cy="10" r="1.6"/><circle cx="30" cy="14" r="1.6"/><circle cx="50" cy="9" r="1.6"/></g></svg>',
+  ];
+  function buildTitle(){
+    $("#gradePicks").innerHTML = BANDS.map((b, i) => '<button class="pick" data-band="' + i + '" aria-pressed="' + (i === G.band) + '"><b>' + b.label + "</b><small>" + b.sub + "</small></button>").join("");
+    $("#worldPicks").innerHTML = WORLDS.map((w, i) => { const s = [0, 1, 2].reduce((a, l) => a + (savedStars[BANDS[G.band].id + "-" + i + "-" + l] || 0), 0);
+      return '<button class="wcard" data-world="' + i + '" aria-pressed="' + (i === G.world) + '">' + WORLD_ART[i] + "<b>" + w.name + '</b><span class="stars">' + STAR(s > 0) + s + " / 9</span></button>"; }).join("");
+    document.querySelectorAll("#gradePicks .pick").forEach((b) => b.addEventListener("click", () => { G.band = +b.dataset.band; store.set("band", G.band); buildTitle(); titleItem(); }));
+    document.querySelectorAll("#worldPicks .wcard").forEach((b) => b.addEventListener("click", () => { if (G.world !== +b.dataset.world){ G.world = +b.dataset.world; loadWorld(G.world); titleItem(); } buildTitle(); }));
+    $("#hostSay").textContent = G.bandFromSite ? "Hi, I'm Corey! I picked your grade. Let's help my friends pay." : "Hi, I'm Corey! My friends want to buy some fun stuff.";
+    $("#titleCoins").innerHTML = ["d", "p", "n", "q"].map((t) => coinSVG(t, 40)).join("");
+  }
+  function goTitle(){
+    G.mode = "title"; G.paused = false; hudEl.classList.add("off"); clearAir(); clearJar(); clearBagged(); P = null;
+    loadWorld(G.world); titleItem(); buildTitle(); show("title"); fit(true);
+    setTimeout(() => { const b = $("#playBtn"); if (b) b.focus({ preventScroll:true }); }, 50);
+  }
+  $("#playBtn").addEventListener("click", () => { G.learned = new Map(); G.stars = []; startLevel(0); });
+
+  /* ---- worlds and items ---- */
+  function loadWorld(w){
+    if (G.wb && G.wb.w === w) return;
+    if (G.wb){ G.wb.dispose(); G.wb = null; }
+    setEnvironment(LOOKS[WORLDS[w].id]); G.envWorld = w;
+    G.wb = buildWorld(w); G.wb.w = w;
+  }
+  const ITEM_S = 1.35;
+  let shown = null;   // { obj, bag, tag, tagBag, from, t } the item on the table
+  function disposeShown(){ if (!shown) return; if (shown.obj.parent) shown.obj.parent.remove(shown.obj); shown.bag.dispose(); if (shown.tag){ scene.remove(shown.tag); shown.tagBag.dispose(); } shown = null; }
+  function showItem(key, price, sub, slideIn){
+    if (shown && !shown.keep) disposeShown(); else if (shown) shown = null;
+    const bag = Bag(), obj = ITEM_BUILD[key](bag); shadowy(obj);
+    obj.position.copy(ITEM_POS); obj.scale.setScalar(ITEM_S); scene.add(obj);
+    const tagBag = Bag(), tag = new THREE.Sprite(tagBag.add(new THREE.SpriteMaterial({ map:tagTex(tagBag, price, sub), transparent:true, depthWrite:false, fog:false })));
+    tag.scale.set(1.9, 1.13, 1); tag.renderOrder = 30; scene.add(tag);
+    const box = new THREE.Box3().setFromObject(obj); const top = box.max.y;
+    shown = { key, obj, bag, tag, tagBag, top, t:slideIn && !REDUCE ? 0 : 1, hop:null, keep:false, base:ITEM_POS.clone() };
+    placeShown(0);
+  }
+  function placeShown(time){
+    if (!shown) return;
+    const s = shown;
+    if (s.hop){ const u = clamp(s.hop.t / s.hop.dur, 0, 1), e = easeOut(u), a = s.hop.from, b = s.hop.to;
+      s.obj.position.set(a.x + (b.x - a.x) * e, a.y + (b.y - a.y) * e + 4 * 1.7 * e * (1 - e), a.z + (b.z - a.z) * e); s.obj.scale.setScalar(ITEM_S * (1 + (s.hop.s - 1) * e)); s.obj.rotation.y = s.hop.ry * (1 - e) + s.hop.ry2 * e;
+      if (s.tag){ s.tag.material.opacity = 1 - e; s.tag.visible = s.tag.material.opacity > .01; } return; }
+    const e = easeOut(s.t), off = (1 - e) * 9;
+    s.obj.position.set(s.base.x + off, s.base.y, s.base.z); s.obj.rotation.y = REDUCE ? 0 : Math.sin(time * .6) * .35;
+    if (s.obj.userData.spin && !REDUCE) s.obj.userData.spin.rotation.z = -time * 1.5;
+    if (s.tag){ s.tag.position.set(s.base.x + off + .15, s.top + .85, s.base.z + .3); s.tag.material.opacity = e; }
+  }
+  function titleItem(){
+    clearBagged(); disposeShown();
+    const w = G.world, key = WORLD_ITEMS[w][[5, 0, 1][w]], price = [[17, 30, 125], [12, 55, 375], [15, 85, 365]][w][G.band];
+    showItem(key, fmt(price), null, false);
+  }
+  function clearBagged(){ G.bagged.forEach((b) => { if (b.obj.parent) b.obj.parent.remove(b.obj); b.bag.dispose(); }); G.bagged = []; }
+
+  /* ---- levels and purchases ---- */
+  function levelSpec(){ return LEVELS[BANDS[G.band].id][G.world][G.level]; }
+  function planBuys(spec){
+    const items = WORLD_ITEMS[G.world], set = parseSet(spec.c), list = spec.ch || spec.b, off = (G.band * 5 + G.level * 4 + G.world) % items.length;
+    let lastWho = "";
+    return list.map((x, i) => {
+      const key = items[(off + i) % items.length];
+      let who = OWNER[key] && OWNER[key] !== lastWho ? OWNER[key] : FRIENDS[(i * 3 + G.level * 2 + G.band + G.world) % 7];
+      if (who === lastWho) who = FRIENDS[(FRIENDS.indexOf(who) + 1) % 7]; lastWho = who;
+      if (spec.ch) return { set, item:key, who, price:x[0], paid:x[1], target:x[1] - x[0], change:true, show:!!spec.show };
+      if (typeof x === "string") return { set, item:key, who, price:+x.slice(1), target:+x.slice(1), twoWays:true };
+      return { set, item:key, who, price:x, target:x, fewest:!!spec.fewest };
+    });
+  }
+  function startLevel(l){
+    G.level = l; G.mode = "intro"; G.paused = false; loadWorld(G.world);
+    clearAir(); clearJar(); clearBagged(); disposeShown();
+    const spec = levelSpec(); G.buys = planBuys(spec); G.bi = 0; G.levelPaid = []; G.overs = 0; G.allFewest = true;
+    startBuy(0, false);
+    hudEl.classList.remove("off"); const portrait = innerWidth < innerHeight; $("#padL").classList.toggle("hide", !TOUCH); $("#padR").classList.toggle("hide", !TOUCH);
+    jarX = 0; jarV = 0; dragX = null; fit(true);
+    const w = WORLDS[G.world], set = G.buys[0].set;
+    $("#introWhere").textContent = w.name + " · Level " + (l + 1) + " of 3";
+    $("#introGoal").textContent = spec.ch ? "Make change for " + G.buys.length + " friends" : "Help " + G.buys.length + " friends pay";
+    $("#introChips").innerHTML = set.map((t) => '<span class="chip">' + coinSVG(t, 40) + '<span class="cn">' + (COIN[t].bill ? (t === "b5" ? "$5 bill" : "$1 bill") : COIN[t].name.charAt(0).toUpperCase() + COIN[t].name.slice(1)) + "<small>" + (COIN[t].bill ? fmt(val(t), 2) : COIN[t].v + "¢") + "</small></span></span>").join("");
+    $("#introTip").textContent = TIPS[spec.tip] || (spec.ch ? TIPS.changehidden : G.band === 0 ? "Count the biggest coins first, then count on." : G.band === 1 ? "Watch the jar's total. Catch only what you need." : "Dollars first, then the cents.");
+    refreshJar(); show("intro"); setTimeout(() => $("#goBtn").focus({ preventScroll:true }), 60);
+  }
+  const TIPS = {
+    pennies:"A penny is 1¢. Catch one penny for each cent.",
+    nickel:"New! A nickel is 5¢. That's the same as 5 pennies.",
+    counton:"Count the nickels first: 5, 10. Then count on with pennies: 11, 12.",
+    dime:"New! A dime is 10¢. It's the smallest coin, but it's worth more than a nickel.",
+    dimesfirst:"Dimes are 10¢, nickels 5¢, pennies 1¢. Count the dimes first.",
+    quarter:"New! A quarter is 25¢. Four quarters make $1.00.",
+    twoways:"Make 50¢ two different ways. The second time, use different coins.",
+    fewest:"Star goal: pay with the fewest coins. Start with the biggest coin that fits.",
+    dollar:"100¢ is the same as $1.00.",
+    dollars:"Dollars come before the dot, cents after it. $1.25 is 1 dollar and 25 cents.",
+    five:"New! A $5 bill is the same as five $1 bills.",
+    fewestbills:"Star goal: the fewest bills and coins. Biggest first!",
+    change1:"Make change! Your friend pays with $1.00. Give back what's left after the price.",
+    change5:"Change = what they paid − the price. Count up from the price to check.",
+    changehidden:"The change is a mystery now. Count up from the price to what they paid.",
+    change10:"Bigger bills! They pay with $10.00. Count up to $10.00.",
+  };
+  function startBuy(i, slideIn){
+    const b = G.buys[i]; G.bi = i;
+    P = Object.assign({}, b, { jar:[], total:0, overs:0, posted:false, phase:"play", payT:0, spawnT:.6, idle:0, idleHinted:false, fixIds:null, reveal:false, sinceNeed:0, comeback:[] });
+    if (P.twoWays){ const prevBuy = G.levelPaid.slice().reverse().find((q) => q.target === P.target); P.prev = prevBuy ? prevBuy.coins : greedy(P.target, P.set); P.alt = altWay(P.prev, P.target, P.set); }
+    showItem(P.item, fmt(P.change ? P.price : P.target), P.change ? "paid " + fmt(P.paid) : null, slideIn);
+    refreshJar(); say(firstHint(), 0, false);
+  }
+  /** Another way to make an amount than `prev`: leave out the biggest coin it used. */
+  function altWay(prev, target, set){
+    const g = greedy(target, set); if (!sameMulti(g, prev)) return g;
+    for (const t of ORDER.filter((x) => prev.includes(x))){ const w = greedy(target, set.filter((x) => val(x) < val(t))); if (w && !sameMulti(w, prev)) return w; }
+    return g;
+  }
+  function startPlay(){ if (G.mode !== "intro") return; G.mode = "play"; show(null); canvas.focus({ preventScroll:true }); placeHint();
+    say(firstHint(), 0, false);
+  }
+  function firstHint(){
+    if (P.change) return "Count up from " + fmt(P.price) + " to " + fmt(P.paid) + ". Every coin you catch adds on.";
+    if (G.band === 0 && G.world === 0 && G.level === 0) return TOUCH ? "Slide the jar under a falling penny. Drag it, or press the arrows." : "Move the jar under a falling penny. Use the mouse or the arrow keys.";
+    if (P.fewest) return "Big coins first! Try to pay with the fewest coins.";
+    return "Catch exactly " + fmt(P.target) + ". Too much? Tap a coin in the jar to put it back.";
+  }
+  $("#goBtn").addEventListener("click", startPlay);
+
+  function setPause(p){ if (p && G.mode !== "play") return; G.paused = p; G.mode = p ? "paused" : "play"; show(p ? "pause" : null); ctl.l = ctl.r = ctl.pl = ctl.pr = false; if (p) setTimeout(() => $("#resumeBtn").focus({ preventScroll:true }), 60); else canvas.focus({ preventScroll:true }); }
+  $("#pauseBtn").addEventListener("click", () => { if (G.mode === "play") setPause(true); else if (G.mode === "intro"){ startPlay(); setPause(true); } });
+  $("#resumeBtn").addEventListener("click", () => setPause(false));
+  $("#restartBtn").addEventListener("click", () => { G.paused = false; startLevel(G.level); });
+  $("#menuBtn").addEventListener("click", goTitle);
+
+  /* ================= coins: spawning, falling, catching ================= */
+  const FALL = [1.75, 2.1, 2.3], GAP = [1.35, 1.1, .95], MAXAIR = [3, 4, 5];
+  function needList(){
+    const rem = P.target - P.total; if (rem <= 0) return [];
+    if (P.twoWays){ const left = P.alt.slice(); for (const j of P.jar){ const k = left.indexOf(j.t); if (k < 0){ const big = ORDER.find((x) => P.prev.includes(x)); return greedy(rem, P.set.filter((x) => x !== big)) || greedy(rem, P.set) || []; } left.splice(k, 1); } return left; }
+    return greedy(rem, P.set) || [];
+  }
+  function pickType(){
+    const rem = P.target - P.total, set = P.set;
+    if (P.comeback.length && Math.random() < .6){ const t = P.comeback.shift(); if (val(t) <= rem) return t; }
+    if (rem <= 0) return pickOf(set);
+    const need = needList(), fits = set.filter((t) => val(t) <= rem);
+    const r = Math.random(), distract = [.12, .18, .2][G.band];
+    if (need.length && (P.sinceNeed >= 2 || r < .5)){ P.sinceNeed = 0; return G.band === 0 || P.fewest || Math.random() < .6 ? need[0] : pickOf(need); }
+    P.sinceNeed++;
+    if (fits.length && r < 1 - distract) return pickOf(fits);
+    const big = set.filter((t) => val(t) > rem); return big.length ? pickOf(big) : pickOf(set);
+  }
+  let lastXs = [0, 0];
+  function spawnX(){
+    let best = 0, bd = -1;
+    for (let k = 0; k < 6; k++){ const x = (Math.random() * 2 - 1) * (FW - .6), d = Math.min(Math.abs(x - lastXs[0]), Math.abs(x - lastXs[1]) * 1.4); if (d > bd){ bd = d; best = x; } }
+    lastXs = [best, lastXs[0]]; return best;
+  }
+  function spawn(t, x, decor){
+    const m = takeMesh(t), c = COIN[t];
+    const e = { id:++uid, t, mesh:m, x, y:decor ? SPAWN_Y + Math.random() * .6 : spawnTopY() - (c.bill ? .66 : c.r) - .08 - Math.random() * .35, z:0, vy:FALL[G.band] * (c.bill ? .82 : 1) * (decor ? .8 : 1), vx:0, phase:"fall", age:0, ph:Math.random() * 6.28, r:c.bill ? .42 : c.r, side:false, decor:!!decor };
+    m.position.set(e.x, e.y, 0); scene.add(m); air.push(e); return e;
+  }
+  function clearAir(){ for (const e of air) giveMesh(e.mesh); air.length = 0; }
+  function clearJar(){ if (P) { P.jar.forEach((j) => giveMesh(j.mesh)); P.jar = []; P.total = 0; } else jarIn.children.slice().forEach((m) => giveMesh(m)); }
+
+  function updateAir(dt){
+    const top = FLOOR_Y + JH, live = G.mode === "play" && P && P.phase === "play";
+    for (const e of air){
+      e.age += dt; const m = e.mesh, c = COIN[e.t];
+      if (e.phase === "fall"){
+        const py = e.y; e.y -= e.vy * dt;
+        if (c.bill){ e.x += Math.sin(e.age * 1.7 + e.ph) * .5 * dt; if (!REDUCE){ m.rotation.x = Math.sin(e.age * 2.6 + e.ph) * .45; m.rotation.z = Math.sin(e.age * 1.7 + e.ph) * .22; } }
+        else if (!REDUCE){ m.rotation.y = Math.sin(e.age * 1.8 + e.ph) * .38; m.rotation.z = Math.sin(e.age * 1.2 + e.ph) * .12; }
+        // the jar's mouth catches it
+        if (live && !e.decor && py >= top && e.y < top && Math.abs(e.x - jarX) < JR - .14){ catchCoin(e); continue; }
+        // bumps off the jar's side
+        if (e.y < top && e.y > FLOOR_Y - .5 && Math.abs(e.x - jarX) < JR + e.r * .8 && !G.mode.startsWith("title")){ const s = e.x >= jarX ? 1 : -1; e.x = jarX + s * (JR + e.r * .8); e.side = true; }
+        if (e.y - (c.bill ? .1 : e.r) <= FLOOR_Y){ e.y = FLOOR_Y + (c.bill ? .02 : e.r); e.phase = "roll"; e.age = 0; e.vx = (e.x >= jarX ? 1 : -1) * (1.8 + Math.random() * 1.2); if (c.bill){ m.rotation.set(-Math.PI / 2, 0, (Math.random() - .5) * .6); } }
+        if (!e.decor && e.age < .3) m.scale.setScalar(REDUCE ? 1 : .55 + .45 * (1 - Math.pow(1 - e.age / .3, 3)));
+        else if (!e.decor && m.scale.x !== 1) m.scale.setScalar(1);
+        m.position.set(e.x, e.y, 0);
+      } else if (e.phase === "roll"){
+        e.x += e.vx * dt; e.vx *= Math.exp(-.9 * dt);
+        if (!c.bill) m.rotation.z -= e.vx * dt / e.r;
+        const k = e.age > 1.1 ? 1 - (e.age - 1.1) / .35 : 1; m.scale.setScalar(Math.max(.001, k)); m.position.set(e.x, e.y, 0);
+        if (k <= 0){ e.dead = true; if (P && !e.decor && !e.removed) P.comeback.push(e.t); }
+      } else if (e.phase === "pop"){   // put back: hops out of the jar, then rolls away
+        e.vy -= 14 * dt; e.x += e.vx * dt; e.y += e.vy * dt; m.rotation.z -= e.vx * dt * 1.5;
+        if (e.y <= FLOOR_Y + e.r && e.vy < 0){ e.y = FLOOR_Y + (c.bill ? .02 : e.r); e.phase = "roll"; e.age = 0; if (c.bill) m.rotation.set(-Math.PI / 2, 0, 0); }
+        m.position.set(e.x, e.y, e.z);
+      } else if (e.phase === "fly"){   // paid: flies to the register (or to the friend, for change)
+        if (e.delay > 0){ e.delay -= dt; continue; }
+        e.ft += dt; const u = clamp(e.ft / e.dur, 0, 1), k = easeOut(u);
+        m.position.set(e.fx + (e.tx - e.fx) * k, e.fy + (e.ty - e.fy) * k + Math.sin(k * Math.PI) * 1.2, e.fz + (e.tz - e.fz) * k); m.scale.setScalar(e.s0 * (1 - k * .65));
+        if (u >= 1) e.dead = true;
+      } else if (e.phase === "out"){
+        e.ft += dt; const k = 1 - clamp(e.ft / .35, 0, 1); m.scale.setScalar(Math.max(.001, k)); if (k <= 0) e.dead = true;
+      }
+    }
+    for (let i = air.length - 1; i >= 0; i--){ const e = air[i]; if (e.dead) giveMesh(e.mesh); if (e.dead || e.gone) air.splice(i, 1); }
+  }
+
+  /** A coin dropped into the jar's mouth. */
+  function catchCoin(e){
+    e.gone = true; e.phase = "caught";
+    const m = e.mesh; jarIn.attach(m);
+    const j = { id:e.id, t:e.t, mesh:m, k:0 };
+    P.jar.push(j); layoutJar();
+    const before = P.total; P.total += val(e.t); P.idle = 0; P.idleHinted = false; P.fixIds = null;
+    const k1 = G.band === 0 && !P.change;
+    pop(k1 ? fmt(P.total) : "+" + fmt(val(e.t)), jarX, FLOOR_Y + JH + 1.1, k1);
+    if (P.total > P.target){ wob = 1; if (before <= P.target) overSlip(); else hint(overHint(), 5200); }
+    else if (P.total === P.target) tryPay();
+    refreshJar();
+  }
+  function layoutJar(){ P.jar.forEach((j, i) => { j.slot = slotOf(i, j.t); }); }
+  function updateJarCoins(dt){
+    if (!P) return;
+    const k = 1 - Math.exp(-dt * 9);
+    for (const j of P.jar){ const s = j.slot, m = j.mesh; m.position.x += (s.x - m.position.x) * k; m.position.y += (s.y - m.position.y) * k; m.position.z += (s.z - m.position.z) * k;
+      m.rotation.x += ((COIN[j.t].bill ? -.25 : 0) - m.rotation.x) * k; m.rotation.y += (s.ry - m.rotation.y) * k; m.rotation.z += (s.rz - m.rotation.z) * k; const sc = m.scale.x + (s.s - m.scale.x) * k; m.scale.setScalar(sc); }
+  }
+  /** Takes a coin back out of the jar (tap, click or Backspace). */
+  function removeCoin(id){
+    if (!P || P.phase !== "play" || G.mode !== "play") return;
+    const i = P.jar.findIndex((j) => j.id === id); if (i < 0) return;
+    const j = P.jar[i]; P.jar.splice(i, 1); layoutJar();
+    const m = j.mesh; scene.attach(m);
+    const e = { id:j.id, t:j.t, mesh:m, x:m.position.x, y:m.position.y, z:m.position.z, vx:(m.position.x >= jarX ? 1 : -1) * (2.2 + Math.random()), vy:5.5, phase:"pop", age:0, r:COIN[j.t].bill ? .42 : COIN[j.t].r, removed:true };
+    m.position.z = 0; e.z = 0; air.push(e);
+    P.total -= val(j.t); P.idle = 0;
+    const fix = P.fixIds; P.fixIds = null;
+    if (P.total === P.target) tryPay();
+    else if (P.total < P.target && fix && fix.size){ const add = greedy(P.target - P.total, P.set) || []; hint("Now you have " + fmt(P.total) + ". Catch " + coinsHTML(add) + " to make " + fmt(P.target) + ".", 5200); }
+    else if (P.total < P.target && hintT > 0) hint("Now you have " + fmt(P.total) + ". You need " + fmt(P.target - P.total) + " more.", 3600);
+    else if (P.total > P.target) hint(overHint(), 4200);
+    refreshJar();
+  }
+  /** Went over the price (or made the same way again on a "new way" purchase). */
+  function overSlip(same){
+    P.overs++; G.overs++;
+    if (!P.posted) postFirst(false);
+    if (P.change) P.reveal = true;
+    if (P.overs >= 2) showFix(same); else hint(same ? "That's the same coins as last time. Take one out and make " + fmt(P.target) + " a new way!" : overHint(), 5600);
+  }
+  function overHint(){
+    if (P.change) return "That's " + fmt(P.total) + " in change. The change is " + fmt(P.target) + " (" + fmt(P.paid) + " − " + fmt(P.price) + "). Tap a coin in the jar to put it back.";
+    return "That's " + fmt(P.total) + ". You need " + fmt(P.target) + ". Tap a coin in the jar to put it back.";
+  }
+  /** Second slip: show exactly what to take out and what to catch. */
+  function showFix(same){
+    let plan = null;
+    if (same){ const t = ORDER.find((x) => P.jar.some((j) => j.t === x)), j = P.jar.find((q) => q.t === t), add = greedy(val(t), P.set.filter((x) => val(x) < val(t))) || [];
+      plan = { remove:[j.id], removeT:[t], add }; }
+    else {
+      const items = P.jar.slice().sort((a, b) => val(b.t) - val(a.t));
+      for (const j of items){ const nt = P.total - val(j.t); if (nt <= P.target){ const add = greedy(P.target - nt, P.set); if (add){ const sc = add.length * 2 + (nt === P.target ? 0 : 1); if (!plan || sc < plan.sc) plan = { remove:[j.id], removeT:[j.t], add, sc }; } } }
+      if (!plan){ let nt = P.total; const rem = []; for (const j of items){ if (nt <= P.target) break; nt -= val(j.t); rem.push(j); } plan = { remove:rem.map((j) => j.id), removeT:rem.map((j) => j.t), add:greedy(P.target - nt, P.set) || [] }; }
+    }
+    P.fixIds = new Set(plan.remove);
+    hint((same ? "Same coins as before. " : "Here's a fix. ") + "Take out " + coinsHTML(plan.removeT) + (plan.add.length ? ", then catch " + coinsHTML(plan.add) + "." : ". That makes " + fmt(P.target) + "!"), 8000);
+    refreshJar();
+  }
+  /** The jar holds exactly the price. */
+  function tryPay(){
+    const coins = P.jar.map((j) => j.t);
+    if (P.twoWays && sameMulti(coins, P.prev)){ wob = 1; overSlip(true); return; }
+    if (!P.posted) postFirst(true);
+    P.phase = "pay"; P.payT = 0;
+    const best = greedy(P.target, P.set), fewestOK = coins.length === best.length;
+    if (P.fewest && !fewestOK) G.allFewest = false;
+    G.levelPaid.push({ item:P.item, target:P.target, price:P.price, paid:P.paid, change:P.change, coins, fewestOK });
+    learnFrom(coins);
+    const pieces = coins.length + (coins.length === 1 ? " " : " ") + (coins.some((t) => COIN[t].bill) ? (coins.length === 1 ? "piece" : "pieces") : (coins.length === 1 ? "coin" : "coins"));
+    if (P.change) toast("Change: " + fmt(P.target) + "!<small>" + fmt(P.price) + " + " + fmt(P.target) + " = " + fmt(P.paid) + "</small>", 2200);
+    else if (P.fewest) toast("Paid " + fmt(P.target) + "!<small>" + (fewestOK ? "Fewest coins: " + pieces + ". Star goal!" : "You used " + pieces + ". Fewest is " + best.length + ": " + coinsHTML(best, 22).replace('class="ci"', 'class="ci" style="vertical-align:middle"') + "</small>"), 2600);
+    else if (P.twoWays) toast("A new way to make " + fmt(P.target) + "!", 2000);
+    else toast("Paid " + fmt(P.target) + "!<small>" + P.who + " got " + ITEMS[P.item].the.replace(/^(a|an) /, "the ").replace("the cotton candy", "cotton candy").replace(/^popcorn$/, "popcorn") + ".</small>", 2000);
+    // coins fly out to the register (or to the friend, for change); falling coins fade away
+    const to = P.change ? new THREE.Vector3(BAG_POS.x, BACK_Y + 1.6, BAG_POS.z) : new THREE.Vector3(REG_POS.x, BACK_Y + 1.1, REG_POS.z);
+    P.jar.slice().sort((a, b) => b.mesh.position.y - a.mesh.position.y).forEach((j, i) => { const m = j.mesh; scene.attach(m);
+      air.push({ id:j.id, t:j.t, mesh:m, phase:"fly", delay:REDUCE ? 0 : .25 + i * .05, ft:0, dur:REDUCE ? .2 : .6, fx:m.position.x, fy:m.position.y, fz:m.position.z, tx:to.x + (Math.random() - .5) * .3, ty:to.y, tz:to.z, s0:m.scale.x }); });
+    P.jar = [];
+    air.forEach((e) => { if (e.phase === "fall" || e.phase === "roll"){ e.phase = "out"; e.ft = 0; } });
+    refreshOrder();
+  }
+  function payTick(dt){
+    if (!P || P.phase !== "pay") return;
+    P.payT += dt;
+    if (shown && !shown.hop && P.payT > (REDUCE ? .1 : .55)){ const n = G.bagged.length;
+      shown.hop = { t:0, dur:REDUCE ? .25 : .95, from:shown.obj.position.clone(), to:new THREE.Vector3(BAG_POS.x + ((n % 3) - 1) * .3, BACK_Y + .95 + Math.min(n, 4) * .05, BAG_POS.z + ((n % 2) ? .12 : -.12)), s:.5, ry:shown.obj.rotation.y, ry2:(n % 2 ? .4 : -.3) }; }
+    if (shown && shown.hop){ shown.hop.t += dt; if (shown.hop.t >= shown.hop.dur && !shown.keep){ shown.keep = true; G.bagged.push({ obj:shown.obj, bag:shown.bag }); scene.remove(shown.tag); shown.tagBag.dispose(); shown.tag = null; } }
+    if (P.payT > (REDUCE ? .7 : 1.75)){
+      if (shown && shown.keep) shown = null;
+      if (G.bi + 1 < G.buys.length){ startBuy(G.bi + 1, true); }
+      else { P.phase = "done"; clearLevel(); }
+    }
+  }
+  function spawnTick(dt){
+    if (G.mode === "title"){ G.decoT = (G.decoT || 0) - dt; if (G.decoT <= 0 && air.length < 5){ G.decoT = 1.1; const set = parseSet(LEVELS[BANDS[G.band].id][G.world][2].c); const e = spawn(pickOf(set), FW * (.15 + Math.random() * .8), true); e.vy *= .8; } return; }
+    if (G.mode !== "play" || !P || P.phase !== "play") return;
+    P.spawnT -= dt; P.idle += dt;
+    if (P.spawnT <= 0 && air.filter((e) => e.phase === "fall").length < MAXAIR[G.band]){ spawn(pickType(), spawnX()); P.spawnT = GAP[G.band] * (.85 + Math.random() * .3); }
+    if (!P.idleHinted && P.idle > 11 && P.total < P.target){ P.idleHinted = true; const need = needList(); hint(need.length ? "You could catch " + coinsHTML(need.slice(0, 4)) + (need.length > 4 ? " and more" : "") + ". Slide the jar under one!" : "Slide the jar under a coin you need.", 5200); }
+  }
+
+  /* ================= reporting (first try at each purchase) ================= */
+  function postFirst(correct){
+    if (P.posted) return; P.posted = true;
+    const b = BANDS[G.band], coins = P.jar.map((j) => j.t), best = greedy(P.target, P.set), the = ITEMS[P.item].the;
+    const question = P.change ? "Make change: " + the.replace(/^(a|an) /, "") + " costs " + fmt(P.price) + " and they paid " + fmt(P.paid)
+      : P.twoWays ? "Make " + fmt(P.target) + " a different way than " + describe(P.prev)
+      : P.fewest ? "Make " + fmt(P.target) + " with the fewest coins"
+      : "Make " + fmt(P.target) + " to buy " + the;
+    const answer = fmt(P.target) + " (" + describe(P.twoWays ? P.alt : best) + ")";
+    const why = P.change ? fmt(P.paid) + " − " + fmt(P.price) + " = " + fmt(P.target) + ". Count up from " + fmt(P.price) + " to " + fmt(P.paid) + " to check."
+      : P.twoWays ? fmt(P.target) + " can be made more than one way: " + describe(P.prev) + ", or " + describe(P.alt) + "."
+      : P.fewest ? "Start with the biggest coin that fits: " + describe(best) + " is the fewest."
+      : sumLine(best) + ".";
+    const skill = P.change ? "Make change" : P.twoWays ? "Make an amount two ways" : P.fewest ? "Fewest coins" : G.band === 0 ? "Count coins" : G.band === 1 ? "Make an amount with coins" : "Dollars and cents";
+    const given = fmt(sumOf(coins)) + (coins.length ? " (" + describe(coins) + ")" : "");
+    postAnswer({ game:GAME, qid:b.id + "-" + (G.world + 1) + "-" + (G.level + 1) + "-" + (G.bi + 1), subject:"math", level:b.id, correct:!!correct, question, answer, why, given, skill });
+  }
+  function postAnswer(a){ G.answers.push(a); try { if (window.parent && window.parent !== window) window.parent.postMessage({ ccsAnswer:a }, "*"); } catch(_e){} }
+
+  /* ================= what you learned ================= */
+  function learn(id, html, note){ if (!G.learned.has(id)) G.learned.set(id, { id, html, note }); }
+  function learnFrom(coins){
+    const C = (t) => coinSVG(t, 30);
+    coins.forEach((t) => {
+      if (t === "p") learn("p", C("p") + "Penny = 1¢", "A penny is the copper coin. Each one is 1 cent.");
+      if (t === "n") learn("n", C("n") + " Nickel = 5¢ = " + coinsHTML(["p", "p", "p", "p", "p"], 22), "A nickel is worth 5 pennies.");
+      if (t === "d") learn("d", C("d") + " Dime = 10¢", "A dime is 10¢, even though it's the smallest coin.");
+      if (t === "q") learn("q", C("q") + " Quarter = 25¢", "A quarter is the biggest coin here. 4 quarters make $1.00.");
+      if (t === "b1") learn("b1", C("b1") + " $1 = 100¢", "One dollar is the same as 100 cents.");
+      if (t === "b5") learn("b5", C("b5") + " $5 = " + coinsHTML(["b1", "b1", "b1", "b1", "b1"], 18), "A $5 bill is the same as five $1 bills.");
+    });
+    const sorted = coins.slice().sort((a, b) => val(b) - val(a));
+    if (G.band === 0 && new Set(coins).size > 1 && coins.length >= 3){ let r = 0; learn("counton", sorted.map((t) => { r += val(t); return C(t) + "<span>" + r + "</span>"; }).join(" "), "Count on: start with the biggest coin, then count up."); }
+    if (P.fewest) learn("fewest", fmt(P.target) + " = " + coinsHTML(greedy(P.target, P.set), 24), "Fewest coins: start with the biggest coin that fits, then the next biggest.");
+    if (P.twoWays) learn("twoways", fmt(P.target) + " = " + coinsHTML(P.prev, 22) + ' <span style="color:#5A6B85">or</span> ' + coinsHTML(coins, 22), "The same amount can be made with different coins.");
+    if (G.band === 2 && !P.change && P.target >= 100 && P.target % 100) learn("dollars", fmt(P.target) + " = " + Math.floor(P.target / 100) + " dollar" + (P.target >= 200 ? "s" : "") + " and " + (P.target % 100) + " cents", "Dollars come before the dot. Cents come after it.");
+    if (P.change){ learn("change", "Change = paid − price", fmt(P.paid) + " − " + fmt(P.price) + " = " + fmt(P.target) + ". The change is what they get back."); learn("countup", "Count up: " + fmt(P.price) + " → " + fmt(P.paid), "Count up from the price to what they paid. What you added is the change."); }
+  }
+
+  /* ================= level clear and the end of a world ================= */
+  function clearLevel(){
+    G.mode = "clear";
+    const b = BANDS[G.band], spec = levelSpec();
+    let stars = 3 - (G.overs > 0 ? 1 : 0) - (G.overs >= 3 ? 1 : 0) - (spec.fewest && !G.allFewest ? 1 : 0); stars = clamp(stars, 1, 3);
+    const key = b.id + "-" + G.world + "-" + G.level; savedStars[key] = Math.max(savedStars[key] || 0, stars); store.set("stars", savedStars);
+    G.stars[G.level] = stars;
+    setTimeout(() => {
+      $("#clearWhere").textContent = WORLDS[G.world].name + " · Level " + (G.level + 1) + " of 3";
+      $("#clearTitle").textContent = stars === 3 ? "Perfect paying!" : "Level clear!";
+      $("#clearStars").innerHTML = [0, 1, 2].map((i) => STAR(i < stars).replace('width="16" height="16"', "")).join("");
+      document.querySelectorAll("#clearStars svg").forEach((s, i) => setTimeout(() => s.classList.add("on"), REDUCE ? 0 : 250 + i * 260));
+      $("#clearWhy").textContent = stars === 3 ? (spec.fewest ? "Exact every time, with the fewest coins!" : "Exact every time, and never too much!") : G.overs ? "Tip: watch the jar's total before you catch a big coin." : "Tip: biggest coins first means fewer coins.";
+      $("#clearMade").innerHTML = G.levelPaid.slice(0, 5).map((q) => '<span class="chip">' + fmt(q.target) + ' <span class="ci" style="display:inline-flex;gap:2px;align-items:center">' + q.coins.slice().sort((a, b2) => val(b2) - val(a)).slice(0, 8).map((t) => coinSVG(t, 20)).join("") + (q.coins.length > 8 ? "…" : "") + "</span></span>").join("");
+      $("#nextBtn").textContent = G.level < 2 ? "Next level" : "See what you learned";
+      show("clear"); setTimeout(() => $("#nextBtn").focus({ preventScroll:true }), 60);
+    }, REDUCE ? 250 : 700);
+  }
+  $("#nextBtn").addEventListener("click", () => { if (G.level < 2) startLevel(G.level + 1); else showEnd(); });
+  $("#retryBtn").addEventListener("click", () => startLevel(G.level));
+  function showEnd(){
+    G.mode = "end"; hudEl.classList.add("off");
+    const w = WORLDS[G.world], total = G.stars.reduce((a, s) => a + (s || 0), 0);
+    $("#endWhere").textContent = w.name + " · Grade " + BANDS[G.band].label;
+    $("#endTitle").textContent = w.name + " finished!";
+    $("#endSay").textContent = total >= 8 ? "Wow, you're a money expert!" : "You did it! My friends got everything.";
+    $("#endStars").innerHTML = G.stars.map((s, i) => "<span>Level " + (i + 1) + " " + [0, 1, 2].map((k) => STAR(k < s)).join("") + "</span>").join("") + "<span>Total: " + total + " / 9</span>";
+    $("#endLearned").innerHTML = Array.from(G.learned.values()).map((l) => '<li><span class="eq">' + l.html + '</span><span class="note">' + l.note + "</span></li>").join("") || "<li>You helped your friends pay!</li>";
+    const next = G.world < 2;
+    $("#endNext").classList.toggle("hide", !next);
+    if (next) $("#endNext").textContent = "Next world: " + WORLDS[G.world + 1].name;
+    show("end"); setTimeout(() => (next ? $("#endNext") : $("#endAgain")).focus({ preventScroll:true }), 60);
+  }
+  $("#endNext").addEventListener("click", () => { G.world = Math.min(2, G.world + 1); G.learned = new Map(); G.stars = []; startLevel(0); });
+  $("#endAgain").addEventListener("click", () => { G.learned = new Map(); G.stars = []; startLevel(0); });
+  $("#endMenu").addEventListener("click", goTitle);
+
+  /* ================= camera fit ================= */
+  let lastW = 0, lastH = 0;
+  /** Wide screens get the HUD as a left column, tall ones as a top band. */
+  function setLayout(){ const side = innerWidth >= 600 && innerWidth / innerHeight >= 1.15;
+    document.body.classList.toggle("lay-side", side); document.body.classList.toggle("lay-top", !side); document.body.classList.toggle("short", innerHeight <= 460); return side; }
+  /** The part of the screen the HUD leaves free (the stage is framed inside it). */
+  function playRect(w, h){
+    if (G.mode === "title" || hudEl.classList.contains("off")) return { x:0, y:0, w, h, side:false, title:true };
+    if (setLayout()){ const x = Math.round($("#top").getBoundingClientRect().right + 8); return { x, y:0, w:w - x, h, side:true }; }
+    const y = Math.round(Math.max($("#top").getBoundingClientRect().bottom, $(".topbtns").getBoundingClientRect().bottom) + 6);
+    return { x:0, y, w, h:h - y, side:false };
+  }
+  /** Where new coins appear: just under the lowest HUD piece above the lane (the pause button or the top band). */
+  const sv = new THREE.Vector3();
+  function spawnTopY(){
+    const side = document.body.classList.contains("lay-side"), pb = $(".topbtns").getBoundingClientRect();
+    const px = side ? pb.bottom + 8 : Math.max($("#top").getBoundingClientRect().bottom, pb.bottom) + 6;
+    sv.set(0, 1 - 2 * px / innerHeight, .5).unproject(camera).sub(camera.position);
+    return camera.position.y + sv.y * (-camera.position.z / sv.z);
+  }
+  function fit(force){
+    const w = innerWidth || 1, h = innerHeight || 1, p = Math.min(2, devicePixelRatio || 1);
+    if (!force && w === lastW && h === lastH && p === pr) return;
+    lastW = w; lastH = h; if (p !== pr){ pr = p; renderer.setPixelRatio(pr); }
+    renderer.setSize(w, h, false);
+    const r = playRect(w, h), a = r.w / r.h, portrait = !r.title && !r.side, tanH = Math.tan(FOV / 2 * Math.PI / 180);
+    const H = VIEW_H = Math.max(5.3, 4.5 / a);
+    const d = H / tanH, pad = 1.3 + (TOUCH && portrait ? H * .2 : 0) + (r.title ? -.2 : 0);
+    const ly = FLOOR_Y - pad + H;
+    camera.position.set(0, ly + d * Math.tan(PITCH), d); camera.lookAt(0, ly, 0);
+    // a bigger virtual picture whose middle is the free area; the canvas shows the matching piece of it
+    const cx = r.x + r.w / 2, cy = r.y + r.h / 2, fw = 2 * Math.max(cx, w - cx), fh = 2 * Math.max(cy, h - cy);
+    camera.aspect = fw / fh; camera.fov = 2 * Math.atan(tanH * fh / r.h) * 180 / Math.PI;
+    if (r.x || r.y) camera.setViewOffset(fw, fh, fw / 2 - cx, fh / 2 - cy, w, h); else camera.clearViewOffset();
+    camera.updateProjectionMatrix();
+    const halfW = H * a, padPx = TOUCH && r.side ? 96 : 0;
+    FW = Math.max(2.6, Math.min(6.6, halfW - .8 - padPx / r.w * 2 * halfW));
+    SPAWN_Y = ly + H + 1.2;
+    jarX = clamp(jarX, -FW + JR, FW - JR);
+    $("#padL").style.left = r.side ? (r.x + 8) + "px" : "";
+  }
+  addEventListener("resize", () => fit());
+
+  /* ================= frame loop ================= */
+  let last = performance.now();
+  function step(dt){
+    G.simT += dt; const t = G.simT;
+    if (G.wb) G.wb.anim.forEach((f) => f(t, dt));
+    if (G.mode === "play"){
+      const dir = ((ctl.r || ctl.pr) ? 1 : 0) - ((ctl.l || ctl.pl) ? 1 : 0), lim = FW - JR;
+      if (dir){ jarV += (dir * 8.5 - jarV) * (1 - Math.exp(-dt * 10)); jarX += jarV * dt; }
+      else if (dragX != null){ const nx = jarX + (clamp(dragX, -lim, lim) - jarX) * (1 - Math.exp(-dt * 14)); jarV = (nx - jarX) / Math.max(dt, 1e-4); jarX = nx; }
+      else { jarV *= Math.exp(-dt * 10); jarX += jarV * dt; }
+      if (jarX < -lim){ jarX = -lim; jarV = 0; } if (jarX > lim){ jarX = lim; jarV = 0; }
+    }
+    wob = Math.max(0, wob - dt * 1.3);
+    jar.visible = G.mode !== "title"; jarShadow.visible = jar.visible;
+    jar.position.set(jarX, FLOOR_Y, 0); jar.rotation.z = clamp(-jarV * .012, -.08, .08) + (REDUCE ? 0 : Math.sin(wob * 18) * .07 * wob);
+    jarShadow.position.set(jarX, FLOOR_Y + .012, .05);
+    mouthM.opacity = P && G.mode === "play" && P.phase === "play" ? .22 + (REDUCE ? 0 : .06 * Math.sin(t * 3)) : 0;
+    spawnTick(dt); updateAir(dt); updateJarCoins(dt); payTick(dt);
+    if (shown){ if (!shown.hop && shown.t < 1) shown.t = Math.min(1, shown.t + dt / .75); placeShown(t); }
+    if (hintT > 0){ hintT -= dt; if (hintT <= 0) restLine(); }
+  }
+  const tagV = new THREE.Vector3();
+  function draw(){
+    renderer.render(scene, camera);
+    if (G.mode === "play" || G.mode === "paused" || G.mode === "intro" || G.mode === "clear"){
+      tagV.set(jarX, FLOOR_Y + JH - .1, JR).project(camera);
+      tagEl.style.left = ((tagV.x + 1) / 2 * innerWidth).toFixed(1) + "px"; tagEl.style.top = ((1 - tagV.y) / 2 * innerHeight).toFixed(1) + "px";
+    }
+  }
+  function frame(now){
+    requestAnimationFrame(frame);
+    const dt = Math.min(.05, Math.max(0, (now - last) / 1000)); last = now;
+    fit();
+    if (!G.paused && G.mode !== "paused") step(dt);
+    draw();
+  }
+
+  /* ---- test hooks (used by the review bench; harmless in play) ---- */
+  window.__cc = {
+    G, LEVELS, COIN, greedy, get P(){ return P; }, get air(){ return air; }, get jarX(){ return jarX; }, set jarX(v){ jarX = v; },
+    info(){ return Object.assign({}, renderer.info.memory, { programs:renderer.info.programs.length, air:air.length, pool:Object.values(POOL).reduce((a, p) => a + p.length, 0) }); },
+    advance(sec){ for (let t = 0; t < sec; t += 1 / 60) step(1 / 60); draw(); },
+    start(b, w, l){ G.band = b; G.world = w; G.learned = new Map(); G.stars = []; startLevel(l || 0); startPlay(); },
+    /** drops a coin straight over the jar's mouth (the real catch path) */
+    drop(t){ const e = spawn(t, jarX); e.y = FLOOR_Y + JH + .5; return e; },
+    /** catches a coin of type t at once */
+    give(t){ if (!P || P.phase !== "play") return false; const e = spawn(t, jarX); catchCoin(e); return true; },
+    remove(id){ removeCoin(id); }, removeType(t){ const j = P.jar.find((q) => q.t === t); if (j) removeCoin(j.id); },
+    showEnd, goTitle, fit, THREE, camera, JR, JH, FLOOR_Y, get FW(){ return FW; },
+    spawnRaw(t, x){ return spawn(t, x == null ? spawnX() : x); }, kill(e){ const i = air.indexOf(e); if (i >= 0) air.splice(i, 1); giveMesh(e.mesh); },
+  };
+
+  /* ---- go ---- */
+  function boot(){
+    loadWorld(G.world);
+    goTitle();
+    requestAnimationFrame(frame);
+  }
+  const fontsReady = (document.fonts && document.fonts.load) ? Promise.race([document.fonts.load("800 40px 'Plus Jakarta Sans'"), new Promise((r) => setTimeout(r, 1500))]) : Promise.resolve();
+  fontsReady.then(boot, boot);
+})();
+</script>
+</body>
+</html>
