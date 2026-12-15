@@ -1,0 +1,1364 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>AI Game Lab</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Bungee&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --bg0:#0B0920; --bg1:#120E2E; --bg2:#1D1648; --purple:#8B5CF6; --purple-2:#A98BFA; --purple-deep:#6D3FE0;
+    --text:#F4F1FF; --soft:#C9C2E8; --mute:#9C94C2; --line:rgba(255,255,255,.14); --glass:rgba(255,255,255,.06); --glass-2:rgba(255,255,255,.1);
+    --blue:#1273B0; --sun:#F2C230; --ink:#1E2226;
+  }
+  *{ box-sizing:border-box; }
+  html{ scroll-behavior:smooth; }
+  @media (prefers-reduced-motion: reduce){ html{ scroll-behavior:auto; } }
+  body{ margin:0; color:var(--text); font:16px/1.55 "Plus Jakarta Sans", system-ui, sans-serif; background:var(--bg0); }
+  button, input, textarea{ font:inherit; color:inherit; }
+  a{ color:inherit; }
+
+
+  /* ---- the app ---- */
+  .app{ position:relative; min-height:100vh; overflow:hidden;
+    background:
+      radial-gradient(1200px 600px at 70% -10%, rgba(139,92,246,.35), transparent 60%),
+      radial-gradient(900px 500px at 0% 20%, rgba(80,60,200,.28), transparent 60%),
+      linear-gradient(180deg, var(--bg1) 0%, var(--bg0) 55%, #07061A 100%); }
+  .stars{ position:absolute; inset:0; pointer-events:none;
+    background:
+      radial-gradient(1.2px 1.2px at 12% 18%, #fff 50%, transparent 51%),
+      radial-gradient(1px 1px at 28% 42%, rgba(255,255,255,.8) 50%, transparent 51%),
+      radial-gradient(1.4px 1.4px at 46% 12%, #fff 50%, transparent 51%),
+      radial-gradient(1px 1px at 63% 30%, rgba(255,255,255,.7) 50%, transparent 51%),
+      radial-gradient(1.3px 1.3px at 81% 22%, #fff 50%, transparent 51%),
+      radial-gradient(1px 1px at 91% 48%, rgba(255,255,255,.7) 50%, transparent 51%),
+      radial-gradient(1.2px 1.2px at 8% 64%, rgba(255,255,255,.8) 50%, transparent 51%),
+      radial-gradient(1px 1px at 37% 76%, rgba(255,255,255,.6) 50%, transparent 51%),
+      radial-gradient(1.3px 1.3px at 72% 70%, rgba(255,255,255,.8) 50%, transparent 51%);
+    background-size:640px 640px; opacity:.75; }
+  .shell{ position:relative; max-width:1180px; margin:0 auto; padding:0 20px; }
+
+  .top{ display:flex; align-items:center; justify-content:space-between; padding:18px 0; }
+  .top img{ height:46px; display:block; }
+  .pill{ display:inline-flex; align-items:center; gap:6px; padding:5px 12px; border:1px solid var(--line); border-radius:999px; background:var(--glass); font-size:13px; font-weight:700; color:var(--soft); }
+  .pill i{ width:8px; height:8px; border-radius:50%; background:#5EE6A8; box-shadow:0 0 8px #5EE6A8; }
+
+  .hero{ text-align:center; padding:46px 0 18px; }
+  .hero h2{ font-size:clamp(30px,4.2vw,48px); line-height:1.08; letter-spacing:-.03em; margin:0 auto 14px; max-width:22ch; font-weight:800; }
+  .hero h2 span{ display:block; font-size:.62em; letter-spacing:-.02em; margin-top:6px; background:linear-gradient(90deg,#C4B1FF,#8B5CF6 60%,#6FB8FF); -webkit-background-clip:text; background-clip:text; color:transparent; }
+  .hero p{ color:var(--soft); font-size:18px; margin:0 auto 22px; max-width:52ch; }
+
+  .chips{ display:flex; gap:10px; justify-content:center; flex-wrap:wrap; margin:0 0 18px; }
+  .chip{ display:inline-flex; align-items:center; gap:8px; padding:8px 14px; min-height:40px; border:1px solid var(--line); border-radius:999px; background:var(--glass); font-weight:700; font-size:14.5px; cursor:pointer; }
+  .chip:hover{ background:var(--glass-2); border-color:rgba(255,255,255,.28); }
+  .chip svg{ width:18px; height:18px; }
+
+  /* prompt box */
+  .prompt{ max-width:860px; margin:0 auto; text-align:left; background:rgba(22,17,52,.86); border:1px solid rgba(169,139,250,.4); border-radius:22px; padding:16px; box-shadow:0 0 0 6px rgba(139,92,246,.08), 0 24px 60px rgba(0,0,0,.35); }
+  .prompt textarea{ width:100%; min-height:132px; resize:vertical; background:transparent; border:0; outline:none; font-size:18px; line-height:1.5; padding:6px 6px 0; }
+  .prompt textarea::placeholder{ color:var(--mute); }
+  .prompt:focus-within{ border-color:var(--purple-2); }
+  .prompt .count{ text-align:right; font-size:13px; color:var(--mute); padding:0 6px 8px; }
+  .controls{ display:flex; align-items:center; gap:10px; flex-wrap:wrap; }
+  .controls .spacer{ flex:1; }
+  .ghost{ display:inline-flex; align-items:center; gap:8px; min-height:44px; padding:0 14px; border:1px solid var(--line); border-radius:12px; background:var(--glass); font-weight:700; cursor:pointer; }
+  .ghost:hover{ background:var(--glass-2); }
+  .ghost svg{ width:18px; height:18px; }
+  .model{ display:inline-flex; align-items:center; gap:6px; min-height:40px; padding:0 12px; border:1px solid var(--line); border-radius:999px; background:var(--glass); font-weight:700; font-size:14px; cursor:pointer; position:relative; }
+  .model svg{ width:16px; height:16px; }
+  .model-menu{ position:absolute; bottom:calc(100% + 8px); left:0; width:260px; background:#1B1542; border:1px solid var(--line); border-radius:14px; padding:10px; display:none; z-index:5; text-align:left; }
+  .model-menu.on{ display:block; }
+  .model-menu b{ display:flex; justify-content:space-between; align-items:center; }
+  .model-menu small{ color:var(--soft); display:block; margin-top:4px; font-weight:500; }
+  .icon-only{ width:44px; height:44px; display:grid; place-items:center; border:1px solid var(--line); border-radius:12px; background:var(--glass); position:relative; }
+  .icon-only[disabled]{ opacity:.55; cursor:not-allowed; }
+  .icon-only svg{ width:20px; height:20px; }
+  .tip{ position:absolute; bottom:calc(100% + 8px); left:50%; transform:translateX(-50%); background:#2A2160; border:1px solid var(--line); border-radius:8px; padding:4px 10px; font-size:13px; white-space:nowrap; opacity:0; pointer-events:none; transition:opacity .2s cubic-bezier(.2,.7,.2,1); }
+  .icon-only:hover .tip, .icon-only:focus-visible .tip{ opacity:1; }
+  .gen{ display:inline-flex; align-items:center; gap:10px; min-height:52px; padding:0 24px; border:0; border-radius:14px; background:linear-gradient(180deg,#9B70FF,#7444F0); color:#fff; font-weight:800; font-size:17px; cursor:pointer; box-shadow:0 8px 24px rgba(139,92,246,.45); }
+  .gen svg{ width:20px; height:20px; }
+  .gen[disabled]{ background:#3A3270; color:#9C94C2; box-shadow:none; cursor:not-allowed; }
+  .practice-note{ max-width:860px; margin:10px auto 0; font-size:14px; color:var(--mute); text-align:center; }
+
+  .qcards{ display:grid; grid-template-columns:repeat(auto-fill,minmax(150px,1fr)); gap:10px; margin-top:10px; }
+  .qcard .qthumb{ width:100%; aspect-ratio:16/10; border-radius:9px; display:block; background:#151034; }
+  .qcard{ padding:7px 7px 10px !important; min-height:0 !important; gap:8px !important; }
+  .qcard:hover .qthumb{ box-shadow:0 0 0 2px var(--purple-2); }
+  .qcard{ border:1px solid var(--line); background:rgba(255,255,255,.04); border-radius:14px; padding:10px 8px; display:flex; flex-direction:column; align-items:center; gap:6px; font-weight:800; cursor:pointer; min-height:120px; justify-content:center; }
+  .qcard:hover{ background:var(--glass-2); border-color:var(--purple-2); }
+  .qcard svg{ width:86px; height:62px; }
+  .qcard[aria-pressed="true"]{ border-color:var(--sun); background:rgba(242,194,48,.12); }
+
+  .building{ position:relative; height:230px; border-radius:16px; overflow:hidden; border:1px solid var(--line); background:radial-gradient(circle at 50% 50%, #2A1F66, #120E2E 70%); display:grid; place-items:center; }
+  .puff{ position:absolute; width:52%; aspect-ratio:1; border-radius:50%; opacity:0; left:24%; top:-20%; }
+  .building.go .puff{ animation:curl 5s cubic-bezier(.2,.7,.2,1) forwards; }
+  @keyframes curl{
+    0%{ opacity:0; transform:rotate(var(--a)) translateX(60%) scale(.6) rotate(calc(var(--a) * -1)); }
+    30%{ opacity:.85; transform:rotate(calc(var(--a) + 170deg)) translateX(14%) scale(1) rotate(calc(var(--a) * -1)); }
+    75%{ opacity:.85; transform:rotate(calc(var(--a) + 260deg)) translateX(8%) scale(1.05) rotate(calc(var(--a) * -1)); }
+    100%{ opacity:0; transform:rotate(calc(var(--a) + 290deg)) translateX(110%) scale(1.3) rotate(calc(var(--a) * -1)); }
+  }
+  @media (prefers-reduced-motion: reduce){ .building.go .puff{ animation:none; opacity:.4; } }
+  .bstatus{ position:relative; z-index:1; text-align:center; }
+  .bstatus b{ display:block; font-size:20px; }
+  .bar{ width:min(360px,70vw); height:10px; border-radius:999px; background:rgba(255,255,255,.12); overflow:hidden; margin:12px auto 0; }
+  .bar i{ display:block; height:100%; width:0; border-radius:999px; background:linear-gradient(90deg,#A98BFA,#6FB8FF); transition:width .8s cubic-bezier(.2,.7,.2,1); }
+
+  .prompt-card{ margin-top:10px; border:1px solid rgba(92,242,255,.35); border-radius:14px; background:rgba(9,7,28,.75); padding:12px 14px 14px; max-width:620px; }
+  .pc-head{ display:flex; align-items:center; justify-content:space-between; gap:10px; margin-bottom:6px; }
+  .pc-head span{ font-size:12.5px; font-weight:800; color:#5CF2FF; letter-spacing:.04em; text-transform:uppercase; }
+  .pc-copy{ font:800 13px/1 inherit; font-family:inherit; color:#fff; background:rgba(255,255,255,.08); border:1px solid var(--line); border-radius:10px; padding:7px 12px; cursor:pointer; }
+  .pc-copy:hover:not(:disabled){ border-color:var(--purple-2); background:rgba(169,139,250,.2); }
+  .pc-copy:disabled{ opacity:.4; cursor:default; }
+  .pc-text{ margin:0; font-size:16.5px; line-height:1.6; color:#F4F1FF; min-height:1.6em; white-space:pre-line; }
+  .result{ border:1px solid rgba(169,139,250,.45); border-radius:18px; background:rgba(29,22,72,.7); overflow:hidden; }
+  .result header{ display:flex; gap:16px; align-items:center; padding:16px; }
+  .result header canvas{ width:200px; height:125px; border-radius:12px; border:1px solid var(--line); flex:none; background:#000; }
+  .result h3{ margin:0 0 4px; font-size:26px; letter-spacing:-.02em; }
+  .result .sub{ color:var(--soft); margin:0 0 12px; }
+  .play{ display:inline-flex; align-items:center; justify-content:center; gap:10px; min-height:54px; padding:0 28px; border:0; border-radius:14px; background:var(--blue); color:#fff; font-weight:800; font-size:18px; cursor:pointer; box-shadow:0 6px 18px rgba(18,115,176,.4); }
+  .play svg{ width:20px; height:20px; }
+  .understood{ border-top:1px solid var(--line); padding:14px 16px 16px; }
+  .understood h4{ margin:0 0 10px; font-size:16px; }
+  .ulist{ display:grid; grid-template-columns:repeat(3,1fr); gap:8px; }
+  .ulist div{ background:rgba(255,255,255,.05); border:1px solid var(--line); border-radius:12px; padding:8px 10px; }
+  .ulist small{ display:block; color:var(--mute); font-weight:700; font-size:12px; }
+  .ulist b{ font-size:15.5px; }
+  .ulist em{ display:block; font-style:normal; font-size:12.5px; color:#F2C230; font-weight:700; }
+
+  /* the game box is an arcade screen: neon bezel, Bungee scoreboard */
+  .gamebox{ position:relative; border-radius:14px; overflow:hidden; aspect-ratio:16/10; background:#000; border:3px solid #7B4DFF; box-shadow:0 0 0 3px #150D3A, 0 0 0 5px rgba(92,242,255,.55), 0 0 28px rgba(123,77,255,.5); }
+  .gamebox:fullscreen{ aspect-ratio:auto; width:100vw; height:100vh; border:0; border-radius:0; box-shadow:none; }
+  .gamebox:-webkit-full-screen{ aspect-ratio:auto; width:100vw; height:100vh; border:0; border-radius:0; box-shadow:none; }
+  .gamebox canvas{ position:absolute; inset:0; width:100%; height:100%; display:block; touch-action:none; }
+  .hud{ position:absolute; top:10px; left:10px; right:10px; display:flex; justify-content:space-between; gap:10px; pointer-events:none; z-index:2; }
+  .hud .tags{ display:flex; gap:8px; flex-wrap:wrap; }
+  .tag{ background:rgba(11,9,32,.78); border:1px solid rgba(92,242,255,.35); border-radius:9px; padding:7px 10px 6px; font:400 13.5px/1.1 "Bungee","Plus Jakarta Sans",sans-serif; letter-spacing:.02em; color:#FFE45C; text-shadow:0 0 8px rgba(255,228,92,.45); }
+  .tag:first-child{ color:#fff; text-shadow:0 0 8px rgba(92,242,255,.6); }
+  @media (max-width:560px){ .tag{ font-size:11.5px; padding:6px 8px 5px; } .tag:first-child{ display:none; } }
+  .hud .btns{ display:flex; gap:8px; pointer-events:auto; }
+  .hbtn{ width:46px; height:46px; border-radius:12px; border:1px solid var(--line); background:rgba(11,9,32,.72); display:grid; place-items:center; cursor:pointer; }
+  .hbtn svg{ width:22px; height:22px; }
+  .over{ position:absolute; inset:0; display:none; place-items:center; background:rgba(11,9,32,.6); padding:16px; z-index:4; }
+  .over.on{ display:grid; }
+  .over .card{ background:#1B1542; border:1px solid rgba(169,139,250,.5); border-radius:18px; padding:20px 22px; text-align:center; max-width:440px; width:100%; }
+  .over h3{ margin:0 0 4px; font:400 30px/1.1 "Bungee","Plus Jakarta Sans",sans-serif; color:#FFE45C; text-shadow:0 0 14px rgba(255,228,92,.5); }
+  .over p{ margin:0 0 12px; color:var(--soft); }
+  .chike-close{ display:flex; align-items:center; gap:10px; justify-content:center; margin:6px 0 14px; }
+  .chike-close img{ height:96px; }
+  .chike-close span{ background:#fff; color:#1E2226; border-radius:14px; padding:8px 12px; font-weight:800; }
+  .row{ display:flex; gap:10px; justify-content:center; flex-wrap:wrap; }
+
+  /* landing sections */
+  section.block{ padding:70px 0 0; }
+  section.block h2{ font-size:clamp(26px,3.4vw,38px); letter-spacing:-.025em; margin:0 0 6px; line-height:1.1; }
+  section.block > .shell > p.lead{ color:var(--soft); margin:0 0 20px; max-width:60ch; }
+  /* the gallery fills the page width, shows whole cards only, has no scrollbar, and slides with the arrow buttons */
+  .gal-view{ overflow:hidden; padding:4px 0 6px; }
+  .carousel{ --per:4; --page:0; display:grid; grid-auto-flow:column; grid-auto-columns:calc((100% - (var(--per) - 1) * 16px) / var(--per)); gap:16px; transform:translateX(calc(var(--page) * -1 * (100% + 16px))); transition:transform .55s cubic-bezier(.2,.7,.2,1); }
+  @media (prefers-reduced-motion: reduce){ .carousel{ transition:none; } }
+  .gal-head{ display:flex; align-items:flex-end; justify-content:space-between; gap:16px; margin-bottom:20px; }
+  .gal-head h2{ margin-bottom:6px; } section.block .gal-head p.lead{ color:var(--soft); margin:0; max-width:60ch; }
+  .arrows{ display:flex; gap:10px; flex:none; }
+  .arrows button{ width:48px; height:48px; border-radius:12px; border:1px solid var(--line); background:rgba(255,255,255,.06); color:#fff; display:grid; place-items:center; cursor:pointer; transition:background .2s, opacity .2s; }
+  .arrows button:hover:not(:disabled){ background:rgba(169,139,250,.25); border-color:var(--purple-2); }
+  .arrows button:disabled{ opacity:.35; cursor:default; }
+  .arrows svg{ width:22px; height:22px; }
+  .gcard{ border:1px solid var(--line); border-radius:18px; overflow:hidden; background:rgba(255,255,255,.04); display:flex; flex-direction:column; }
+  .gcard canvas{ width:100%; aspect-ratio:16/10; display:block; }
+  .gcard .body{ padding:12px 14px 14px; display:flex; flex-direction:column; gap:8px; flex:1; }
+  .gcard h3{ margin:0; font-size:18px; }
+  .gcard p{ margin:0; color:var(--soft); font-size:14.5px; flex:1; }
+  .gcard .play{ min-height:46px; font-size:16px; padding:0 18px; align-self:flex-start; }
+  .pcard{ border:1px solid var(--line); border-radius:18px; background:rgba(255,255,255,.04); padding:18px; text-align:left; cursor:pointer; display:flex; flex-direction:column; gap:12px; min-height:170px; }
+  .pcard:hover{ border-color:var(--purple-2); background:var(--glass-2); }
+  .pcard q{ font-size:17px; font-weight:600; line-height:1.45; quotes:"“" "”"; }
+  .pcard span{ margin-top:auto; color:var(--purple-2); font-weight:800; font-size:14px; }
+  .steps3{ display:grid; grid-template-columns:repeat(3,1fr); gap:16px; }
+  .steps3 > div{ border:1px solid var(--line); border-radius:18px; padding:18px; background:rgba(255,255,255,.04); }
+  .steps3 b.n{ display:grid; place-items:center; width:38px; height:38px; border-radius:50%; background:var(--purple); font-size:17px; margin-bottom:10px; }
+  .steps3 h3, .why h3{ margin:0 0 4px; font-size:19px; }
+  .steps3 p, .why p{ margin:0; color:var(--soft); }
+  .why{ display:grid; grid-template-columns:repeat(4,1fr); gap:16px; }
+  .why > div{ border:1px solid var(--line); border-radius:18px; padding:18px; background:rgba(255,255,255,.04); }
+  .why svg{ width:34px; height:34px; color:var(--purple-2); margin-bottom:10px; }
+  .faq{ max-width:820px; }
+  .faq details{ border-bottom:1px solid var(--line); padding:14px 0; }
+  .faq summary{ cursor:pointer; font-weight:800; font-size:17.5px; list-style:none; display:flex; justify-content:space-between; gap:12px; }
+  .faq summary::after{ content:"+"; color:var(--purple-2); font-size:22px; line-height:1; }
+  .faq details[open] summary::after{ content:"–"; }
+  .faq p{ color:var(--soft); margin:8px 0 0; }
+  footer{ padding:70px 0 120px; text-align:center; }
+  footer .chike-close img{ height:150px; }
+  footer .chike-close span{ font-size:22px; padding:12px 18px; }
+
+  @keyframes in{ from{ opacity:0; transform:translateY(8px); } to{ opacity:1; transform:none; } }
+  .avatar{ width:36px; height:36px; flex:none; border-radius:50%; background:linear-gradient(135deg,#3B2C8F,#6D3FE0); display:grid; place-items:center; }
+  .avatar.yu{ width:40px; height:40px; overflow:hidden; display:block; border:2px solid #fff; background:linear-gradient(135deg,#F4A6B8,#B9A3E3); box-shadow:0 0 0 3px rgba(169,139,250,.3); }
+  .avatar.yu img{ width:170%; margin-left:-35%; margin-top:-4%; display:block; }
+  .hear{ margin-top:8px; display:inline-flex; width:max-content; align-self:flex-start; align-items:center; gap:6px; background:transparent; border:1px solid var(--line); color:var(--mute); font:700 12.5px/1 inherit; font-family:inherit; padding:6px 10px; border-radius:10px; cursor:pointer; }
+  .hear:hover, .hear.on{ color:#fff; border-color:var(--purple-2); }
+  .hear svg{ width:15px; height:15px; }
+  .voice-tg{ display:inline-flex; align-items:center; gap:7px; }
+  .voice-tg[aria-pressed="false"] .wave{ display:none; }
+  .avatar svg{ width:19px; height:19px; }
+  .sugg{ display:flex; gap:8px; flex-wrap:wrap; }
+
+  /* the chat window */
+  body.chatting{ overflow:hidden; }
+  .chat{ position:fixed; inset:0; z-index:40; display:none; flex-direction:column;
+    background:radial-gradient(1000px 500px at 80% -10%, rgba(139,92,246,.25), transparent 60%), linear-gradient(180deg, var(--bg1), var(--bg0) 60%, #07061A); }
+  .chat.on{ display:flex; animation:fadein .3s cubic-bezier(.2,.7,.2,1) both; }
+  @keyframes fadein{ from{ opacity:0; } to{ opacity:1; } }
+  .chat-top{ display:flex; align-items:center; gap:12px; padding:10px 16px; border-bottom:1px solid var(--line); background:rgba(11,9,32,.6); flex-wrap:wrap; }
+  .chat-top img{ height:34px; display:block; }
+  .chat-name{ font-size:16px; }
+  .vers{ display:flex; gap:6px; flex-wrap:wrap; }
+  .vers button{ padding:5px 12px; border:1px solid var(--line); border-radius:999px; background:var(--glass); font-weight:800; font-size:13px; cursor:pointer; }
+  .vers button[aria-current="true"]{ background:rgba(242,194,48,.18); border-color:var(--sun); }
+  .chat-scroll{ flex:1; overflow-y:auto; }
+  .log{ max-width:800px; margin:0 auto; padding:28px 18px 24px; display:flex; flex-direction:column; gap:22px; }
+  .turn{ display:flex; gap:12px; align-items:flex-start; animation:in .4s cubic-bezier(.2,.7,.2,1) both; }
+  @media (prefers-reduced-motion: reduce){ .turn, .chat.on{ animation:none; } }
+  .turn.me{ justify-content:flex-end; }
+  .ubub{ background:#2C2266; border:1px solid rgba(169,139,250,.3); border-radius:18px 18px 4px 18px; padding:10px 15px; max-width:78%; white-space:pre-wrap; overflow-wrap:anywhere; font-size:16.5px; }
+  .ai-body{ flex:1; min-width:0; display:flex; flex-direction:column; gap:10px; }
+  .ai-body .who{ font-size:13px; color:var(--mute); font-weight:700; margin:6px 0 -6px; }
+  .said{ margin:0; font-size:16.5px; line-height:1.6; }
+  .think{ display:flex; gap:5px; padding:10px 0; }
+  .think i{ width:8px; height:8px; border-radius:50%; background:var(--purple-2); opacity:.35; animation:dot 1.2s ease-in-out infinite; }
+  .think i:nth-child(2){ animation-delay:.15s; } .think i:nth-child(3){ animation-delay:.3s; }
+  @keyframes dot{ 0%,100%{ opacity:.3; transform:translateY(0); } 40%{ opacity:.9; transform:translateY(-3px); } }
+  .extra .qcards{ margin-top:0; }
+  .gamewrap{ margin-top:4px; }
+  .composer-wrap{ padding:8px 16px 12px; border-top:1px solid var(--line); background:rgba(11,9,32,.75); }
+  .composer-wrap .sugg{ max-width:800px; margin:0 auto 8px; }
+  .composer-wrap .sugg:empty{ display:none; }
+  .composer{ max-width:800px; margin:0 auto; display:flex; align-items:flex-end; gap:8px; border:1px solid rgba(169,139,250,.45); background:rgba(22,17,52,.95); border-radius:20px; padding:8px 8px 8px 16px; }
+  .composer:focus-within{ border-color:var(--purple-2); }
+  .composer textarea{ flex:1; resize:none; background:transparent; border:0; outline:none; font-size:16.5px; line-height:1.5; padding:9px 0; max-height:160px; }
+  .composer textarea::placeholder{ color:var(--mute); }
+  .sendbtn{ width:46px; height:46px; flex:none; border:0; border-radius:12px; background:linear-gradient(180deg,#9B70FF,#7444F0); color:#fff; display:grid; place-items:center; cursor:pointer; }
+  .sendbtn svg{ width:22px; height:22px; }
+  .sendbtn[disabled]{ background:#3A3270; color:#9C94C2; cursor:not-allowed; }
+  .fine{ text-align:center; font-size:12.5px; color:var(--mute); margin:6px 0 0; }
+  @media (max-width:560px){ .chat-name, .chat-top .pill{ display:none; } .chat-top img{ height:28px; } }
+
+  /* Yuna in the corner */
+  .yuna{ position:fixed; right:18px; bottom:18px; z-index:50; display:flex; flex-direction:column; align-items:flex-end; gap:8px; transition:transform .35s cubic-bezier(.2,.7,.2,1); }
+  .yuna .face{ width:76px; height:76px; border-radius:50%; overflow:hidden; border:3px solid #fff; background:linear-gradient(135deg,#F4A6B8,#B9A3E3); box-shadow:0 0 0 6px rgba(169,139,250,.25), 0 0 28px rgba(169,139,250,.7); cursor:pointer; padding:0; }
+  .yuna .face img{ width:170%; margin-left:-35%; margin-top:-4%; display:block; }
+  .ybub{ max-width:270px; background:#fff; color:#1E2226; border-radius:16px 16px 4px 16px; padding:10px 12px; font-weight:700; font-size:15px; line-height:1.35; display:none; box-shadow:0 10px 30px rgba(0,0,0,.35); }
+  .ybub.on{ display:block; animation:in .35s cubic-bezier(.2,.7,.2,1) both; }
+  .ybub .ytools{ display:flex; gap:6px; margin-top:8px; }
+  .ybub .ytools button{ border:1px solid #C9C2E8; background:#F4F1FF; color:#1E2226; border-radius:8px; padding:4px 8px; font-size:12.5px; font-weight:800; cursor:pointer; display:inline-flex; gap:4px; align-items:center; }
+  .ybub .ytools svg{ width:14px; height:14px; }
+  .yuna-show{ position:fixed; right:0; bottom:24px; z-index:50; display:none; border:1px solid var(--line); border-right:0; background:#1B1542; border-radius:12px 0 0 12px; padding:8px 12px; font-weight:800; cursor:pointer; }
+
+  @media (max-width:860px){
+    .qcards{ grid-template-columns:1fr 1fr; } .qcard{ min-height:104px; }
+    .ulist{ grid-template-columns:1fr 1fr; }
+    .carousel{ --per:2; }
+    .steps3, .why{ grid-template-columns:1fr 1fr; }
+    .result header{ flex-direction:column; align-items:flex-start; }
+    .result header canvas{ width:100%; height:auto; aspect-ratio:16/10; }
+    .yuna .face{ width:58px; height:58px; }
+  }
+  @media (max-width:560px){ .carousel{ --per:1; } .gal-head{ align-items:center; } .gal-head p.lead{ display:none; } .steps3, .why{ grid-template-columns:1fr; } .gen{ flex:1; justify-content:center; } }
+  .sr{ position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0 0 0 0); }
+</style>
+<style id="ccsLoadCss">
+  /* the Chike's Creative Space loading screen (draft: docs/mockups/game-loader-draft.html) */
+  #ccsLoad{position:fixed;inset:0;z-index:2147483000;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:22px;padding:24px;box-sizing:border-box;margin:0;
+    background:radial-gradient(ellipse at 50% 42%,#1f3f86 0,#0f1d45 52%,#081028 100%);font-family:system-ui,-apple-system,"Segoe UI",sans-serif;
+    transition:opacity .45s cubic-bezier(.2,.7,.2,1),visibility 0s linear .45s}
+  #ccsLoad.gone{opacity:0;visibility:hidden;pointer-events:none}
+  #ccsLoad .ccsl-lg{display:block;width:min(320px,70vw);height:auto;opacity:0;transform:translateY(10px) scale(.96);animation:ccsLoadIn .7s cubic-bezier(.2,.7,.2,1) .05s forwards;filter:drop-shadow(0 8px 18px rgba(0,0,0,.45))}
+  #ccsLoad .ccsl-bar{width:min(240px,56vw);height:10px;border-radius:999px;background:rgba(255,255,255,.14);overflow:hidden;box-shadow:inset 0 0 0 2px rgba(0,0,0,.25)}
+  #ccsLoad .ccsl-bar i{display:block;height:100%;width:0;border-radius:999px;background:#ffd23f;animation:ccsLoadFill 2.4s cubic-bezier(.2,.7,.2,1) .2s forwards}
+  #ccsLoad.ready .ccsl-bar i{animation:none;width:100%;transition:width .3s cubic-bezier(.2,.7,.2,1)}
+  #ccsLoad .ccsl-gn{font-weight:800;font-size:16px;letter-spacing:.02em;line-height:1.3;color:#fff;text-align:center;opacity:0;animation:ccsLoadIn .6s cubic-bezier(.2,.7,.2,1) .25s forwards}
+  #ccsLoad .ccsl-gn small{display:block;font-weight:600;font-size:12px;letter-spacing:.12em;text-transform:uppercase;color:#9fb6e8;margin-bottom:4px}
+  @keyframes ccsLoadIn{to{opacity:1;transform:none}}
+  @keyframes ccsLoadFill{0%{width:0}100%{width:86%}}
+  @media (prefers-reduced-motion: reduce){ #ccsLoad .ccsl-lg,#ccsLoad .ccsl-gn{animation:none;opacity:1;transform:none} #ccsLoad .ccsl-bar i{animation:none;width:60%} #ccsLoad{transition:none} }
+</style>
+</head>
+<body>
+<div id="ccsLoad" role="status" aria-live="polite" data-name="AI Game Lab"><img class="ccsl-lg" src="/assets/brand/logo.webp" alt="Chike's Creative Space"><div class="ccsl-bar"><i></i></div><div class="ccsl-gn"><small>Loading</small><b></b></div></div>
+<script id="ccsLoadJs">(function(){ var el = document.getElementById("ccsLoad"); if (!el) return; var t0 = Date.now(), gone = false, hold = 1000, snd = null; var b = el.querySelector(".ccsl-gn b"); if (b) b.textContent = el.getAttribute("data-name") || "";
+  /* the logo sound (owner's pick 1A, 2026-11-17): played a bit faster; quiet when sound is off on the site or the browser blocks it */
+  var on = true; try { on = localStorage.getItem("ccs-sound") !== "off"; } catch (e) { /* a sealed frame can't read the site's setting */ }
+  if (on){ try { snd = new Audio("/assets/games/loader/logo-intro.mp3"); snd.volume = 0.7; snd.playbackRate = 1.5; var p = snd.play(); if (p && p.then) p.then(function(){ hold = 1600; }, function(){ snd = null; }); } catch (e) { snd = null; } }
+  function fade(){ var a = snd; if (!a) return; var t = setInterval(function(){ a.volume = Math.max(0, a.volume - 0.07); if (a.volume <= 0){ clearInterval(t); a.pause(); } }, 90); }
+  function hide(){ if (gone) return; gone = true; el.className = "ready"; setTimeout(function(){ el.className = "ready gone"; fade(); setTimeout(function(){ if (el.parentNode) el.parentNode.removeChild(el); }, 500); }, 320); }
+  function done(){ setTimeout(function(){ setTimeout(hide, Math.max(0, hold - (Date.now() - t0))); }, 60); }
+  if (document.readyState === "complete") done(); else window.addEventListener("load", done);
+  setTimeout(function(){ hide(); }, 9000); })();</script>
+
+<!-- Paper-craft game pieces, drawn once. A new hero = a <symbol> here + a row in HEROES. -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+  <symbol id="h-boat" viewBox="0 0 120 90"><path d="M14 56 L106 56 L90 76 L30 76 Z" fill="#F08A6C" stroke="#1E2226" stroke-width="3" stroke-linejoin="round"/><path d="M60 14 L60 56 L28 56 Z" fill="#fff" stroke="#1E2226" stroke-width="3" stroke-linejoin="round"/><path d="M60 14 L92 56 L60 56 Z" fill="#E9E1CF" stroke="#1E2226" stroke-width="3" stroke-linejoin="round"/></symbol>
+  <symbol id="h-kite" viewBox="0 0 120 90"><path d="M60 6 L88 36 L60 36 Z" fill="#7FD1C9"/><path d="M60 6 L60 36 L32 36 Z" fill="#3FB8AF"/><path d="M32 36 L60 36 L60 72 Z" fill="#2E9C94"/><path d="M60 36 L88 36 L60 72 Z" fill="#3FB8AF"/><path d="M60 6 L88 36 L60 72 L32 36 Z M60 6 L60 72 M32 36 L88 36" fill="none" stroke="#1E2226" stroke-width="3" stroke-linejoin="round"/><path d="M60 72 C 70 78, 50 82, 62 88" fill="none" stroke="#1E2226" stroke-width="2"/><path d="M64 78 l8 -4 l0 8 Z M56 84 l-8 -4 l0 8 Z" fill="#F2C230" stroke="#1E2226" stroke-width="1.6"/></symbol>
+  <symbol id="h-rocket" viewBox="0 0 120 90"><path d="M60 6 C 76 20, 78 44, 72 66 L48 66 C 42 44, 44 20, 60 6 Z" fill="#fff"/><path d="M60 6 C 76 20, 78 44, 72 66 L60 66 Z" fill="#E9E1CF"/><path d="M60 6 C 76 20, 78 44, 72 66 L48 66 C 42 44, 44 20, 60 6 Z" fill="none" stroke="#1E2226" stroke-width="3" stroke-linejoin="round"/><circle cx="60" cy="32" r="8" fill="#BFE4F5" stroke="#1E2226" stroke-width="3"/><path d="M48 52 L34 70 L48 66 Z M72 52 L86 70 L72 66 Z" fill="#F08A6C" stroke="#1E2226" stroke-width="3" stroke-linejoin="round"/><path d="M52 66 L60 84 L68 66 Z" fill="#F2C230" stroke="#1E2226" stroke-width="3" stroke-linejoin="round"/></symbol>
+  <symbol id="h-robot" viewBox="0 0 120 90"><path d="M60 8 L60 18" stroke="#1E2226" stroke-width="3"/><circle cx="60" cy="7" r="4" fill="#F08A6C" stroke="#1E2226" stroke-width="2.5"/><rect x="40" y="18" width="40" height="28" rx="7" fill="#CFE7F7" stroke="#1E2226" stroke-width="3"/><circle cx="52" cy="32" r="5" fill="#fff" stroke="#1E2226" stroke-width="2.5"/><circle cx="68" cy="32" r="5" fill="#fff" stroke="#1E2226" stroke-width="2.5"/><circle cx="52" cy="32" r="2" fill="#1E2226"/><circle cx="68" cy="32" r="2" fill="#1E2226"/><rect x="42" y="48" width="36" height="26" rx="6" fill="#8B5CF6" stroke="#1E2226" stroke-width="3"/><rect x="52" y="54" width="16" height="8" rx="2" fill="#F2C230" stroke="#1E2226" stroke-width="2"/><path d="M42 56 L30 66 M78 56 L90 66" stroke="#1E2226" stroke-width="5" stroke-linecap="round"/><path d="M50 74 L50 86 M70 74 L70 86" stroke="#1E2226" stroke-width="6" stroke-linecap="round"/></symbol>
+  <symbol id="h-explorer" viewBox="0 0 120 90"><rect x="66" y="34" width="16" height="22" rx="3" fill="#8CC66B" stroke="#1E2226" stroke-width="3"/><circle cx="58" cy="20" r="11" fill="#C98E62" stroke="#1E2226" stroke-width="3"/><path d="M45 16 Q58 2 71 16 Z" fill="#F2C230" stroke="#1E2226" stroke-width="3" stroke-linejoin="round"/><path d="M42 15 L74 15" stroke="#1E2226" stroke-width="3" stroke-linecap="round"/><path d="M46 32 L70 32 L74 60 L42 60 Z" fill="#1273B0" stroke="#1E2226" stroke-width="3" stroke-linejoin="round"/><path d="M46 34 L36 52 M70 34 L80 50" stroke="#1E2226" stroke-width="5" stroke-linecap="round"/><path d="M50 60 L48 82 M66 60 L68 82" stroke="#1E2226" stroke-width="6" stroke-linecap="round"/></symbol>
+  <symbol id="h-ball" viewBox="0 0 120 90"><circle cx="60" cy="46" r="30" fill="#EDE7DA" stroke="#1E2226" stroke-width="3"/><path d="M36 34 L60 46 L84 38 M60 46 L52 74 M60 46 L80 66" fill="none" stroke="#1E2226" stroke-width="2" opacity=".55"/></symbol>
+  <symbol id="ic-pad" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 11h4M8 9v4M15 12h.01M18 10h.01"/><path d="M17.3 5H6.7a4 4 0 0 0-4 3.6L2 15a3 3 0 0 0 5.2 2.1L9 15h6l1.8 2.1A3 3 0 0 0 22 15l-.7-6.4A4 4 0 0 0 17.3 5Z"/></g></symbol>
+  <symbol id="ic-spark" viewBox="0 0 24 24"><path d="M12 2l2.2 6.3L20.5 10l-6.3 2.2L12 18.5l-2.2-6.3L3.5 10l6.3-1.7z M19 15l.9 2.4 2.4.9-2.4.9L19 22l-.9-2.4-2.4-.9 2.4-.9z" fill="currentColor"/></symbol>
+  <symbol id="ic-play" viewBox="0 0 24 24"><path d="M7 4l13 8-13 8z" fill="currentColor"/></symbol>
+</defs></svg>
+
+<div class="app" id="top">
+  <div class="stars" aria-hidden="true"></div>
+  <div class="shell">
+    <header class="top">
+      <img src="/assets/brand/logo.webp" alt="Chike’s Creative Space">
+    </header>
+
+    <div class="hero">
+      <h2>AI Game Lab: <span>Create Playable Games from Your Ideas</span></h2>
+      <p>Describe your game, press Generate, then play and improve it.</p>
+      <div class="chips" id="chips"></div>
+
+      <div class="prompt">
+        <label for="idea" class="sr">Describe the game you want to create</label>
+        <textarea id="idea" maxlength="300" placeholder="Describe the game you want to create..." autocomplete="off" spellcheck="true"></textarea>
+        <div class="count"><span id="count">0</span>/300</div>
+        <div class="controls">
+          <button class="ghost" id="inspire" type="button"><svg><use href="#ic-spark"/></svg>Get Inspired</button>
+          <span class="spacer"></span>
+          <button class="gen" id="gen" type="button" disabled><svg><use href="#ic-spark"/></svg>Generate</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <section class="block"><div class="shell">
+    <div class="gal-head">
+      <div><h2>Games Made with CCS AI</h2>
+      <p class="lead">Each one started as a few words. Press Play to try it and see the idea that made it.</p></div>
+      <div class="arrows"><button type="button" id="galPrev" aria-label="Previous games"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg></button><button type="button" id="galNext" aria-label="More games"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5l7 7-7 7"/></svg></button></div>
+    </div>
+    <div class="gal-view"><div class="carousel" id="gallery"></div></div>
+  </div></section>
+
+  <section class="block"><div class="shell">
+    <h2>How it works</h2>
+    <p class="lead">Three steps, as many times as you like.</p>
+    <div class="steps3">
+      <div><b class="n">1</b><h3>Describe your idea</h3><p>Who is the hero? What is the world? How do you win?</p></div>
+      <div><b class="n">2</b><h3>Generate your game</h3><p>CCS AI reads your words and builds a game you can play.</p></div>
+      <div><b class="n">3</b><h3>Play and improve it</h3><p>Tell Yuna what to change, and play the new version.</p></div>
+    </div>
+  </div></section>
+
+  <section class="block"><div class="shell faq">
+    <h2>FAQ</h2>
+    <details><summary>Is this real AI?</summary><p>It’s a practice AI that shows how real AI game makers work. It builds games from CCS game pieces.</p></details>
+    <details><summary>Where do my words go?</summary><p>Nowhere. They stay on this device and are cleared when you leave.</p></details>
+    <details><summary>Can I change my game?</summary><p>Yes. After you play, tell Yuna what to change. Every version is kept until you leave, so you can play an earlier one again.</p></details>
+  </div></section>
+
+  <footer><div class="shell">
+    <div class="chike-close"><img src="/assets/characters/poses/web/chike-wave.webp" alt="Chike"><span>What will you create today?</span></div>
+  </div></footer>
+</div>
+
+<!-- The chat window: opens on Generate -->
+<div class="chat" id="chat" role="dialog" aria-label="AI Game Lab chat">
+  <header class="chat-top">
+    <img src="/assets/brand/logo.webp" alt="Chike’s Creative Space">
+    <b class="chat-name">AI Game Lab</b>
+    <span class="pill"><i></i>CCS AI 1.0</span>
+    <div class="vers" id="vers" aria-label="Versions"></div>
+    <span style="flex:1"></span>
+    <button class="ghost voice-tg" id="voiceTg" type="button" aria-pressed="true" title="Yuna says her first questions out loud"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round"><path d="M4 9h4l5-4v14l-5-4H4z"/><path class="wave" d="M16.5 8.5a5 5 0 0 1 0 7M19.5 5.5a9 9 0 0 1 0 13"/></svg><span>Voice on</span></button>
+    <button class="ghost" id="newgame" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>New game</button>
+  </header>
+  <div class="chat-scroll" id="chatScroll"><div class="log" id="log" aria-live="polite"></div></div>
+  <div class="composer-wrap" id="composerWrap">
+    <div class="sugg" id="sugg"></div>
+    <div class="composer" id="composer">
+      <label for="box" class="sr">Message Yuna</label>
+      <textarea id="box" rows="1" maxlength="300" autocomplete="off" placeholder="Tell Yuna what to change..."></textarea>
+      <button class="sendbtn" id="send" type="button" aria-label="Send" disabled><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M5 12l7-7 7 7"/></svg></button>
+    </div>
+    <p class="fine">CCS AI is a practice AI. It builds games from CCS game pieces.</p>
+  </div>
+</div>
+
+
+
+<script src="/assets/vendor/three.min.js"></script>
+<script src="/games/ai-game-lab/arcade-kit.js"></script>
+<script>
+  /* all 10 games load from their own files (the classic code in this page is only a fallback) */
+  ["catch", "dodge", "bounce", "path", "knock", "maze", "runner", "flight", "race", "climb"].forEach((k) => { const sc = document.createElement("script"); sc.src = "/games/ai-game-lab/games/" + k + ".js"; sc.async = false; document.head.appendChild(sc); });
+</script>
+<script>
+"use strict";
+/* =====================================================================
+   DATA. Add keywords, pieces, examples and gallery games here.
+   ===================================================================== */
+const GAME_TYPES = {   /* the 4 classic games run in this page; the other 6 live in /games/ai-game-lab/games/<type>.js */
+  catch:  { name:"Catch",  long:"Catch",            noun:"Catcher", words:["catch","catches","catching","collect","collects","collecting","grab","grabs","gather","gathers","pick up","picks up"] },
+  dodge:  { name:"Dodge",  long:"Dodge",            noun:"Dodge",   words:["dodge","dodges","dodging","avoid","avoids","avoiding","escape","escapes","survive","survives","stay away"] },
+  bounce: { name:"Bounce", long:"Bounce",           noun:"Bounce",  words:["bounce","bounces","bouncing","bouncy","paddle","boing"] },
+  path:   { name:"Path",   long:"Path",             noun:"Run",     words:["path","finish","reach","reaches","road","trail","follow","follows","finish line"] },
+  knock:  { name:"Smash",  long:"Block Smash",      noun:"Block Smash",  words:["knock","knocks","knock down","knocks down","smash","smashes","topple","topples","block","blocks","stack","stacks","slingshot","sling","fling","flings","launch","launches","shoot","shoots","shooting","crash","crashes"] },
+  maze:   { name:"Maze",   long:"Marble Maze",      noun:"Marble Maze",  words:["maze","mazes","labyrinth","marble","marbles","roll","rolls","rolling","ball maze"] },
+  runner: { name:"Dash",   long:"Golden Door Dash", noun:"Door Dash",    words:["dash","dashes","run","runs","running","runner","jump","jumps","jumping","hop","hops","platform","platforms","platformer","obstacle course","golden door","door","doors"] },
+  flight: { name:"Fly",    long:"Sky Hoops",        noun:"Hoop Flyer",   words:["fly","flies","flying","plane","planes","airplane","airplanes","jet","jets","pilot","hoop","hoops","ring","rings"] },
+  race:   { name:"Race",   long:"Kart Rally",       noun:"Kart Rally",   words:["race","races","racing","racer","kart","karts","go kart","cart","carts","car","cars","lap","laps","racetrack","race track","track","grand prix"] },
+  climb:  { name:"Climb",  long:"Summit Climb",     noun:"Summit Climb", words:["climb","climbs","climbing","climber","rock climbing","climbing wall","summit","peak","cliff","cliffs","rope","ropes","hook","hooks","peg","pegs"] },
+};
+/* the 6 newer games each have their own hero, their own "goal" unit and a default for it */
+const TYPE_HERO = { knock:{ name:"power balls", noun:"Ball" }, maze:{ name:"shiny marble", noun:"Marble" }, runner:{ name:"Zippy the runner", noun:"Runner" }, flight:{ name:"toy plane", noun:"Plane" }, race:{ name:"go-kart", noun:"Kart" }, climb:{ name:"kid climber", noun:"Climber" } };
+const UNIT = { knock:{ one:"ball", many:"balls", re:"balls?|tries|shots|throws", def:4, min:2, max:8, per:" a level" }, maze:{ one:"gem", many:"gems", re:"gems?|jewels?|crystals?|stars?", def:5, min:0, max:12, per:" a maze" }, runner:{ one:"orb", many:"orbs", re:"orbs?|coins?|stars?|gems?|points?", def:20, min:5, max:40, per:" a level" }, flight:{ one:"hoop", many:"hoops", re:"hoops?|rings?", def:10, min:5, max:20, per:" a level" }, race:{ one:"lap", many:"laps", re:"laps?", def:2, min:1, max:5, per:" a race" }, climb:{ one:"hook", many:"hooks", re:"hooks?|grappling hooks?", def:3, min:1, max:8, per:" a wall" } };
+const NEW_TYPES = Object.keys(TYPE_HERO);
+const LEVEL_WORD = { knock:"level", maze:"maze", runner:"level", flight:"level", race:"track", climb:"wall" };
+const WORLDS = {
+  space:     { name:"Space",           adj:"Starry",   words:["space","galaxy","planet","planets","moon","outer space","cosmic","universe","astronaut"] },
+  sky:       { name:"Cotton Sky",      adj:"Cloudy",   words:["sky","skies","cotton","air","heaven","clouds sky"] },
+  river:     { name:"Ribbon River",    adj:"Ribbon",   words:["river","water","ribbon","lake","sea","ocean","stream","waves"] },
+  hills:     { name:"Rainbow Hills",   adj:"Rainbow",  words:["hill","hills","rainbow","button","buttons","mountain","mountains"] },
+  treehouse: { name:"Treehouse",       adj:"Treetop",  words:["treehouse","tree house","tree","trees","forest","jungle","woods"] },
+  pinwheel:  { name:"Pinwheel Fields", adj:"Pinwheel", words:["pinwheel","pinwheels","field","fields","meadow","garden","park"] },
+};
+const HEROES = {
+  rocket:   { name:"paper rocket",   noun:"Rocket",   art:"h-rocket",   words:["rocket","rockets","spaceship","space ship","shuttle","starship"] },
+  boat:     { name:"paper boat",     noun:"Boat",     art:"h-boat",     words:["boat","boats","ship","sailboat","canoe","raft"] },
+  kite:     { name:"paper kite",     noun:"Kite",     art:"h-kite",     words:["kite","kites"] },
+  robot:    { name:"robot explorer", noun:"Robot",    art:"h-robot",    words:["robot","robots","bot","droid"] },
+  explorer: { name:"paper explorer", noun:"Explorer", art:"h-explorer", words:["explorer","kid","child","girl","boy","adventurer","person","me"] },
+};
+const PLAIN_HERO = { name:"paper ball", noun:"Ball", art:"h-ball" };
+const WORLD_HERO = { space:"rocket", sky:"kite", river:"boat", hills:"explorer", treehouse:"robot", pinwheel:"kite" };   /* Yuna's pick when no hero is named */
+const SPEEDS = { slow:{ name:"Slow", mult:.72, words:["slow","slowly","slower","gentle","easy","relaxing","calm"] }, medium:{ name:"Medium", mult:1, words:["medium","normal"] }, fast:{ name:"Fast", mult:1.38, words:["fast","faster","quick","quickly","speedy","zoom","zooming","zooms","rush","hard","super fast"] } };
+const EFFECTS = {
+  glow:   { name:"Glow",        adj:"Glowing", words:["glow","glows","glowing","shiny","bright","neon","light up"] },
+  wind:   { name:"Wind drift",  adj:"Windy",   words:["wind","windy","breeze","breezy","blowy","gusty"] },
+  starry: { name:"Twinkles",    adj:"Twinkly", words:["starry","twinkle","twinkly","twinkling","sparkly"] },
+  magic:  { name:"Magic trail", adj:"Magic",   words:["magic","magical","sparkle","sparkles","enchanted"] },
+  calm:   { name:"Soft colors", adj:"Calm",    words:["calm","peaceful","soft","quiet","dreamy"] },
+};
+const ITEMS = { star:{ name:"stars", words:["star","stars"] }, gem:{ name:"gems", words:["gem","gems","jewel","jewels","crystal","crystals","diamond","diamonds"] } };
+const OBSTACLES = { puff:{ name:"paper clouds", words:["cloud","clouds","puff","puffs"] }, rock:{ name:"space rocks", words:["rock","rocks","asteroid","asteroids","meteor","meteors","comet","comets"] } };
+const TITLE_WORDS = { plain:"My" };
+const NUMBER_WORDS = { one:1, two:2, three:3, four:4, five:5, six:6, seven:7, eight:8, nine:9, ten:10, eleven:11, twelve:12, fifteen:15, twenty:20, "twenty five":25, thirty:30, forty:40, "forty five":45, fifty:50, sixty:60, hundred:100 };
+const NOT_YET = ["cat","cats","dog","dogs","puppy","kitten","bird","birds","fish","horse","horses","unicorn","unicorns","dragon","dragons","dinosaur","dinosaurs","dino","bunny","rabbit","bear","bears","lion","tiger","monkey","shark","sharks","whale","frog","bee","bees","butterfly","snake","pig","cow","duck","owl","fox","penguin","pizza","cake","cakes","candy","cookie","cookies","apple","apples","banana","bananas","ice cream","donut","donuts","burger","fries","chocolate","snack","snacks","food","cupcake","cupcakes","pie","fruit","carrot","carrots","cheese","popcorn"];
+const BLOCKED_PATTERNS = [
+  /[\w.+-]+@[\w-]+\.[a-z]{2,}/i,                                                      // email
+  /(\+?\d[\d\s().-]{6,}\d)/,                                                          // phone number
+  /\b\d{1,5}\s+\w+(\s+\w+)?\s+(street|st|avenue|ave|road|rd|drive|dr|lane|ln|court|ct|boulevard|blvd|way|place|pl)\b/i,   // street address
+  /\b(my name is|i live (at|on|in)|my address|my phone|my school is|call me at)\b/i,
+  /\b(stupid|dumb|idiot|hate|kill|killing|ugly|shut up|loser|gun|guns|blood|die|dead|fight|punch|weapon|bomb)\b/i,
+];
+const EXAMPLES = [
+  "Knock down a tower of blocks in space with 5 balls.",
+  "A kart race in the rainbow hills with 3 laps. Make it fast.",
+  "A glowing marble maze in the treehouse with 8 gems.",
+  "Fly a plane through hoops over the ribbon river. Make it windy.",
+  "Run and jump to the golden door in the cotton sky. Collect 25 orbs.",
+  "Climb to the summit of the pinwheel tower with 4 hooks.",
+  "A paper rocket collects 15 stars in starry space.",
+  "A kite dodges paper clouds for 30 seconds in the cotton sky.",
+];
+const CHIPS = [
+  ["Block Smash", "Knock down all the blocks in space with 4 balls. Make it glow."],
+  ["Kart Rally", "A kart race on the ribbon river with 2 laps."],
+  ["Marble Maze", "Roll a marble through a maze in the treehouse and grab 6 gems."],
+  ["Sky Hoops", "Fly a plane through 12 hoops in the cotton sky."],
+  ["Door Dash", "Jump through an obstacle course to the golden door in the rainbow hills."],
+  ["Summit Climb", "Climb a wall to the summit in the pinwheel fields with 3 hooks."],
+  ["Star Catcher", "A paper boat catches 10 stars on the ribbon river."],
+];
+const LONG_PROMPTS = [
+  "Create a space game where I fling different power balls to knock down tall towers of blocks, with 3 levels.",
+  "Make a fast kart race in the rainbow hills with 3 laps, boost pads and puddles to avoid.",
+  "Build a glowing marble maze in the treehouse where the maze gets bigger every level.",
+  "Create a calm flying game over the ribbon river where my plane flies through hoops and grabs gems.",
+  "Make an obstacle course in the cotton sky where I jump on clouds, collect 30 orbs and reach the golden door.",
+  "Build a climbing game in the pinwheel fields where I swing on ropes and toss hooks to reach the summit.",
+];
+const GALLERY = [
+  { title:"Starry Block Smash", text:"Fling power balls to knock down towers in space.", prompt:"Knock down a tower of blocks in space with 4 balls." },
+  { title:"Rainbow Kart Rally", text:"Race three karts around the rainbow hills.", prompt:"A kart race in the rainbow hills with 2 laps." },
+  { title:"Glowing Marble Maze", text:"Roll a marble to the glowing exit in the treehouse.", prompt:"A glowing marble maze in the treehouse with 5 gems." },
+  { title:"Windy Hoop Flyer", text:"Fly through hoops over the ribbon river, and stay out of the purple clouds.", prompt:"Fly a plane through 10 hoops over the ribbon river. Make it windy." },
+];
+const YUNA_HINTS = ["What kind of world is your game in?", "Who is your hero?", "How will someone win?", "Should it be fast or slow?", "What will your hero collect or avoid?", "Want something to glow or sparkle?"];
+const BUILD_STEPS = ["Reading your idea...", "Choosing the world...", "Adding the hero...", "Setting the rules...", "Polishing...", "Ready!"];
+
+/* =====================================================================
+   READING THE TEXT
+   ===================================================================== */
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;" }[c]));
+function lev(a, b){ const m = a.length, n = b.length; if (Math.abs(m - n) > 1) return 2; const d = Array.from({ length:m + 1 }, (_, i) => [i]); for (let j = 1; j <= n; j++) d[0][j] = j; for (let i = 1; i <= m; i++) for (let j = 1; j <= n; j++) { d[i][j] = Math.min(d[i-1][j] + 1, d[i][j-1] + 1, d[i-1][j-1] + (a[i-1] === b[j-1] ? 0 : 1)); if (i > 1 && j > 1 && a[i-1] === b[j-2] && a[i-2] === b[j-1]) d[i][j] = Math.min(d[i][j], d[i-2][j-2] + 1); } return d[m][n]; }   /* swapped letters count as one slip */
+function norm(text){ return " " + String(text).toLowerCase().replace(/[^a-z0-9\s]/g, " ").replace(/\s+/g, " ").trim() + " "; }
+/** Where (if anywhere) one of the words appears: exact word or phrase, or one letter off for words of 5+ letters. */
+function findWord(t, tokens, words){
+  let best = -1;
+  for (const w of words){
+    let at = t.indexOf(" " + w + " ");
+    if (at < 0 && !w.includes(" ") && w.length >= 5){ const tok = tokens.find((x) => x.length >= 5 && !VOCAB.has(x) && lev(x, w) <= 1); if (tok) at = t.indexOf(" " + tok + " "); }
+    if (at >= 0 && (best < 0 || at < best)) best = at;
+  }
+  return best;
+}
+/* every word the matcher knows: a known word is never "corrected" into a different one (hoops is not hooks, plane is not planet) */
+let VOCAB_SET = null;
+const VOCAB = { has(x){ if (!VOCAB_SET){ VOCAB_SET = new Set(); [GAME_TYPES, WORLDS, HEROES, SPEEDS, EFFECTS, ITEMS, OBSTACLES].forEach((tb) => Object.values(tb).forEach((r) => r.words.forEach((w) => VOCAB_SET.add(w)))); } return VOCAB_SET.has(x); } };
+function firstOf(t, tokens, table){ let key = null, pos = Infinity; for (const k in table){ const at = findWord(t, tokens, table[k].words); if (at >= 0 && at < pos){ pos = at; key = k; } } return key; }
+function allOf(t, tokens, table){ return Object.keys(table).filter((k) => findWord(t, tokens, table[k].words) >= 0); }
+function numberNear(t, nouns){
+  const nums = "\\d{1,3}|" + Object.keys(NUMBER_WORDS).sort((a, b) => b.length - a.length).join("|");
+  const re = new RegExp("\\b(" + nums + ")\\s+(?:\\w+\\s+)?(" + nouns + ")\\b");
+  const m = t.match(re); if (!m) return null;
+  return /^\d+$/.test(m[1]) ? +m[1] : NUMBER_WORDS[m[1]];
+}
+
+function safetyCheck(text){ return !BLOCKED_PATTERNS.some((re) => re.test(text)); }
+function notYetWords(text){ const t = norm(text); return NOT_YET.some((w) => t.includes(" " + w + " ")); }
+
+/** Reads the typed idea into settings. Anything it doesn't know is quietly ignored. */
+function interpretPrompt(text){
+  const t = norm(text), tokens = t.trim().split(" ");
+  const types = allOf(t, tokens, GAME_TYPES);
+  const ORDER = ["climb", "knock", "maze", "flight", "path", "race", "runner", "bounce", "catch", "dodge"];   /* the most specific kind of game wins */
+  let type = ORDER.find((k) => types.includes(k)) || null;
+  const s = {
+    type, world:firstOf(t, tokens, WORLDS), hero:firstOf(t, tokens, HEROES), speed:firstOf(t, tokens, SPEEDS),
+    effects:allOf(t, tokens, EFFECTS), item:firstOf(t, tokens, ITEMS), obstacle:firstOf(t, tokens, OBSTACLES),
+    count:numberNear(t, "stars?|gems?|jewels?|crystals?|items?|points?|things"), seconds:null, picked:{}, typed:0,
+  };
+  const secs = numberNear(t, "seconds?|secs?"), mins = numberNear(t, "minutes?|minute");
+  if (secs) s.seconds = secs; else if (mins) s.seconds = mins * 60;
+  const score = t.match(/\bscore (\d{1,3})\b/); if (!s.count && score) s.count = +score[1];
+  if (type && UNIT[type]) s.count = numberNear(t, UNIT[type].re);
+  s.levels = numberNear(t, "levels?|stages?|tracks?|walls?|mazes?|courses?|rounds?");
+  if (!s.type && s.seconds) s.type = "dodge";
+  if (!s.type && (s.count || s.item)) s.type = "catch";
+  s.extras = { items:!!(s.item || s.count) && (s.type === "dodge" || s.type === "path"), obstacles:(types.includes("dodge") || !!s.obstacle) && s.type !== "dodge" };
+  if (NEW_TYPES.includes(s.type)) s.hero = null;   /* the newer games bring their own hero */
+  if (s.world === "space" && !s.obstacle) s.obstacle = "rock";
+  if (s.effects.includes("calm") && !s.speed) s.speed = "slow";
+  s.typed = [s.type, s.world, s.hero, s.speed, s.count || s.seconds, s.levels].filter(Boolean).length + s.effects.length;
+  return s;
+}
+
+/** The questions CCS AI asks when the idea leaves out what kind of game or which world (at most two). */
+function needsClarifying(s){
+  const q = [];
+  if (!s.type) q.push({ key:"type", ask:"What kind of game should I make?", options:Object.keys(GAME_TYPES).map((k) => [k, GAME_TYPES[k].long]) });
+  if (!s.world) q.push({ key:"world", ask:"Which world?", options:Object.keys(WORLDS).map((k) => [k, WORLDS[k].name]) });
+  return q.slice(0, 2);
+}
+
+/** Fills in what wasn't said (and remembers that CCS AI chose it), then turns it into a game. */
+function buildGameConfig(s){
+  const c = JSON.parse(JSON.stringify(s));
+  c.chosen = {};
+  const plain = s.typed <= 2;
+  if (!c.hero){ c.hero = plain ? "plain" : WORLD_HERO[c.world] || "explorer"; c.chosen.hero = true; }
+  if (!c.speed){ c.speed = "medium"; c.chosen.speed = true; }
+  if (!c.item) c.item = "star";
+  if (!c.obstacle) c.obstacle = "puff";
+  if (UNIT[c.type]){ const u = UNIT[c.type]; if (c.count == null){ c.count = u.def; c.chosen.goal = true; } c.count = Math.max(u.min, Math.min(u.max, c.count)); if (!c.levels){ c.levels = 3; c.chosen.levels = true; } c.levels = Math.max(1, Math.min(5, c.levels)); delete c.chosen.hero; if (c.seconds) c.seconds = Math.max(20, Math.min(180, c.seconds)); }
+  else { if (!c.levels){ c.levels = 3; c.chosen.levels = true; } c.levels = Math.max(1, Math.min(5, c.levels)); }
+  if (UNIT[c.type]){}
+  else if (c.type === "dodge"){ if (!c.seconds){ c.seconds = 30; c.chosen.goal = true; } c.seconds = Math.max(15, Math.min(60, c.seconds)); }
+  else if (c.type !== "path"){ if (!c.count){ c.count = 10; c.chosen.goal = true; } c.count = Math.max(3, Math.min(30, c.count)); }
+  c.plain = plain;
+  c.title = generateTitle(c);
+  return c;
+}
+function heroOf(c){ return TYPE_HERO[c.type] || (c.hero === "plain" ? PLAIN_HERO : HEROES[c.hero]); }
+function generateTitle(c){
+  if (c.plain) return "My " + GAME_TYPES[c.type].long + " Game";
+  const fx = c.effects.find((e) => e !== "calm") || (c.effects.includes("calm") ? "calm" : null);
+  const adj = fx ? EFFECTS[fx].adj : (c.speed === "fast" && !c.chosen.speed ? "Speedy" : WORLDS[c.world].adj);
+  if (NEW_TYPES.includes(c.type)) return adj + " " + GAME_TYPES[c.type].noun;
+  return adj + " " + heroOf(c).noun + " " + GAME_TYPES[c.type].noun;
+}
+/** The "I chose ..." words under the goal, naming only what CCS AI picked. */
+function goalChoice(c){
+  if (UNIT[c.type]){ const u = UNIT[c.type], bits = []; if (c.chosen.goal) bits.push(c.count + " " + (c.count === 1 ? u.one : u.many) + u.per); if (c.chosen.levels) bits.push(c.levels + " " + LEVEL_WORD[c.type] + "s"); return bits.join(" and "); }
+  const bits = []; if (c.chosen.goal) bits.push(c.type === "dodge" ? c.seconds + " seconds" : c.count + " " + ITEMS[c.item].name); if (c.chosen.levels) bits.push(c.levels + " levels"); return bits.join(" and ");
+}
+function goalText(c){
+  if (UNIT[c.type]){
+    const u = UNIT[c.type], n = c.levels, lw = LEVEL_WORD[c.type] + (n === 1 ? "" : "s"), many = (k) => k + " " + (k === 1 ? u.one : u.many);
+    if (c.type === "knock") return "Knock down every block in " + n + " " + lw + ", with " + many(c.count) + " each";
+    if (c.type === "maze") return "Roll to the exit of " + n + " " + lw + (c.count ? ", grabbing " + many(c.count) + " in each" : "");
+    if (c.type === "runner") return "Reach the golden door in " + n + " " + lw + ", collecting " + many(c.count);
+    if (c.type === "flight") return "Fly through " + many(c.count) + " to the finish in " + n + " " + lw;
+    if (c.type === "race") return "Race " + many(c.count) + " on " + n + " " + lw;
+    if (c.type === "climb") return "Climb to the summit of " + n + " " + lw + " with " + many(c.count) + " each";
+  }
+  const lv = c.levels > 1 ? " in each of " + c.levels + " levels" : "";
+  if (c.type === "dodge") return "Dodge for " + c.seconds + " seconds" + lv;
+  if (c.type === "path") return "Reach the finish flag" + (c.levels > 1 ? " in " + c.levels + " levels" : "");
+  return (c.type === "bounce" ? "Bounce up to " : "Catch ") + c.count + " " + ITEMS[c.item].name + lv;
+}
+
+/** A change typed after playing. Returns the new settings and the list of what changed, or null if nothing matched. */
+function applyFollowUp(s, text){
+  const t = norm(text), tokens = t.trim().split(" "), n = JSON.parse(JSON.stringify(s)), changes = [];
+  const has = (re) => re.test(t);
+  /* switching games needs clear words ("make it a race", "turn it into a maze"), so "make the walls taller" stays a maze */
+  const ty = firstOf(t, tokens, GAME_TYPES);
+  if (ty && ty !== s.type && has(/ (game|instead|turn it into|make it a|make it an|change it to|switch to|switch it to|try a|try an) /)){ n.type = ty; n.count = null; if (NEW_TYPES.includes(ty)) n.hero = null; changes.push("turning it into a " + GAME_TYPES[ty].long + " game"); }
+  const U = UNIT[n.type];
+  const steps = ["slow", "medium", "fast"];
+  const cur = steps.indexOf(s.speed || "medium");
+  if (has(/ (slower|slow down|less fast|easier|too fast|too hard|too difficult|so hard|really hard) /) || (has(/ slow /) && !has(/ not slow /))){ n.speed = steps[Math.max(0, cur - 1)]; if (has(/ (super|very|really) slow /)) n.speed = "slow"; changes.push(n.speed === s.speed ? "keeping it as slow as it goes" : "making it " + (has(/ (easier|hard|difficult) /) ? "easier" : "slower")); }
+  else if (has(/ (faster|speed up|quicker|harder|too slow|too easy|more fast) /) || has(/ fast /)){ n.speed = steps[Math.min(2, cur + 1)]; if (has(/ (super|very|really) fast /)) n.speed = "fast"; changes.push(n.speed === s.speed ? "keeping it as fast as it goes" : "making it " + (has(/ (harder|too easy) /) ? "harder" : "faster")); }
+  if (U){
+    const num = numberNear(t, U.re);
+    if (num != null){ n.count = Math.max(U.min, Math.min(U.max, num)); changes.push("giving you " + n.count + " " + (n.count === 1 ? U.one : U.many) + U.per); }
+    else if (has(new RegExp(" (more|extra|add|another) (" + U.re + ") ")) || has(new RegExp(" add (more|lots of) "))){ n.count = Math.min(U.max, (s.count || U.def) + Math.max(1, Math.round(U.def / 2))); changes.push("giving you " + n.count + " " + U.many + U.per); }
+    else if (has(new RegExp(" (fewer|less) (" + U.re + ") "))){ n.count = Math.max(U.min, (s.count || U.def) - Math.max(1, Math.round(U.def / 3))); changes.push("making it " + n.count + " " + U.many + U.per); }
+    const lv = numberNear(t, "levels?|stages?|tracks?|walls?|mazes?|courses?|rounds?");
+    if (lv){ n.levels = Math.max(1, Math.min(5, lv)); changes.push("making it " + n.levels + " " + LEVEL_WORD[n.type] + (n.levels === 1 ? "" : "s")); }
+    else if (has(/ (more levels|another level|add a level|one more level|longer|more tracks|another track|another wall|another maze) /)){ n.levels = Math.min(5, (s.levels || 3) + 1); changes.push("adding a " + LEVEL_WORD[n.type] + " (" + n.levels + " in all)"); }
+    else if (has(/ (fewer levels|less levels|shorter) /)){ n.levels = Math.max(1, (s.levels || 3) - 1); changes.push("making it " + n.levels + " " + LEVEL_WORD[n.type] + (n.levels === 1 ? "" : "s")); }
+    const secs = numberNear(t, "seconds?|secs?"), mins = numberNear(t, "minutes?|minute");
+    if (secs || mins){ n.seconds = secs || mins * 60; changes.push("adding a " + (secs ? secs + " second" : mins + " minute") + " time limit"); }
+    else if (has(/ no (time limit|timer|clock) /) && s.seconds){ n.seconds = null; changes.push("taking away the time limit"); }
+  } else {
+    const num = numberNear(t, "stars?|gems?|items?|points?|things");
+    const secs = numberNear(t, "seconds?|secs?");
+    if (num){ n.count = num; changes.push("changing the goal to " + num); }
+    else if (has(/ more (stars|gems|items|things) /) || has(/ add (more|lots of) /)){ if (s.type === "catch" || s.type === "bounce"){ n.count = Math.min(30, (s.count || 10) + 5); changes.push("raising the goal to " + n.count); } else { n.extras = Object.assign({}, n.extras, { items:true }); n.more = true; changes.push("adding more stars to grab"); } }
+    else if (has(/ (fewer|less) (stars|gems|items) /)){ n.count = Math.max(3, (s.count || 10) - 3); changes.push("lowering the goal to " + n.count); }
+    if (secs){ n.seconds = secs; if (s.type === "dodge") changes.push("making it last " + secs + " seconds"); }
+    else if (s.type === "dodge" && has(/ (longer|more time) /)){ n.seconds = Math.min(60, (s.seconds || 30) + 15); changes.push("making it last " + n.seconds + " seconds"); }
+    const lv = numberNear(t, "levels?|stages?|rounds?");
+    if (lv){ n.levels = Math.max(1, Math.min(5, lv)); changes.push("making it " + n.levels + " level" + (n.levels === 1 ? "" : "s")); }
+    else if (has(/ (more levels|another level|add a level|one more level) /)){ n.levels = Math.min(5, (s.levels || 3) + 1); changes.push("adding a level (" + n.levels + " in all)"); }
+    else if (has(/ (fewer levels|less levels) /)){ n.levels = Math.max(1, (s.levels || 3) - 1); changes.push("making it " + n.levels + " level" + (n.levels === 1 ? "" : "s")); }
+    const h = firstOf(t, tokens, HEROES); if (h && h !== s.hero){ n.hero = h; changes.push("switching the hero to a " + HEROES[h].name); }
+    const it = firstOf(t, tokens, ITEMS); if (it && it !== s.item){ n.item = it; changes.push("collecting " + ITEMS[it].name + " instead"); }
+    if (has(/ (clouds|obstacles|rocks) /) && !has(/ no (clouds|obstacles|rocks) /) && !(n.extras || {}).obstacles && n.type !== "dodge"){ n.extras = Object.assign({}, n.extras, { obstacles:true }); changes.push("adding things to avoid"); }
+  }
+  if (has(/ (bigger|big|larger) (hero|ball|marble|plane|kart|car|climber|runner|player)? ?/) && has(/ (bigger|larger) /)){ n.size = 1.3; changes.push("making the " + heroOf(n).noun.toLowerCase() + " bigger"); } else if (has(/ (smaller|tiny|little) /)){ n.size = .8; changes.push("making the " + heroOf(n).noun.toLowerCase() + " smaller"); }
+  const w = firstOf(t, tokens, WORLDS); if (w && w !== s.world){ n.world = w; changes.push("moving it to " + WORLDS[w].name); }
+  for (const e of allOf(t, tokens, EFFECTS)){
+    const off = new RegExp(" (no|without|remove|stop|less) (the )?(" + EFFECTS[e].words.join("|") + ") ").test(t);
+    if (off && n.effects.includes(e)){ n.effects = n.effects.filter((x) => x !== e); changes.push("taking away the " + EFFECTS[e].name.toLowerCase()); }
+    else if (!off && !n.effects.includes(e)){ n.effects.push(e); changes.push("adding " + EFFECTS[e].name.toLowerCase()); }
+  }
+  if (!changes.length) return null;
+  n.typed = Math.max(s.typed, 3);   /* a change is a detail: the game stops being plain */
+  n.picked = {};
+  return { settings:n, changes };
+}
+
+/* =====================================================================
+   THE GAME ENGINE: 4 templates on one canvas
+   ===================================================================== */
+const heroImgs = {};
+function heroImage(art){
+  if (heroImgs[art]) return heroImgs[art];
+  const img = new Image(); const sym = document.getElementById(art);
+  img.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 90">' + sym.innerHTML + "</svg>");
+  return (heroImgs[art] = img);
+}
+function rng(seed){ let x = seed || 1; return () => (x = (x * 16807) % 2147483647) / 2147483647; }
+
+function drawWorld(ctx, W, H, c, t, scroll){
+  const u = Math.min(W, H) / 100, r = rng(7);
+  ctx.save();
+  if (c.plain && "filter" in ctx) ctx.filter = "saturate(.3) brightness(1.05)";
+  const calm = c.effects.includes("calm");
+  const grad = (a, b) => { if (window.AGM && AGM.kit){ AGM.kit.paintSky(ctx, W, H, c, t); return; } const g = ctx.createLinearGradient(0, 0, 0, H); g.addColorStop(0, a); g.addColorStop(1, b); ctx.fillStyle = g; ctx.fillRect(0, 0, W, H); };   /* arcade sky from the kit */
+  const ink = "#1E2226";
+  const wave = (y0, amp, color, stroke) => { ctx.beginPath(); ctx.moveTo(0, H); for (let i = 0; i <= 24; i++){ const x = W * i / 24; ctx.lineTo(x, H * y0 + Math.sin(i * .8 + t / 1400 + scroll * 6) * amp * u); } ctx.lineTo(W, H); ctx.closePath(); ctx.fillStyle = color; ctx.fill(); if (stroke){ ctx.lineWidth = u * .6; ctx.strokeStyle = ink; ctx.stroke(); } };
+  const puffCloud = (x, y, s, fill) => { const p = [[-1.3, .3, .9], [0, -.2, 1.2], [1.3, .3, 1]]; ctx.fillStyle = ink; p.forEach(([a, b, k]) => { ctx.beginPath(); ctx.arc(x + a * s, y + b * s, k * s + u * .55, 0, 7); ctx.fill(); }); ctx.fillStyle = fill || "#fff"; p.forEach(([a, b, k]) => { ctx.beginPath(); ctx.arc(x + a * s, y + b * s, k * s, 0, 7); ctx.fill(); }); };
+  const w = c.world;
+  if (w === "space"){
+    grad(calm ? "#2B2A5E" : "#17124A", calm ? "#4B3D7A" : "#3A1F6B");
+    for (let i = 0; i < 70; i++){ const x = ((r() - scroll * .3) % 1 + 1) % 1, y = r(), tw = .5 + .5 * Math.sin(t / 700 + i); ctx.fillStyle = "rgba(255,255,255," + (.35 + .5 * tw) + ")"; ctx.beginPath(); ctx.arc(x * W, y * H, (r() * 1.2 + .4) * u * .35, 0, 7); ctx.fill(); }
+    ctx.fillStyle = "#F08A6C"; ctx.strokeStyle = ink; ctx.lineWidth = u * .6; ctx.beginPath(); ctx.arc(W * (.82 - scroll * .05), H * .24, 9 * u, 0, 7); ctx.fill(); ctx.stroke();
+    ctx.strokeStyle = "#F2C230"; ctx.lineWidth = u * 1.2; ctx.beginPath(); ctx.ellipse(W * (.82 - scroll * .05), H * .24, 15 * u, 4 * u, -.3, 0, 7); ctx.stroke();
+  } else if (w === "sky"){
+    grad(calm ? "#DDEFF8" : "#9FD3F2", "#E9F6FD");
+    for (let i = 0; i < 5; i++){ const x = ((r() + t / 90000 * (i + 1) - scroll * .4) % 1.2 + 1.2) % 1.2 - .1; puffCloud(x * W, (r() * .55 + .1) * H, (3 + r() * 3) * u); }
+  } else if (w === "river"){
+    grad("#BFE4F5", "#E6F5FB");
+    puffCloud(W * .2, H * .16, 3.5 * u); puffCloud(W * .72, H * .1, 3 * u);
+    wave(.7, 2, calm ? "#7CCFC7" : "#3FB8AF", true);
+    ctx.strokeStyle = "rgba(255,255,255,.9)"; ctx.lineWidth = u * .9; ctx.setLineDash([u * 3, u * 2.4]); ctx.beginPath();
+    for (let i = 0; i <= 24; i++){ const x = W * i / 24; ctx.lineTo(x, H * .82 + Math.sin(i * .8 + t / 1400 + scroll * 6 + 1) * 1.6 * u); } ctx.stroke(); ctx.setLineDash([]);
+    ctx.strokeStyle = "#F4A6B8"; ctx.lineWidth = u * 2.2; ctx.lineCap = "round"; ctx.beginPath(); for (let i = 0; i <= 24; i++){ const x = W * i / 24; ctx.lineTo(x, H * .6 + Math.sin(i * .5 + scroll * 4) * 2.5 * u); } ctx.stroke();
+  } else if (w === "hills"){
+    grad("#FFF1C9", "#FFE6B0");
+    const cols = calm ? ["#CDE7BF", "#D9CEF1", "#F7D3DC"] : ["#8CC66B", "#B9A3E3", "#F4A6B8"];
+    [[.2, .55, 0], [.62, .5, 1], [.95, .62, 2]].forEach(([cx, top, k]) => { const x = ((cx - scroll * .5) % 1.4 + 1.4) % 1.4 - .2; ctx.beginPath(); ctx.moveTo((x - .35) * W, H); ctx.quadraticCurveTo(x * W, H * top - 12 * u, (x + .35) * W, H); ctx.closePath(); ctx.fillStyle = cols[k]; ctx.fill(); ctx.lineWidth = u * .6; ctx.strokeStyle = ink; ctx.stroke(); ctx.fillStyle = ["#F08A6C", "#F2C230", "#fff"][k]; ctx.beginPath(); ctx.arc(x * W, H * (top + .22), 3.4 * u, 0, 7); ctx.fill(); ctx.stroke(); ctx.fillStyle = ink; [[-1, -1], [1, -1], [-1, 1], [1, 1]].forEach(([a, b]) => { ctx.beginPath(); ctx.arc(x * W + a * u, H * (top + .22) + b * u, u * .45, 0, 7); ctx.fill(); }); });
+  } else if (w === "treehouse"){
+    grad(calm ? "#D7EEDC" : "#BFE6C9", "#E8F6EA");
+    const tx = ((.12 - scroll * .5) % 1.3 + 1.3) % 1.3 - .15;
+    ctx.fillStyle = "#B07A4F"; ctx.strokeStyle = ink; ctx.lineWidth = u * .6; ctx.fillRect(tx * W, 0, 9 * u, H); ctx.strokeRect(tx * W, -2, 9 * u, H + 4);
+    [[.3, 22], [.62, 18]].forEach(([y, len]) => { ctx.fillStyle = "#D9A86C"; ctx.fillRect(tx * W - 4 * u, H * y, len * u, 3 * u); ctx.strokeRect(tx * W - 4 * u, H * y, len * u, 3 * u); });
+    ctx.fillStyle = "#6FBF73"; [[.1, .08, 14], [.32, .02, 12], [.7, .06, 15], [.92, .0, 12]].forEach(([x, y, s]) => { const xx = ((x - scroll * .5) % 1.2 + 1.2) % 1.2 - .1; ctx.beginPath(); ctx.arc(xx * W, y * H, s * u, 0, 7); ctx.fill(); ctx.stroke(); });
+    wave(.9, .6, "#8CC66B", true);
+  } else if (w === "pinwheel"){
+    grad(calm ? "#EEF7E8" : "#E3F3DC", "#F6FBF1");
+    wave(.84, 1, "#8CC66B", true);
+    [[.18, .52], [.5, .6], [.84, .48]].forEach(([x0, y], i) => { const x = ((x0 - scroll * .6) % 1.2 + 1.2) % 1.2 - .1; ctx.strokeStyle = ink; ctx.lineWidth = u * .7; ctx.beginPath(); ctx.moveTo(x * W, y * H); ctx.lineTo(x * W, H * .86); ctx.stroke();
+      ctx.save(); ctx.translate(x * W, y * H); ctx.rotate(t / (calm ? 2600 : 1300) + i); ["#F08A6C", "#F2C230", "#3FB8AF", "#B9A3E3"].forEach((col, k) => { ctx.rotate(Math.PI / 2); ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(0, -6 * u); ctx.lineTo(4.2 * u, -2.2 * u); ctx.closePath(); ctx.fillStyle = col; ctx.fill(); ctx.lineWidth = u * .5; ctx.stroke(); }); ctx.restore(); });
+  } else {
+    grad("#F3EEE2", "#ECE6D8");
+  }
+  if (c.effects.includes("starry") && w !== "space"){ for (let i = 0; i < 26; i++){ const tw = .5 + .5 * Math.sin(t / 600 + i * 1.7); ctx.fillStyle = "rgba(242,194,48," + (.3 + .6 * tw) + ")"; ctx.beginPath(); ctx.arc(r() * W, r() * H * .7, u * .5 * (1 + tw), 0, 7); ctx.fill(); } }
+  if (c.effects.includes("wind")){ ctx.strokeStyle = "rgba(255,255,255,.75)"; ctx.lineWidth = u * .5; ctx.lineCap = "round"; for (let i = 0; i < 6; i++){ const y = (r() * .7 + .05) * H, x = ((r() + t / 2500) % 1.3) * W - .15 * W; ctx.beginPath(); ctx.moveTo(x, y); ctx.bezierCurveTo(x + 8 * u, y - 2 * u, x + 14 * u, y + 2 * u, x + 22 * u, y); ctx.stroke(); } }
+  ctx.restore();
+}
+function drawStar(ctx, x, y, r, a, glow){
+  ctx.save(); ctx.translate(x, y); ctx.rotate(Math.sin(a) * .25);
+  if (glow){ ctx.shadowColor = "rgba(255,226,120,.95)"; ctx.shadowBlur = r * 1.6; }
+  ctx.beginPath(); for (let i = 0; i < 10; i++){ const rr = i % 2 ? r * .45 : r, an = -Math.PI / 2 + i * Math.PI / 5; ctx.lineTo(Math.cos(an) * rr, Math.sin(an) * rr); }
+  ctx.closePath(); ctx.fillStyle = "#F2C230"; ctx.fill(); ctx.shadowBlur = 0; ctx.lineWidth = r * .14; ctx.strokeStyle = "#1E2226"; ctx.stroke(); ctx.restore();
+}
+function drawGem(ctx, x, y, r, a, glow){
+  ctx.save(); ctx.translate(x, y); ctx.rotate(Math.sin(a) * .2);
+  if (glow){ ctx.shadowColor = "rgba(150,220,255,.95)"; ctx.shadowBlur = r * 1.6; }
+  ctx.beginPath(); ctx.moveTo(-r, -r * .3); ctx.lineTo(-r * .5, -r * .9); ctx.lineTo(r * .5, -r * .9); ctx.lineTo(r, -r * .3); ctx.lineTo(0, r); ctx.closePath();
+  ctx.fillStyle = "#6FD3F0"; ctx.fill(); ctx.shadowBlur = 0; ctx.lineWidth = r * .13; ctx.strokeStyle = "#1E2226"; ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(-r, -r * .3); ctx.lineTo(r, -r * .3); ctx.moveTo(-r * .5, -r * .9); ctx.lineTo(0, r); ctx.lineTo(r * .5, -r * .9); ctx.lineWidth = r * .08; ctx.stroke(); ctx.restore();
+}
+function drawObstacle(ctx, kind, x, y, r){
+  ctx.save(); ctx.strokeStyle = "#1E2226"; ctx.lineWidth = r * .14;
+  if (kind === "rock"){ ctx.beginPath(); for (let i = 0; i < 9; i++){ const an = i / 9 * Math.PI * 2, rr = r * (.82 + .18 * Math.sin(i * 2.7)); ctx.lineTo(x + Math.cos(an) * rr, y + Math.sin(an) * rr); } ctx.closePath(); ctx.fillStyle = "#8E88A8"; ctx.fill(); ctx.stroke(); ctx.fillStyle = "#6C6688"; ctx.beginPath(); ctx.arc(x - r * .3, y - r * .2, r * .2, 0, 7); ctx.fill(); }
+  else { const p = [[-.55, .15, .5], [0, -.15, .62], [.55, .15, .5]]; ctx.fillStyle = "#1E2226"; p.forEach(([a, b, k]) => { ctx.beginPath(); ctx.arc(x + a * r, y + b * r, k * r + r * .08, 0, 7); ctx.fill(); }); ctx.fillStyle = "#fff"; p.forEach(([a, b, k]) => { ctx.beginPath(); ctx.arc(x + a * r, y + b * r, k * r, 0, 7); ctx.fill(); }); }
+  ctx.restore();
+}
+
+let RUN = null;
+/** Starts a game from a config on the given canvas. Calls onEnd({ won, text }) when it is over. */
+function runGame(c, canvas, hud, onEnd){
+  if (RUN) RUN.stop();
+  const ctx = canvas.getContext("2d"), sp = SPEEDS[c.speed].mult, img = heroImage(heroOf(c).art), size = c.size || 1;
+  const rand = Math.random;
+  const K = AGM.kit, P = K.particles(), POP = K.popups(), th = K.theme(c);
+  const st = { wait:1.35, t:0, score:0, left:c.type === "dodge" ? c.seconds : 60, used:0, hero:{ x:.5, y:.8, vx:0, vy:0, bump:0 }, target:{ x:.5, y:.8 }, items:[], obs:[], trail:[], spawn:0, ospawn:1.4, over:false, paused:false, prog:0, keys:{} };
+  const L = c.type === "path" ? 3.6 : 0;
+  if (c.type === "bounce"){ st.hero = { x:.5, y:.55, vx:.18, vy:-.5, bump:0 }; st.target = { x:.5, y:.9 }; for (let i = 0; i < 3; i++) st.items.push({ x:.15 + rand() * .7, y:.12 + rand() * .45, a:rand() * 6 }); }
+  if (c.type === "dodge"){ st.hero = { x:.25, y:.5, bump:0 }; st.target = { x:.25, y:.5 }; }
+  if (c.type === "path"){ st.hero = { x:.24, y:pathY(.24), bump:0 }; st.target = { x:.24, y:pathY(.24) }; if (c.extras.items) for (let i = 1; i < 26; i++) st.items.push({ px:.6 + i * (L - .8) / 26, off:(rand() - .5) * .06, a:rand() * 6 }); if (c.extras.obstacles) for (let i = 1; i < 9; i++) st.obs.push({ px:.9 + i * (L - 1.2) / 9, off:(rand() < .5 ? -1 : 1) * (.09 + rand() * .05) }); }
+  function pathY(px){ return .52 + .2 * Math.sin(px * 2.3 + .6) + .07 * Math.sin(px * 6.1); }
+  let raf = 0, last = 0;
+  const ui = (sc, tm) => { hud.score.textContent = sc; hud.time.textContent = tm; };
+  function end(won, text){ st.over = true; if (won && c.type !== "dodge"){ const b = K.best(c.type, Math.round(st.used * 10) / 10, true); if (b.isNew) text += " New best time!"; } onEnd({ won, text }); }
+  /* a pickup: sparkles and a "+1" where it happened (x, y are 0-1 across the screen) */
+  function got(x, y){ const W = canvas.width, H = canvas.height; P.burst(x * W, y * H, c.item === "gem" ? "#7DF3FF" : "#FFE45C", 16, H / 500); POP.add(x * W, y * H - H * .04, "+1"); }
+  if (hud.root) K.countdown(hud.root);
+  function step(now){
+    const dt = Math.min(.05, (now - last) / 1000 || 0); last = now;
+    const W = canvas.width, H = canvas.height, u = Math.min(W, H) / 100;
+    if (st.wait > 0 && !st.paused){ st.wait -= dt; }
+    else if (!st.paused && !st.over){
+      st.t += dt; st.used += dt; st.hero.bump = Math.max(0, st.hero.bump - dt);
+      const k = st.keys, mv = dt * .75;
+      if (k.l) st.target.x -= mv; if (k.r) st.target.x += mv; if (k.u) st.target.y -= mv; if (k.d) st.target.y += mv;
+      st.target.x = Math.max(.04, Math.min(.96, st.target.x)); st.target.y = Math.max(.06, Math.min(.94, st.target.y));
+      const wind = c.effects.includes("wind") ? .07 * Math.sin(st.t * .9) : 0;
+      const ease = st.hero.bump > 0 ? .04 : .18;
+      if (c.type === "catch"){
+        st.hero.x += (st.target.x - st.hero.x) * ease; st.hero.y = .84;
+        st.spawn -= dt; if (st.spawn <= 0){ st.items.push({ x:.08 + rand() * .84, y:-.05, a:rand() * 6 }); st.spawn = .95 / sp; }
+        if (c.extras.obstacles){ st.ospawn -= dt; if (st.ospawn <= 0){ st.obs.push({ x:.08 + rand() * .84, y:-.06 }); st.ospawn = 2.6 / sp; } }
+        st.items.forEach((s) => { s.y += dt * .17 * sp; s.x += wind * dt; s.a += dt; });
+        st.obs.forEach((o) => { o.y += dt * .14 * sp; o.x += wind * dt; });
+        st.items = st.items.filter((s) => { if (Math.abs(s.y - .8) < .06 && Math.abs(s.x - st.hero.x) < .065 * size){ st.score++; got(s.x, s.y); return false; } return s.y < 1.06; });
+        st.obs = st.obs.filter((o) => { if (Math.abs(o.y - .8) < .06 && Math.abs(o.x - st.hero.x) < .07 * size){ st.hero.bump = .8; return false; } return o.y < 1.08; });
+        st.left -= dt;
+        ui(st.score + " of " + c.count, "0:" + String(Math.max(0, Math.ceil(st.left))).padStart(2, "0"));
+        if (st.score >= c.count) end(true, "You collected " + c.count + " " + ITEMS[c.item].name + "!"); else if (st.left <= 0) end(false, "You collected " + st.score + " " + ITEMS[c.item].name + ".");
+      } else if (c.type === "dodge"){
+        st.hero.x += (st.target.x - st.hero.x) * ease; st.hero.y += (st.target.y - st.hero.y) * ease;
+        st.spawn -= dt; if (st.spawn <= 0){ st.obs.push({ x:1.08, y:.08 + rand() * .84, r:.05 + rand() * .035, w:rand() * 6 }); st.spawn = 1.05 / sp; }
+        if (c.extras.items){ st.ospawn -= dt; if (st.ospawn <= 0){ st.items.push({ x:1.05, y:.1 + rand() * .8, a:rand() * 6 }); st.ospawn = (c.more ? 1.2 : 2.2) / sp; } }
+        st.obs.forEach((o) => { o.x -= dt * .2 * sp; o.y += (wind * 1.6 + .02 * Math.sin(st.t + o.w)) * dt; });
+        st.items.forEach((s) => { s.x -= dt * .16 * sp; s.a += dt; });
+        const asp = canvas.width / canvas.height;
+        st.obs = st.obs.filter((o) => { const dx = (o.x - st.hero.x) * asp, dy = o.y - st.hero.y; if (st.hero.bump <= 0 && Math.hypot(dx, dy) < o.r + .045 * size){ st.hero.bump = 1; st.left = Math.min(c.seconds, st.left + 2); } return o.x > -.1; });
+        st.items = st.items.filter((s) => { if (Math.hypot((s.x - st.hero.x) * asp, s.y - st.hero.y) < .07 * size){ st.score++; got(s.x, s.y); return false; } return s.x > -.1; });
+        st.left -= dt;
+        ui((c.extras.items ? st.score + " stars · " : "") + "Stay safe!", "0:" + String(Math.max(0, Math.ceil(st.left))).padStart(2, "0"));
+        if (st.left <= 0) end(true, "You dodged for " + c.seconds + " seconds!"); else if (st.used > c.seconds + 30) end(false, "You got so close to " + c.seconds + " seconds.");
+      } else if (c.type === "bounce"){
+        st.target.y = .9; const pad = st.target.x;
+        const h = st.hero; h.vy += dt * .55 * sp; h.vx += wind * dt * .5; h.x += h.vx * dt * sp; h.y += h.vy * dt * sp;
+        if (h.x < .04){ h.x = .04; h.vx = Math.abs(h.vx); } if (h.x > .96){ h.x = .96; h.vx = -Math.abs(h.vx); } if (h.y < .06){ h.y = .06; h.vy = Math.abs(h.vy); }
+        if (h.vy > 0 && h.y > .83 && h.y < .9 && Math.abs(h.x - pad) < .1 * size){ h.vy = -(.78 + rand() * .08); h.vx = (h.x - pad) * 4; }
+        if (h.y > 1.05){ h.x = pad; h.y = .78; h.vx = (rand() - .5) * .3; h.vy = -.8; h.bump = .6; }
+        st.items.forEach((s) => { s.a += dt; });
+        st.items = st.items.map((s) => { if (Math.hypot((s.x - h.x) * canvas.width / canvas.height, s.y - h.y) < .08 * size){ st.score++; got(s.x, s.y); return { x:.12 + rand() * .76, y:.12 + rand() * .45, a:rand() * 6 }; } return s; });
+        st.left -= dt;
+        ui(st.score + " of " + c.count, "0:" + String(Math.max(0, Math.ceil(st.left))).padStart(2, "0"));
+        if (st.score >= c.count) end(true, "You bounced up " + c.count + " " + ITEMS[c.item].name + "!"); else if (st.left <= 0) end(false, "You bounced up " + st.score + " " + ITEMS[c.item].name + ".");
+      } else {
+        const on = Math.abs(st.hero.y - pathY(st.prog + .24)) < .075 * size;
+        st.prog += dt * .1 * sp * (st.hero.bump > 0 ? .3 : on ? 1 : .4);
+        st.hero.y += (st.target.y - st.hero.y) * ease;
+        st.items = st.items.filter((s) => { if (Math.abs(s.px - (st.prog + .24)) < .03 && Math.abs(pathY(s.px) + s.off - st.hero.y) < .07){ st.score++; got(.24, pathY(s.px) + s.off); return false; } return true; });
+        st.obs.forEach((o) => { if (!o.hit && Math.abs(o.px - (st.prog + .24)) < .03 && Math.abs(pathY(o.px) + o.off - st.hero.y) < .06){ o.hit = true; st.hero.bump = .9; } });
+        st.left -= dt;
+        ui(Math.min(100, Math.round(st.prog / (L - .5) * 100)) + "% of the way" + (c.extras.items ? " · " + st.score + " stars" : ""), "0:" + String(Math.max(0, Math.ceil(st.left))).padStart(2, "0"));
+        if (st.prog >= L - .5) end(true, "You reached the finish!"); else if (st.left <= 0) end(false, "You got " + Math.round(st.prog / (L - .5) * 100) + "% of the way.");
+      }
+      if (c.effects.includes("magic") && rand() < .6) st.trail.push({ x:st.hero.x, y:st.hero.y, life:1, dx:(rand() - .5) * .04, dy:(rand() - .2) * .05 });
+      st.trail.forEach((p) => { p.life -= dt * 1.4; p.x += p.dx * dt; p.y += p.dy * dt; }); st.trail = st.trail.filter((p) => p.life > 0);
+    }
+    /* draw */
+    drawWorld(ctx, W, H, c, now, c.type === "path" ? st.prog : 0);
+    const glow = true, itemDraw = c.item === "gem" ? drawGem : drawStar, obR = 5 * u;
+    if (c.type === "path"){
+      /* the path: a soft band (where full speed is) with a pencil line down the middle */
+      const dark = c.world === "space";
+      ctx.save(); ctx.lineCap = "round"; ctx.lineJoin = "round";
+      const trace = () => { ctx.beginPath(); for (let i = 0; i <= 60; i++){ const sx = i / 60, px = st.prog + sx; if (px > L) break; ctx.lineTo(sx * W, pathY(px) * H); } };
+      trace(); ctx.strokeStyle = dark ? "rgba(255,255,255,.16)" : "rgba(255,255,255,.6)"; ctx.lineWidth = .15 * H * size; ctx.stroke();
+      trace(); ctx.strokeStyle = dark ? "rgba(255,255,255,.85)" : "rgba(30,34,38,.75)"; ctx.lineWidth = u * .9; ctx.setLineDash([u * .6, u * 2.2]); ctx.stroke();
+      ctx.restore();
+      st.items.forEach((s) => { const sx = s.px - st.prog; if (sx > -.05 && sx < 1.05) itemDraw(ctx, sx * W, (pathY(s.px) + s.off) * H, 3 * u, now / 500 + s.a, glow); });
+      st.obs.forEach((o) => { const sx = o.px - st.prog; if (sx > -.05 && sx < 1.05 && !o.hit) drawObstacle(ctx, c.obstacle, sx * W, (pathY(o.px) + o.off) * H, obR * .8); });
+      const fx = (L - .5 + .24 - st.prog) * W; if (fx < W + 40){ const fy = pathY(L - .5 + .24) * H; ctx.strokeStyle = "#1E2226"; ctx.lineWidth = u * .8; ctx.beginPath(); ctx.moveTo(fx, fy); ctx.lineTo(fx, fy - 16 * u); ctx.stroke(); for (let a = 0; a < 3; a++) for (let b = 0; b < 4; b++){ ctx.fillStyle = (a + b) % 2 ? "#fff" : "#1E2226"; ctx.fillRect(fx + b * 2.4 * u, fy - 16 * u + a * 2.4 * u, 2.4 * u, 2.4 * u); } }
+    } else {
+      st.items.forEach((s) => itemDraw(ctx, s.x * W, s.y * H, 3.4 * u, s.a, glow));
+      st.obs.forEach((o) => drawObstacle(ctx, c.obstacle, o.x * W, o.y * H, (o.r ? o.r * H : obR)));
+    }
+    if (c.type === "bounce"){ ctx.fillStyle = "#F08A6C"; ctx.strokeStyle = "#1E2226"; ctx.lineWidth = u * .6; const pw = 20 * u * size; ctx.beginPath(); ctx.roundRect(st.target.x * W - pw / 2, .9 * H, pw, 3 * u, u * 1.4); ctx.fill(); ctx.stroke(); }
+    st.trail.forEach((p) => { ctx.fillStyle = "rgba(200,170,255," + p.life + ")"; ctx.beginPath(); ctx.arc(p.x * W, p.y * H, u * .9 * p.life, 0, 7); ctx.fill(); });
+    const hx = (c.type === "path" ? .24 : st.hero.x) * W, hy = st.hero.y * H, hw = 18 * u * size, hh = 13.5 * u * size;
+    ctx.save(); ctx.translate(hx, hy);
+    if (st.hero.bump > 0) ctx.rotate(Math.sin(st.t * 30) * .12 * st.hero.bump);   /* a gentle wobble on a bump, never a flash */
+    if (glow){ ctx.shadowColor = "rgba(169,139,250,.95)"; ctx.shadowBlur = 5 * u; }
+    if (!glow || !c.effects.includes("glow")){ ctx.shadowColor = th.neon; ctx.shadowBlur = 2.5 * u; }
+    if (img.complete) ctx.drawImage(img, -hw / 2, -hh * .72, hw, hh);
+    ctx.restore();
+    P.update(dt); POP.update(dt); P.draw(ctx, H / 500); POP.draw(ctx, 5.5 * u);
+    K.finish(ctx, W, H);
+    raf = requestAnimationFrame(step);
+  }
+  const resize = () => { const r = canvas.getBoundingClientRect(); canvas.width = Math.max(1, r.width * devicePixelRatio); canvas.height = Math.max(1, r.height * devicePixelRatio); };
+  const kd = (e) => { const m = { ArrowLeft:"l", a:"l", ArrowRight:"r", d:"r", ArrowUp:"u", w:"u", ArrowDown:"d", s:"d" }[e.key]; if (m && document.activeElement === canvas){ st.keys[m] = true; e.preventDefault(); } };
+  const ku = (e) => { const m = { ArrowLeft:"l", a:"l", ArrowRight:"r", d:"r", ArrowUp:"u", w:"u", ArrowDown:"d", s:"d" }[e.key]; if (m) st.keys[m] = false; };
+  const pm = (e) => { const r = canvas.getBoundingClientRect(); st.target.x = (e.clientX - r.left) / r.width; st.target.y = (e.clientY - r.top) / r.height; };
+  resize(); addEventListener("resize", resize); addEventListener("keydown", kd); addEventListener("keyup", ku);
+  canvas.addEventListener("pointermove", pm); canvas.addEventListener("pointerdown", pm);
+  canvas.tabIndex = 0; canvas.focus({ preventScroll:true });
+  raf = requestAnimationFrame(step);
+  RUN = { st, stop(){ cancelAnimationFrame(raf); removeEventListener("resize", resize); removeEventListener("keydown", kd); removeEventListener("keyup", ku); canvas.removeEventListener("pointermove", pm); canvas.removeEventListener("pointerdown", pm); }, pause(p){ st.paused = p; } };
+  return RUN;
+}
+/** Starts any of the 10 games: the 4 classic ones here, the 6 newer ones from /games/ai-game-lab/games/<type>.js. */
+function playGame(c, canvas, hud, onEnd){
+  if (RUN) RUN.stop();
+  if (window.AGM && AGM.games[c.type]){ RUN = AGM.games[c.type].run(c, canvas, hud, onEnd); return RUN; }
+  if (NEW_TYPES.includes(c.type)){
+    const g = null;
+    if (!g){ hud.score.textContent = "Still loading..."; RUN = { st:{ paused:false }, stop(){}, pause(){} }; return RUN; }
+    RUN = g.run(c, canvas, hud, onEnd); return RUN;
+  }
+  return runGame(c, canvas, hud, onEnd);
+}
+/** A still picture of a game (gallery cards and the result card). */
+function snapshot(canvas, c){
+  if (window.AGM && AGM.games[c.type]) return AGM.games[c.type].snapshot(canvas, c);
+  if (NEW_TYPES.includes(c.type)){
+    const g = window.AGM && AGM.games[c.type];
+    if (g) return g.snapshot(canvas, c);
+    const r = canvas.getBoundingClientRect(); canvas.width = (r.width || 320) * devicePixelRatio; canvas.height = (r.height || 200) * devicePixelRatio;
+    const ctx = canvas.getContext("2d"); AGM.kit.paintSky(ctx, canvas.width, canvas.height, c, 0); return;
+  }
+  classicSnapshot(canvas, c);
+}
+function classicSnapshot(canvas, c){
+  const r = canvas.getBoundingClientRect(); canvas.width = (r.width || 320) * devicePixelRatio; canvas.height = (r.height || 200) * devicePixelRatio;
+  const ctx = canvas.getContext("2d"), W = canvas.width, H = canvas.height, u = Math.min(W, H) / 100;
+  drawWorld(ctx, W, H, c, 1000, 0);
+  const d = c.item === "gem" ? drawGem : drawStar, glow = c.effects.includes("glow");
+  [[.2, .22], [.5, .14], [.78, .3]].forEach(([x, y], i) => d(ctx, x * W, y * H, 4 * u, i, glow));
+  if (c.type === "dodge") [[.7, .55], [.85, .3]].forEach(([x, y]) => drawObstacle(ctx, c.obstacle, x * W, y * H, 6 * u));
+  const img = heroImage(heroOf(c).art), draw = () => { if (glow){ ctx.shadowColor = "rgba(169,139,250,.95)"; ctx.shadowBlur = 5 * u; } ctx.drawImage(img, W * .5 - 13 * u, H * .62 - 10 * u, 26 * u, 19.5 * u); ctx.shadowBlur = 0; };
+  if (img.complete) draw(); else img.onload = () => classicSnapshot(canvas, c);
+}
+
+/* =====================================================================
+   UI: prompt box, chips, carousels
+   ===================================================================== */
+const idea = $("idea"), gen = $("gen");
+function setIdea(text){ idea.value = text; onType(); idea.focus(); $("top").scrollIntoView({ behavior:"smooth" }); }
+function onType(){ $("count").textContent = idea.value.length; gen.disabled = !idea.value.trim(); }
+idea.addEventListener("input", onType);
+idea.addEventListener("keydown", (e) => { if (e.key === "Enter" && (e.ctrlKey || e.metaKey) && !gen.disabled) gen.click(); });
+$("inspire").addEventListener("click", () => { let next; do { next = EXAMPLES[Math.floor(Math.random() * EXAMPLES.length)]; } while (next === idea.value && EXAMPLES.length > 1); idea.value = next; onType(); idea.focus(); });
+if ($("model")) $("model").addEventListener("click", (e) => { const m = $("modelMenu"), on = !m.classList.contains("on"); m.classList.toggle("on", on); e.currentTarget.setAttribute("aria-expanded", on); });
+
+$("chips").innerHTML = CHIPS.map(([name], i) => '<button class="chip" type="button" data-i="' + i + '"><svg><use href="#ic-pad"/></svg>' + name + "</button>").join("");
+$("chips").addEventListener("click", (e) => { const b = e.target.closest(".chip"); if (b) setIdea(CHIPS[+b.dataset.i][1]); });
+if ($("prompts")) $("prompts").innerHTML = LONG_PROMPTS.map((p, i) => '<button class="pcard" type="button" data-i="' + i + '"><q>' + esc(p) + '</q><span>Use this idea</span></button>').join("");
+if ($("prompts")) $("prompts").addEventListener("click", (e) => { const b = e.target.closest(".pcard"); if (b) setIdea(LONG_PROMPTS[+b.dataset.i]); });
+$("gallery").innerHTML = GALLERY.map((g, i) => '<article class="gcard"><canvas data-i="' + i + '"></canvas><div class="body"><h3>' + esc(g.title) + '</h3><p>' + esc(g.text) + '</p><button class="play" type="button" data-i="' + i + '"><svg><use href="#ic-play"/></svg>Play</button></div></article>').join("");
+const drawGallery = () => document.querySelectorAll("#gallery canvas").forEach((cv) => snapshot(cv, buildGameConfig(interpretPrompt(GALLERY[+cv.dataset.i].prompt))));
+requestAnimationFrame(drawGallery); addEventListener("load", drawGallery);   /* again once the newer games' files have loaded */
+/* gallery arrows: 4 games a page (2 on tablets, 1 on phones); the row slides a whole page, nothing scrolls */
+(() => {
+  const g = $("gallery"), view = g.parentElement, prev = $("galPrev"), next = $("galNext");
+  let page = 0;
+  const per = () => parseInt(getComputedStyle(g).getPropertyValue("--per")) || 1;
+  const pages = () => Math.ceil(g.children.length / per());
+  const show = (n) => { page = Math.max(0, Math.min(pages() - 1, n)); g.style.setProperty("--page", page); prev.disabled = page === 0; next.disabled = page >= pages() - 1; prev.parentElement.style.display = pages() <= 1 ? "none" : "";
+    [...g.children].forEach((card, i) => { const on = Math.floor(i / per()) === page; card.inert = !on; card.setAttribute("aria-hidden", !on); }); };
+  prev.addEventListener("click", () => show(page - 1)); next.addEventListener("click", () => show(page + 1));
+  view.addEventListener("scroll", () => { view.scrollLeft = 0; });   /* never scrolls, even by focus or trackpad */
+  addEventListener("resize", () => { show(page); drawGallery(); });
+  show(0); requestAnimationFrame(() => show(0));
+})();
+$("gallery").addEventListener("click", (e) => { const b = e.target.closest(".play"); if (!b) return; startSession(GALLERY[+b.dataset.i].prompt, { fromGallery:true }); });
+
+/* =====================================================================
+   THE CHAT: Generate opens a chat window, like a commercial AI app.
+   The child's messages sit on the right; CCS AI answers on the left
+   (thinking dots, then the words appear), with cards, the build, the
+   result and the game inside its replies. The box at the bottom is for
+   answers and changes.
+   ===================================================================== */
+const chat = $("chat"), log = $("log"), box = $("box"), send = $("send");
+const SAFE_MSG = "Let’s keep ideas about games. Try describing a world, a hero, or a goal!";
+const NOT_YET_MSG = "I don’t have that in my game pieces yet. How about a paper rocket or a robot explorer?";
+let versions = [], current = -1, pending = null, busy = false;
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+/* Closing the chat or starting a new game bumps SESSION; anything still building for the old chat stops quietly. */
+let SESSION = 0;
+const STALE = "stale-session";
+function alive(sess){ if (sess !== SESSION) throw new Error(STALE); }
+addEventListener("unhandledrejection", (e) => { if (e.reason && e.reason.message === STALE) e.preventDefault(); });
+const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+function openChat(){
+  if (!chat.classList.contains("on")){ chat.classList.add("on"); document.body.classList.add("chatting"); }
+  placeYuna();
+}
+function closeChat(){ clipAudio.pause();
+  if (RUN) RUN.stop();
+  chat.classList.remove("on"); document.body.classList.remove("chatting");
+  SESSION++; log.innerHTML = ""; box.value = ""; versions = []; current = -1; pending = null; busy = false;
+  setSugg([]); showVersions(); placeYuna();
+}
+$("newgame").addEventListener("click", () => closeChat());
+
+
+function scrollDown(){ const sc = $("chatScroll"); sc.scrollTo({ top:sc.scrollHeight, behavior:reduce ? "auto" : "smooth" }); }
+function userMsg(text){ const d = document.createElement("div"); d.className = "turn me"; d.innerHTML = '<div class="ubub">' + esc(text) + "</div>"; log.appendChild(d); scrollDown(); }
+/** One CCS AI reply: thinking dots, then the words appear a few at a time, then any block under them (cards, build, game). */
+async function aiSay(text, extra, clip){
+  const sess = SESSION;
+  const d = document.createElement("div"); d.className = "turn ai";
+  d.innerHTML = '<span class="avatar yu" aria-hidden="true"><img src="/assets/characters/poses/web/yuna-wave.webp" alt=""></span><div class="ai-body"><p class="who">Yuna</p><div class="think" aria-label="Yuna is thinking"><i></i><i></i><i></i></div><p class="said"></p></div>';
+  log.appendChild(d); scrollDown();
+  await wait(reduce ? 150 : 700); alive(sess);
+  d.querySelector(".think").remove();
+  if (clip) speak(clip, d);
+  const p = d.querySelector(".said"), words = text.split(" ");
+  if (reduce) p.textContent = text;
+  else for (let i = 0; i < words.length; i++){ p.textContent = words.slice(0, i + 1).join(" "); if (i % 4 === 0) scrollDown(); await wait(40); alive(sess); }
+  if (extra){ const x = document.createElement("div"); x.className = "extra"; x.innerHTML = extra; d.querySelector(".ai-body").appendChild(x); }
+  if (clip){ const h = document.createElement("button"); h.type = "button"; h.className = "hear"; h.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round"><path d="M4 9h4l5-4v14l-5-4H4z"/><path d="M16.5 8.5a5 5 0 0 1 0 7"/></svg>Hear it'; h.addEventListener("click", () => speak(clip, d, true)); d.querySelector(".ai-body").insertBefore(h, d.querySelector(".extra")); }
+  scrollDown();
+  return d;
+}
+
+/* Yuna's voice: a kid voice made with Kokoro (scratch script kid-samples.mjs), recorded ahead of time.
+   She only says her first questions out loud (owner, 2026-12-15); everything else is read, not spoken.
+   The owner's pick: Kokoro Aoede, a little higher, every sentence ending in "!". */
+const clipAudio = new Audio(); clipAudio.volume = 0.8;
+let voiceOn = true; try { voiceOn = localStorage.getItem("agm-voice") !== "off"; } catch (e) { /* sealed frame */ }
+function speak(clip, turn, force){
+  if (!voiceOn && !force) return;
+  document.querySelectorAll(".hear.on").forEach((b) => b.classList.remove("on"));
+  clipAudio.pause(); clipAudio.src = "/assets/games/ai-game-lab/voice/" + clip + ".mp3"; clipAudio.currentTime = 0;
+  const b = turn && turn.querySelector(".hear");
+  if (b){ b.classList.add("on"); clipAudio.onended = clipAudio.onerror = () => b.classList.remove("on"); }
+  clipAudio.play().catch(() => b && b.classList.remove("on"));
+}
+function setVoice(on){
+  voiceOn = on; try { localStorage.setItem("agm-voice", on ? "on" : "off"); } catch (e) { /* sealed frame */ }
+  const t = $("voiceTg"); t.setAttribute("aria-pressed", on); t.querySelector("span").textContent = on ? "Voice on" : "Voice off";
+  if (!on) clipAudio.pause();
+}
+$("voiceTg").addEventListener("click", () => setVoice(!voiceOn));
+setVoice(voiceOn);
+
+/* the message box at the bottom */
+function setBusy(b){ busy = b; send.disabled = b || !box.value.trim(); $("composer").classList.toggle("busy", b); }
+box.addEventListener("input", () => { box.style.height = "auto"; box.style.height = Math.min(box.scrollHeight, 160) + "px"; send.disabled = busy || !box.value.trim(); placeYuna(); });
+box.addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.shiftKey){ e.preventDefault(); if (!send.disabled) send.click(); } });
+send.addEventListener("click", () => { const t = box.value.trim(); if (!t || busy) return; box.value = ""; box.dispatchEvent(new Event("input")); onComposer(t); });
+function setSugg(list){ $("sugg").innerHTML = list.map((t) => '<button class="chip" type="button">' + esc(t) + "</button>").join(""); placeYuna(); }
+$("sugg").addEventListener("click", (e) => { const b = e.target.closest(".chip"); if (b && !busy) onComposer(b.textContent); });
+function onComposer(text){
+  if (pending) return pending(text);        /* typing an answer to a question */
+  if (versions.length) return refine(text);  /* a change to the game */
+  return startSession(text);                 /* a first idea */
+}
+
+gen.addEventListener("click", () => { const t = idea.value; idea.value = ""; onType(); startSession(t); });
+/* =====================================================================
+   TALKING IN CONTEXT: CCS AI answers what was actually said.
+   A greeting gets a greeting, a question gets an answer, thanks gets
+   "you're welcome", and an idea gets a reply that names what it heard.
+   ===================================================================== */
+const KINDS_LIST = "Catch, Dodge, Bounce, Path, Block Smash, Marble Maze, Golden Door Dash, Sky Hoops, Kart Rally and Summit Climb";
+/** Returns { say, ask } for small talk, or null when the message is about the game. phase: "start" | "question" | "playing". */
+function smallTalk(text, phase){
+  const t = norm(text), s = interpretPrompt(text), idea = s.typed > 0;
+  const is = (re) => re.test(t);
+  const again = phase === "playing" ? " Want to change something? Try “make it faster” or “move it to space”." : phase === "question" ? " Tap a card above, or type its name." : " What game should we make? Tap a kind of game, or describe your idea.";
+  if (is(/ (who are you|what are you|whats your name|what is your name|what s your name) /)) return { say:"I’m Yuna! I’m the voice of CCS AI, the practice AI here at Chike’s Creative Space. I turn your words into games you can play." + again, ask:phase === "start" };
+  if (is(/ (are you real|is this real|real ai|are you a robot|are you human|are you a person) /)) return { say:"I’m a practice AI. Big AI tools learn from millions of examples. I match your words to CCS game pieces and set them up for you." + again, ask:phase === "start" };
+  if (idea) return null;
+  if (is(/ (what can you (make|do|build)|what games|which games|what kinds|what kind of games|help|how does this work|how do i|how do you|what do i do|what should i (type|say|make)) /)) return { say:"I can make 10 kinds of games: " + KINDS_LIST + ". Tell me a world, a hero and a goal, like “a kart race in space with 3 laps” or “a marble maze in the treehouse”." + (phase === "playing" ? " You can also change the game you have, like “add another level”." : phase === "question" ? " For now, tap a card above to pick one." : ""), ask:phase === "start" };
+  if (is(/^ (hi|hello|hey|hiya|howdy|yo|heya|hola|sup|whats up|what s up|good (morning|afternoon|evening))( there| ccs| ccs ai| ai| yuna| friend)? $/)) return { say:phase === "playing" ? "Hi again! Your game is right here." + again : phase === "question" ? "Hi! I’m still waiting on one answer." + again : "Hi there! I’m Yuna! I turn your ideas into games you can play!", ask:phase === "start" };
+  if (is(/ (thank you|thanks|thx|ty) /)) return { say:"You’re welcome!" + again, ask:phase === "start" };
+  if (is(/^ (cool|awesome|nice|great|wow|yay|amazing|so cool|i love it|love it|i like it|this is fun|thats fun|that s fun|fun|lol|haha|ha ha) $/)) return { say:phase === "playing" ? "Yay, I’m glad you like it!" + again : "Thanks!" + again, ask:phase === "start" };
+  if (is(/^ (yes|yeah|yep|ok|okay|sure|yes please|ya) $/)) return { say:phase === "playing" ? "Great! Tell me what to change, like “make it slower”, “add another level” or “move it to the treehouse”." : "Great!" + again, ask:phase === "start" };
+  if (is(/^ (no|nope|no thanks|nah|not now) $/)) return { say:phase === "playing" ? "Okay! Press Play whenever you’re ready, or tap New game to make a different one." : "Okay!" + again, ask:phase === "start" };
+  if (is(/ (bye|goodbye|see you|see ya|gotta go) /)) return { say:"Bye for now! Come back and make another game anytime.", ask:false };
+  return null;
+}
+/** "Space", "the Treehouse", "the Rainbow Hills" */
+function inWorld(w){ return (w === "space" ? "" : "the ") + WORLDS[w].name; }
+/** The first words of a reply to an idea, naming what CCS AI understood. */
+function ackLine(s, text){
+  const kind = s.type ? GAME_TYPES[s.type].long : null, world = s.world ? inWorld(s.world) : null, hero = s.hero && HEROES[s.hero] ? HEROES[s.hero].name : null;
+  if (kind && world) return "A " + kind + " game in " + world + "! Fun idea.";
+  if (kind) return (hero ? "A " + kind + " game with a " + hero : "A " + kind + " game") + ", fun!";
+  if (world) return (hero ? "A " + hero + " in " + world : "A game in " + world) + ", great idea!";
+  if (hero) return "A " + hero + " game, great idea!";
+  if (/ (game|make|build|create|play) /.test(norm(text))) return "Sure, let’s make one together!";
+  return "I’m not sure what game that is yet, but we can make one together!";
+}
+
+async function startSession(text, opts){
+  opts = opts || {};
+  openChat(); setSugg([]); setBusy(true); box.placeholder = "Describe the game you want to create...";
+  if (!safetyCheck(text)){ await aiSay(SAFE_MSG); yuna("Let’s keep ideas about games!"); setBusy(false); return; }   /* never shown again */
+  userMsg(text);
+  if (opts.fromGallery){ await aiSay("This game was made from that idea. Here it is!"); const s0 = interpretPrompt(text); return askThenBuild(s0, needsClarifying(s0), ""); }
+  const talk = smallTalk(text, "start");
+  if (talk){
+    if (!talk.ask){ await aiSay(talk.say); setBusy(false); return; }
+    const s0 = interpretPrompt(""); return askThenBuild(s0, needsClarifying(s0), talk.say + " ", true);   /* the answer, then the usual questions, in one reply */
+  }
+  if (notYetWords(text)) await aiSay(NOT_YET_MSG);
+  const s = interpretPrompt(text);
+  await askThenBuild(s, needsClarifying(s), ackLine(s, text) + " ");
+}
+
+async function askThenBuild(s, qs, ack, chatty){
+  ack = ack == null ? "" : ack;
+  for (let n = 0; n < qs.length; n++){
+    const q = qs[n];
+    const intro = n === 0 ? ack + (chatty ? "" : qs.length === 2 ? "Two quick questions first. " : "One quick question first. ") : "";
+    const art = (k) => '<canvas class="qthumb" data-k="' + k + '" aria-hidden="true"></canvas>';   /* a real picture from the game, drawn below */
+    const m = await aiSay(intro + q.ask + " Tap one, or type it!", '<div class="qcards">' + q.options.map(([k, label]) => '<button class="qcard" type="button" data-k="' + k + '">' + art(k) + label + "</button>").join("") + "</div>", "q-" + q.key);
+    requestAnimationFrame(() => m.querySelectorAll(".qthumb").forEach((cv) => snapshot(cv, thumbConfig(q.key, cv.dataset.k, s))));
+    yuna(q.key === "type" ? "Pick the kind of game you want!" : "Pick a world for your game!");
+    box.placeholder = "Type your answer, or tap a card..."; setBusy(false);
+    const ans = await new Promise((resolve) => {
+      const cards = m.querySelector(".qcards");
+      const pick = (k, typed) => { pending = null; cards.querySelectorAll(".qcard").forEach((x) => { x.disabled = true; if (x.dataset.k === k) x.setAttribute("aria-pressed", "true"); }); resolve({ k, typed }); };
+      cards.addEventListener("click", (e) => { const b = e.target.closest(".qcard"); if (b && !b.disabled) pick(b.dataset.k, false); });
+      pending = (text) => {
+        if (!safetyCheck(text)){ aiSay(SAFE_MSG); return; }
+        userMsg(text);
+        const t = norm(text), k = firstOf(t, t.trim().split(" "), q.key === "type" ? GAME_TYPES : WORLDS);
+        if (k) return pick(k, true);
+        const talk = smallTalk(text, "question");
+        aiSay(talk ? talk.say : "Hmm, I didn’t catch that. Tap a card, or type one of their names.");
+      };
+    });
+    if (!ans.typed) userMsg(q.key === "type" ? GAME_TYPES[ans.k].long : WORLDS[ans.k].name);   /* a tap shows up as the child's answer */
+    s[q.key] = ans.k; s.picked[q.key] = true;
+    if (q.key === "type") s.extras = Object.assign({}, s.extras, { items:!!(s.item || s.count) && (s.type === "dodge" || s.type === "path") });
+    setBusy(true);
+  }
+  await build(s, BUILD_STEPS, 5000, "Building it now.", (qs.length ? "Got it! " : (ack || "")) + "Here’s the prompt I’m using to make your game. You can copy it to make your own!");
+}
+
+/* Card pictures are real snapshots of the games. A kind-of-game card shows that game in its best world;
+   a world card shows the game the child picked (or Catch) in that world. */
+const SHOWCASE = { catch:"river", dodge:"sky", bounce:"treehouse", path:"space", knock:"space", maze:"treehouse", runner:"sky", flight:"pinwheel", race:"hills", climb:"river" };
+function thumbConfig(key, k, s){
+  const type = key === "type" ? k : (s.type || "catch"), world = key === "world" ? k : (s.world || SHOWCASE[k]);
+  return buildGameConfig({ type, world, hero:null, speed:"medium", effects:[], item:"star", obstacle:world === "space" ? "rock" : "puff", count:null, seconds:null, levels:null, picked:{}, typed:3, extras:{ items:true, obstacles:true } });
+}
+function typeIcon(k){
+  const p = { catch:'<path d="M20 54 L60 54" stroke="#F08A6C" stroke-width="6" stroke-linecap="round"/><path d="M40 10l4 9 10 1-7 7 2 10-9-5-9 5 2-10-7-7 10-1z" fill="#F2C230" stroke="#1E2226" stroke-width="2"/>',
+    dodge:'<circle cx="28" cy="36" r="9" fill="#BFE4F5" stroke="#1E2226" stroke-width="2"/><circle cx="56" cy="20" r="8" fill="#fff" stroke="#1E2226" stroke-width="2"/><circle cx="58" cy="48" r="8" fill="#fff" stroke="#1E2226" stroke-width="2"/><path d="M36 36h8" stroke="#A98BFA" stroke-width="3" stroke-linecap="round"/>',
+    bounce:'<path d="M14 50 Q 30 6 46 50 Q 56 24 66 50" fill="none" stroke="#A98BFA" stroke-width="3" stroke-dasharray="3 4"/><circle cx="30" cy="18" r="7" fill="#F08A6C" stroke="#1E2226" stroke-width="2"/><rect x="18" y="52" width="26" height="5" rx="2" fill="#F2C230" stroke="#1E2226" stroke-width="2"/>',
+    path:'<path d="M10 48 C 26 10, 44 56, 62 16" fill="none" stroke="#fff" stroke-width="3" stroke-dasharray="2 5" stroke-linecap="round"/><path d="M62 16v-12" stroke="#fff" stroke-width="2"/><rect x="62" y="4" width="10" height="7" fill="#F2C230"/>' };
+  Object.assign(p, {
+    knock:'<rect x="46" y="40" width="12" height="16" rx="1.5" fill="#C98A4B" stroke="#1E2226" stroke-width="2"/><rect x="60" y="40" width="12" height="16" rx="1.5" fill="#9FE3F5" stroke="#1E2226" stroke-width="2"/><rect x="52" y="24" width="14" height="16" rx="1.5" fill="#B48CFF" stroke="#1E2226" stroke-width="2"/><path d="M10 50 Q 22 18 40 26" fill="none" stroke="#fff" stroke-width="2" stroke-dasharray="2 4"/><circle cx="12" cy="50" r="6" fill="#FF6B6B" stroke="#1E2226" stroke-width="2"/>',
+    maze:'<path d="M14 18 L40 6 L66 18 L40 30Z" fill="#2E2470" stroke="#5CF2FF" stroke-width="2"/><path d="M14 18 V40 L40 52 V30 M66 18 V40 L40 52" fill="none" stroke="#5CF2FF" stroke-width="2"/><path d="M28 18 L40 24 L52 18" fill="none" stroke="#FFE45C" stroke-width="3" stroke-linecap="round"/><circle cx="40" cy="14" r="4.5" fill="#fff" stroke="#1E2226" stroke-width="1.5"/>',
+    runner:'<rect x="56" y="10" width="16" height="26" rx="7" fill="#FFD23F" stroke="#1E2226" stroke-width="2"/><circle cx="68" cy="24" r="1.6" fill="#1E2226"/><rect x="6" y="46" width="30" height="8" rx="2" fill="#7BD15C" stroke="#1E2226" stroke-width="2"/><rect x="44" y="40" width="30" height="8" rx="2" fill="#7BD15C" stroke="#1E2226" stroke-width="2"/><circle cx="22" cy="32" r="7" fill="#5CF2FF" stroke="#1E2226" stroke-width="2"/><rect x="17" y="29" width="10" height="4" rx="2" fill="#1A0B45"/>',
+    flight:'<ellipse cx="54" cy="30" rx="13" ry="16" fill="none" stroke="#FFE45C" stroke-width="3.5"/><path d="M14 34 L36 30 L40 26 L36 34 L14 38Z" fill="#FF6B6B" stroke="#1E2226" stroke-width="2" stroke-linejoin="round"/><path d="M22 36 L30 48 L34 36 Z" fill="#fff" stroke="#1E2226" stroke-width="2" stroke-linejoin="round"/><circle cx="70" cy="50" r="6" fill="#B48CFF" opacity=".8"/>',
+    race:'<path d="M6 50 Q 40 30 74 50" fill="none" stroke="#5CF2FF" stroke-width="3"/><rect x="24" y="30" width="30" height="12" rx="4" fill="#FF6B6B" stroke="#1E2226" stroke-width="2"/><circle cx="31" cy="44" r="5" fill="#1E2226"/><circle cx="48" cy="44" r="5" fill="#1E2226"/><circle cx="38" cy="26" r="6" fill="#FFD23F" stroke="#1E2226" stroke-width="2"/><path d="M60 10 v16" stroke="#fff" stroke-width="2"/><rect x="60" y="10" width="12" height="8" fill="#fff"/><rect x="60" y="10" width="4" height="4" fill="#1E2226"/><rect x="68" y="10" width="4" height="4" fill="#1E2226"/><rect x="64" y="14" width="4" height="4" fill="#1E2226"/>',
+    climb:'<path d="M20 58 L34 6 L60 6 L70 58Z" fill="#8A5A34" stroke="#1E2226" stroke-width="2" stroke-linejoin="round"/><circle cx="40" cy="22" r="3" fill="#FFE45C"/><circle cx="54" cy="34" r="3" fill="#FFE45C"/><circle cx="44" cy="46" r="3" fill="#FFE45C"/><path d="M48 6 v-4" stroke="#fff" stroke-width="2"/><path d="M48 2 h10 l-3 3 3 3 h-10z" fill="#FF6B6B"/><circle cx="46" cy="38" r="5" fill="#5CF2FF" stroke="#1E2226" stroke-width="2"/>',
+  });
+  return '<svg viewBox="0 0 80 62">' + p[k] + "</svg>";
+}
+function worldIcon(k){ const col = { space:["#17124A", "#3A1F6B"], treehouse:["#BFE6C9", "#6FBF73"], river:["#BFE4F5", "#3FB8AF"], hills:["#FFF1C9", "#B9A3E3"] }[k] || ["#ccc", "#999"]; return '<svg viewBox="0 0 80 62"><rect width="80" height="62" rx="8" fill="' + col[0] + '"/><path d="M0 46 Q 20 30 40 44 T 80 40 V62 H0Z" fill="' + col[1] + '" stroke="#1E2226" stroke-width="2"/>' + (k === "space" ? '<circle cx="60" cy="16" r="7" fill="#F08A6C"/><circle cx="16" cy="12" r="1.5" fill="#fff"/><circle cx="34" cy="22" r="1.2" fill="#fff"/>' : "") + "</svg>"; }
+
+/* ---------------------------------------------------------------------
+   THE PROMPT YUNA WRITES (owner, 2026-12-15): before every build Yuna types the full prompt that makes the
+   game. It is short and easy to read, but a real prompt a child could copy into a real AI game maker.
+   --------------------------------------------------------------------- */
+function writePrompt(c){
+  const w = WORLDS[c.world].name, the = c.world === "space" ? "" : "the ";
+  const at = c.world === "river" ? (c.type === "flight" ? "over " : "on ") + the + w : "in " + the + w;
+  const L = c.levels, n = (k, one, many) => k + " " + (k === 1 ? one : (many || one + "s"));
+  const heroName = c.hero === "plain" ? "paper ball" : heroOf(c).name;
+  const thing = c.item ? ITEMS[c.item].name : "stars", bad = c.obstacle ? OBSTACLES[c.obstacle].name : "storm clouds";
+  const LOOK = {
+    space:"Set it in deep space with a starry purple sky, ringed planets, a glowing moon and shooting stars.",
+    sky:"Set it high in a bright blue sky with puffy white clouds, a warm sun and hot-air balloons drifting by.",
+    river:"Set it on a sparkling river with green lily pads, tall reeds, misty mountains and colorful ribbons floating in the air.",
+    hills:"Set it in rolling rainbow-striped hills with swaying flowers, lollipop trees and a giant rainbow in the sky.",
+    treehouse:"Set it in a leafy forest with cozy treehouses, hanging vines, glowing mushrooms and fireflies.",
+    pinwheel:"Set it in a sunny meadow full of tulips and daisies, with big pinwheels spinning in the breeze."
+  };
+  const HERO_LOOK = {
+    rocket:"The paper rocket is white with a red nose, red fins, a round blue window with a smiling face, and a little orange flame.",
+    boat:"The paper boat has a red hull and a white sail with a yellow star.",
+    kite:"The paper kite is a teal and yellow diamond with a long tail of bows.",
+    robot:"The robot is shiny silver with a bright blue visor and a bouncy antenna.",
+    explorer:"The explorer is a kid with a yellow hat, a blue shirt and an orange backpack.",
+    plain:"The paper ball is cream colored with a happy face."
+  };
+  const heroLook = HERO_LOOK[c.hero === "plain" || !HERO_LOOK[c.hero] ? "plain" : c.hero];
+  const T = {
+    knock:  ["Make a colorful slingshot game " + at + ".",
+             "The player pulls back a big slingshot and lets go to fling bouncy balls at tall towers of blocks.",
+             "Blocks crack, wobble and tumble down when they get hit.",
+             "Knock down every block to clear the level.",
+             "Give the player " + n(c.count, "ball") + " in each level, lined up next to the slingshot.",
+             "Add special balls with their own colors: a blue one that splits into three, a yellow one that zooms forward and a heavy purple one that crashes straight down.",
+             "Make " + n(L, "level") + ", with a taller, trickier tower each time and a shiny gold crown block in the last one."],
+    maze:   ["Make a 3D marble maze game " + at + ", seen from above at a slant.",
+             "The player uses the arrow keys to roll a shiny glass marble through twisting paths to a glowing exit.",
+             c.count ? "Hide " + n(c.count, "sparkling gem") + " in the corners of each maze for the player to find." : "Line the paths with sparkly dots to collect.",
+             "Add friendly round bumpers that roll back and forth in the halls. Bumping one costs a heart.",
+             "Give the player 3 hearts.",
+             "Make " + n(L, "maze") + ", and make each maze bigger and twistier than the last."],
+    runner: ["Make a side-scrolling running and jumping game " + at + ".",
+             "The hero is Zippy, a round little robot with big glowing eyes, a springy antenna and a red scarf that flaps as he runs.",
+             "The player runs with the arrow keys and jumps with Space. Holding Space jumps higher.",
+             "Collect " + n(c.count, "glowing orb") + " floating along the way.",
+             "Add gaps to jump over, moving platforms, bouncy springs and ledges that crumble.",
+             "At the end of each level, a shining golden door opens when Zippy reaches it.",
+             "Give the player 3 hearts, and make " + n(L, "level") + " that get longer and harder."],
+    flight: ["Make a 3D flying game " + at + ", seen from behind the plane.",
+             "The player steers a little toy plane with spinning propellers using the arrow keys.",
+             "Fly through " + n(c.count, "golden hoop") + " that glow when you pass through them.",
+             "Grab floating gems for points: blue ones, green ones and rare gold ones.",
+             "Fluffy purple clouds slow the plane down and take time off the clock, so steer around them.",
+             "Reach the checkered finish line before time runs out.",
+             "Make " + n(L, "level") + ", each one faster than the last."],
+    race:   ["Make a 3D kart racing game " + at + ".",
+             "The player drives a bright red go-kart with the arrow keys, racing 3 computer karts in blue, green and yellow.",
+             "Each race is " + n(c.count, "lap") + " around a curvy track with colorful edges.",
+             "Add glowing boost pads, spinning star coins to collect, and cones and hay bales to steer around.",
+             "Show a mini map and the player's place, like 1st or 2nd, at the top of the screen.",
+             "Make " + n(L, "track") + ": an oval, a figure eight and a twisty track with a jump."],
+    climb:  ["Make a rock climbing game " + at + ".",
+             "The climber is a kid with a helmet and a backpack, climbing up a tall wall dotted with colorful pegs.",
+             "The player uses the arrow keys to reach for the next peg.",
+             "Add ropes to swing on, and give the climber " + n(c.count, "grappling hook") + " to throw at rings that are too far away.",
+             "The climber gets tired, so they must rest on flat ledges. Some pegs crumble if you wait too long.",
+             "Reach the flag at the very top to win.",
+             "Make " + n(L, "wall") + ", each one taller than the last."],
+    catch:  ["Make a catching game " + at + ".",
+             "The player moves a " + heroName + " left and right along the bottom with the arrow keys or the mouse.",
+             heroLook,
+             "Catch " + n(c.count, thing.replace(/s$/, ""), thing) + " as they drift down from the sky. Gold ones are worth extra.",
+             "Watch out for " + bad + " that fall too. Touching one costs a heart.",
+             "Add glowing power-up bubbles: a magnet, a shield and slow motion.",
+             "Make " + n(L, "level") + ", and make things fall faster each level."],
+    dodge:  ["Make a dodging game " + at + ".",
+             "The player glides a " + heroName + " around the screen with the arrow keys or the mouse.",
+             heroLook,
+             "Dodge the " + bad + " that fly in from the edges for " + c.seconds + " seconds. Yellow arrows warn you where they will come from.",
+             "Grab " + thing + " along the way for extra points.",
+             "Give the player 3 hearts and a quick dash move on Space.",
+             "Make " + n(L, "level") + ", with more " + bad + " each time and a giant one at the end."],
+    bounce: ["Make a bouncing game " + at + ".",
+             "The player moves a springy paddle along the bottom to bounce a " + heroName + " up into the air.",
+             heroLook,
+             "Bounce up to grab " + n(c.count, thing.replace(/s$/, ""), thing) + " floating above.",
+             "Add round bumpers and spinning wheels that send the " + heroName + " flying in new directions.",
+             "Give the player 3 hearts. Missing the paddle costs one.",
+             "Make " + n(L, "level") + ", with a new pattern of " + thing + " each time."],
+    path:   ["Make a 3D path game " + at + ", seen from behind the hero.",
+             "The player steers a " + heroName + " along a glowing ribbon road with the arrow keys and jumps with Space.",
+             heroLook,
+             "Collect " + thing + " along the road and jump over gaps.",
+             "Add checkpoint arches that give extra time and a checkered finish flag at the end.",
+             "Give the player 3 hearts.",
+             "Make " + n(L, "level") + ", and make the road curvier and faster each time."]
+  };
+  const lines = T[c.type].slice();
+  lines.push(c.plain ? "Keep the look simple with soft colors." : LOOK[c.world]);
+  if (c.speed !== "medium") lines.push(c.speed === "fast" ? "Make it fast and exciting." : "Make it slow and calm.");
+  if (c.seconds && c.type !== "dodge") lines.push("Add a " + c.seconds + "-second timer.");
+  const fx = c.effects.filter((e) => e !== "calm").map((e) => ({ glow:"a glow effect", wind:"wind that pushes things", starry:"twinkling sparkles", magic:"a magic sparkle trail" })[e]);
+  if (fx.length) lines.push("Add " + (fx.length > 1 ? fx.slice(0, -1).join(", ") + " and " + fx[fx.length - 1] : fx[0]) + ".");
+  lines.push("Show the score at the top, with fun pop-ups like “+10” and “Combo x2!”.");
+  lines.push("At the end of each level, give the player 1 to 3 stars.");
+  return lines.join("\n");
+}
+async function showPrompt(c, lead){
+  const sess = SESSION, text = writePrompt(c);
+  const m = await aiSay(lead, '<div class="prompt-card"><div class="pc-head"><span>My Game Prompt</span><button type="button" class="pc-copy" disabled>Copy</button></div><p class="pc-text" aria-live="off"></p></div>');
+  const out = m.querySelector(".pc-text"), copy = m.querySelector(".pc-copy");
+  if (reduce) out.textContent = text;
+  else for (let i = 1; i <= text.length; i++){ out.textContent = text.slice(0, i); if (i % 12 === 0) scrollDown(); await wait(text[i - 1] === "\n" ? 120 : 9); alive(sess); }
+  out.setAttribute("aria-live", "polite"); scrollDown();
+  copy.disabled = false;
+  copy.addEventListener("click", async () => { try { await navigator.clipboard.writeText(text); } catch (e) { const r = document.createRange(); r.selectNodeContents(out); getSelection().removeAllRanges(); getSelection().addRange(r); document.execCommand("copy"); } copy.textContent = "Copied!"; setTimeout(() => copy.textContent = "Copy", 1800); });
+  await wait(reduce ? 100 : 500);
+}
+
+async function build(s, lines, ms, intro, lead){
+  const sess = SESSION, c = buildGameConfig(s);
+  await showPrompt(c, lead || "Here’s the prompt I’m using to make it. You can copy it to make your own game!");
+  const m = await aiSay(intro, '<div class="building"><div class="puff" style="--a:0deg;background:radial-gradient(circle,#F4A6B8,rgba(244,166,184,0) 70%)"></div><div class="puff" style="--a:72deg;background:radial-gradient(circle,#6FB8FF,rgba(111,184,255,0) 70%)"></div><div class="puff" style="--a:144deg;background:radial-gradient(circle,#FFE680,rgba(255,230,128,0) 70%)"></div><div class="puff" style="--a:216deg;background:radial-gradient(circle,#A98BFA,rgba(169,139,250,0) 70%)"></div><div class="puff" style="--a:288deg;background:radial-gradient(circle,#A8DBA0,rgba(168,219,160,0) 70%)"></div><div class="bstatus"><b>' + lines[0] + '</b><div class="bar"><i></i></div></div></div>');
+  const b = m.querySelector(".building"); requestAnimationFrame(() => b.classList.add("go"));
+  yuna("Reading your idea...");
+  for (let i = 0; i < lines.length; i++){
+    b.querySelector("b").textContent = lines[i]; b.querySelector(".bar i").style.width = Math.round((i + 1) / lines.length * 100) + "%";
+    if (i === lines.length - 2) yuna("Almost ready!");
+    await wait(ms / lines.length); alive(sess);
+  }
+  await wait(300); alive(sess);
+  b.remove();
+  showResult(s, c, m);
+}
+
+function showResult(s, c, turn){
+  versions.push({ s, c }); current = versions.length - 1;
+  const h = heroOf(c), v = versions.length;
+  const row = (k, val, chosen, said) => '<div><small>' + k + '</small><b>' + esc(val) + '</b>' + (chosen ? "<em>I chose " + esc(said || val) + "</em>" : "") + "</div>";
+  const fx = c.effects.length ? c.effects.map((e) => EFFECTS[e].name).join(", ") : "None";
+  const card = document.createElement("div"); card.className = "result"; card.dataset.v = current;
+  card.innerHTML = '<header><canvas></canvas><div><p class="sub" style="margin:0 0 2px">Version ' + v + '</p><h3>' + esc(c.title) + '</h3><p class="sub">' + esc(goalText(c)) + (NEW_TYPES.includes(c.type) ? "" : " with a " + esc(h.name)) + " in " + esc(inWorld(c.world)) + '.</p><button class="play" type="button"><svg><use href="#ic-play"/></svg>Play</button></div></header>'
+    + '<div class="understood"><h4>Here’s how I understood your idea</h4><div class="ulist">'
+    + row("Game", GAME_TYPES[c.type].long, false) + row("World", WORLDS[c.world].name, false) + row("Hero", h.name, c.chosen.hero)
+    + row("Goal", goalText(c), c.chosen.goal || c.chosen.levels, goalChoice(c)) + row("Speed", SPEEDS[c.speed].name, c.chosen.speed, SPEEDS[c.speed].name + " speed") + row("Effects", fx, false)
+    + "</div>" + (s.picked.type || s.picked.world ? '<p class="sub" style="margin:10px 0 0;font-size:14px">You picked ' + [s.picked.type && "the kind of game", s.picked.world && "the world"].filter(Boolean).join(" and ") + " when I asked.</p>" : "") + "</div>";
+  turn.querySelector(".ai-body").appendChild(card);
+  versions[current].card = card;
+  requestAnimationFrame(() => snapshot(card.querySelector("canvas"), c));
+  card.querySelector(".play").addEventListener("click", () => playVersion(+card.dataset.v));
+  yuna("Your game is ready! Press Play.");
+  box.placeholder = "Tell Yuna what to change..."; setSugg(suggestions(c)); showVersions(); setBusy(false); scrollDown();
+}
+
+function showVersions(){
+  const el = $("vers");
+  el.innerHTML = versions.length > 1 ? versions.map((x, i) => '<button type="button" data-v="' + i + '" aria-current="' + (i === current) + '">Version ' + (i + 1) + "</button>").join("") : "";
+}
+$("vers").addEventListener("click", (e) => { const b = e.target.closest("[data-v]"); if (b) playVersion(+b.dataset.v); });
+
+/* full screen for the game box (the game frame on the site allows it). Hidden where the browser can't do it, like iPhones. */
+const FS_OK = !!(document.fullscreenEnabled || document.webkitFullscreenEnabled);
+const fsEl = () => document.fullscreenElement || document.webkitFullscreenElement || null;
+const fsEnter = (el) => { const r = el.requestFullscreen || el.webkitRequestFullscreen; if (r) try { const q = r.call(el); if (q && q.catch) q.catch(() => {}); } catch (e) {} };
+const fsExit = () => { const x = document.exitFullscreen || document.webkitExitFullscreen; if (x) try { const q = x.call(document); if (q && q.catch) q.catch(() => {}); } catch (e) {} };
+function onFullscreen(){
+  const on = !!fsEl();
+  document.querySelectorAll('.hbtn[data-act="full"]').forEach((b) => { b.setAttribute("aria-label", on ? "Leave full screen" : "Full screen"); b.innerHTML = on ? '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5"/></svg>' : '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>'; });
+  requestAnimationFrame(() => dispatchEvent(new Event("resize")));   /* the games re-measure their screen */
+  const cv = fsEl() && fsEl().querySelector("canvas"); if (cv) cv.focus({ preventScroll:true });
+}
+document.addEventListener("fullscreenchange", onFullscreen); document.addEventListener("webkitfullscreenchange", onFullscreen);
+
+function playVersion(i){
+  const v = versions[i]; current = i; showVersions();
+  if (RUN) RUN.stop();
+  log.querySelectorAll(".gamewrap").forEach((x) => x.remove());
+  const g = document.createElement("div"); g.className = "gamewrap";
+  g.innerHTML = '<div class="gamebox"><canvas aria-label="' + esc(v.c.title) + '. Move with the mouse, a finger, or the arrow keys."></canvas><div class="hud"><div class="tags"><span class="tag">' + esc(v.c.title) + '</span><span class="tag" data-score></span><span class="tag" data-time></span></div><div class="btns">'
+    + '<button class="hbtn" data-act="pause" aria-label="Pause"><svg viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/></svg></button>'
+    + '<button class="hbtn" data-act="restart" aria-label="Restart"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12a8 8 0 1 0 3-6.2"/><path d="M4 4v5h5"/></svg></button>'
+    + (FS_OK ? '<button class="hbtn" data-act="full" aria-label="Full screen"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button>' : "")
+    + '<button class="hbtn" data-act="exit" aria-label="Exit the game"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div></div>'
+    + '<div class="over"><div class="card"><h3></h3><p></p><div class="chike-close"><img src="/assets/characters/poses/web/chike-cheer.webp" alt="Chike"><span>What will you create today?</span></div><div class="row"><button class="play" data-act="again" type="button"><svg><use href="#ic-play"/></svg>Play again</button><button class="ghost" data-act="change" type="button">Change something</button></div></div></div></div>';
+  v.card.after(g);
+  const over = g.querySelector(".over"), box = g.querySelector(".gamebox");
+  /* every start gets a fresh canvas (the 3D games need a clean WebGL screen) and clears old banners */
+  const start = () => { over.classList.remove("on"); if (RUN) RUN.stop(); const old = box.querySelector("canvas"), cv = old.cloneNode(false); old.replaceWith(cv); box.querySelectorAll(".agm-layer").forEach((x) => x.remove());
+    playGame(v.c, cv, { score:g.querySelector("[data-score]"), time:g.querySelector("[data-time]"), root:box }, ({ won, text }) => {
+    over.querySelector("h3").textContent = won ? "You did it!" : "So close!"; over.querySelector("p").textContent = text + (won ? "" : " Want to try again?");
+    over.classList.add("on"); yuna("Want to change something? Tell me what to try!");
+  }); };
+  g.addEventListener("click", (e) => {
+    const b = e.target.closest("[data-act]"); if (!b) return;
+    const a = b.dataset.act;
+    if (a === "pause"){ const p = !RUN.st.paused; RUN.pause(p); b.setAttribute("aria-label", p ? "Resume" : "Pause"); b.innerHTML = p ? '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M7 4l13 8-13 8z"/></svg>' : '<svg viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/></svg>'; }
+    if (a === "restart" || a === "again") start();
+    if (a === "full"){ if (fsEl()) fsExit(); else fsEnter(box); }
+    if (a === "exit"){ if (fsEl()) fsExit(); if (RUN) RUN.stop(); g.remove(); }
+    if (a === "change") box.focus();
+  });
+  start(); g.scrollIntoView({ behavior:reduce ? "auto" : "smooth", block:"center" });
+}
+
+function suggestions(c){
+  const out = [];
+  out.push(c.speed === "fast" ? "Make it slower" : "Make it faster");
+  if (UNIT[c.type]){
+    const u = UNIT[c.type], more = Math.min(u.max, c.count + Math.max(1, Math.round(u.def / 2)));
+    out.push(c.count < u.max ? "Give me " + more + " " + u.many : "Make it " + Math.max(u.min, c.count - 2) + " " + u.many);
+    out.push(c.levels < 5 ? "Add another " + LEVEL_WORD[c.type] : "Move it to " + ({ space:"the treehouse", treehouse:"the ribbon river", river:"space", hills:"space", sky:"the rainbow hills", pinwheel:"space" }[c.world]));
+    return out;
+  }
+  if (c.type === "catch" || c.type === "bounce") out.push("Add more " + ITEMS[c.item].name); else if (c.type === "dodge") out.push(c.seconds >= 45 ? "Make it last 20 seconds" : "Make it last 45 seconds"); else out.push(c.extras.items ? "Add more stars" : "Add stars to grab");
+  const nextWorld = { space:"the treehouse", treehouse:"the ribbon river", river:"space", hills:"space", sky:"the rainbow hills", pinwheel:"space" }[c.world];
+  out.push(c.effects.includes("glow") ? "Move it to " + nextWorld : (Math.random() < .5 ? "Make it glow" : "Move it to " + nextWorld));
+  return out;
+}
+
+async function refine(text){
+  setBusy(true); setSugg([]);
+  const back = () => { setBusy(false); setSugg(suggestions(versions[current].c)); };
+  if (!safetyCheck(text)){ await aiSay(SAFE_MSG); back(); return; }
+  userMsg(text);
+  if (notYetWords(text)) await aiSay(NOT_YET_MSG);
+  const talk = smallTalk(text, "playing");
+  if (talk){ await aiSay(talk.say); back(); return; }
+  const res = applyFollowUp(versions[current].s, text);
+  if (!res){ await aiSay("I’m not sure what to change in your " + GAME_TYPES[versions[current].c.type].long + " game. Try " + suggestions(versions[current].c).map((x) => "“" + x.toLowerCase() + "”").join(", ").replace(/, ([^,]*)$/, " or $1") + "."); back(); return; }
+  if (RUN) RUN.stop();
+  log.querySelectorAll(".gamewrap").forEach((x) => x.remove());
+  await build(res.settings, ["Reading your change...", "Updating the game...", "Ready!"], 2400, "Updating your game now.", "On it! I’m " + res.changes.join(", ").replace(/, ([^,]*)$/, " and $1") + ". Here’s my new prompt:");
+}
+
+/* Yuna now talks inside the chat; the corner Yuna was removed (owner, 2026-12-15). These stay as no-ops for the callers. */
+function yuna(){}
+function placeYuna(){}
+
+/* nothing typed is kept: clear the boxes when the page is left */
+addEventListener("pagehide", () => { idea.value = ""; box.value = ""; log.innerHTML = ""; });
+onType();
+</script>
+</body>
+</html>
