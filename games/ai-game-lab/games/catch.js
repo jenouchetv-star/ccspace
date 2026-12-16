@@ -709,7 +709,7 @@
         ? "You cleared " + (L === 1 ? "the level" : S0 === L - 1 ? "level " + L : S0 > 0 ? "levels " + (S0 + 1) + " to " + L : "all " + L + " levels") + " and caught " + st.total + " " + word + " for " + pts + "!" + nb
         : (st.level > 1 ? "You reached level " + st.level + " and scored " + pts + ". Try again, you can do it!" : "You caught " + st.total + " " + word + " and scored " + pts + ". Try again, you can do it!") + nb;
       st.result = { won, text };
-      onEnd({ won, text });
+      onEnd({ won, text, level:st.level - 1 });
     }
 
     /** One simulation step. */

@@ -902,7 +902,7 @@
       }
       if (G.phase === "clear" && G.pt > 2.6){ if (G.li < G.n - 1) nextLevel(); else startShower(); }
       if (G.phase === "shower") stepShower(dt);
-      if (G.phase === "over" && !ended && G.pt > 1.1){ ended = true; onEnd({ won:!!G.won, text:G.endText }); }
+      if (G.phase === "over" && !ended && G.pt > 1.1){ ended = true; onEnd({ won:!!G.won, text:G.endText, level:G.li }); }
       G.dip *= Math.exp(-dt * 9); G.shakeA *= Math.exp(-dt * 8);
       G.meterDisp += (G.meter - G.meterDisp) * (1 - Math.exp(-dt * 8));
       G.disp = G.disp < G.score ? Math.min(G.score, G.disp + Math.max(60 * dt, (G.score - G.disp) * dt * 7)) : G.score;

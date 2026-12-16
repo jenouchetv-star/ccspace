@@ -60,6 +60,8 @@
   .lv figcaption b{ display:block; color:#1E1A3A; font-weight:800; }
   .lrow{ display:flex; align-items:center; gap:14px; flex-wrap:wrap; margin-top:16px; }
   .lrow .lh2{ margin:0; }
+  .lfresh{ margin:10px 0 0; text-align:right; }
+  .linkbtn{ border:0; background:none; padding:6px 2px; color:#1273B0; font-weight:700; font-size:14.5px; text-decoration:underline; text-underline-offset:3px; cursor:pointer; }
   .speeds{ display:inline-flex; gap:4px; padding:4px; border-radius:14px; background:#EFE7D8; }
   .sbtn{ min-height:40px; padding:0 16px; border-radius:10px; border:0; background:transparent; color:#4A4566; font-weight:800; cursor:pointer; }
   .sbtn[aria-pressed="true"]{ background:#FFC93C; color:#1E1A3A; }
@@ -120,6 +122,7 @@
         <button type="button" class="sbtn" data-speed="medium" aria-pressed="true">Medium</button>
         <button type="button" class="sbtn" data-speed="fast" aria-pressed="false">Fast</button></div>
         <button type="button" class="play arc" id="bPlay">Start game</button></div>
+      <p class="lfresh" id="freshRow" hidden><button type="button" class="linkbtn" id="bFresh">Start from Level 1 instead</button></p>
     </section>
   </div>
 </main>
@@ -153,7 +156,14 @@
   const FIRST = "space", i0 = Math.max(0, WORLDS.findIndex((w) => w[0] === FIRST));
   const TOUR = WORLDS.slice(i0).concat(WORLDS.slice(0, i0)).map((w) => w[0]);
   const NAME = Object.fromEntries(WORLDS);
-  let speed = "medium", RUN = null, over = false;
+  let speed = "medium", RUN = null, over = false, from = 0, resumeAt = 0;
+  /* a lost game carries on from the level it ended on, never back to Level 1 (owner, 2026-12-16: "when a player messes up
+     in the new games, do not start them from the beginning, or back to level one, make sure they resume where they left
+     off"). Kept on this device, so the start page offers it next time too; a won game starts fresh. */
+  const AT_KEY = "ccs-arcade-at:" + TYPE + ":" + TITLE;
+  try { const n = parseInt(localStorage.getItem(AT_KEY), 10); if (n > 0 && n < TOUR.length) resumeAt = n; } catch (e) { /* a sealed frame may not keep it */ }
+  function keepAt(n){ resumeAt = n; try { if (n > 0) localStorage.setItem(AT_KEY, String(n)); else localStorage.removeItem(AT_KEY); } catch (e) {} }
+  function showResume(){ $("bPlay").textContent = resumeAt > 0 ? "Continue at Level " + (resumeAt + 1) : "Start game"; $("freshRow").hidden = !(resumeAt > 0); }
   try { const s = localStorage.getItem("ccs-arcade-speed"); if (s === "slow" || s === "medium" || s === "fast") speed = s; } catch (e) { /* a sealed frame may not keep settings */ }
 
   /* the settings the AI Game Lab gives a game when the child names only the kind of game, here touring all six worlds */
@@ -187,22 +197,29 @@
 
   function fresh(){ const old = $("cv"), n = old.cloneNode(false); old.replaceWith(n); return n; }   /* a new canvas every start, so 3D games get a clean context */
   function stop(){ if (RUN){ try { RUN.stop(); } catch (e) {} RUN = null; } }
-  function start(){
+  function start(at){
     if (!GAME) return;
-    stop(); over = false;
+    stop(); over = false; from = Math.max(0, Math.min(TOUR.length - 1, at | 0));
     $("endOver").classList.remove("on"); $("pauseOver").classList.remove("on");
     $("menu").hidden = true; $("game").hidden = false;
-    const c = config(); $("tTitle").textContent = TITLE; $("tScore").textContent = ""; $("tTime").textContent = "";
-    RUN = GAME.run(c, fresh(), { score:$("tScore"), time:$("tTime"), root:$("box") }, ({ won, text }) => {
-      over = true; $("endH").textContent = won ? "You did it!" : "So close!"; $("endP").textContent = text || ""; $("endOver").classList.add("on"); $("bAgain").focus();
+    const c = config(); c.startAt = from; $("tTitle").textContent = TITLE; $("tScore").textContent = ""; $("tTime").textContent = "";
+    RUN = GAME.run(c, fresh(), { score:$("tScore"), time:$("tTime"), root:$("box") }, ({ won, text, level }) => {
+      over = true;
+      const lv = won ? 0 : (typeof level === "number" && level > 0 ? Math.min(level, TOUR.length - 1) : from);   /* the level it ended on */
+      keepAt(lv);
+      $("endH").textContent = won ? "You did it!" : "So close!"; $("endP").textContent = text || "";
+      $("bAgain").textContent = won ? "Play again" : lv > 0 ? "Keep going from Level " + (lv + 1) : "Try again";
+      $("endOver").classList.add("on"); $("bAgain").focus();
     });
   }
-  function toMenu(){ stop(); $("game").hidden = true; $("menu").hidden = false; drawSnaps(); $("bPlay").focus(); }
+  function toMenu(){ stop(); $("game").hidden = true; $("menu").hidden = false; showResume(); drawSnaps(); $("bPlay").focus(); }
   function pause(p){ if (!RUN || over) return; RUN.pause(p); $("pauseOver").classList.toggle("on", p); if (p) $("bResume").focus(); else { const cv = $("cv"); if (cv) cv.focus(); } }
 
-  $("bPlay").addEventListener("click", start);
-  $("bAgain").addEventListener("click", start);
-  $("hRestart").addEventListener("click", start);
+  $("bPlay").addEventListener("click", () => start(resumeAt));
+  $("bFresh").addEventListener("click", () => { keepAt(0); showResume(); start(0); });
+  $("bAgain").addEventListener("click", () => start(resumeAt));
+  $("hRestart").addEventListener("click", () => start(from));   /* starts this go over, from the level it began on */
+  showResume();
   $("bMenu").addEventListener("click", toMenu); $("bMenu2").addEventListener("click", toMenu); $("hHome").addEventListener("click", toMenu);
   $("hPause").addEventListener("click", () => pause(!(RUN && RUN.st && RUN.st.paused)));
   $("bResume").addEventListener("click", () => pause(false));

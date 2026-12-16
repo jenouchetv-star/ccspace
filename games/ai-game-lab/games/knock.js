@@ -1339,7 +1339,7 @@
       if (ended) return; ended = true; st.state = "over";
       const b = K.best(TYPE, st.score), nb = b.isNew ? " New best!" : "";
       const where = L0 === 1 ? "in all " + N + " levels" : L0 === N ? "in level " + N : "in levels " + L0 + " to " + N;   // started later (c.startAt): name the levels played
-      onEnd({ won, text:(won ? (N > 1 ? "You knocked down every block " + where + " with " + st.score + " points!" : "You knocked down every block with " + st.score + " points!")
+      onEnd({ won, level:st.level - 1, text:(won ? (N > 1 ? "You knocked down every block " + where + " with " + st.score + " points!" : "You knocked down every block with " + st.score + " points!")
         : "So close! " + st.left + (st.left === 1 ? " block was" : " blocks were") + " still standing, and you scored " + st.score + " points.") + nb });
     }
     // test helpers (used by the bench to drive late levels)

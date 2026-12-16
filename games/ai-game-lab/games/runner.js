@@ -1244,7 +1244,7 @@
       const cleared = !G.start ? "all " + G.levels + " level" + (G.levels > 1 ? "s" : "") : G.start + 1 === G.levels ? "level " + G.levels : "levels " + (G.start + 1) + " to " + G.levels;
       const text = won ? "You cleared " + cleared + " with " + st.score + " points and " + total + " " + (G.tour ? "treasures" : G.ws.word.toLowerCase()) + "! Level ratings: " + rating + "." + nb
         : (why === "time" ? "So close! Time ran out on level " + (G.li + 1) + " with " + st.score + " points." : "So close! You reached level " + (G.li + 1) + " with " + st.score + " points. Try again!") + nb;
-      onEnd({ won, text });
+      onEnd({ won, text, level:G.li });
     }
     /* combo: chain pickups and near misses; the multiplier grows x2 / x3 / x4 */
     const mult = () => 1 + Math.min(3, Math.floor(G.combo / 4));

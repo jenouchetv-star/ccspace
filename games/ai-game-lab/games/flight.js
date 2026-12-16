@@ -692,7 +692,7 @@
         K.banner(hud.root, "Level " + st.level + worldTag(st.level), levelSub(), 1500);
         wait = 1.6; waitFn = go;
       }
-      function endGame(won, text){ if (st.ended) return; st.ended = true; endT = 0; onEnd({ won, text }); }
+      function endGame(won, text){ if (st.ended) return; st.ended = true; endT = 0; onEnd({ won, text, level:st.level - 1 }); }
       function win(){
         st.state = "won"; const b = K.best(TYPE, st.score);
         // started part-way (c.startAt)? name the levels actually flown

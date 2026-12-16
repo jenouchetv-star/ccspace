@@ -687,7 +687,7 @@
       const played = N - S0, which = N === 1 ? "the level" : !S0 ? "all " + N + " levels" : played === 1 ? "level " + N : "levels " + (S0 + 1) + " to " + N;   /* only the levels actually played */
       const text = won ? "You survived " + which + " with " + st.score + " points and " + total + " of " + (played * 3) + " stars!" + nb
                        : "So close! You made it to level " + L + " with " + st.score + " points." + nb;
-      onEnd({ won, text });
+      onEnd({ won, text, level:L - 1 });
     }
     function phaseStep(dt){
       if (st.phase === "play") return director(dt);

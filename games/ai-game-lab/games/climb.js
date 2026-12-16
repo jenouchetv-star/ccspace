@@ -1681,7 +1681,7 @@
         const text = won ? "You climbed " + walls + " with " + st.score + " points!" + nb
           : st.timeUp ? "So close! Time ran out on wall " + (st.li + 1) + " with " + st.score + " points." + nb
           : "So close! You reached wall " + (st.li + 1) + " with " + st.score + " points." + nb;
-        onEnd({ won, text });
+        onEnd({ won, text, level:st.li });
       }
 
       /* --- what the climber can grab from here --- */

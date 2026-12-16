@@ -742,7 +742,7 @@
       if (G.phase === "over" || G.phase === "won") return;
       G.phase = "over"; G.endT = 1.8;
       const b = K.best("path", G.score);
-      G.result = { won:false, text:"So close! " + (reason === "time" ? "The timer ran out" : "You ran out of hearts") + " on level " + G.level + " with " + fmt(G.score) + " points." + (b.isNew ? " New best!" : " Try again!") };
+      G.result = { won:false, level:G.level - 1, text:"So close! " + (reason === "time" ? "The timer ran out" : "You ran out of hearts") + " on level " + G.level + " with " + fmt(G.score) + " points." + (b.isNew ? " New best!" : " Try again!") };
       if (root) K.banner(root, reason === "time" ? "Time's up" : "So close!", null, 1500);
     }
     function nextLevel(){

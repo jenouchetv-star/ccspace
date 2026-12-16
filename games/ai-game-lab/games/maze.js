@@ -751,7 +751,7 @@
       const text = won
         ? (startAt > 0 ? (played === 1 ? "You rolled through maze " + levels : "You rolled through mazes " + (startAt + 1) + " to " + levels) : levels === 1 ? "You rolled through the maze" : "You rolled through all " + levels + " mazes") + (st.starsCaught ? ", caught " + st.starsCaught + " falling stars" : "") + " and scored " + st.score + " points!" + (b.isNew ? " New best!" : "")
         : "So close! " + (st.why === "hearts" ? "You ran out of hearts" : "The clock ran out") + " on level " + (st.level + 1) + (st.score > 0 ? ", but you still scored " + st.score + " points." : ". Roll again, you can do it!") + (b.isNew ? " New best!" : "");
-      onEnd({ won, text });
+      onEnd({ won, text, level:st.level });
     }
 
     function updateHud(){

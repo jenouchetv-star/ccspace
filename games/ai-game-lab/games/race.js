@@ -1183,7 +1183,7 @@
       const rec = BACK[lookOf(cw)];
       if (rec && rec.wait){ rec.wait.push(fade); later(fade, 900); } else fade();   // a horizon still on its way gets a moment; a slow or missing one falls back to the drawn hills
     }
-    function timeUp(){ st.state = "over"; if (ended) return; ended = true; K.banner(root, "Time's up!", "So close!", 1600); onEnd({ won:false, text:"So close! The clock ran out on track " + (st.level + 1) + " with " + fmt(st.score) + " points, give it another go!" }); }
+    function timeUp(){ st.state = "over"; if (ended) return; ended = true; K.banner(root, "Time's up!", "So close!", 1600); onEnd({ won:false, level:st.level, text:"So close! The clock ran out on track " + (st.level + 1) + " with " + fmt(st.score) + " points, give it another go!" }); }
 
     /* ---------- per-frame look of a kart: wheels, steering, lean, wobble, spin, squash, flames, shield ---------- */
     function pose(k, dt){
