@@ -4,7 +4,8 @@
    stars (or gems) laid out up high. Where it lands on the paddle sets the angle.
    Levels are designed layouts (rows, a heart, a sliding arrow, two turning rings) with bumpers, spinners, portals,
    drifting puffs/rocks, 2-bump bubbles, power-ups, a combo multiplier and 3 hearts. The last level is a big moving
-   star you bump 5 times, then a star shower you catch with the paddle. Silent (house rule). */
+   star you bump 5 times, then a star shower you catch with the paddle. Silent (house rule).
+   On a world tour (c.tour) every level is a new world, up to 6 levels; the switch is a short crossfade. */
 (function(){
   "use strict";
   const K = AGM.kit;
@@ -16,6 +17,21 @@
   const fract = (x) => x - Math.floor(x);
   const hexA = K.hexA;
   const fmt = (n) => Math.round(n).toLocaleString("en-US");
+  /* World tour (owner, 2026-12-16): c.tour = a list of world ids; level n is played in tour[(n - 1) % length]. */
+  const tourOf = (c) => (c && Array.isArray(c.tour) && c.tour.length ? c.tour.slice() : null);
+  /** One still copy of the last frame that fades out over the new one (a decelerating crossfade, no slide). */
+  function fader(dur){
+    let cv = null, k = 1;
+    return {
+      start(src){
+        if (!cv) cv = document.createElement("canvas");
+        if (cv.width !== src.width || cv.height !== src.height){ cv.width = src.width; cv.height = src.height; }
+        const x = cv.getContext("2d"); x.setTransform(1, 0, 0, 1, 0, 0); x.globalAlpha = 1; x.clearRect(0, 0, cv.width, cv.height); x.drawImage(src, 0, 0); k = 0;
+      },
+      step(dt){ if (k < 1){ k = Math.min(1, k + dt / dur); if (k >= 1 && cv){ cv.width = cv.height = 1; } } },   // let go of the big copy once it is done
+      draw(ctx){ if (k >= 1 || !cv) return; ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalAlpha = 1 - ease(k); ctx.drawImage(cv, 0, 0, ctx.canvas.width, ctx.canvas.height); ctx.restore(); },
+    };
+  }
 
   /* ---------- small drawing helpers ---------- */
   function rr(ctx, x, y, w, h, r){ r = Math.min(r, w / 2, h / 2); ctx.beginPath(); ctx.moveTo(x + r, y); ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r); ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r); ctx.closePath(); }
@@ -437,6 +453,9 @@
       intro:() => "The arrow slides. Follow it!" },
     { pattern:"rings", motion:"spin",  armor:.4,  x:[.1, .9],   bumpers:"rings", spinners:[[.5, .66, 54, 1.9]], portals:[[.07, .63], [.93, .2]], hazards:2, powers:["comet", "sticky", "slow", "multi"],
       intro:() => "Hop in a portal to zip across!" },
+    // only reached on a 6-level world tour (level 5 there): the sliding heart with portals, two spinners and more bubbles
+    { pattern:"heart", motion:"slide", armor:.45, x:[.24, .76], bumpers:[[.06, .42], [.94, .42]], spinners:[[.2, .66, 54, -1.8], [.8, .66, 54, 1.8]], portals:[[.07, .63], [.93, .2]], hazards:2, powers:["comet", "sticky", "wide", "multi"],
+      intro:() => "The heart slides. Use the portals!" },
   ];
   const FINALE = { pattern:"orbit", motion:"orbit", armor:0, x:[.1, .9], bumpers:[[.06, .3], [.94, .3]], spinners:[[.24, .66, 50, 1.4], [.76, .66, 50, -1.4]], portals:null, hazards:1, powers:["multi", "comet", "wide", "sticky"], finale:true,
       intro:(n, noun) => "Bump the big " + noun + " " + BIG_HP + " times!" };
@@ -463,9 +482,10 @@
   /* ---------- Game state ---------- */
   function makeState(c, W, H, topSafe){
     const count = clamp(Math.round(c.count || 10), 3, 30);
+    const tour = tourOf(c);
     const G = {
-      c, th:K.theme(c), f:K.fx(c), W, H, topSafe:topSafe || 0,
-      n:clamp(Math.round(c.levels || 3), 1, 5), need:Math.min(39, Math.round(count * (c.more ? 1.3 : 1))),
+      c, c0:c, tour, th:K.theme(c), f:K.fx(c), W, H, topSafe:topSafe || 0,
+      n:clamp(Math.round(c.levels || 3), 1, tour ? Math.min(6, Math.max(5, tour.length)) : 5), need:Math.min(39, Math.round(count * (c.more ? 1.3 : 1))),
       noun:c.item === "gem" ? "gem" : "star", hero:HEROES[c.hero] ? c.hero : "plain",
       obstacles:!(c.extras && c.extras.obstacles === false),
       li:0, d:DESIGNS[0], phase:"count", pt:0, t:0, lt:0, aimT:0, levelTime:0, ts:1,
@@ -517,6 +537,7 @@
   /** Builds level li: its layout of collectibles and everything that gets in the way. */
   function buildLevel(G, li){
     G.li = li;
+    if (G.tour){ G.c = Object.assign({}, G.c0, { world:G.tour[li % G.tour.length] }); G.th = K.theme(G.c); }   // touring: this level's world (sky, props, paddle, colors)
     const d = G.d = (li === G.n - 1 && G.n > 1) ? FINALE : DESIGNS[Math.min(li, DESIGNS.length - 1)];
     const N = G.need, arm = (i) => ((i * 7 + 3) % 10) / 10 < d.armor;
     G.items = [];
@@ -619,6 +640,7 @@
     ctx.restore();
     drawHud(ctx, G);
     K.finish(ctx, W, H);
+    if (G.fade) G.fade.draw(ctx);   // the last world fading out over the new one
   }
   function chip(ctx, x, y, w, h, S){ rr(ctx, x, y, w, h, 10 * S); ctx.fillStyle = "rgba(10,6,30,.62)"; ctx.fill(); ctx.lineWidth = 1.2 * S; ctx.strokeStyle = "rgba(255,255,255,.18)"; ctx.stroke(); }
   /** In-canvas HUD: hearts (bottom-left), multiplier meter and power-up timers (bottom-right), hints, level stars. */
@@ -667,6 +689,7 @@
     const box = K.fitCanvas(canvas, (W, H) => { if (G) resize(G, W, H); });
     G = makeState(c, box.W, box.H, 56 * dpr);
     G.touch = !!(window.matchMedia && matchMedia("(pointer: coarse)").matches);
+    if (G.tour) G.fade = fader(.45);
     // c.startAt (0-based): begin on that level ("add another level" jumps straight to it); the finale still means the real last level
     const start = G.start = clamp(Math.round(+c.startAt || 0), 0, G.n - 1);
     buildLevel(G, start); G.pwCur = G.pwTarget;   // paddle starts at this level's width
@@ -805,15 +828,18 @@
       G.orbs = []; G.powers = {};
       for (let i = 0; i < 5; i++) G.parts.burst(G.W * (.15 + i * .175), G.H * .3, i % 2 ? G.th.neon : G.th.neon2, 16, 1.5 * G.S);
     }
+    /** "Level 2", or "Level 2 · Cotton Sky" on a world tour. */
+    const levelTitle = () => (G.d.finale ? "Final level" : "Level " + (G.li + 1)) + (G.tour ? " · " + G.th.name : "");
     function nextLevel(){
+      if (G.tour) G.fade.start(canvas);   // a new world: crossfade from the last frame of the old one
       buildLevel(G, G.li + 1); G.phase = "play"; G.pt = 0;
-      K.banner(hud.root, G.d.finale ? "Final level" : "Level " + (G.li + 1), G.d.intro(G.need, G.noun), 2400);
+      K.banner(hud.root, levelTitle(), G.d.intro(G.need, G.noun), 2400);
     }
     function startShower(){
       G.phase = "shower"; G.pt = 0; G.spawnAcc = 0; G.caught = 0;
       G.items.forEach((it) => { if (it.alive){ it.alive = false; G.shower.push({ x:it.x, y:it.y, vy:G.H * .3, ph:Math.random() * TAU, r:G.ri * .85, rot:0 }); } });
       G.hazards = []; G.orbs = []; G.heroes = []; G.powers = { wide:9 };
-      K.banner(hud.root, "Star shower!", "Catch them with your " + (PADDLE_NAME[c.world] || "paddle") + "!", 2200);
+      K.banner(hud.root, "Star shower!", "Catch them with your " + (PADDLE_NAME[G.c.world] || "paddle") + "!", 2200);
     }
     function stepShower(dt){
       const S = G.S, sp = Math.sqrt(K.speedMult(c));
@@ -881,6 +907,7 @@
       G.meterDisp += (G.meter - G.meterDisp) * (1 - Math.exp(-dt * 8));
       G.disp = G.disp < G.score ? Math.min(G.score, G.disp + Math.max(60 * dt, (G.score - G.disp) * dt * 7)) : G.score;
       G.parts.update(dt); G.pops.update(dt); G.bigPops.update(dt);
+      if (G.fade) G.fade.step(dt);
       st.level = G.li + 1; st.score = G.score; st.hearts = G.hearts; st.phase = G.phase;
     }
     function hudTick(){
@@ -923,7 +950,7 @@
     const go = () => K.countdown(hud.root, () => { if (alive && G.phase === "count"){ G.phase = "play"; G.pt = 0; } });
     let startT = 0;
     if (start){   // a later level: its usual level banner first, then "Ready? Go!"
-      K.banner(hud.root, G.d.finale ? "Final level" : "Level " + (start + 1), G.d.intro(G.need, G.noun), 1300);
+      K.banner(hud.root, levelTitle(), G.d.intro(G.need, G.noun), 1300);
       startT = setTimeout(() => { if (alive) go(); }, 1400);
     } else go();
 
@@ -943,7 +970,7 @@
     const r = canvas.getBoundingClientRect(), d = Math.min(2, window.devicePixelRatio || 1);
     const W = canvas.width = Math.max(2, Math.round((r.width || 320) * d)), H = canvas.height = Math.max(2, Math.round((r.height || 200) * d));
     const ctx = canvas.getContext("2d");
-    const G = makeState(c, W, H, 0);
+    const G = makeState(Object.assign({}, c, { tour:null }), W, H, 0);   // the picture always shows c.world, touring or not
     buildLevel(G, G.n >= 3 ? 1 : 0);   // the heart layout (bubbles + spinner) when there is one
     G.phase = "play"; G.t = 3.3; G.lt = 3.3; G.px = W * .42; G.mult = 2; G.meterDisp = .5; G.meter = .5;
     moveThings(G, 0, 0);

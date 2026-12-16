@@ -4,7 +4,8 @@
    and power-ups, and dodge the purple clouds (they slow you down and take 3 seconds off the clock).
    Reach the checkered finish arch before time runs out to go to the next level. The last level ends
    with a "Star shower" sprint. c.count = hoops per level (5-20), c.seconds = per-level time limit.
-   Optional: c.startAt = first level (0-based), c.big = 40% more hoops at the same spacing (a ~40% longer course). */
+   Optional: c.startAt = first level (0-based), c.big = 40% more hoops at the same spacing (a ~40% longer course).
+   Optional: c.tour = world ids, one per level (cycling); each level change fades to the next world (up to 6 levels). */
 (function(){
   "use strict";
   const K = AGM.kit;
@@ -121,10 +122,31 @@
       done:std("#FFFFFF", { emissive:P.next, emissiveIntensity:1.2 }), miss:std("#8A86A8", { emissive:P.hoop, emissiveIntensity:.1, transparent:true, opacity:.38 }),
       disc:add(P.hoop, .09 * P.glowK), discNext:add(P.next, .15 * P.glowK) };
   }
+  /** Returns the lights, so a world change can swap them. */
   function addLights(scene, P){
-    scene.add(new THREE.HemisphereLight("#FFFFFF", P.th.ground, .85));
+    const hemi = new THREE.HemisphereLight("#FFFFFF", P.th.ground, .85); scene.add(hemi);
     const sun = new THREE.DirectionalLight("#FFFFFF", .85); sun.position.set(-20, 40, -30); scene.add(sun);
-    scene.add(new THREE.AmbientLight("#FFFFFF", P.world === "space" ? .35 : .2));
+    const amb = new THREE.AmbientLight("#FFFFFF", P.world === "space" ? .35 : .2); scene.add(amb);
+    return [hemi, sun, amb];
+  }
+  /** World tour crossfade: a still of the old world on a 2D canvas laid over the game, fading out (ease-out, 0.45 s).
+      grab() must run right after the old world was rendered, in the same task (the WebGL buffer is not kept). */
+  function makeFader(canvas){
+    let el = null, t = -1;
+    const D = .45;
+    return {
+      grab(){
+        const w = canvas.width, h = canvas.height; if (!w || !h || !canvas.parentNode) return;
+        if (!el){ el = document.createElement("canvas"); el.setAttribute("aria-hidden", "true"); }
+        el.style.cssText = "position:absolute;pointer-events:none;z-index:1;left:" + canvas.offsetLeft + "px;top:" + canvas.offsetTop + "px;width:" + canvas.offsetWidth + "px;height:" + canvas.offsetHeight + "px;opacity:1";
+        if (el.width !== w || el.height !== h){ el.width = w; el.height = h; }
+        const g = el.getContext("2d"); g.clearRect(0, 0, w, h); g.drawImage(canvas, 0, 0, w, h);
+        if (el.previousSibling !== canvas) canvas.after(el);   // under the in-canvas HUD layer (same z-index, later in the box)
+        t = 0;
+      },
+      tick(dt){ if (t < 0 || !el) return; t += dt; const e = 1 - Math.pow(1 - Math.min(1, t / D), 3); el.style.opacity = String(1 - e); if (t >= D){ t = -1; el.remove(); } },
+      dispose(){ if (el) el.remove(); el = null; t = -1; },
+    };
   }
 
   /* ---------- the hero: a cute low-poly toy plane (faces +Z), with a face, a glass bubble and a spinning propeller ---------- */
@@ -465,26 +487,43 @@
   AGM.games[TYPE] = {
     supports:{ startAt:true, big:true },
     run(c, canvas, hud, onEnd){
-      const P = palette(c), F = P.F, sm = K.speedMult(c) * (F.calm ? .85 : 1);
-      const LEVELS = clamp(Math.round(+c.levels || 3), 1, 5), COUNT = clamp(Math.round(+c.count || 10), 5, 20), SIZE = clamp(+c.size || 1, .6, 1.5);
+      // c.tour: a list of world ids; level n is flown in tour[(n - 1) % length] (c.world only names the first look then)
+      const tour = Array.isArray(c.tour) && c.tour.length ? c.tour.slice() : null;
+      const worldAt = (n) => tour ? tour[(n - 1) % tour.length] : c.world;   // n = 1-based level
+      const paletteAt = (n) => tour ? palette(Object.assign({}, c, { world:worldAt(n) })) : palette(c);
+      const worldTag = (n) => tour ? " · " + ((K.THEMES[worldAt(n)] || K.THEMES.space).name) : "";   // "Level 2 · Cotton Sky"
+      const LEVELS = clamp(Math.round(+c.levels || 3), 1, tour ? Math.max(5, Math.min(6, tour.length)) : 5);
+      let P = paletteAt(clamp(Math.round(+c.startAt || 0), 0, LEVELS - 1) + 1), skinWorld = P.world;
+      const F = P.F, sm = K.speedMult(c) * (F.calm ? .85 : 1);
+      const COUNT = clamp(Math.round(+c.count || 10), 5, 20), SIZE = clamp(+c.size || 1, .6, 1.5);
       const START = clamp(Math.round(+c.startAt || 0), 0, LEVELS - 1) + 1;   // c.startAt (0-based): the first level flown (1-based here)
       const BIG = c.big ? 1.4 : 1;                                           // c.big: 40% more hoops at the same spacing, so a 40% longer course
       const reduce = !!(window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches);
-      const RB = bag(); let LB = bag();
+      const RB = bag(); let LB = bag(), SB = bag();   // run, level, and world skin (sky, lights, hoop colors, plane)
       const U = { uScale:{ value:500 } };
 
       /* renderer, scene, camera, lights */
       const renderer = new THREE.WebGLRenderer({ canvas, antialias:true });
       renderer.setPixelRatio(Math.min(2, devicePixelRatio || 1));
-      const scene = new THREE.Scene(); scene.background = gradientTex(P.th, RB); scene.fog = new THREE.Fog(P.th.fog, 70, 250);
+      const scene = new THREE.Scene(); scene.background = gradientTex(P.th, SB); scene.fog = new THREE.Fog(P.th.fog, 70, 250);
       const camera = new THREE.PerspectiveCamera(62, 1.6, .3, 600);
-      addLights(scene, P);
-      const geos = sharedGeos(RB), MAT = hoopMats(P, RB);
-      const plane = buildPlane(P, RB); plane.group.scale.setScalar(SIZE * .9); scene.add(plane.group);
+      let lights = addLights(scene, P);
+      const geos = sharedGeos(RB); let MAT = hoopMats(P, SB);
+      let plane = buildPlane(P, SB); plane.group.scale.setScalar(SIZE * .9); scene.add(plane.group);
       const sparks = emitter(700, true, RB, U), puffs = emitter(480, false, RB, U); scene.add(sparks.pts, puffs.pts);
-      const pops = popupLayer(scene, RB);
-      const COL = { hoop:new THREE.Color(P.hoop), next:new THREE.Color(P.next), white:new THREE.Color("#FFFFFF"), trail:new THREE.Color(P.world === "space" ? P.th.neon : "#FFFFFF"), cloud:new THREE.Color(P.cloud),
-        magic:[P.th.neon, P.th.neon2, P.th.accent].map((h) => new THREE.Color(h)), gems:P.gems.map((g) => new THREE.Color(g.color)), leaf:["#6CC45A", "#B6D94C", "#E39B3D"].map((h) => new THREE.Color(P.soft(h))) };
+      const pops = popupLayer(scene, RB), fader = makeFader(canvas);
+      const colors = () => ({ hoop:new THREE.Color(P.hoop), next:new THREE.Color(P.next), white:new THREE.Color("#FFFFFF"), trail:new THREE.Color(P.world === "space" ? P.th.neon : "#FFFFFF"), cloud:new THREE.Color(P.cloud),
+        magic:[P.th.neon, P.th.neon2, P.th.accent].map((h) => new THREE.Color(h)), gems:P.gems.map((g) => new THREE.Color(g.color)), leaf:["#6CC45A", "#B6D94C", "#E39B3D"].map((h) => new THREE.Color(P.soft(h))) });
+      let COL = colors();
+      /** World tour: re-dresses the run for level n's world (sky, fog, lights, hoop colors, the plane); buildLevel builds the rest. */
+      function reskin(n){
+        P = paletteAt(n); skinWorld = P.world;
+        lights.forEach((l) => scene.remove(l));
+        const old = plane; scene.remove(old.group); SB.free(); SB = bag();
+        scene.background = gradientTex(P.th, SB); scene.fog.color.set(P.th.fog); lights = addLights(scene, P);
+        MAT = hoopMats(P, SB); COL = colors();
+        plane = buildPlane(P, SB); plane.group.position.copy(old.group.position); plane.group.rotation.copy(old.group.rotation); plane.group.scale.copy(old.group.scale); plane.prop.rotation.z = old.prop.rotation.z; scene.add(plane.group);
+      }
       const fxApi = { leaf(x, y, z){ puffs.emit(x, y, z, (Math.random() - .5) * 2, -2.2, -1, COL.leaf[Math.floor(Math.random() * 3)], .35, 2.6, .9, 0); } };
 
       /* in-canvas HUD layer (combo meter, power-up timers, progress to the finish); removed on stop */
@@ -502,6 +541,7 @@
       /* ----- build one level: course, world props, hoops, gems, clouds, power-ups, finish arch ----- */
       function buildLevel(n){
         if (L){ scene.remove(L.group); LB.free(); LB = bag(); }
+        if (tour && (K.THEMES[worldAt(n)] ? worldAt(n) : "space") !== skinWorld) reskin(n);
         const r = rng(1000 + n * 7919 + Math.floor(Math.random() * 1e6)), finale = n === LEVELS;
         const hoopsN = clamp(Math.round(COUNT * (1 + .25 * (n - 1)) * BIG), 5, Math.round(30 * BIG)), SP = 55, LEAD = 70;
         const lastHoopZ = LEAD + (hoopsN - 1) * SP, finishZ = lastHoopZ + 75 + (finale ? 130 : 0);
@@ -509,7 +549,7 @@
         const world = buildWorld({ world:P.world, P, B:LB, group, C, r, U, dense:!P.plain, z0:-140, z1:finishZ + 340 });
         const CW = C.CW, CH = C.CH;
         // hoops: a reachable zig-zag; from level 2 some slide side to side or up and down
-        const hoops = [], movFrac = [0, 0, .3, .45, .55, .65][n] || .65; let px = 0, py = 0;
+        const hoops = [], movFrac = [0, 0, .3, .45, .55, .65, .7][n] || .7; let px = 0, py = 0;
         for (let i = 0; i < hoopsN; i++){
           const moving = r() < movFrac, amp = moving ? 2 + r() * 1.5 : 0, axis = r() < .62 ? 0 : 1;
           const lx = CW - 1.2 - (axis === 0 ? amp : 0), ly = CH * .7 - (axis === 1 ? Math.min(amp, 1.5) : 0);
@@ -643,11 +683,13 @@
         const f = L.finish; for (let i = 0; i < 70; i++){ const a = Math.random() * 6.28; sparks.emit(f.x + (Math.random() * 2 - 1) * f.half, f.top, L.finishZ + 4, Math.cos(a) * 4, -1 - Math.random() * 4, L.V * .7, COL.magic[i % 3], .4, 1.4, 1); }
         wait = 2; waitFn = () => { if (st.level >= LEVELS) win(); else nextLevel(); };
       }
-      const SUBS = ["", "", "Some hoops slide now. Watch them!", "Cloud gates! Fly through the gap.", "A longer flight. Grab power-ups!", "The last one. You can do it!"];
+      const SUBS = ["", "", "Some hoops slide now. Watch them!", "Cloud gates! Fly through the gap.", "A longer flight. Grab power-ups!", "More sliding hoops. Stay sharp!"];   // the last level always gets the star shower line
       const levelSub = () => st.level === LEVELS ? "Last level: a star shower waits at the end!" : SUBS[st.level] || SUBS[5];
       function nextLevel(){
-        st.level++; buildLevel(st.level); st.state = "intro"; introT = 0;
-        K.banner(hud.root, "Level " + st.level, levelSub(), 1500);
+        st.level++;
+        if (tour && (K.THEMES[worldAt(st.level)] ? worldAt(st.level) : "space") !== skinWorld){ renderer.render(scene, camera); fader.grab(); }   // a new world: fade from a still of the old one
+        buildLevel(st.level); st.state = "intro"; introT = 0;
+        K.banner(hud.root, "Level " + st.level + worldTag(st.level), levelSub(), 1500);
         wait = 1.6; waitFn = go;
       }
       function endGame(won, text){ if (st.ended) return; st.ended = true; endT = 0; onEnd({ won, text }); }
@@ -781,12 +823,12 @@
         if (dead) return; raf = requestAnimationFrame(frame);
         const dt = Math.min(.05, (now - last) / 1000); last = now;
         if (!st.paused) update(dt);
-        hudTick(); renderer.render(scene, camera);
+        hudTick(); renderer.render(scene, camera); fader.tick(dt);
         if (st.ended && endT > 5) cancelAnimationFrame(raf);   // rest the GPU once the end card has been up a while
       }
       st.level = START; buildLevel(START); st.state = "intro"; introT = 0;   // c.startAt: begin on a later level
       L.C.at(0, 0, 0, ppos); camPos.set(ppos.x - 6.5, ppos.y + 1.8, 11); look.copy(ppos);
-      K.countdown(hud.root, () => { go(); if (START > 1) setTimeout(() => { if (!dead) K.banner(hud.root, "Level " + st.level, levelSub(), 1800); }, 650); });
+      K.countdown(hud.root, () => { go(); if (START > 1) setTimeout(() => { if (!dead) K.banner(hud.root, "Level " + st.level + worldTag(st.level), levelSub(), 1800); }, 650); });
       raf = requestAnimationFrame(frame);
 
       return {
@@ -795,7 +837,7 @@
           if (dead) return; dead = true; cancelAnimationFrame(raf);
           keys.dispose(); removeEventListener("resize", resize); if (ro) ro.disconnect(); ovFit.dispose(); ov.remove();
           canvas.removeEventListener("pointerdown", onDown); canvas.removeEventListener("pointermove", onMove); canvas.removeEventListener("pointerup", onUp); canvas.removeEventListener("pointercancel", onUp);
-          LB.free(); RB.free(); renderer.dispose(); renderer.forceContextLoss();
+          LB.free(); SB.free(); RB.free(); fader.dispose(); renderer.dispose(); renderer.forceContextLoss();
         },
         pause(p){ st.paused = !!p; last = performance.now(); },
       };

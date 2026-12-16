@@ -526,7 +526,8 @@
   /* ---------- the game ---------- */
   function run(c, canvas, hud, onEnd){
     const ctx = canvas.getContext("2d");
-    const F = K.fx(c), L = clamp(Math.round(+c.levels || 3), 1, 5), COUNT = clamp(Math.round(+c.count || 10), 3, 30);
+    const tourN = Array.isArray(c.tour) ? c.tour.filter((w) => WORLDS[w]).length : 0;   // a world tour allows a 6th level (one per world)
+    const F = K.fx(c), L = clamp(Math.round(+c.levels || 3), 1, tourN ? Math.max(5, Math.min(6, tourN)) : 5), COUNT = clamp(Math.round(+c.count || 10), 3, 30);
     const SM = K.speedMult(c) * (F.calm ? .85 : 1), word = c.item === "gem" ? "gems" : "stars";
     const hazardsOn = !(c.extras && c.extras.obstacles === false), reduce = reducedMotion(), MORE = c.more ? 2 : 0;
     const P = K.particles(), pops = K.popups(), big = K.popups();
@@ -537,6 +538,14 @@
     const goalFor = (lv) => Math.min(40, COUNT + 3 * (lv - 1));
     const fall = (lv) => (.2 + .035 * (lv - 1)) * SM;   // screen heights per second
     const S0 = clamp(Math.round(+c.startAt || 0), 0, L - 1);   // c.startAt: 0-based level to start on (st.level is 1-based)
+    /* World tour (c.tour): level n plays in c.tour[(n - 1) % length]; without it the one world c.world is used.
+       Every world here is drawn in code, so there are no pictures to preload. */
+    const TOUR = Array.isArray(c.tour) ? c.tour.filter((w) => WORLDS[w]) : [];
+    const worldAt = (lv) => TOUR.length ? TOUR[(lv - 1) % TOUR.length] : c.world;
+    const cfgAt = (lv) => TOUR.length ? Object.assign({}, c, { world:worldAt(lv) }) : c;
+    const worldTag = (lv) => TOUR.length ? " · " + K.THEMES[worldAt(lv)].name : "";
+    const FADE = .45;   // seconds for the decelerating crossfade between worlds
+    let cur = cfgAt(S0 + 1), fade = null, off = null;   // fade = { from:config, t }; off = a scratch canvas, only while fading
     const st = { paused:false, phase:"intro", phaseT:0, step:0, level:S0 + 1, goal:goalFor(S0 + 1), caught:0, goalShown:0, score:0, shown:0, hearts:3, combo:0, mult:1, total:0,
       power:{}, ents:[], queue:[], levelT:0, playT:0, waveGap:.6, waveNo:0, lastPat:"", lastPower:-99, lastGiant:-99, showerT:0, spawnAcc:0, giantDone:false,
       lvCaught:0, lvMissed:0, lvHits:0, lvStars:0, stars:[], T:0, hx:.5, tx:.5, vel:0, tilt:0, sq:0, wob:0, inv:0, shake:0, meterShake:0, face:1, run:0, last:false };
@@ -547,7 +556,15 @@
     const down = (e) => { ptr(e); canvas.focus({ preventScroll:true }); try { canvas.setPointerCapture(e.pointerId); } catch(_){} };
     canvas.addEventListener("pointermove", ptr); canvas.addEventListener("pointerdown", down);
 
-    const view = () => { const v = makeView(box.W, box.H, cssW, c); v.T = st.T; v.cam = st.hx - .5; return v; };
+    const view = () => { const v = makeView(box.W, box.H, cssW, cur); v.T = st.T; v.cam = st.hx - .5; return v; };
+    /** The old world, drawn live on a scratch canvas and laid over the new one, fading out (ease-out). */
+    function drawOldWorld(v){
+      if (!off) off = document.createElement("canvas");
+      if (off.width !== v.W || off.height !== v.H){ off.width = v.W; off.height = v.H; }
+      const o = off.getContext("2d"), ov = makeView(v.W, v.H, cssW, fade.from); ov.T = v.T; ov.cam = v.cam;
+      o.setTransform(1, 0, 0, 1, 0, 0); drawWorld(o, ov);
+      ctx.save(); ctx.globalAlpha = 1 - easeOut(fade.t / FADE); ctx.drawImage(off, 0, 0); ctx.restore();
+    }
     const catchHalf = (v) => v.heroH * .58 * (st.power.wide ? 1.75 : 1);
 
     /** Adds one falling thing. */
@@ -663,12 +680,15 @@
       st.ents.forEach((e) => P.burst(e.x * v.W, e.y * v.H, e.kind === "hazard" ? "#C9C3E8" : "#FFE98A", 8, v.U * .6)); st.ents = []; st.queue = [];
       K.banner(hud.root, "Level " + st.level + " clear!", "★★★".slice(0, stars) + "☆☆☆".slice(0, 3 - stars) + "  " + (stars === 3 ? "Perfect! " : "") + "Bonus +" + fmt(bonus), 2000);
     }
-    const TIPS = ["", "Zig-zags and double lines!", hazardsOn ? "Spirals, and find the gap!" : "Spirals are coming!", "Golden rush! Everything is faster.", "The biggest rains yet!"];
+    const TIPS = ["", "Zig-zags and double lines!", hazardsOn ? "Spirals, and find the gap!" : "Spirals are coming!", "Golden rush! Everything is faster.", "The biggest rains yet!", "The fastest rain of all!"];
+    const tip = (lv) => TIPS[Math.min(TIPS.length - 1, lv - 1)];
     function clearTick(){
+      // on tour: as the "Level N clear!" banner fades out, the next level's world fades in
+      if (st.step === 0 && !st.last && st.phaseT > 1.95 && cur.world !== worldAt(st.level + 1)){ fade = { from:cur, t:0 }; cur = cfgAt(st.level + 1); }
       if (st.step === 0 && st.phaseT > 2.4){
         st.step = 1;
         if (st.last) K.banner(hud.root, word === "gems" ? "Gem shower!" : "Star shower!", "10 seconds. Catch all you can!", 1500);
-        else { st.level++; st.goal = goalFor(st.level); st.caught = 0; st.goalShown = 0; st.lvCaught = st.lvMissed = st.lvHits = 0; K.banner(hud.root, "Level " + st.level, "Catch " + st.goal + " " + word + ". " + TIPS[Math.min(4, st.level - 1)], 1600); }
+        else { st.level++; st.goal = goalFor(st.level); st.caught = 0; st.goalShown = 0; st.lvCaught = st.lvMissed = st.lvHits = 0; K.banner(hud.root, "Level " + st.level + worldTag(st.level), "Catch " + st.goal + " " + word + ". " + tip(st.level), 1600); }
       }
       if (st.step === 1 && st.phaseT > 3.7){
         if (st.last){ st.phase = "shower"; st.showerT = 10; st.spawnAcc = 0; st.giantDone = false; }
@@ -695,6 +715,7 @@
     /** One simulation step. */
     function update(dt){
       st.T += dt;
+      if (fade){ fade.t += dt; if (fade.t >= FADE){ fade = null; off = null; } }
       const v = view();
       // hero: keys nudge the target, pointer sets it; the hero glides toward it and tilts
       const dir = (keys.r ? 1 : 0) - (keys.l ? 1 : 0);
@@ -734,6 +755,7 @@
       ctx.setTransform(1, 0, 0, 1, 0, 0);
       ctx.save(); if (sx || sy){ ctx.translate(sx, sy); ctx.scale(1.02, 1.02); ctx.translate(-v.W * .01, -v.H * .01); }
       drawWorld(ctx, v);
+      if (fade) drawOldWorld(v);
       if (st.power.slow){ ctx.fillStyle = "rgba(120,100,255,.1)"; ctx.fillRect(0, 0, v.W, v.H); }
       drawEnts(ctx, v, st);
       drawHero(ctx, v, st, catchHalf(v));
@@ -759,14 +781,14 @@
     }); };
     // a later start level gets its normal "Level N" banner first, then the countdown
     let introTimer = 0;
-    if (S0 > 0){ K.banner(hud.root, "Level " + st.level, "Catch " + st.goal + " " + word + ". " + TIPS[Math.min(4, st.level - 1)], 1600); introTimer = setTimeout(go, 1750); }
+    if (S0 > 0){ K.banner(hud.root, "Level " + st.level + worldTag(st.level), "Catch " + st.goal + " " + word + ". " + tip(st.level), 1600); introTimer = setTimeout(go, 1750); }
     else go();
     raf = requestAnimationFrame(frame);
 
     return {
       st,
       stop(){
-        alive = false; cancelAnimationFrame(raf); clearTimeout(introTimer); box.dispose(); keys.dispose();
+        alive = false; cancelAnimationFrame(raf); clearTimeout(introTimer); box.dispose(); keys.dispose(); fade = null; off = null;
         canvas.removeEventListener("pointermove", ptr); canvas.removeEventListener("pointerdown", down);
         const l = hud.root && hud.root.querySelector(".agm-layer"); if (l) l.replaceChildren();
       },

@@ -183,14 +183,20 @@
   };
   const PICKS = { x2:{ name:"Double points!", col:"#FFD23F", sym:"x2" }, plus:{ name:"+1 ball!", col:"#5CE07A", sym:"+1" }, big:{ name:"Giant ball!", col:"#5CC8FF", sym:"big" } };
 
-  function makeScene(c){
-    const th = K.theme(c), w = MATCOL[c.world] ? c.world : "space", f = K.fx(c);
-    const mats = {};
+  /** Points the scene at one world: its config, theme (palette) and block colours. Used at the start and, on a world
+      tour (c.tour), at every level change. */
+  function applyWorld(sc, c){
+    const w = MATCOL[c.world] ? c.world : "space", f = sc.f, mats = {};
     for (const k in MATCOL[w]) mats[k] = MATCOL[w][k].map((x) => c.plain ? gray(x, .3) : f.calm ? gray(x, .8) : x);
     mats.gold = c.plain ? ["#D8D0B0", "#A8A080"] : ["#FFD94A", "#E0A800"];
-    return { c, th, f, w, plain:!!c.plain, mats, E:makeEngine(), blocks:[], balls:[], ledges:[], pickups:[], bumpers:[], queue:[], loaded:null,
+    sc.c = c; sc.th = K.theme(c); sc.w = w; sc.mats = mats;
+  }
+  function makeScene(c){
+    const sc = { f:K.fx(c), plain:!!c.plain, E:makeEngine(), blocks:[], balls:[], ledges:[], pickups:[], bumpers:[], queue:[], loaded:null,
       cam:{ cx:680, z:1, lift:0, shake:0 }, parts:K.particles(), pops:K.popups(), bigPops:K.popups(), shards:[], rings:[], stars:[], t:0, simT:0, wind:0,
       ballR:.42 * clamp(c.size || 1, .8, 1.3), view:{ S:1, ox:0, oy:0, W:1, H:1, u:1 } };
+    applyWorld(sc, c);
+    return sc;
   }
 
   /* ---------- 3. Block structures (built in local meters: x from the left edge, y from the platform top) ---------- */
@@ -226,7 +232,7 @@
   };
   const POOLS = [null, ["pyramid3", "tower1", "wobbly4", "arch1"], ["pyramid4", "tower2", "twin2", "castle", "ledge", "arch2", "wobbly6"],
     ["tower3", "twin3", "castleTall", "wobbly8", "ledgeBig", "pyramid5", "pyrTower", "archStack"]];
-  function pickMat(L){ const r = Math.random(), s = L <= 1 ? 0 : L === 2 ? .15 : .28; return r < s ? "stone" : r < s + .35 ? "ice" : "light"; }
+  function pickMat(L){ const r = Math.random(), s = L <= 1 ? 0 : L === 2 ? .15 : L >= 6 ? .34 : .28;   /* level 6 (world tours only) has a little more stone */ return r < s ? "stone" : r < s + .35 ? "ice" : "light"; }
   function cracks(){ const out = []; for (let k = 0; k < 2; k++){ let u = rnd(-1, 1), v = Math.random() < .5 ? -1 : 1; if (Math.random() < .5) [u, v] = [v, u]; const pts = [[u, v]]; for (let i = 1; i <= 3; i++){ const t = i / 3 * .8; pts.push([u * (1 - t) + rnd(-.25, .25), v * (1 - t) + rnd(-.25, .25)]); } out.push(pts); } return out; }
 
   /** Builds a level: ground, platform, optional floating ledge, blocks (asleep, so stacks stand still), bumpers and pickups. */
@@ -277,7 +283,9 @@
   const tint = (c, k) => mix(c, "#ffffff", k), shade = (c, k) => mix(c, "#000000", k);
   function canvas2(w, h){ const c = document.createElement("canvas"); c.width = Math.max(1, Math.ceil(w)); c.height = Math.max(1, Math.ceil(h)); return c; }
   /** A small least-recently-used cache: get(key, make). */
-  function lru(max){ const m = new Map(); return (key, make) => { let v = m.get(key); if (v){ m.delete(key); m.set(key, v); return v; } v = make(); m.set(key, v); while (m.size > max) m.delete(m.keys().next().value); return v; }; }
+  function lru(max){ const m = new Map(), get = (key, make) => { let v = m.get(key); if (v){ m.delete(key); m.set(key, v); return v; } v = make(); m.set(key, v); while (m.size > max) m.delete(m.keys().next().value); return v; };
+    get.drop = (test) => { for (const k of [...m.keys()]) if (test(k)) m.delete(k); };   /* let go of entries (a world tour leaving a world) */
+    return get; }
   const bgCache = lru(8), platCache = lru(8), spriteCache = lru(240), propCache = lru(16);
   const canBlur = (() => { try { const c = canvas2(1, 1).getContext("2d"); c.filter = "blur(2px)"; return c.filter === "blur(2px)"; } catch (e){ return false; } })();
   function linG(ctx, x0, y0, x1, y1, st){ const g = ctx.createLinearGradient(x0, y0, x1, y1); for (const s of st) g.addColorStop(s[0], s[1]); return g; }
@@ -1212,10 +1220,16 @@
 
   /* ---------- 6. The game ---------- */
   function run(c, canvas, hud, onEnd){
-    const sc = makeScene(c), th = sc.th, f = sc.f, ctx = canvas.getContext("2d");
-    SNAPS.set(canvas, {}); if (!sc.plain) artPending(sc.w);   // no late still redraws over the game; start loading the painted art
-    const N = clamp(Math.round(c.levels || 3), 1, 5), NB = clamp(Math.round(c.count == null ? 4 : c.count), 2, 8) + (c.big ? 1 : 0);   // bigger towers: one more ball
+    /* c.tour = a list of worlds: level n is played in c.tour[(n - 1) % length] (c.world is then not used for play), and a
+       tour of six worlds may have six levels */
+    const tour = Array.isArray(c.tour) ? c.tour.filter((w) => MATCOL[w]) : [], touring = tour.length > 0;
+    const worldAt = (L) => touring ? tour[(L - 1) % tour.length] : c.world, cfgAt = (L) => touring ? Object.assign({}, c, { world:worldAt(L) }) : c;
+    const N = clamp(Math.round(c.levels || 3), 1, touring ? Math.max(5, Math.min(6, tour.length)) : 5), NB = clamp(Math.round(c.count == null ? 4 : c.count), 2, 8) + (c.big ? 1 : 0);   // bigger towers: one more ball
     const L0 = clamp(Math.round(+c.startAt || 0), 0, N - 1) + 1;   // c.startAt is 0-based; levels here are 1-based
+    const sc = makeScene(cfgAt(L0)), f = sc.f, ctx = canvas.getContext("2d");
+    let th = sc.th;   // changes with the world on a tour
+    SNAPS.set(canvas, {}); if (!sc.plain) artPending(sc.w);   // no late still redraws over the game; start loading the painted art
+    const FADE = .45; let fade = null;   // the old world's last frame, fading out over the new one (ease-out)
     const tScale = (1 + (K.speedMult(c) - 1) * .55) * (f.calm ? .9 : 1);
     const reduce = !!(window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches);
     const st = { paused:false, level:1, levels:N, score:0, shown:0, left:0, state:"ready", timer:0, chain:0, mult:1, shotKnocks:0, dbl:0, big:0, stars:0, starT:0, used:0, calmT:0 };
@@ -1223,7 +1237,18 @@
     let raf = 0, last = performance.now(), stopped = false, ended = false, acc = 0, drag = null, hintSeen = false, grp = 1, hint = "", hintT = 0, labelT = 0, lastHud = "";
     sc.wind = f.wind ? (Math.random() < .5 ? -1 : 1) * 1.5 : 0;
 
-    function startLevel(L){ st.level = L; buildLevel(sc, L, L === N, true); sc.queue = makeQueue(L, NB + (L === N && L >= 3 ? 1 : 0)); sc.loaded = null;   /* the big finale fortress gets one extra ball */ st.left = sc.blocks.length; st.used = 0; st.chain = 0; st.mult = 1; }
+    /** World tour: switch the whole look to level L's world (palette, sky, painted backdrop, pedestal, slingshot, block colours),
+        fading from the last frame of the old world; the old world's cached layers are let go. */
+    function setWorld(L){
+      const old = sc.w;
+      if (canvas.width > 1 && canvas.height > 1){ const cv = canvas2(canvas.width, canvas.height); cv.getContext("2d").drawImage(canvas, 0, 0); fade = { cv, t:0 }; }
+      applyWorld(sc, cfgAt(L)); th = sc.th;
+      if (old !== sc.w){ const has = (k) => k.split("|").includes(old); bgCache.drop(has); platCache.drop(has); spriteCache.drop((k) => k.split("|")[0] === old); propCache.drop(has); }
+      if (!sc.plain) artPending(sc.w);
+    }
+    function startLevel(L){
+      if (touring){ if (sc.c.world !== worldAt(L)) setWorld(L); if (!sc.plain && L < N) artPending(worldAt(L + 1)); }   // the next world's pictures load during this level
+      st.level = L; buildLevel(sc, L, L === N, true); sc.queue = makeQueue(L, NB + (L === N && L >= 3 ? 1 : 0)); sc.loaded = null;   /* the big finale fortress gets one extra ball */ st.left = sc.blocks.length; st.used = 0; st.chain = 0; st.mult = 1; }
     function loadNext(){
       sc.loaded = sc.queue.shift() || null; if (!sc.loaded){ st.state = "out"; st.timer = .8; return; }
       st.state = "aim"; st.shotKnocks = 0; drag = null; labelT = 0; sc.bigNext = st.big > 0;
@@ -1303,7 +1328,7 @@
       st.state = "bonus"; st.timer = 2.4;
     }
     function levelIntro(){   // the "Level n" banner, then the first ball loads
-      K.banner(hud.root, "Level " + st.level, st.level === N ? "Final tower! Knock it all down." : "Knock down every block!", 1600);
+      K.banner(hud.root, "Level " + st.level + (touring ? " · " + (K.THEMES[sc.w] || K.THEMES.space).name : ""), st.level === N ? "Final tower! Knock it all down." : "Knock down every block!", 1600);
       st.state = "intro"; st.timer = 1.5;
     }
     function nextLevel(){
@@ -1448,6 +1473,8 @@
       const dt = Math.min(.05, (now - last) / 1000); last = now;
       if (!st.paused) update(dt);
       drawScene(ctx, sc, canvas.width, canvas.height, ui);
+      if (fade){ if (!st.paused) fade.t += dt; const k = fade.t / FADE;
+        if (k >= 1) fade = null; else { ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalAlpha = 1 - easeOut(k); ctx.drawImage(fade.cv, 0, 0, canvas.width, canvas.height); ctx.globalAlpha = 1; } }
     }
     startLevel(L0);
     hint = "Drag back from the ball, then let go!"; hintT = 99;

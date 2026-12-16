@@ -13,6 +13,7 @@
   const rnd = (a, b) => a + Math.random() * (b - a);
   const wrap = (x, m) => ((x % m) + m) % m;
   const A = (hex, a) => K.hexA(hex, a);
+  const easeOut = (t) => 1 - Math.pow(1 - clamp(t, 0, 1), 3);
 
   /* ---------- small drawing helpers ---------- */
   function circle(ctx, x, y, r){ ctx.beginPath(); ctx.arc(x, y, Math.max(0, r), 0, TAU); }
@@ -393,11 +394,19 @@
 
   /* ---------- the game ---------- */
   function run(c, canvas, hud, onEnd){
-    const th = K.theme(c), F = K.fx(c), ctx = canvas.getContext("2d");
-    const N = clamp(Math.round(c.levels || 3), 1, 5), SECS = clamp(Math.round(c.seconds || 30), 15, 60);
+    /* World tour (c.tour): level n plays in c.tour[(n - 1) % length]; without it the one world c.world is used.
+       Every world here is drawn in code, so there are no pictures to preload. A tour allows a 6th level. */
+    const TOUR = Array.isArray(c.tour) ? c.tour.filter((w) => K.THEMES[w]) : [];
+    const F = K.fx(c), ctx = canvas.getContext("2d");
+    const N = clamp(Math.round(c.levels || 3), 1, TOUR.length ? Math.max(5, Math.min(6, TOUR.length)) : 5), SECS = clamp(Math.round(c.seconds || 30), 15, 60);
     const S0 = clamp(Math.round(+c.startAt || 0), 0, N - 1);   /* c.startAt (0-based): begin on that level ("add another level" jumps straight to it) */
     const spdCfg = K.speedMult(c) * (F.calm ? .85 : 1);
-    const heroKind = HEROES[c.hero] ? c.hero : "rocket", main = c.obstacle === "rock" ? "rock" : "puff", extraLook = EXTRA[c.world] || "comet";
+    const worldAt = (n) => TOUR.length ? TOUR[(n - 1) % TOUR.length] : c.world;
+    const cfgAt = (n) => TOUR.length ? Object.assign({}, c, { world:worldAt(n) }) : c;
+    const worldTag = (n) => TOUR.length ? " · " + K.THEMES[worldAt(n)].name : "";
+    const FADE = .45;   /* seconds for the decelerating crossfade between worlds */
+    let cur = cfgAt(S0 + 1), th = K.theme(cur), extraLook = EXTRA[cur.world] || "comet", fade = null, off = null;   /* fade = { from, th, t }; off = scratch canvas, only while fading */
+    const heroKind = HEROES[c.hero] ? c.hero : "rocket", main = c.obstacle === "rock" ? "rock" : "puff";
     const itemKind = c.item === "gem" ? "gem" : "star", lotsOfItems = !!(c.more || (c.extras && c.extras.items === true));
     const R0 = 34 * clamp(c.size || 1, .7, 1.4), DASH_CD = 1.6;
     const reduce = !!(window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches);
@@ -450,7 +459,7 @@
       obs.push(o); return o;
     }
     function poof(o){ o.dead = true; parts.burst(o.x, o.y, o.look === "puff" ? "#C9C2F0" : o.look === "rock" ? "#CDBFD8" : th.neon, o.boss ? 40 : 10, o.boss ? 1.6 : .8); }
-    const floorY = () => (c.world === "hills" ? VH * .87 : c.world === "treehouse" ? VH * .94 : VH - 8);
+    const floorY = () => (cur.world === "hills" ? VH * .87 : cur.world === "treehouse" ? VH * .94 : VH - 8);
     const vy0 = () => rnd(topPad + 40, VH - 50);
 
     /* Attack patterns. Each spawns a group (with warning time) and returns how long the group takes. */
@@ -641,7 +650,13 @@
       isFinal = n >= N; spd = spdCfg * (1 + .1 * (n - 1)); boss = null; bossDone = false; showerOn = false;
       bossAt = SECS * .35; splitAt = bossAt + 1.6 + Math.min(7, SECS * .25); showerAt = SECS - Math.min(6, SECS * .2);
     }
-    const subFor = (n) => (n >= N ? (N > 1 ? "Final level! Something big is coming." : SUB[1] + " Something big is coming.") : SUB[n]);
+    const subFor = (n) => (n >= N ? (N > 1 ? "Final level! Something big is coming." : SUB[1] + " Something big is coming.") : SUB[Math.min(5, n)]);
+    /** On tour: switch to level n's world (colors, extras, floor) and fade the old one out. */
+    function switchWorld(n){
+      const w = worldAt(n); if (w === cur.world) return;
+      fade = { from:cur, th, t:0 }; cur = cfgAt(n); th = K.theme(cur); extraLook = EXTRA[cur.world] || "comet";
+      if (dashBtn) dashBtn.style.borderColor = th.neon;
+    }
     function director(dt){
       st.levelTime += dt; const lt = st.levelTime;
       if (isFinal){
@@ -677,8 +692,10 @@
     function phaseStep(dt){
       if (st.phase === "play") return director(dt);
       if (st.phase === "ready" || st.phase === "done") return;
-      phaseT -= dt; if (phaseT > 0) return;
-      if (st.phase === "clear"){ setupLevel(L + 1); st.phase = "intro"; phaseT = 1.5; K.banner(hud.root, "Level " + L, subFor(L), 1600); }
+      phaseT -= dt;
+      if (st.phase === "clear" && phaseT <= FADE + .05) switchWorld(L + 1);   /* as the "Level N clear!" banner fades out */
+      if (phaseT > 0) return;
+      if (st.phase === "clear"){ setupLevel(L + 1); st.phase = "intro"; phaseT = 1.5; K.banner(hud.root, "Level " + L + worldTag(L), subFor(L), 1600); }
       else if (st.phase === "intro") st.phase = "play";
       else if (st.phase === "won") finish(true);
       else if (st.phase === "over") finish(false);
@@ -686,7 +703,8 @@
 
     /* ----- one simulation step ----- */
     function update(dt){
-      T += dt; const ts = slowT > 0 ? .45 : 1; sc += 120 * dt * ts * spdCfg * (1 + .12 * (L - 1));
+      T += dt; if (fade){ fade.t += dt; if (fade.t >= FADE){ fade = null; off = null; } }
+      const ts = slowT > 0 ? .45 : 1; sc += 120 * dt * ts * spdCfg * (1 + .12 * (L - 1));
       hero.inv = Math.max(0, hero.inv - dt); hero.wob = Math.max(0, hero.wob - dt); hero.sq = Math.max(0, hero.sq - dt * 1.2); shake = Math.max(0, shake - dt);
       const cdBefore = hero.dashCd; hero.dashCd = Math.max(0, hero.dashCd - dt); if (cdBefore > 0 && hero.dashCd === 0) parts.burst(hero.x, hero.y, th.neon, 8, .4);
       shieldT = Math.max(0, shieldT - dt); slowT = Math.max(0, slowT - dt); shrinkT = Math.max(0, shrinkT - dt); magnetT = Math.max(0, magnetT - dt); heartLost = Math.max(0, heartLost - dt * 1.5);
@@ -758,11 +776,20 @@
     }
     function draw(){
       ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalAlpha = 1; ctx.shadowBlur = 0;
-      K.paintSky(ctx, W, H, c, T * 1000);
+      K.paintSky(ctx, W, H, cur, T * 1000);
       let sx = 0, sy = 0; if (shake > 0 && !reduce){ const m = shake * 14 * dpr; sx = rnd(-m, m); sy = rnd(-m, m); }
       ctx.setTransform(s, 0, 0, s, sx, sy);
-      drawBack(ctx, c, th, VW, VH, sc, T, F);
+      drawBack(ctx, cur, th, VW, VH, sc, T, F);
       if (L > 1){ ctx.fillStyle = A(th.fog, Math.min(.2, .05 * (L - 1))); ctx.fillRect(0, 0, VW, VH); }
+      const fa = fade ? 1 - easeOut(fade.t / FADE) : 0;
+      if (fade){   /* the old world, drawn live on a scratch canvas, laid over the new one and fading out */
+        if (!off) off = document.createElement("canvas");
+        if (off.width !== W || off.height !== H){ off.width = W; off.height = H; }
+        const o = off.getContext("2d"); o.setTransform(1, 0, 0, 1, 0, 0); o.globalAlpha = 1; K.paintSky(o, W, H, fade.from, T * 1000);
+        o.setTransform(s, 0, 0, s, 0, 0); drawBack(o, fade.from, fade.th, VW, VH, sc, T, F);
+        if (L > 1){ o.fillStyle = A(fade.th.fog, Math.min(.2, .05 * (L - 1))); o.fillRect(0, 0, VW, VH); }
+        ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalAlpha = fa; ctx.drawImage(off, 0, 0); ctx.restore();
+      }
       if (F.calm){ ctx.fillStyle = "rgba(255,255,255,.06)"; ctx.fillRect(0, 0, VW, VH); }
       if (slowT > 0){ ctx.fillStyle = A(PCOL.slow, .1 * Math.min(1, slowT)); ctx.fillRect(0, 0, VW, VH); }
       items.forEach((it) => drawItem(ctx, itemKind, it.x, it.y + (it.fall ? 0 : Math.sin(it.t * 3 + it.ph) * 7), it.r * it.grow, T, it.ph));
@@ -770,7 +797,8 @@
       obs.forEach((o) => { if (o.delay <= 0) drawOb(ctx, o, th, T, hero.x, hero.y); });
       parts.draw(ctx, 1);
       if (st.phase !== "done" || !ended) drawHero();
-      drawFront(ctx, c, th, VW, VH, sc, T, F);
+      if (fade){ ctx.globalAlpha = 1 - fa; drawFront(ctx, cur, th, VW, VH, sc, T, F); ctx.globalAlpha = fa; drawFront(ctx, fade.from, fade.th, VW, VH, sc, T, F); ctx.globalAlpha = 1; }
+      else drawFront(ctx, cur, th, VW, VH, sc, T, F);
       drawWarnings();
       pops.draw(ctx, popSize()); big.draw(ctx, popSize() * 1.45);
       ctx.setTransform(ui, 0, 0, ui, 0, 0); drawUI();
@@ -785,14 +813,14 @@
 
     /* ----- start: level banner, then "Ready? Go!" ----- */
     setupLevel(S0 + 1);   /* levels are 1-based here */
-    K.banner(hud.root, "Level " + L, subFor(L), 1300);
+    K.banner(hud.root, "Level " + L + worldTag(L), subFor(L), 1300);
     later(1400, () => K.countdown(hud.root, () => { if (alive && st.phase === "ready") st.phase = "play"; }));
     hudUpdate(); raf = requestAnimationFrame(frame);
 
     return {
       st,
       stop(){
-        alive = false; cancelAnimationFrame(raf); timers.forEach(clearTimeout); keys.dispose(); box.dispose();
+        alive = false; cancelAnimationFrame(raf); timers.forEach(clearTimeout); keys.dispose(); box.dispose(); fade = null; off = null;
         canvas.removeEventListener("pointerdown", pdown); canvas.removeEventListener("pointermove", pmove); canvas.removeEventListener("pointerup", pup); canvas.removeEventListener("pointercancel", pup);
         if (dashBtn){ dashBtn.remove(); dashBtn = null; }
       },

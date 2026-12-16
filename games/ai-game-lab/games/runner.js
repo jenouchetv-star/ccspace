@@ -54,19 +54,29 @@
   /* Zippy's colors never change between worlds (glow only adds a neon rim). */
   const HC = { body:"#F7F5FF", shade:"#CFC8EE", line:"#241D4A", visor:"#16123A", eye:"#7DF9FF", scarf:"#FF5A5F", stripe:"#FFC94A", shoe:"#2F7DF6", sole:"#FFFFFF", ear:"#2EC4B6", bulb:"#FFD23F", leg:"#3B3566" };
 
-  function makeGame(c){
-    const th = K.theme(c), F = K.fx(c), plain = !!c.plain, pc = plain ? gray : (x) => x;
-    const world = WORLDS[c.world] ? c.world : "space";
-    const sm = K.speedMult(c) * (F.calm ? .85 : 1), levels = clamp(Math.round(c.levels || 3), 1, 5);
-    return { c, world, ws:WORLDS[world], fx:F, plain, sm, RUN:250 * sm,
+  /* c.tour = a list of worlds: level n (0-based li) is played in c.tour[li % length] and c.world is then not used for
+     play; a tour of six worlds may have six levels. Stills (noTour) always draw c.world. */
+  function makeGame(c, noTour){
+    const F = K.fx(c), plain = !!c.plain, pc = plain ? gray : (x) => x;
+    const tour = !noTour && Array.isArray(c.tour) ? c.tour.filter((w) => WORLDS[w]) : [];
+    const sm = K.speedMult(c) * (F.calm ? .85 : 1), levels = clamp(Math.round(c.levels || 3), 1, tour.length ? Math.max(5, Math.min(6, tour.length)) : 5);
+    const G = { c, tour:tour.length ? tour : null, fx:F, plain, pc, sm, RUN:250 * sm,
       start:clamp(Math.round(+c.startAt || 0), 0, levels - 1),   /* c.startAt: begin on this level (0-based) */
       big:!!c.big,                                                /* c.big: every course about 40% longer */
-      P:{ th, pc, edge:world === "sky" ? th.neon2 : th.neon, wood:pc("#C08A52"), woodD:pc("#6E4526"), leaf:pc("#46B45E"), leafD:pc("#2A7A3C"),
-        dirt:pc("#9C6B3C"), dirt2:pc("#B07C48"), rainbow:RAINBOW.map(pc), power:(k) => pc(POWERS[k].color) },
       levels, count:clamp(Math.round(c.count || 20), 5, 40),
       seconds:c.seconds ? clamp(Math.round(c.seconds), 15, 900) : null, s:clamp(+c.size || 1, .8, 1.3),
       time:0, lt:0, cam:{ x:0, y:0, look:0, ty:0, shake:0 }, W:640, H:400, dpr:1, sc:1, viewW:640, viewH:420, baseCamY:-300,
       parts:K.particles(), pops:K.popups(), rain:[] };
+    setWorld(G, worldAt(G, G.start));
+    return G;
+  }
+  const worldAt = (G, li) => G.tour ? G.tour[li % G.tour.length] : G.c.world;
+  /** Points the game at one world: its collectible/hazard/block kinds and its palette. */
+  function setWorld(G, w){
+    const world = WORLDS[w] ? w : "space", th = K.theme(G.tour ? Object.assign({}, G.c, { world }) : G.c), pc = G.pc;
+    G.world = world; G.ws = WORLDS[world]; G._gk = null;
+    G.P = { th, pc, edge:world === "sky" ? th.neon2 : th.neon, wood:pc("#C08A52"), woodD:pc("#6E4526"), leaf:pc("#46B45E"), leafD:pc("#2A7A3C"),
+      dirt:pc("#9C6B3C"), dirt2:pc("#B07C48"), rainbow:RAINBOW.map(pc), power:(k) => pc(POWERS[k].color) };
   }
   /* World units: the view is ~420 units tall in landscape; a phone in portrait shows 560 units across. */
   function setView(G){ const port = G.H > G.W; G.sc = Math.min(G.H / 380, G.W / (port ? 520 : 600)); G.viewW = G.W / G.sc; G.viewH = G.H / G.sc; G.baseCamY = Math.min(-G.viewH * .66, CAM_BOTTOM - G.viewH); }
@@ -78,6 +88,8 @@
     ["run", "floats", "mover", "cp", "log", "crumble", "gap", "cp", "spring", "moverV", "hazard", "stairs", "cp", "crumble", "gap"],
   ];
   const NEWS = ["Arrows or A/D to run, Up/W/Space to jump", "New: moving rafts and wobbly ledges!", "New: elevators! Ride them up.", "Longer course, bigger gaps!", "The last and trickiest course!"];
+  /* the line under "Level n": level 5 is the last one except on a six-world tour, where level 6 is */
+  const news = (G, li) => li >= 4 ? (li === G.levels - 1 ? NEWS[4] : "Even longer, even trickier!") : NEWS[li] || NEWS[1];
   const POOL = ["gap", "stairs", "hazard", "floats", "spring", "mover", "moverV", "crumble", "log"];
   function recipe(li, R){
     if (RECIPES[li]) return RECIPES[li];
@@ -1035,7 +1047,7 @@
       pe = G.plain ? "" : [ledgeUrl(G.world), DOOR.frame, DOOR.leaf].map((u) => paintImg(u).ok ? 1 : 0).join(""), pk = sk + ":" + pl + pe;
     if (G._gk === pk && G._g) return G._g;
     const base = cached(CACHE.world, key, 2, () => buildWorld(G, k)), scr = cached(CACHE.screen, sk, 3, () => buildScreen(G)), paint = paintLayers(G);
-    const st = { free:true, all:!!G.still, pend:false };
+    const st = { free:true, all:!!G.still || !!G.buildAll, pend:false }; G.buildAll = false;   /* buildAll: a new tour world builds every cut at once, under the fade */
     G._g = Object.assign({}, base, scr, { paint, ledge:G.plain ? null : ledgeSets(G, st), door:G.plain ? null : doorSet(G, st) }); G.paintFar = !!paint.far;
     G._gk = st.pend ? null : pk;
     return G._g;
@@ -1143,7 +1155,16 @@
 
   /* ---------- the game ---------- */
   function run(c, canvas, hud, onEnd){
-    const G = makeGame(c), ctx = canvas.getContext("2d"), th = G.P.th;
+    const G = makeGame(c), ctx = canvas.getContext("2d");
+    let th = G.P.th;   /* changes with the world on a tour */
+    const FADE = .45;  /* the old world's last frame fades out over the new one (ease-out) */
+    const worldName = () => G.tour ? " · " + (K.THEMES[G.world] || K.THEMES.space).name : "";
+    /* the next world's pictures start loading during the current level, so the switch never shows the drawn fallback */
+    function preload(w){ ["", "-mid", "-near"].forEach((x) => paintImg(ART + "runner-" + w + x + ".webp")); if (!G.plain) paintImg(ledgeUrl(w)); }
+    function switchWorld(w){
+      if (canvas.width > 1 && canvas.height > 1){ const cv = mkCanvas(canvas.width, canvas.height); cv.getContext("2d").drawImage(canvas, 0, 0); G.fade = { cv, t:0 }; }
+      setWorld(G, w); th = G.P.th; G.buildAll = true; preload(w);
+    }
     const st = { paused:false, level:1, score:0, hearts:HEARTS, hero:null, get G(){ return G; } };
     let alive = true, ended = false, raf = 0, last = performance.now(), acc = 0, hudA = "", hudB = "", shown = 0;
     const fit = K.fitCanvas(canvas, (W, H) => { G.W = W; G.H = H; G.dpr = W / Math.max(1, canvas.clientWidth || W); setView(G); });
@@ -1175,6 +1196,7 @@
 
     /* ----- level flow ----- */
     function loadLevel(li){
+      if (G.tour){ if (worldAt(G, li) !== G.world) switchWorld(worldAt(G, li)); if (li + 1 < G.levels) preload(worldAt(G, li + 1)); }
       G.li = li; st.level = li + 1; G.L = buildLevel(G, li); G.lt = 0; G.levelT = 0; G.cp = { x:70, y:0 }; G.got = 0; G.lostHeart = false; G.rain = []; G.sprint = false;
       G.left = G.seconds ? Math.max(G.seconds, Math.ceil(G.L.w / G.RUN * 1.8)) : null;   /* a time limit never makes a level impossible */
       if (!G.hero){ G.hero = makeHero(G); st.hero = G.hero; }
@@ -1212,7 +1234,7 @@
       K.banner(hud.root, "Level " + (G.li + 1) + " clear!", sub, 1500);
       G.hearts = Math.min(HEARTS, G.hearts + 1); st.hearts = G.hearts;
       G.hero.state = "gone";
-      wait(1.6, () => { loadLevel(G.li + 1); K.banner(hud.root, "Level " + (G.li + 1), NEWS[G.li] || NEWS[1], 1500); wait(1.3, () => { G.hero.state = "play"; }); });
+      wait(1.6, () => { loadLevel(G.li + 1); K.banner(hud.root, "Level " + (G.li + 1) + worldName(), news(G, G.li), 1500); wait(1.3, () => { G.hero.state = "play"; }); });
     }
     function finish(won, why){
       if (ended) return; ended = true;
@@ -1220,7 +1242,7 @@
       const total = G.orbsTotal, rating = G.stars.map((n) => "★".repeat(n) + "☆".repeat(3 - n)).join(" ");
       /* started part-way (c.startAt)? name the levels actually played */
       const cleared = !G.start ? "all " + G.levels + " level" + (G.levels > 1 ? "s" : "") : G.start + 1 === G.levels ? "level " + G.levels : "levels " + (G.start + 1) + " to " + G.levels;
-      const text = won ? "You cleared " + cleared + " with " + st.score + " points and " + total + " " + G.ws.word.toLowerCase() + "! Level ratings: " + rating + "." + nb
+      const text = won ? "You cleared " + cleared + " with " + st.score + " points and " + total + " " + (G.tour ? "treasures" : G.ws.word.toLowerCase()) + "! Level ratings: " + rating + "." + nb
         : (why === "time" ? "So close! Time ran out on level " + (G.li + 1) + " with " + st.score + " points." : "So close! You reached level " + (G.li + 1) + " with " + st.score + " points. Try again!") + nb;
       onEnd({ won, text });
     }
@@ -1386,10 +1408,12 @@
       const a = "Level " + (G.li + 1) + "/" + G.levels + " · " + Math.round(shown) + " pts", b = G.ws.word + " " + G.got + "/" + G.count + " · " + K.clock(G.seconds ? G.left : G.levelT);
       if (a !== hudA || b !== hudB){ hudA = a; hudB = b; K.hudSet(hud, a, b); measureHud(); }
       render(ctx, G);
+      if (G.fade){ if (!st.paused) G.fade.t += dt; const k = G.fade.t / FADE;
+        if (k >= 1) G.fade = null; else { ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalAlpha = 1 - easeOut(k); ctx.drawImage(G.fade.cv, 0, 0, G.W, G.H); ctx.globalAlpha = 1; } }
     }
 
     loadLevel(G.start);   /* c.startAt jumps straight to a later level (same banner as reaching it) */
-    K.countdown(hud.root, () => { if (alive){ G.go = true; setTimeout(() => { if (alive){ if (G.start) K.banner(hud.root, "Level " + (G.li + 1), NEWS[G.li] || NEWS[1], 2000); else K.banner(hud.root, "Find the golden door!", NEWS[0], 2600); } }, 650); } });
+    K.countdown(hud.root, () => { if (alive){ G.go = true; setTimeout(() => { if (alive){ if (G.start) K.banner(hud.root, "Level " + (G.li + 1) + worldName(), news(G, G.li), 2000); else K.banner(hud.root, "Find the golden door!", NEWS[0], 2600); } }, 650); } });
     raf = requestAnimationFrame(frame);
     return {
       st,
@@ -1403,7 +1427,7 @@
   function snapshot(canvas, c){
     const r = canvas.getBoundingClientRect(), d = Math.min(2, devicePixelRatio || 1);
     const W = canvas.width = Math.max(1, Math.round((r.width || 320) * d)), H = canvas.height = Math.max(1, Math.round((r.height || 200) * d));
-    const G = makeGame(c); G.W = W; G.H = H; G.dpr = d; setView(G); G.time = 1.3; G.li = 0; G.still = true;
+    const G = makeGame(c, true); G.W = W; G.H = H; G.dpr = d; setView(G); G.time = 1.3; G.li = 0; G.still = true;
     const plats = [{ id:1, x:-300, y:0, w:500, h:700, solid:true, kind:"ground" }, { id:2, x:320, y:0, w:640, h:700, solid:true, kind:"ground" }, { id:3, x:370, y:-150, w:92, h:16, solid:false, kind:"float" }];
     G.L = { plats, pads:[], haz:[], rolls:[], flags:[{ x:110, y:0, on:true }], rain:[], gems:[{ x:416, y:-200, got:false }], powers:[{ x:60, y:-110, kind:"magnet", got:false }],
       orbs:[{ x:296, y:-140 }, { x:332, y:-118 }, { x:364, y:-86 }, { x:520, y:-30 }, { x:556, y:-30 }].map((o) => Object.assign(o, { got:false })),

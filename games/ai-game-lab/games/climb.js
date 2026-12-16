@@ -4,6 +4,9 @@
    stamina. Each wall is generated route-first, so it can always be climbed with the hooks given.
    c.count = hooks per wall (default 3, 1-8). c.levels = walls (default 3, 1-5). c.seconds = optional limit.
    Optional: c.startAt = 0-based wall to start on (default 0); c.big = every wall 40% taller.
+   Optional: c.tour = world ids, one per wall (wall n climbs in c.tour[(n - 1) % length]; c.world is then ignored for
+   play). Each wall is a whole new tower, so the world switches when the next wall starts: the last frame of the old
+   world fades into the new one (0.45 s, ease-out) and the "Wall N" banner names the world. Touring allows 6 walls.
    World units: the wall area is 100 units wide, y grows upward (0 = the ground). Silent (house rule). */
 (function(){
   "use strict";
@@ -1572,14 +1575,20 @@
   /* ---------- the game ---------- */
   AGM.games.climb = {
     run(c, canvas, hud, onEnd){
-      const ctx = canvas.getContext("2d"), th = themeFor(c), f = K.fx(c), dpr = Math.min(2, devicePixelRatio || 1);
+      const ctx = canvas.getContext("2d"), f = K.fx(c), dpr = Math.min(2, devicePixelRatio || 1);
       const sm = K.speedMult(c) * (f.calm ? .85 : 1), drainK = .7 + .3 * sm;
-      const levels = clamp(Math.round(+c.levels || 3), 1, 5), hookMax = clamp(Math.round(+c.count || 3), 1, 8);
+      // a world tour (c.tour): every wall is climbed in the next world of the list; touring allows a sixth wall
+      const tour = Array.isArray(c.tour) ? c.tour.filter((w) => K.THEMES[w]) : [];
+      const levels = clamp(Math.round(+c.levels || 3), 1, tour.length ? Math.max(5, Math.min(6, tour.length)) : 5), hookMax = clamp(Math.round(+c.count || 3), 1, 8);
+      const worldAt = (li) => tour.length ? tour[li % tour.length] : c.world;
+      const cFor = (w) => tour.length ? Object.assign({}, c, { world:w }) : c;
       const reduce = !!(window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches);
       const seed = (Math.random() * 1e9) | 0;
       // optional: start on a later wall (c.startAt, 0-based) and/or taller walls (c.big); the time limit grows with the walls
       const startAt = clamp(Math.round(+c.startAt || 0), 0, levels - 1), tall = c.big ? 1.4 : 1, limit = c.seconds ? c.seconds * tall : 0;
-      const st = { paused:false, c, th, f, art:artFor(c), sz:clamp(+c.size || 1, .75, 1.35), tm:0, live:false, ended:false,
+      const c0 = cFor(worldAt(startAt));
+      let th = themeFor(c0);
+      const st = { paused:false, c:c0, th, f, art:artFor(c0), sz:clamp(+c.size || 1, .75, 1.35), tm:0, live:false, ended:false,
         li:startAt, score:0, shown:0, hearts:3, combo:0, mult:1, hooks:hookMax, cpHooks:hookMax, stamina:100,
         holds:[], ropes:[], top:100, p:{ x:50, y:5 }, mode:"hang", at:null, sel:null, hover:null, cands:[], aim:null, rest:false, upPress:false, upT:0, downT:-9, hookCool:0, hookTo:null, backTo:null, lastPump:0, pumpGlow:0,
         swing:null, fly:null, from:null, tgt:null, target:null, tgtFrac:1, t:0, dur:.5, via:"", catching:null, lastLedge:null, maxY:0,
@@ -1608,9 +1617,43 @@
         Object.assign(st, { holds:lv.holds, ropes:lv.ropes, top:lv.top, hooks:hookMax, cpHooks:hookMax, stamina:100, mode:"hang", swing:null, fly:null, sel:null, hover:null, aim:null, rest:false, upPress:false, slips:0, levelStart:st.clock, rating:null, combo:0, mult:1 });
         st.at = st.lastLedge = lv.holds[0]; st.p = holdPt(st, st.at); st.maxY = st.p.y; V.cam = -8;
       }
-      function wallBanner(){ K.banner(hud.root, "Wall " + (st.li + 1), ["", "Crumbly pegs ahead!", "Moving pegs too!", "Higher and trickier!", "The biggest wall yet!"][st.li] || "Climb to the flag!", 1500); }
+      function wallBanner(){
+        // a sixth wall (tours only) is the biggest, so wall 5 then gets its own line
+        const sub = levels > 5 && st.li === 4 ? "Even higher!" : levels > 5 && st.li === 5 ? "The biggest wall yet!" : ["", "Crumbly pegs ahead!", "Moving pegs too!", "Higher and trickier!", "The biggest wall yet!"][st.li];
+        K.banner(hud.root, "Wall " + (st.li + 1) + (tour.length ? " · " + K.THEMES[st.c.world].name : ""), sub || "Climb to the flag!", 1500);
+      }
+
+      /* --- world tour: switch the whole look between walls, preload the next world's pictures --- */
+      const FADE = .45;
+      let fadeCv = null, fadeT = FADE;
+      const artUrls = (w) => ["/assets/games/arcade-bg/climb-" + w + ".webp", "/assets/games/arcade-bg/climb-" + w + "-wall.webp"];
+      /** starts loading the pictures of the wall after this one (plain mode draws no pictures) */
+      function preloadNext(){ if (!tour.length || c.plain || st.li + 1 >= levels) return; const w = worldAt(st.li + 1); backImg(w); wallImg(w); }
+      /** paints the next world's costly layers (blurred backdrop, wrapped wall) while the Summit banner is up */
+      function prewarmNext(){
+        if (!tour.length || c.plain || st.li + 1 >= levels) return;
+        const w = worldAt(st.li + 1), bg = backImg(w), wl = wallImg(w);
+        try { if (bg.ok) backCanvas(w, bg, V.W, V.H); if (wl.ok) paintedTile({ c:cFor(w) }, tileScale(V.s)); } catch (e){ /* drawn on first use instead */ }
+      }
+      /** the old world's cached canvases and pictures go once it is left (unless it comes straight back) */
+      function dropWorld(w){
+        if (w === st.c.world || w === worldAt(st.li + 1)) return;
+        BIG.forEach((v, k) => { if (k.split("|")[1] === w) BIG.delete(k); });
+        artUrls(w).forEach((u) => { const e = IMGS[u]; if (e && e.ok && !e.wait.length) delete IMGS[u]; });
+      }
+      function setWorld(w){
+        const old = st.c.world;
+        st.c = cFor(w); th = st.th = themeFor(st.c); st.art = artFor(st.c);
+        relBtn.style.borderColor = th.neon; relBtn.style.boxShadow = "0 0 14px " + K.hexA(th.neon, .45);
+        if (old !== w) dropWorld(old);
+      }
       function nextLevel(){
-        st.li++; buildLevel();
+        if (tour.length){   // keep the last frame of the old world to fade out over the new one
+          try { if (!fadeCv) fadeCv = document.createElement("canvas"); fadeCv.width = canvas.width; fadeCv.height = canvas.height; fadeCv.getContext("2d").drawImage(canvas, 0, 0); fadeT = 0; } catch (e){ fadeT = FADE; }
+        }
+        st.li++;
+        if (tour.length) setWorld(worldAt(st.li));
+        buildLevel(); preloadNext();
         if (st.hearts < 3){ st.hearts++; later(.9, () => popAt(st.p.x, st.p.y + 6, "+1 heart", "#FF7AB6")); }
         wallBanner();
         later(.9, () => { st.live = true; st.levelStart = st.clock; });
@@ -1626,6 +1669,7 @@
         const lastWall = st.li >= levels - 1;
         K.banner(hud.root, "Summit!", lastWall ? "Star shower!" : "Next wall!", 1600);
         later(2.6, () => lastWall ? startFinale() : nextLevel());
+        if (!lastWall) later(1.2, prewarmNext);
       }
       /* finale: a star shower over the summit. Tap the falling stars (stars near the climber are caught too). */
       function startFinale(){ st.mode = "finale"; st.finaleT = 6; st.stars = []; st.rating = null; hint("finale", "Tap the falling stars!"); }
@@ -1995,12 +2039,16 @@
         if (f.calm){ ctx.fillStyle = "rgba(255,235,250,.06)"; ctx.fillRect(0, 0, W, H); }
         K.finish(ctx, W, H);
         drawUI();
+        if (fadeCv && fadeT < FADE){   // world tour: the old world's last frame fades out over the new one (decelerating)
+          ctx.save(); ctx.globalAlpha = 1 - easeOut(fadeT / FADE); ctx.drawImage(fadeCv, 0, 0, W, H); ctx.restore();
+        }
       }
       function frame(now){
         raf = requestAnimationFrame(frame);
         const dt = Math.min(.05, (now - last) / 1000); last = now;
         if (!st.paused) update(dt);
         if (dead) return;
+        if (fadeT < FADE){ fadeT += dt; if (fadeT >= FADE && fadeCv){ fadeCv.width = fadeCv.height = 1; } }
         const show = st.mode === "swing" && !st.paused && !st.ended;
         if ((relBtn.style.display !== "none") !== show) relBtn.style.display = show ? "block" : "none";
         draw();
@@ -2043,7 +2091,7 @@
       addEventListener("pointerup", onUp); addEventListener("pointercancel", onUp);
 
       /* --- start --- */
-      buildLevel();
+      buildLevel(); preloadNext();
       K.countdown(hud.root, () => { if (dead) return; st.live = true; st.levelStart = st.clock; hint("start", "Arrows to climb, or tap a glowing peg"); });
       if (startAt > 0) later(1.4, () => { if (!st.ended) wallBanner(); });   // a later start still gets its "Wall N" banner
       raf = requestAnimationFrame(frame);
@@ -2055,7 +2103,7 @@
           dead = true; cancelAnimationFrame(raf); keys.dispose(); box.dispose();
           canvas.removeEventListener("pointerdown", onDown); canvas.removeEventListener("pointermove", onMove);
           removeEventListener("pointerup", onUp); removeEventListener("pointercancel", onUp);
-          relBtn.remove(); st.timers = [];
+          relBtn.remove(); st.timers = []; fadeCv = null;
         },
         pause(p){ st.paused = !!p; st.pumpDir = 0; },
       };

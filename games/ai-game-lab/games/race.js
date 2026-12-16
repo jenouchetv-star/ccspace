@@ -8,6 +8,9 @@
    with big double-value stars and a star shower at the line.
    c.count = laps per race (default 2, 1-5), c.levels = tracks (default 3, 1-5), c.size = player kart size.
    Optional: c.startAt = 0-based track to start on (a new version jumps straight to its new track), c.big = 30% bigger loops.
+   c.tour = world tour (the free page): track n races in world c.tour[(n - 1) % length] (c.world only names the
+   snapshot then); the scene, painted horizon, props, fog and palette switch under a short crossfade between tracks,
+   the next track's horizon loads during the race before it. On a tour of 6+ worlds c.levels may be 6 (else 1-5).
    Any finish moves on (kids always progress); won:false only when c.seconds runs out before the finish. */
 (function(){
   "use strict";
@@ -286,6 +289,7 @@
      wrapped neighbors so the tile edges stay seamless), a touch of haze, its ground fading into the fog, its top into the dome. */
   const BACK = {}, BACK_GROUND = { space:.68, sky:.62, river:.68, hills:.69, treehouse:.74, pinwheel:.75 };   // where its ground starts
   const BACK_SIZE = 1024, BACK_PX = .784;   // square canvas; world units per picture pixel (keeps every world's scenery the same size)
+  const lookOf = (c) => (STYLE[c.world] ? c.world : "space") + (c.plain ? ":p" : "") + (K.fx(c).calm ? ":c" : "");   // cache key of a world's look
   function backdrop(wname, sk, tone, c, key, done){
     const b = BACK[key];
     if (b){ if (b.cv) done(b.cv, b.info); else if (b.wait) b.wait.push(done); return; }
@@ -331,6 +335,8 @@
     { name:"Wiggle Way", ramp:[0, -50], pts:() => ring(30, (a) => { const s = Math.sin(a); return [Math.cos(a) * 108, 0, s * 50 + Math.sin(a * 6) * 13 * s * s]; }, Math.PI / 2) },
     { name:"Bean Bend", ramp:[0, 58], pts:() => ring(20, (a) => [Math.cos(a) * 90 + 26 * Math.exp(-Math.pow(wrapA(a - Math.PI), 2) / .3), 0, Math.sin(a) * 58], -Math.PI / 2) },
     { name:"Clover Run", ramp:[-64, -30], pts:() => ring(30, (a) => { const r = 74 + 20 * Math.cos(3 * a); return [Math.cos(a) * r, 0, Math.sin(a) * r * .82]; }, Math.PI / 6) },
+    // track 6 (only on a six-world tour): five gentle bends a lap, the longest loop, with a jump ramp
+    { name:"Flower Loop", ramp:[0, -69], pts:() => ring(35, (a) => { const r = 84 + 9 * Math.cos(5 * a); return [Math.cos(a) * r, 0, Math.sin(a) * r * .82]; }, Math.PI / 2) },
   ];
 
   /* Samples the spline into evenly spaced points with tangents (D) and right vectors (R), adds bridge humps
@@ -719,7 +725,7 @@
     coins.forEach((co) => { co.pos = new THREE.Vector3(); T.pt(co.s, co.off, 1.15, co.pos); });
 
     // painted sky dome (gradient, sun glow, clouds or nebula), far layered ridges, warm sun + sky bounce light
-    const fogC = skc.haze, lookKey = wname + (plain ? ":p" : "") + (f.calm ? ":c" : "");
+    const fogC = skc.haze, lookKey = lookOf(c);
     const domeTex = bin.add(tex(skyArt(wname, sk, tone, lookKey)));
     const dome = new THREE.Mesh(bin.add(new THREE.SphereGeometry(900, 48, 24)), bin.add(new THREE.MeshBasicMaterial({ map:domeTex, side:THREE.BackSide, fog:false, depthWrite:false })));
     dome.renderOrder = -1; group.add(dome);
@@ -887,8 +893,11 @@
 
   /* ======================= the game ======================= */
   function run(c, canvas, hud, onEnd){
-    const th = K.theme(c), f = K.fx(c), root = hud.root, RM = reduced();
-    const laps = clamp(Math.round(c.count || 2), 1, 5), levels = clamp(Math.round(c.levels || 3), 1, 5);
+    /* world tour: each track gets its own world config (same settings, another world) */
+    const touring = Array.isArray(c.tour) && c.tour.length > 0, cfgs = [];
+    const cfgFor = (i) => cfgs[i] || (cfgs[i] = touring ? Object.assign({}, c, { world:STYLE[c.tour[i % c.tour.length]] ? c.tour[i % c.tour.length] : STYLE[c.world] ? c.world : "space" }) : c);
+    const f = K.fx(c), root = hud.root, RM = reduced();
+    const laps = clamp(Math.round(c.count || 2), 1, 5), levels = clamp(Math.round(c.levels || 3), 1, touring && c.tour.length >= 6 ? 6 : 5);
     const startAt = clamp(Math.round(+c.startAt || 0), 0, levels - 1);   // first track to race (real index, so its ramp/rivals/finale match)
     const size = clamp(+c.size || 1, .8, 1.3), limit = c.seconds ? clamp(+c.seconds, 15, 900) : 0;
     const tops = TOP * K.speedMult(c) * (f.calm ? .88 : 1);
@@ -896,20 +905,22 @@
     let alive = true, ended = false, raf = 0, world = null, T = null, wait = 0, hudT = 0, hudBottom = 58, shake = 0, hintCd = 0, wrongT = 0, lastMult = 1;
     const timers = new Set(), later = (fn, ms) => { const id = setTimeout(() => { timers.delete(id); if (alive) fn(); }, ms); timers.add(id); };
     const finishOrder = [];
+    const c0 = cfgFor(startAt); let th = K.theme(c0);   // the palette follows the world of the track being raced
 
     /* renderer, scene, camera, kart parts */
     const renderer = new THREE.WebGLRenderer({ canvas, antialias:true, powerPreference:"high-performance" });
     renderer.setPixelRatio(1);
     const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(64, 1.6, .5, 1400);
-    const runBin = Bin(), kit = kartKit(c, runBin), sparks = Sparks(runBin, kit.dot, 320); scene.add(sparks.obj);
+    const runBin = Bin(), kit = kartKit(c0, runBin), sparks = Sparks(runBin, kit.dot, 320); scene.add(sparks.obj);
 
     /* the 2D overlay (score, combo meter, power-up timers, minimap, pop-ups, star rating) + touch buttons */
     const dom = [];
     const ui = document.createElement("canvas"); ui.style.cssText = "position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:2";
     root.appendChild(ui); dom.push(ui);
     // a soft-focus feel at the far edges: a light haze along the top (the distance) and a gentle vignette (no per-frame cost)
-    const soft = document.createElement("div"); const hz = K.hexA(SKY[c.world] && !c.plain ? SKY[c.world].haze : th.fog, .22);
-    soft.style.cssText = "position:absolute;inset:0;pointer-events:none;z-index:1;background:linear-gradient(to bottom," + hz + " 0%,rgba(0,0,0,0) 26%),radial-gradient(ellipse at 50% 60%,rgba(0,0,0,0) 62%,rgba(10,6,30,.22) 100%)";
+    const softBg = (cw) => "linear-gradient(to bottom," + K.hexA(SKY[cw.world] && !cw.plain ? SKY[cw.world].haze : K.theme(cw).fog, .22) + " 0%,rgba(0,0,0,0) 26%),radial-gradient(ellipse at 50% 60%,rgba(0,0,0,0) 62%,rgba(10,6,30,.22) 100%)";
+    const soft = document.createElement("div");
+    soft.style.cssText = "position:absolute;inset:0;pointer-events:none;z-index:1;background:" + softBg(c0);
     root.appendChild(soft); dom.push(soft);
     const uctx = ui.getContext("2d"), uiFit = K.fitCanvas(ui), pops = K.popups();
     const box = K.fitCanvas(canvas, (W, H) => { renderer.setSize(W, H, false); camera.aspect = W / H; camera.updateProjectionMatrix(); });
@@ -946,9 +957,11 @@
     /* ---------- tracks ---------- */
     function loadTrack(i){
       if (world){ scene.remove(world.group); world.bin.dispose(); }
-      T = makeTrack(i, c); world = buildWorld(c, T, i); scene.add(world.group);
+      const cw = cfgFor(i);
+      T = makeTrack(i, cw); world = buildWorld(cw, T, i); scene.add(world.group);
       scene.fog = new THREE.Fog(world.fog, world.fogNear, world.fogFar); scene.background = world.fog;
-      st.level = i; st.state = "count"; st.raceT = 0; st.lap = 1; st.clean = true; st.finale = laps === 1 && i === levels - 1; finishOrder.length = 0;
+      if (touring && i + 1 < levels){ const nx = cfgFor(i + 1), k = lookOf(nx); if (!BACK[k]) backdrop(nx.world, SKY[nx.world], toner(nx), nx, k, () => {}); }   // next world's horizon loads during this race
+      st.level = i; st.world = cw.world; st.state = "count"; st.raceT = 0; st.lap = 1; st.clean = true; st.finale = laps === 1 && i === levels - 1; finishOrder.length = 0;
       const grid = [[-4, -3, karts[1]], [-4, 3, karts[2]], [-10.5, -3, P], [-10.5, 3, karts[3]]];   // rivals up front, you in row two
       grid.forEach(([ds, off, k]) => resetKart(k, ds, off));
       karts.slice(1).forEach((k, j) => { const a = k.ai; a.base = Math.min(.97, [.78, .82, .86][j] + i * .03); a.lane = k.off; a.laneT = 1 + Math.random() * 2; a.skill = .45 + i * .08; a.seen = {}; });
@@ -958,10 +971,11 @@
       k.prog = ds; k.s = mod(ds, T.L); k.off = off; T.pt(k.s, off, 0, k.pos); k.y = k.pos.y; k.heading = T.head(k.s); k.idx = Math.floor(k.s / T.step) % T.n;
       Object.assign(k, { speed:0, air:false, vy:0, lift:0, wobble:0, spinT:0, squash:0, boostT:0, zoom:0, shieldT:0, magT:0, steerV:0, cd:{}, nm:{}, finished:false, pitch:0 });
     }
-    const NEW = ["", "New: puddles and bumpy patches!", "New: sliding barrels and a jump ramp!", "More of everything, go go go!", "The big one, good luck!"];
+    const NEW = ["", "New: puddles and bumpy patches!", "New: sliding barrels and a jump ramp!", "More of everything, go go go!", "The big one, good luck!", "The last one, you've got this!"];
     function startRace(){
       const go = () => { if (alive && st.state === "count") st.state = "race"; };
-      if (st.level > 0){ K.banner(root, "Track " + (st.level + 1), T.name + " · " + NEW[Math.min(st.level, 4)], 1500); later(() => K.countdown(root, go), 1600); }
+      const wn = touring && K.THEMES[st.world] ? " · " + K.THEMES[st.world].name : "";   // on a tour the banner names the world
+      if (st.level > 0){ K.banner(root, "Track " + (st.level + 1) + wn, T.name + " · " + NEW[Math.min(st.level, NEW.length - 1)], 1500); later(() => K.countdown(root, go), 1600); }
       else K.countdown(root, go);
     }
 
@@ -1139,7 +1153,35 @@
         const text = (levels === 1 ? "You finished in " + names[0] + " place" : played === levels ? "You finished all " + levels + " tracks (" + names.join(", ") + ")"
           : played === 1 ? "You finished track " + levels + " in " + names[0] + " place" : "You finished tracks " + (levels - played + 1) + " to " + levels + " (" + names.join(", ") + ")") + " with " + fmt(st.score) + " points!" + (b.isNew ? " New best!" : "");
         onEnd({ won:true, text }); } return; }
-      loadTrack(st.level + 1); startRace();
+      if (touring) pending = st.level + 1;   // switched right after this frame is drawn, so the old world can fade out
+      else { loadTrack(st.level + 1); startRace(); }
+    }
+    /* ---------- world tour: a new world for the next track ---------- */
+    let pending = -1, fadeCv = null;
+    function restyle(cw){   // the run-wide pieces that wear the world's colors: palette, kart reflections, flames, buttons, haze
+      th = K.theme(cw);
+      const sk = SKY[cw.world] || SKY.space, tone = toner(cw), old = kit.mat.envMap;
+      kit.mat.envMap = runBin.add(envCube(tone(sk.top), tone(sk.hor), tone(sk.haze), tone(sk.ground))); if (old) old.dispose();
+      kit.edge.color.set(th.neon); kit.flameMat.color.set(th.accent); accC.set(th.accent); [th.neon, th.neon2, th.accent].forEach((h, i) => magicCols[i].set(h));
+      soft.style.background = softBg(cw); gFace = null;
+      dom.forEach((b) => { if (b.tagName === "BUTTON" && b !== bBoost) b.style.borderColor = K.hexA(th.neon, .65); });
+    }
+    function dropLooks(i){   // keep only this world's and the next one's painted sky and horizon (each is a few MB)
+      const keep = [lookOf(cfgFor(i))]; if (i + 1 < levels) keep.push(lookOf(cfgFor(i + 1)));
+      for (let j = 0; j < levels; j++){ const k = lookOf(cfgFor(j)); if (keep.includes(k)) continue; if (BACK[k] && BACK[k].cv) delete BACK[k]; delete CV["sky:" + k]; }
+    }
+    function switchWorld(){
+      const i = pending; pending = -1;
+      if (!fadeCv){ fadeCv = document.createElement("canvas"); fadeCv.setAttribute("aria-hidden", "true"); fadeCv.style.cssText = "position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:1;opacity:0"; root.insertBefore(fadeCv, soft); dom.push(fadeCv); }
+      let shot = false;   // a still of the old world's last frame lies on top while the new one is built, then fades away
+      try { if (fadeCv.width !== canvas.width) fadeCv.width = canvas.width; if (fadeCv.height !== canvas.height) fadeCv.height = canvas.height; const x = fadeCv.getContext("2d"); x.clearRect(0, 0, fadeCv.width, fadeCv.height); x.drawImage(canvas, 0, 0); shot = true; } catch(e){}
+      if (shot){ fadeCv.style.transition = "none"; fadeCv.style.opacity = "1"; fadeCv.style.visibility = "visible"; }
+      const cw = cfgFor(i); restyle(cw); loadTrack(i); startRace(); dropLooks(i);
+      if (!shot) return;
+      let gone = false;
+      const fade = () => { if (gone || !alive) return; gone = true; requestAnimationFrame(() => requestAnimationFrame(() => { if (!alive) return; fadeCv.style.transition = "opacity " + (RM ? .25 : .45) + "s cubic-bezier(.2,.7,.2,1)"; fadeCv.style.opacity = "0"; later(() => { if (pending < 0 && fadeCv.style.opacity === "0") fadeCv.style.visibility = "hidden"; }, 700); })); };
+      const rec = BACK[lookOf(cw)];
+      if (rec && rec.wait){ rec.wait.push(fade); later(fade, 900); } else fade();   // a horizon still on its way gets a moment; a slow or missing one falls back to the drawn hills
     }
     function timeUp(){ st.state = "over"; if (ended) return; ended = true; K.banner(root, "Time's up!", "So close!", 1600); onEnd({ won:false, text:"So close! The clock ran out on track " + (st.level + 1) + " with " + fmt(st.score) + " points, give it another go!" }); }
 
@@ -1198,7 +1240,7 @@
       if (count > 1){ x.shadowBlur = 0; x.fillStyle = "#fff"; x.font = Math.round(r * .6) + "px " + K.FONT; x.textAlign = "center"; x.fillText("x" + count, cx + r * .75, cy + r * .95); }
       x.restore();
     }
-    /* speedometer: bottom-right, just above the steer-right button (beside the buttons on very short screens).
+    /* speedometer: bottom center, between the steer buttons and clear of the Zoom button (owner, 2026-12-16: "place the speedometer at the bottom center").
        MPH from the kart's real speed: cruising top speed ≈ 45 MPH on medium, boosts push toward the red end. */
     const MPH = 1.5, dmax = Math.max(40, Math.ceil(tops * 1.45 * MPH / 10) * 10), GA0 = Math.PI * .75, GA1 = Math.PI * 2.25;
     let spd = 0, gFace = null, gKey = 0;
@@ -1216,9 +1258,9 @@
     function drawGauge(x, W, H, d, dt){
       spd += (Math.abs(P.speed) * MPH - spd) * ease(10, dt);
       const cssW = W / d, cssH = H / d, btn = (root.clientHeight || 400) < 300 ? 64 : 72, boostW = btn < 72 ? 64 : 84;
-      const R = clamp(Math.round(cssH * .075), 34, 50), mapBottom = 58 + clamp(Math.round(cssH * .28), 64, 116) + 8;
-      let cx = cssW - 12 - R, cy = cssH - 12 - btn - 12 - R;
-      if (cy - R < mapBottom){ cx = cssW - 12 - btn - 10 - boostW - 12 - R; cy = cssH - 12 - R; }   // short screen: sit beside the buttons instead
+      const gapL = 12 + btn + 10, gapR = cssW - (btn + 22) - boostW - 10;   // the room between steer-left and the Zoom button
+      const R = clamp(Math.min(Math.round(cssH * .075), Math.floor((gapR - gapL) / 2)), 24, 50);
+      const cx = clamp(cssW / 2, gapL + R, Math.max(gapL + R, gapR - R)), cy = cssH - 12 - R;
       const Rp = R * d, X = cx * d, Y = cy * d, face = gaugeFace(Rp);
       x.drawImage(face, X - face.width / 2, Y - face.height / 2);
       const k = clamp(spd / dmax, 0, 1), a = GA0 + (GA1 - GA0) * k, boost = P.boostT > 0;
@@ -1290,7 +1332,7 @@
       if (st.comboT > 0){ st.comboT -= dt; if (st.comboT <= 0) breakChain(); }
       karts.forEach((k) => pose(k, dt));
       effects(dt); sparks.update(dt);
-      if (st.state === "done"){ wait -= dt; if (wait <= 0) nextTrack(); }
+      if (st.state === "done" && pending < 0){ wait -= dt; if (wait <= 0) nextTrack(); }
       hudT -= dt;
       if (hudT <= 0){
         hudT = .12;
@@ -1311,6 +1353,7 @@
       for (let i = 1; i < 4; i++){ const d2 = camera.position.distanceToSquared(karts[i].root.position); karts[i].label.visible = d2 > 160; karts[i].body.visible = d2 > 26; }   // no giant name tag or kart in your face
       drawUI(st.paused ? 0 : dt);
       renderer.render(scene, camera);
+      if (pending >= 0) switchWorld();
     }
 
     loadTrack(startAt); startRace();   // startRace shows the "Track n" banner before the countdown when n > 1

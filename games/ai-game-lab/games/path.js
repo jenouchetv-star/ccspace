@@ -3,6 +3,7 @@
    projected with perspective, with curves and hills), seen from behind. Steer across 3 lanes, jump gaps
    and bumps, ride boost arrows, grab stars or gems for a combo multiplier, pick up power-ups, pass
    checkpoints for extra time, and reach the finish arch. The last level ends with a star-shower sprint.
+   On a world tour (c.tour) every level is a new world, up to 6 levels; the switch is a short crossfade.
    Silent, all art drawn in code. Contract: AGM.games.path = { run, snapshot } (see BRIEF.md). */
 (function(){
   "use strict";
@@ -40,6 +41,21 @@
   function seeded(seed){ let x = (Math.abs(Math.floor(seed)) % 2147483646) + 1; return () => (x = (x * 16807) % 2147483647) / 2147483647; }
   const reduceMotion = () => { try { return matchMedia("(prefers-reduced-motion: reduce)").matches; } catch(e){ return false; } };
   const coarse = () => { try { return matchMedia("(pointer: coarse)").matches; } catch(e){ return false; } };
+  /* World tour (owner, 2026-12-16): c.tour = a list of world ids; level n is played in tour[(n - 1) % length]. */
+  const tourOf = (c) => (c && Array.isArray(c.tour) && c.tour.length ? c.tour.slice() : null);
+  /** One still copy of the last frame that fades out over the new one (a decelerating crossfade, no slide). */
+  function fader(dur){
+    let cv = null, k = 1;
+    return {
+      start(src){
+        if (!cv) cv = document.createElement("canvas");
+        if (cv.width !== src.width || cv.height !== src.height){ cv.width = src.width; cv.height = src.height; }
+        const x = cv.getContext("2d"); x.setTransform(1, 0, 0, 1, 0, 0); x.globalAlpha = 1; x.clearRect(0, 0, cv.width, cv.height); x.drawImage(src, 0, 0); k = 0;
+      },
+      step(dt){ if (k < 1){ k = Math.min(1, k + dt / dur); if (k >= 1 && cv){ cv.width = cv.height = 1; } } },   // let go of the big copy once it is done
+      draw(ctx){ if (k >= 1 || !cv) return; ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalAlpha = 1 - easeOut(k); ctx.drawImage(cv, 0, 0, ctx.canvas.width, ctx.canvas.height); ctx.restore(); },
+    };
+  }
 
   function rr(ctx, x, y, w, h, r){ r = Math.max(0, Math.min(r, w / 2, h / 2)); ctx.beginPath(); ctx.moveTo(x + r, y); ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r); ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r); ctx.closePath(); }
   function dot(ctx, x, y, r){ ctx.beginPath(); ctx.arc(x, y, Math.max(.1, r), 0, TAU); ctx.fill(); }
@@ -80,9 +96,9 @@
 
   /* ---------- track builder: geometry (curves, hills, gaps, rails) then content patterns ---------- */
   function buildTrack(lv, nLv, c, rnd, st){
-    const segs = [], L = clamp(lv, 1, 5) - 1, last = lv === nLv;
+    const segs = [], L = clamp(lv, 1, 6) - 1, last = lv === nLv;   // level 6 only on a 6-world tour
     const ex = c.extras || {}, itemsOn = ex.items !== false, obsOn = ex.obstacles !== false;
-    const curveMax = [2.2, 3.0, 3.6, 4.2, 4.8][L], hillMax = [280, 750, 1100, 1350, 1600][L], railP = [1, .7, .5, .38, .28][L];
+    const curveMax = [2.2, 3.0, 3.6, 4.2, 4.8, 5.2][L], hillMax = [280, 750, 1100, 1350, 1600, 1750][L], railP = [1, .7, .5, .38, .28, .22][L];
     const len = Math.round((500 + 150 * (lv - 1)) * (c.big ? 1.35 : 1));   // c.big: a 35% longer path on every level
     let y = 0;
     // a section eases its curve in and out, and eases its height toward dy
@@ -161,7 +177,7 @@
     };
     const pool = ["line", "zig", "pad"];
     if (obsOn){ pool.push("block", "block", "hurdle"); if (lv >= 2) pool.push("gap", "gap"); if (lv >= 3) pool.push("mover", "slalom"); if (lv >= 4) pool.push("gap", "block", "mover"); }
-    const sp = [26, 22, 19, 16, 14][L], gate = last && obsOn && lv >= 2;
+    const sp = [26, 22, 19, 16, 14, 13][L], gate = last && obsOn && lv >= 2;
     let i = 44;
     while (i < finaleI - (gate ? 100 : 56)){
       const p = pool[Math.floor(rnd() * pool.length)];
@@ -578,8 +594,14 @@
 
   /* ================= the game ================= */
   function createGame(c, canvas, hud, onEnd, still){
-    const st = makeStyle(c), f = st.f, ctx = canvas.getContext("2d");
-    const nLv = clamp(Math.round(+c.levels || 3), 1, 5);
+    const tour = still ? null : tourOf(c);   // the snapshot always shows c.world
+    let wc = c, st = makeStyle(c);           // wc = the config of the world on screen (c with this level's world on a tour)
+    const f = st.f, ctx = canvas.getContext("2d");
+    const nLv = clamp(Math.round(+c.levels || 3), 1, tour ? Math.min(6, Math.max(5, tour.length)) : 5);
+    const fade = tour ? fader(.45) : null;
+    /** Touring: switch the whole look (sky, ribbon, ground, scenery, hurdles, fog, palette) to level lv's world. */
+    function setWorld(lv){ if (!tour) return; wc = Object.assign({}, c, { world:tour[(lv - 1) % tour.length] }); st = makeStyle(wc); }
+    const levelTitle = (lv) => "Level " + lv + (tour ? " · " + st.th.name : "");
     const startAt = clamp(Math.round(+c.startAt || 0), 0, nLv - 1);   // c.startAt: 0-based level to start on (levels are 1-based here)
     const size = clamp(+c.size || 1, .75, 1.35);
     const heroKind = HEROES.includes(c.hero) ? c.hero : "rocket";
@@ -604,10 +626,10 @@
     const segAt = (z) => { const s = G.track.segs; return s[clamp(Math.floor(z / SEG), 0, s.length - 1)]; };
     const isGap = (z) => { const s = G.track.segs[Math.floor(z / SEG)]; return !!(s && s.gap); };
     const objX = (o) => o.move ? o.bx + Math.sin(G.t * o.ms + o.ph) * o.amp : o.x;
-    const hint = (lv) => lv === nLv && nLv > 1 ? "Last level! A star shower waits at the end." : ["Steer and grab the " + (itemKind === "gem" ? "gems" : "stars") + "!", "Jump over the gaps!", "Watch out, some " + (obsKind === "rock" ? "rocks" : "clouds") + " move!", "Faster and twistier!", "The grand path!"][lv - 1];
+    const hint = (lv) => lv === nLv && nLv > 1 ? "Last level! A star shower waits at the end." : ["Steer and grab the " + (itemKind === "gem" ? "gems" : "stars") + "!", "Jump over the gaps!", "Watch out, some " + (obsKind === "rock" ? "rocks" : "clouds") + " move!", "Faster and twistier!", "The grand path!", "The twistiest path yet!"][lv - 1];
 
     function startLevel(lv, seed){
-      G.level = lv;
+      G.level = lv; setWorld(lv);
       G.track = buildTrack(lv, nLv, c, seeded(seed != null ? seed : (Date.now() % 1e6) + lv * 7919), st);
       G.cruise = (22 + 2.6 * (lv - 1)) * K.speedMult(c) * calm;
       G.limit = G.time = Math.ceil(G.track.finishI / G.cruise * 1.2 + 8);   // + 6 s at each checkpoint
@@ -724,8 +746,9 @@
       if (root) K.banner(root, reason === "time" ? "Time's up" : "So close!", null, 1500);
     }
     function nextLevel(){
+      if (fade) fade.start(canvas);   // a new world: crossfade from the last frame of the old one
       startLevel(G.level + 1); G.phase = "intro"; G.introT = 1.5;
-      if (root) K.banner(root, "Level " + G.level, hint(G.level), 1500);
+      if (root) K.banner(root, levelTitle(G.level), hint(G.level), 1500);
     }
 
     /* ----- input: keys, pointer (mouse follows / touch drags; tap or click jumps), touch buttons ----- */
@@ -786,6 +809,7 @@
     }
     function update(dt){
       G.ms += dt * 1000;
+      if (fade) fade.step(dt);
       pops.update(dt); big.update(dt); parts.update(dt); updateFx(dt);
       G.shake = Math.max(0, G.shake - dt * 2.5);
       hero.squash *= Math.pow(.002, dt); hero.hurt = Math.max(0, hero.hurt - dt * 1.6);
@@ -1044,7 +1068,7 @@
       const ms = G.ms;
       ctx.save();
       if (G.shake > 0 && !noShake){ const a = G.shake * 6 * ui; ctx.translate(Math.sin(ms * .09) * a, Math.cos(ms * .11) * a * .6); }
-      K.paintSky(ctx, W, H, c, ms);
+      K.paintSky(ctx, W, H, wc, ms);
       drawSkyLayers(ctx, W, H, H * HORIZON, st, ms, G.sky * W, f.wind);
       drawRoad();
       drawHeroNow();
@@ -1053,6 +1077,7 @@
       ctx.restore();
       drawHud();
       K.finish(ctx, W, H);
+      if (fade) fade.draw(ctx);   // the last world fading out over the new one
     }
 
     /* ----- snapshot: one still frame of level 2 with things on the path ----- */
@@ -1068,7 +1093,7 @@
     const go = () => { if (!G.stopped) K.countdown(root, () => { if (!G.stopped) G.introT = .01; }); };
     // a later start level gets its normal "Level N" banner first, then the countdown
     let introTimer = 0;
-    if (startAt > 0){ if (root) K.banner(root, "Level " + G.level, hint(G.level), 1500); introTimer = setTimeout(go, 1650); }
+    if (startAt > 0){ if (root) K.banner(root, levelTitle(G.level), hint(G.level), 1500); introTimer = setTimeout(go, 1650); }
     else go();
     let raf = 0, last = performance.now(), lastHud = "";
     function frame(now){
