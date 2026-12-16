@@ -1,0 +1,196 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Block Smash</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bungee&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet">
+<style id="ccsLoadCss">
+  /* the Chike's Creative Space loading screen (draft: docs/mockups/game-loader-draft.html) */
+  #ccsLoad{position:fixed;inset:0;z-index:2147483000;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:22px;padding:24px;box-sizing:border-box;margin:0;
+    background:radial-gradient(ellipse at 50% 42%,#1f3f86 0,#0f1d45 52%,#081028 100%);font-family:system-ui,-apple-system,"Segoe UI",sans-serif;
+    transition:opacity .45s cubic-bezier(.2,.7,.2,1),visibility 0s linear .45s}
+  #ccsLoad.gone{opacity:0;visibility:hidden;pointer-events:none}
+  #ccsLoad .ccsl-lg{display:block;width:min(320px,70vw);height:auto;opacity:0;transform:translateY(10px) scale(.96);animation:ccsLoadIn .7s cubic-bezier(.2,.7,.2,1) .05s forwards;filter:drop-shadow(0 8px 18px rgba(0,0,0,.45))}
+  #ccsLoad .ccsl-bar{width:min(240px,56vw);height:10px;border-radius:999px;background:rgba(255,255,255,.14);overflow:hidden;box-shadow:inset 0 0 0 2px rgba(0,0,0,.25)}
+  #ccsLoad .ccsl-bar i{display:block;height:100%;width:0;border-radius:999px;background:#ffd23f;animation:ccsLoadFill 2.4s cubic-bezier(.2,.7,.2,1) .2s forwards}
+  #ccsLoad.ready .ccsl-bar i{animation:none;width:100%;transition:width .3s cubic-bezier(.2,.7,.2,1)}
+  #ccsLoad .ccsl-gn{font-weight:800;font-size:16px;letter-spacing:.02em;line-height:1.3;color:#fff;text-align:center;opacity:0;animation:ccsLoadIn .6s cubic-bezier(.2,.7,.2,1) .25s forwards}
+  #ccsLoad .ccsl-gn small{display:block;font-weight:600;font-size:12px;letter-spacing:.12em;text-transform:uppercase;color:#9fb6e8;margin-bottom:4px}
+  @keyframes ccsLoadIn{to{opacity:1;transform:none}}
+  @keyframes ccsLoadFill{0%{width:0}100%{width:86%}}
+  @media (prefers-reduced-motion: reduce){ #ccsLoad .ccsl-lg,#ccsLoad .ccsl-gn{animation:none;opacity:1;transform:none} #ccsLoad .ccsl-bar i{animation:none;width:60%} #ccsLoad{transition:none} }
+</style>
+<!--
+  Block Smash: one of the AI Game Lab's ten arcade games, as a free game of its own (owner, 2026-12-15: "Place all of the
+  AI Game Lab games as Free individual games on Games page"). The game code is shared with the Lab:
+  /games/ai-game-lab/games/knock.js on the arcade kit /games/ai-game-lab/arcade-kit.js. Pick a world and a speed, then play.
+  Silent (no synthesized sounds); built by scratchpad arcade_build.py, so edit that and re-run rather than editing by hand.
+-->
+<style>
+  :root{ --ink:#0B0920; --panel:#1B1542; --line:rgba(169,139,250,.35); --soft:#CFC6F2; --blue:#1273B0; --sun:#FFE45C; --cyan:#5CF2FF; --purple:#7B4DFF; }
+  *{ box-sizing:border-box; }
+  [hidden]{ display:none !important; }
+  html,body{ margin:0; height:100%; background:var(--ink); color:#F4F1FF; font-family:"Plus Jakarta Sans",system-ui,sans-serif; overflow:hidden; }
+  button{ font:inherit; }
+  .arc{ font-family:"Bungee","Plus Jakarta Sans",sans-serif; font-weight:400; }
+
+  /* title screen */
+  #menu{ position:fixed; inset:0; overflow:auto; background:radial-gradient(ellipse at 50% 0%,#2A1B6B 0,#120C33 55%,#0B0920 100%); }
+  .mwrap{ max-width:980px; margin:0 auto; padding:26px 18px 30px; display:flex; flex-direction:column; gap:18px; }
+  .mhead h1{ margin:0; font-size:clamp(30px,6vw,52px); line-height:1.05; color:var(--sun); text-shadow:0 0 18px rgba(255,228,92,.45); letter-spacing:.01em; }
+  .mhead p{ margin:8px 0 0; color:var(--soft); font-size:16.5px; max-width:62ch; }
+  .mlabel{ margin:0 0 8px; font-weight:800; font-size:15px; color:#fff; }
+  .worlds{ display:grid; grid-template-columns:repeat(3,1fr); gap:10px; }
+  @media (max-width:640px){ .worlds{ grid-template-columns:repeat(2,1fr); } }
+  .wbtn{ padding:0; border:2px solid var(--line); border-radius:14px; background:#160F3B; color:#fff; cursor:pointer; overflow:hidden; text-align:left; transition:border-color .2s, transform .2s cubic-bezier(.2,.7,.2,1); }
+  .wbtn:hover{ border-color:var(--cyan); transform:translateY(-2px); box-shadow:0 8px 18px rgba(0,0,0,.35); }
+  .wbtn[aria-pressed="true"]{ border-color:var(--sun); box-shadow:0 0 0 2px rgba(255,228,92,.35); }
+  .wbtn canvas{ display:block; width:100%; aspect-ratio:16/10; background:#000; }
+  .wbtn span{ display:block; padding:8px 10px 9px; font-weight:800; font-size:14.5px; }
+  .speeds{ display:flex; gap:8px; flex-wrap:wrap; }
+  .sbtn{ min-height:44px; padding:0 18px; border-radius:12px; border:2px solid var(--line); background:#160F3B; color:#fff; font-weight:800; cursor:pointer; }
+  .sbtn[aria-pressed="true"]{ border-color:var(--sun); color:var(--sun); }
+  .mfoot{ display:flex; align-items:center; gap:16px; flex-wrap:wrap; }
+  .play{ min-height:56px; padding:0 34px; border:0; border-radius:14px; color:#FFF6EE; font-size:20px; cursor:pointer; box-shadow:0 6px 16px rgba(18,115,176,.4); }
+  .how{ color:var(--soft); font-size:14.5px; max-width:60ch; margin:0; }
+
+  /* the game box fills the window: an arcade screen with a Bungee scoreboard */
+  #game{ position:fixed; inset:0; background:#000; }
+  #box{ position:absolute; inset:0; overflow:hidden; }
+  #box canvas{ position:absolute; inset:0; width:100%; height:100%; display:block; outline:none; touch-action:none; }
+  .hud{ position:absolute; top:10px; left:10px; right:10px; display:flex; justify-content:space-between; gap:10px; pointer-events:none; z-index:2; }
+  .hud .tags{ display:flex; gap:8px; flex-wrap:wrap; align-items:flex-start; }
+  .tag{ background:rgba(11,9,32,.78); border:1px solid rgba(92,242,255,.35); border-radius:9px; padding:7px 10px 6px; font:400 13.5px/1.1 "Bungee","Plus Jakarta Sans",sans-serif; letter-spacing:.02em; color:var(--sun); text-shadow:0 0 8px rgba(255,228,92,.45); }
+  .tag:empty{ display:none; }
+  .tag:first-child{ color:#fff; text-shadow:0 0 8px rgba(92,242,255,.6); }
+  @media (max-width:560px){ .tag{ font-size:11.5px; padding:6px 8px 5px; } .tag:first-child{ display:none; } }
+  .hud .btns{ display:flex; gap:8px; pointer-events:auto; flex:none; }
+  .hbtn{ width:46px; height:46px; border-radius:12px; border:1px solid var(--line); background:rgba(11,9,32,.72); display:grid; place-items:center; cursor:pointer; transition:background .2s; }
+  .hbtn:hover{ background:rgba(123,77,255,.45); }
+  .hbtn svg{ width:22px; height:22px; }
+  .over{ position:absolute; inset:0; display:none; place-items:center; background:rgba(11,9,32,.62); padding:16px; z-index:5; }
+  .over.on{ display:grid; }
+  .card{ background:var(--panel); border:1px solid rgba(169,139,250,.5); border-radius:18px; padding:22px; text-align:center; max-width:440px; width:100%; }
+  .card h2{ margin:0 0 6px; font:400 30px/1.1 "Bungee","Plus Jakarta Sans",sans-serif; color:var(--sun); text-shadow:0 0 14px rgba(255,228,92,.5); }
+  .card p{ margin:0 0 16px; color:var(--soft); }
+  .row{ display:flex; gap:10px; justify-content:center; flex-wrap:wrap; }
+  .cbtn{ min-height:48px; padding:0 20px; border-radius:12px; border:1px solid var(--line); background:rgba(255,255,255,.08); color:#fff; font-weight:800; cursor:pointer; }
+  .cbtn.go{ border:0; }
+  :focus-visible{ outline:3px solid var(--cyan); outline-offset:2px; }
+  @media (prefers-reduced-motion: reduce){ .wbtn{ transition:none; } .wbtn:hover{ transform:none; } }
+</style>
+<style id="ccs-blue-play">/* Play buttons are always blue (owner, 2026-11-30: "make the play buttons Blue always") */
+#bPlay,#bAgain,#bResume{background:#1273B0 !important;color:#FFF6EE !important}#bPlay:hover,#bAgain:hover,#bResume:hover{background:#0F659C !important}
+</style>
+</head>
+<body>
+<div id="ccsLoad" role="status" aria-live="polite" data-name="Block Smash"><img class="ccsl-lg" src="/assets/brand/logo.webp" alt="Chike's Creative Space"><div class="ccsl-bar"><i></i></div><div class="ccsl-gn"><small>Loading</small><b></b></div></div>
+<script id="ccsLoadJs">(function(){ var el = document.getElementById("ccsLoad"); if (!el) return; var t0 = Date.now(), gone = false, hold = 1000, snd = null; var b = el.querySelector(".ccsl-gn b"); if (b) b.textContent = el.getAttribute("data-name") || "";
+  /* the logo sound (owner's pick 1A, 2026-11-17): played a bit faster; quiet when sound is off on the site or the browser blocks it */
+  var on = true; try { on = localStorage.getItem("ccs-sound") !== "off"; } catch (e) { /* a sealed frame can't read the site's setting */ }
+  if (on){ try { snd = new Audio("/assets/games/loader/logo-intro.mp3"); snd.volume = 0.7; snd.playbackRate = 1.5; var p = snd.play(); if (p && p.then) p.then(function(){ hold = 1600; }, function(){ snd = null; }); } catch (e) { snd = null; } }
+  function fade(){ var a = snd; if (!a) return; var t = setInterval(function(){ a.volume = Math.max(0, a.volume - 0.07); if (a.volume <= 0){ clearInterval(t); a.pause(); } }, 90); }
+  function hide(){ if (gone) return; gone = true; el.className = "ready"; setTimeout(function(){ el.className = "ready gone"; fade(); setTimeout(function(){ if (el.parentNode) el.parentNode.removeChild(el); }, 500); }, 320); }
+  function done(){ setTimeout(function(){ setTimeout(hide, Math.max(0, hold - (Date.now() - t0))); }, 60); }
+  if (document.readyState === "complete") done(); else window.addEventListener("load", done);
+  setTimeout(function(){ hide(); }, 9000); })();</script>
+
+<main id="menu">
+  <div class="mwrap">
+    <header class="mhead"><h1 class="arc">Block Smash</h1><p>Fling power balls from the launcher and knock down every block in the tower.</p></header>
+    <section><h2 class="mlabel">Pick a world</h2><div class="worlds" id="worlds"></div></section>
+    <section><h2 class="mlabel">Speed</h2><div class="speeds" id="speeds">
+      <button type="button" class="sbtn" data-speed="slow" aria-pressed="false">Slow</button>
+      <button type="button" class="sbtn" data-speed="medium" aria-pressed="true">Medium</button>
+      <button type="button" class="sbtn" data-speed="fast" aria-pressed="false">Fast</button></div></section>
+    <div class="mfoot"><button type="button" class="play arc" id="bPlay">Play</button><p class="how">Drag back from the ball, aim, and let go. Tap while it flies to use its power.</p></div>
+  </div>
+</main>
+
+<div id="game" hidden>
+  <div id="box">
+    <canvas id="cv"></canvas>
+    <div class="hud"><div class="tags"><span class="tag" id="tTitle"></span><span class="tag" id="tScore"></span><span class="tag" id="tTime"></span></div>
+      <div class="btns">
+        <button type="button" class="hbtn" id="hPause" aria-label="Pause"><svg viewBox="0 0 24 24" fill="#fff"><rect x="6" y="5" width="4" height="14" rx="1.2"/><rect x="14" y="5" width="4" height="14" rx="1.2"/></svg></button>
+        <button type="button" class="hbtn" id="hRestart" aria-label="Start over"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12a8 8 0 1 0 2.4-5.7"/><path d="M4 4v5h5"/></svg></button>
+        <button type="button" class="hbtn" id="hHome" aria-label="Back to the game menu"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M3 11l9-7 9 7"/><path d="M5 10v10h14V10"/></svg></button>
+      </div></div>
+    <div class="over" id="pauseOver"><div class="card"><h2>Paused</h2><p>Take a break. Your game is waiting.</p><div class="row"><button type="button" class="cbtn go" id="bResume">Keep playing</button><button type="button" class="cbtn" id="bMenu2">Menu</button></div></div></div>
+    <div class="over" id="endOver"><div class="card"><h2 id="endH"></h2><p id="endP"></p><div class="row"><button type="button" class="cbtn go" id="bAgain">Play again</button><button type="button" class="cbtn" id="bMenu">Pick a new world</button></div></div></div>
+  </div>
+</div>
+
+<script src="/games/ai-game-lab/arcade-kit.js"></script>
+<script src="/games/ai-game-lab/games/knock.js"></script>
+<script>
+"use strict";
+(function(){
+  const TYPE = "knock", TITLE = "Block Smash", GAME = window.AGM && AGM.games && AGM.games[TYPE];
+  const WORLDS = [["space", "Space"], ["sky", "Cotton Sky"], ["river", "Ribbon River"], ["hills", "Rainbow Hills"], ["treehouse", "Treehouse"], ["pinwheel", "Pinwheel Fields"]];
+  const WORLD_HERO = { space:"rocket", sky:"kite", river:"boat", hills:"explorer", treehouse:"robot", pinwheel:"kite" };   /* the Lab's pick when no hero is named */
+  const UNIT_DEF = { knock:4, maze:5, runner:20, flight:10, race:2, climb:3 };   /* the Lab's defaults for each game's goal */
+  const $ = (id) => document.getElementById(id);
+  let world = "space", speed = "medium", RUN = null, over = false;
+  try { const w = localStorage.getItem("ccs-arcade-world-" + TYPE); if (WORLDS.some((x) => x[0] === w)) world = w;
+        const s = localStorage.getItem("ccs-arcade-speed"); if (s === "slow" || s === "medium" || s === "fast") speed = s; } catch (e) { /* a sealed frame may not keep settings */ }
+
+  /* the same settings the AI Game Lab gives a game when the child names only the kind of game and the world */
+  function config(){
+    const c = { type:TYPE, world, hero:WORLD_HERO[world] || "explorer", speed, effects:[], item:"star", obstacle:world === "space" ? "rock" : "puff",
+      count:null, seconds:null, levels:3, size:1, plain:false, title:TITLE, extras:{ items:true, obstacles:true }, chosen:{} };
+    if (UNIT_DEF[TYPE] != null) c.count = UNIT_DEF[TYPE];
+    else if (TYPE === "dodge") c.seconds = 30;
+    else if (TYPE !== "path") c.count = 10;
+    return c;
+  }
+
+  /* title screen: a little live picture of the game in each world */
+  const wrap = $("worlds");
+  WORLDS.forEach(([k, name]) => {
+    const b = document.createElement("button"); b.type = "button"; b.className = "wbtn"; b.dataset.world = k; b.setAttribute("aria-pressed", String(k === world));
+    b.innerHTML = '<canvas width="320" height="200" aria-hidden="true"></canvas><span></span>'; b.querySelector("span").textContent = name;
+    b.addEventListener("click", () => { world = k; wrap.querySelectorAll(".wbtn").forEach((x) => x.setAttribute("aria-pressed", String(x === b))); try { localStorage.setItem("ccs-arcade-world-" + TYPE, k); } catch (e) {} });
+    wrap.appendChild(b);
+  });
+  function drawSnaps(){
+    if (!GAME) return;
+    wrap.querySelectorAll(".wbtn").forEach((b) => { const w0 = world; world = b.dataset.world; try { GAME.snapshot(b.querySelector("canvas"), config()); } catch (e) { /* a picture that can't draw just stays dark */ } world = w0; });
+  }
+  $("speeds").querySelectorAll(".sbtn").forEach((b) => {
+    b.setAttribute("aria-pressed", String(b.dataset.speed === speed));
+    b.addEventListener("click", () => { speed = b.dataset.speed; $("speeds").querySelectorAll(".sbtn").forEach((x) => x.setAttribute("aria-pressed", String(x === b))); try { localStorage.setItem("ccs-arcade-speed", speed); } catch (e) {} });
+  });
+
+  function fresh(){ const old = $("cv"), n = old.cloneNode(false); old.replaceWith(n); return n; }   /* a new canvas every start, so 3D games get a clean context */
+  function stop(){ if (RUN){ try { RUN.stop(); } catch (e) {} RUN = null; } }
+  function start(){
+    if (!GAME) return;
+    stop(); over = false;
+    $("endOver").classList.remove("on"); $("pauseOver").classList.remove("on");
+    $("menu").hidden = true; $("game").hidden = false;
+    const c = config(); $("tTitle").textContent = TITLE; $("tScore").textContent = ""; $("tTime").textContent = "";
+    RUN = GAME.run(c, fresh(), { score:$("tScore"), time:$("tTime"), root:$("box") }, ({ won, text }) => {
+      over = true; $("endH").textContent = won ? "You did it!" : "So close!"; $("endP").textContent = text || ""; $("endOver").classList.add("on"); $("bAgain").focus();
+    });
+  }
+  function toMenu(){ stop(); $("game").hidden = true; $("menu").hidden = false; drawSnaps(); $("bPlay").focus(); }
+  function pause(p){ if (!RUN || over) return; RUN.pause(p); $("pauseOver").classList.toggle("on", p); if (p) $("bResume").focus(); else { const cv = $("cv"); if (cv) cv.focus(); } }
+
+  $("bPlay").addEventListener("click", start);
+  $("bAgain").addEventListener("click", start);
+  $("hRestart").addEventListener("click", start);
+  $("bMenu").addEventListener("click", toMenu); $("bMenu2").addEventListener("click", toMenu); $("hHome").addEventListener("click", toMenu);
+  $("hPause").addEventListener("click", () => pause(!(RUN && RUN.st && RUN.st.paused)));
+  $("bResume").addEventListener("click", () => pause(false));
+  addEventListener("keydown", (e) => { if ((e.key === "Escape" || e.key === "p" || e.key === "P") && !$("game").hidden && !over) pause(!(RUN && RUN.st && RUN.st.paused)); });
+  document.addEventListener("visibilitychange", () => { if (document.hidden && RUN && !over && RUN.st && !RUN.st.paused) pause(true); });
+  if (document.readyState === "complete") drawSnaps(); else addEventListener("load", drawSnaps);
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(drawSnaps);
+})();
+</script>
+</body>
+</html>
