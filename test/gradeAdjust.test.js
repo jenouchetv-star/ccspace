@@ -52,19 +52,19 @@ describe("progressPickedGrade", () => {
 describe("openGameStage", () => {
   const games = { "game-a": { id: "game-a", title: "A", path: "games/a.html" }, "game-p": { id: "game-p", title: "P", hasFile: true } };
   const HTML = "<!doctype html><html><head><script>start()</script></head><body></body></html>";
-  async function opened(record, grade, name = "") {
+  async function opened(record, grade, name = "", locked = false) {
     let staged = null;
     const modal = { innerHTML: "" };
     const open = new Function(
       "db", "loadGameHtml", "toast", "$", "gameStage", "rootAssetPaths", "document", "drawIcons",
       "siteGrade", "withChildGrade", "closeGameStage", "progressPickedName", "withChildName",
-      "gameStageLoadingTimer", "gameStageLoaded", "GAMESTAGE_LOAD_T0", "gameStageCoverFit", "withLoaderHandoff", "gameStageHandoff",
+      "gameStageLoadingTimer", "gameStageLoaded", "GAMESTAGE_LOAD_T0", "gameStageCoverFit", "withLoaderHandoff", "gameStageHandoff", "gradeLocked",
       fn("openGameStage") + "; return openGameStage;",
     )(
       { find: (_t, id) => games[id] || null }, async () => HTML, () => {},
       (sel) => (sel === "#modal-root" ? modal : sel === ".gamestage" ? {} : null), (g) => { staged = g; return ""; }, () => {},
       { body: { classList: { add() {} } } }, () => {}, () => grade, withChildGrade, () => {}, () => name, withChildName,
-      () => {}, () => {}, 0, () => {}, (h) => h, () => {},
+      () => {}, () => {}, 0, () => {}, (h) => h, () => {}, () => locked,
     );
     await open(record);
     return staged;
@@ -92,6 +92,21 @@ describe("openGameStage", () => {
     expect((await opened({ id: "book-x", title: "B", path: "books/reader.html?story=book-x" }, 3, "Maya")).path).not.toContain("Maya");
     expect((await opened({ id: "studio-art", title: "Art", bare: true, hasFile: true, srcdoc: HTML }, 3, "Maya")).srcdoc).toBe(HTML);
     expect((await opened("game-p", null, "")).srcdoc).toBe(HTML);
+  });
+
+  it("tells a game the grade is the signed-in child's own, never a book, a studio app or an unlocked grade (owner, 2026-12-16)", async () => {
+    expect((await opened("game-a", 2, "", true)).path).toBe("games/a.html?grade=2&gradeLock=1");
+    expect((await opened({ id: "portal", title: "X", path: "/games/b.html?x=1#top" }, 4, "", true)).path).toBe("/games/b.html?x=1&grade=4&gradeLock=1#top");
+    expect((await opened("game-a", 2, "", false)).path).toBe("games/a.html?grade=2");
+    const priv = await opened("game-p", 2, "", true);
+    expect(priv.srcdoc).toBe(HTML.replace("<head>", "<head><script>window.CCS_GRADE=2;window.CCS_GRADE_LOCK=true;</script>"));
+    expect((await opened("game-p", 2, "", false)).srcdoc).not.toContain("CCS_GRADE_LOCK");
+    // a book has no grade picker: the grade, never the lock
+    expect((await opened({ id: "book-x", title: "B", path: "books/reader.html?story=book-x" }, 2, "", true)).path).toBe("books/reader.html?story=book-x&grade=2");
+    const studio = { id: "studio-art", title: "Art", bare: true, hasFile: true, srcdoc: HTML };
+    expect((await opened(studio, 2, "", true)).srcdoc).toBe(HTML);
+    // no grade: nothing at all, even if the lock were asked for
+    expect((await opened("game-a", null, "", true)).path).toBe("games/a.html");
   });
 
   it("adds it to a book, for its questions at the end (owner, 2026-11-23), but never to a studio app or anything outside games/ and books/", async () => {

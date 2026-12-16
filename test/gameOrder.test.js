@@ -7,11 +7,27 @@ import { readFileSync } from "node:fs";
 const html = readFileSync(new URL("../index.html", import.meta.url), "utf8");
 const src = html.split("function playOrder(")[1].split("\nfunction ")[0];
 const playOrder = new Function("return function playOrder(" + src)();
+const firstSrc = html.split("function playOrderFirst(")[1].split("\nfunction ")[0];
+const playOrderFirst = new Function("playOrder", "return function playOrderFirst(" + firstSrc)(playOrder);
 
 describe("Play page game order and notes", () => {
-  it("is the sort the Play page uses", () => {
+  it("is the sort the Play page and the home games shelf use, with the First in the list games ahead", () => {
     const fn = html.split("function viewPlay(sub){")[1].split("function gamePlate")[0];
-    expect(fn).toContain(".sort(playOrder)");
+    expect(fn).toContain(".sort(playOrderFirst(playFirstIds()))");
+    expect(html).toContain("const shelf = onlineGames().slice().sort(playOrderFirst(playFirstIds()));");
+  });
+
+  it("puts the First in the list games at the very front, in that order, then the usual order (owner, 2026-12-16)", () => {
+    const games = [
+      { id: "game-a", title: "A", order: 0 },
+      { id: "game-new", title: "Newest", badge: "New", createdAt: "2026-12-15" },
+      { id: "game-kart-rally", title: "Kart Rally", badge: "New", createdAt: "2026-12-01" },
+      { id: "game-chess-iq", title: "Chess IQ" },
+      { id: "game-b", title: "B", order: 1 },
+    ];
+    const sorted = games.slice().sort(playOrderFirst(["game-kart-rally", "game-chess-iq", "game-missing"])).map((g) => g.title);
+    expect(sorted).toEqual(["Kart Rally", "Chess IQ", "Newest", "A", "B"]);
+    expect(games.slice().sort(playOrderFirst([])).map((g) => g.title)).toEqual(games.slice().sort(playOrder).map((g) => g.title));
   });
 
   it("puts every New game at the top, newest first, then the rest by order number, then A to Z", () => {

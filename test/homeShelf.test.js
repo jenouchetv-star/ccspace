@@ -13,7 +13,7 @@ describe("the game poster shelf", () => {
     expect(shelf).not.toContain("strip__track");
   });
   it("leads with All games, then every online game in the Play page's order", () => {
-    expect(shelf).toContain("onlineGames().slice().sort(playOrder)");
+    expect(shelf).toContain("onlineGames().slice().sort(playOrderFirst(playFirstIds()))");
     expect(shelf.indexOf('href="#/play">')).toBeLessThan(shelf.indexOf("shelf.map("));
     expect(shelf).toContain("<b>All games</b>");
   });

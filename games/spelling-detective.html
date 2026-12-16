@@ -976,6 +976,8 @@
     <script>
         document.addEventListener('DOMContentLoaded', () => {
 const CCS_CHILD_GRADE = (() => { try { const raw = window.CCS_GRADE ?? new URLSearchParams(location.search).get("grade"); const n = typeof raw === "number" ? raw : /^[0-6]$/.test(String(raw)) ? Number(raw) : NaN; return Number.isInteger(n) && n >= 0 && n <= 6 ? n : null; } catch (_e) { return null; } })();
+/* the grade is the signed-in child's own (the site sends ?gradeLock=1 or window.CCS_GRADE_LOCK): no grade picker (owner, 2026-12-16) */
+const CCS_GRADE_LOCKED = CCS_CHILD_GRADE !== null && (() => { try { return window.CCS_GRADE_LOCK === true || new URLSearchParams(location.search).get("gradeLock") === "1"; } catch (_e) { return false; } })();
             // --- Game Variables ---
             // Each grade has its own words. decoys: how many wrong letters are mixed into the
             // tray, which is also the number of chances (you are out of guesses once every
@@ -1336,7 +1338,8 @@ const CCS_CHILD_GRADE = (() => { try { const raw = window.CCS_GRADE ?? new URLSe
                 gradeNameEl.textContent = g.short;
                 playingAtEl.hidden = true;   // only the automatic start from the child's grade shows it
                 gradeButton.setAttribute('aria-label', 'Back to the grades (now ' + g.name + ')');
-                try { localStorage.setItem(GRADE_KEY, g.id); } catch (e) {}
+                // the signed-in child's own grade is not this device's pick: the grade picked last time stays
+                if (!CCS_GRADE_LOCKED) { try { localStorage.setItem(GRADE_KEY, g.id); } catch (e) {} }
                 startEl.hidden = true;
                 sound('click');
                 startGame();
@@ -1705,6 +1708,8 @@ const CCS_CHILD_GRADE = (() => { try { const raw = window.CCS_GRADE ?? new URLSe
             // --- Initial Game Start: pick a grade first ---
             // A picked child (the site passed a grade) skips the picker: 6th grade plays 5th.
             if (CCS_CHILD_GRADE !== null) {
+                // the signed-in child's own grade: no way back to the grade picker
+                if (CCS_GRADE_LOCKED) gradeButton.style.display = 'none';
                 const start = GRADES.find(g => g.id === (CCS_CHILD_GRADE === 0 ? 'k' : String(Math.min(CCS_CHILD_GRADE, 5))));
                 chike('wave', 'Hi, detective! Let\'s open your first case.');
                 chooseGrade(start);

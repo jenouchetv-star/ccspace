@@ -232,7 +232,7 @@
   <div class="box">
     <div class="boxhead"><span class="mark" id="mark2" aria-hidden="true"></span><h2 id="start-title">Star Catcher</h2></div>
     <p class="lede">Catch the star with the right answer. Slide the rocket cart with your finger or your mouse, or use the arrow keys. A friend from the neighborhood cheers you on.</p>
-    <fieldset class="field-set"><legend>Your grade</legend><div class="pills" id="grades"></div></fieldset>
+    <fieldset class="field-set" id="gradeSet"><legend>Your grade</legend><div class="pills" id="grades"></div></fieldset>
     <fieldset class="field-set"><legend>Subject</legend><div class="pills" id="subjects"></div></fieldset>
     <p class="bestline" id="bestline"></p>
     <button class="btn btn--sun btn--big" type="button" id="go">Play</button>
@@ -273,6 +273,10 @@
       var n = typeof raw === "number" ? raw : /^[0-6]$/.test(String(raw)) ? Number(raw) : NaN;
       return Number.isInteger(n) && n >= 0 && n <= 6 ? Math.min(5, n) : null;   /* 6th grade plays as 5th */
     } catch (_e) { return null; }
+  })();
+  /* the grade is the signed-in child's own (the site sends ?gradeLock=1 or window.CCS_GRADE_LOCK): no grade picker (owner, 2026-12-16) */
+  var GRADE_LOCKED = START_GRADE != null && (function(){
+    try { return window.CCS_GRADE_LOCK === true || new URLSearchParams(location.search).get("gradeLock") === "1"; } catch (_e) { return false; }
   })();
   var GRADES = [
     { short:"K", name:"kindergarten", aria:"Kindergarten" }, { short:"1st", name:"1st grade" }, { short:"2nd", name:"2nd grade" },
@@ -1136,6 +1140,8 @@ Why do we see different stars in winter and summer?|Earth orbits the sun|stars m
     $("bestline").innerHTML = b ? "Best score for this grade and subject: <b>" + fmtN(b) + "</b>" : "";
   }
   function pills(){
+    $("gradeSet").hidden = GRADE_LOCKED;
+    $("need").textContent = GRADE_LOCKED ? "Pick a subject to start." : "Pick your grade and a subject to start.";
     $("grades").innerHTML = GRADES.map(function(g, i){ return '<button type="button" class="pill-btn" data-g="' + i + '" aria-pressed="' + (pickGrade === i) + '"' + (g.aria ? ' aria-label="' + g.aria + '"' : "") + '>' + g.short + '</button>'; }).join("");
     $("subjects").innerHTML = SUBJECTS.map(function(s){ return '<button type="button" class="pill-btn" data-s="' + s.id + '" aria-pressed="' + (pickSubject === s.id) + '">' + s.name + '</button>'; }).join("");
     var ready = pickGrade != null && !!pickSubject;
@@ -1152,8 +1158,9 @@ Why do we see different stars in winter and summer?|Earth orbits the sun|stars m
     abandon(); closeOverlay("done"); pills(); openOverlay("start");
     $("prog").innerHTML = '<span class="pl">Question </span>1 of ' + ROUND; G.marks = []; G.i = 0; G.score = 0; G.combo = 0;
     renderDots(); renderHud(); $("qtext").textContent = ""; $("qvis").innerHTML = ""; $("qvis").classList.add("hidden");
-    setFriend("zech"); say("Pick a grade and a subject, then let's catch some stars!");
-    var f = $("start").querySelector('.pill-btn[aria-pressed="true"]') || $("start").querySelector(".pill-btn"); if (f) f.focus();
+    setFriend("zech"); say(GRADE_LOCKED ? "Pick a subject, then let's catch some stars!" : "Pick a grade and a subject, then let's catch some stars!");
+    var only = GRADE_LOCKED ? "#subjects " : "";   /* the grade pills are hidden for a signed-in child */
+    var f = $("start").querySelector(only + '.pill-btn[aria-pressed="true"]') || $("start").querySelector(only + ".pill-btn"); if (f) f.focus();
   }
   $("go").addEventListener("click", function(){ if (pickGrade == null || !pickSubject) return; startGame(); });
   /* the camera is a small extra: if it doesn't turn on, the game starts anyway with a short note */
@@ -1370,7 +1377,7 @@ Why do we see different stars in winter and summer?|Earth orbits the sun|stars m
   }
 
   /* ---------------- the first paint ---------------- */
-  setFriend("zech"); say("Hi! Pick a grade and a subject, then let's catch some stars.");
+  setFriend("zech"); say(GRADE_LOCKED ? "Hi! Pick a subject, then let's catch some stars." : "Hi! Pick a grade and a subject, then let's catch some stars.");
   camButton(); pills(); renderDots(); renderHud(); layout();
   cart.x = cart.tx = W / 2;
   openOverlay("start");

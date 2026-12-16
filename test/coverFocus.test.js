@@ -23,8 +23,8 @@ describe("cover focus point", () => {
     expect(coverFocus({ focus: '50% 0%" onerror="x' })).toBe("");
   });
 
-  it("is used by the Play page card, the posters, the game photo and the portal card", () => {
-    expect(html.match(/coverFocus\(g\.cover\)/g).length).toBe(6);
+  it("is used by the Play page card, the posters, the game photo, the Online Games Top 5 and the portal card", () => {
+    expect(html.match(/coverFocus\(g\.cover\)/g).length).toBe(7);
     expect(html).toContain("coverFocus(e.cover)");
   });
 

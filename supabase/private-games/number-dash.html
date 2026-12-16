@@ -99,6 +99,7 @@
   .step { margin:18px 0 10px; font-size:.95rem; font-weight:900; letter-spacing:.12em; text-transform:uppercase; color:var(--gold); }
   .runners { display:flex; gap:10px; flex-wrap:wrap; }
   .levels--pick { max-width:620px; margin:0 auto; }
+  .levels[hidden], .step[hidden], .grade-chip[hidden], .grade-fixed__change[hidden] { display:none; }
   .lvl.is-on { border-color:var(--gold); background:linear-gradient(180deg, rgba(60,110,200,.95), rgba(30,70,150,.95)); }
   .grade-chip { appearance:none; cursor:pointer; color:var(--ink); font:inherit; font-weight:900; font-size:1rem; gap:6px; padding:8px 12px 8px 16px; }
   .grade-chip svg { width:18px; height:18px; }
@@ -197,6 +198,8 @@ import { OutlineEffect } from "three/addons/effects/OutlineEffect.js";
 import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
 /* the picked child's grade, passed by the site (null when none): Math Runner has every grade, Kindergarten to 6th */
 const CCS_CHILD_GRADE = (() => { try { const raw = window.CCS_GRADE ?? new URLSearchParams(location.search).get("grade"); const n = typeof raw === "number" ? raw : /^[0-6]$/.test(String(raw)) ? Number(raw) : NaN; return Number.isInteger(n) && n >= 0 && n <= 6 ? n : null; } catch (_e) { return null; } })();
+/* the grade is the signed-in child's own (the site sends ?gradeLock=1 or window.CCS_GRADE_LOCK): no grade picker (owner, 2026-12-16) */
+const CCS_GRADE_LOCKED = CCS_CHILD_GRADE !== null && (() => { try { return window.CCS_GRADE_LOCK === true || new URLSearchParams(location.search).get("gradeLock") === "1"; } catch (_e) { return false; } })();
 
 /*LOGIC-START*/
 /* The rules of Math Runner: plain numbers, no drawing, so they can be tested on their own. */
@@ -1235,6 +1238,13 @@ function paintGradeRow(){
   if (gradeRowOpen) return;
   $("grade-fixed-text").textContent = playingAtText(Game.level);
   $("grade-go").dataset.level = Game.level;
+}
+/* the signed-in child's own grade (CCS_GRADE_LOCKED): no Change, no grade chip in the corner and no grade rows on the
+   pause and end screens (owner, 2026-12-16: "when child is signed in, no need to show the grade picker") */
+if (CCS_GRADE_LOCKED){
+  $("grade-chip").hidden = true;
+  document.querySelector(".grade-fixed__change").hidden = true;
+  for (const id of ["pause-levels", "over-levels"]){ $(id).hidden = true; $(id).previousElementSibling.hidden = true; }
 }
 function gradeButtons(mark){
   return LEVELS.map((l) => '<button class="lvl' + (mark && l.id === Game.level ? " is-on" : "") + '" data-level="' + l.id + '" aria-label="' + l.title + '"' + (mark && l.id === Game.level ? ' aria-current="true"' : "") + '>' + l.short

@@ -1084,21 +1084,22 @@ describe("the child's grade (passed by the site)", () => {
   const block = src.slice(src.indexOf("const LOCAL_KEY = "), src.indexOf("const PLANET_SVG"));
   const gbAt = src.indexOf("function gradeButtons(row){");
   const gb = src.slice(gbAt, src.indexOf("\n}\n", gbAt) + 3);
-  function boot(grade, localSave = null) {
+  function boot(grade, localSave = null, locked = false) {
     const store = new Map(localSave ? [["ccs-remote-lunar-salvage-save", JSON.stringify(localSave)]] : []);
     const posts = [], listeners = [];
     const localStorage = { getItem: (k) => (store.has(k) ? store.get(k) : null), setItem: (k, v) => store.set(k, String(v)) };
     const parent = { postMessage: (m) => posts.push(JSON.parse(JSON.stringify(m))) };
     const win = { addEventListener: (_t, f) => listeners.push(f) };
-    const document = { createElement: () => { const attrs = {}; return { attrs, textContent: "", onclick: null, setAttribute: (k, v) => { attrs[k] = String(v); } }; } };
-    const api = new Function("CCS_CHILD_GRADE", "localStorage", "parent", "window", "document", "setTimeout", "clearTimeout", "paintStart", "paintNotesCount",
+    const bodyClasses = [];
+    const document = { body: { classList: { add: (c) => bodyClasses.push(c) } }, createElement: () => { const attrs = {}; return { attrs, textContent: "", onclick: null, setAttribute: (k, v) => { attrs[k] = String(v); } }; } };
+    const api = new Function("CCS_CHILD_GRADE", "CCS_GRADE_LOCKED", "localStorage", "parent", "window", "document", "setTimeout", "clearTimeout", "paintStart", "paintNotesCount",
       "SAVE_NAME", "defaultSave", "mergeSave", "combineSaves", "childPlayGrade", "playGrade",
       block + gb + "; loadSave(); return { save: () => SAVE, cur: curGrade, writeSave, gradeButtons };")(
-      grade, localStorage, parent, win, document, (f) => f(), () => {}, () => {}, () => {},
+      grade, locked, localStorage, parent, win, document, (f) => f(), () => {}, () => {}, () => {},
       S.SAVE_NAME, S.defaultSave, S.mergeSave, S.combineSaves, S.childPlayGrade, S.playGrade);
     const row = () => { const r = { innerHTML: "", kids: [], appendChild(b) { r.kids.push(b); } }; api.gradeButtons(r); return r.kids; };
     const fromSite = (data) => listeners.forEach((f) => f({ data: { ccsSave: "data", game: "remote-lunar-salvage", data } }));
-    return { ...api, posts, row, fromSite, store };
+    return { ...api, posts, row, fromSite, store, bodyClasses };
   }
 
   it("uses the child's grade for this visit, without changing the save's own grade", () => {
@@ -1137,6 +1138,15 @@ describe("the child's grade (passed by the site)", () => {
     expect(boot(null, { grade: 4 }).cur()).toBe(4);
     expect(S.playGrade({ grade: null }, null)).toBeNull();
     expect(src).toContain("let SESSION_GRADE = childPlayGrade(CCS_CHILD_GRADE);");
+  });
+
+  it("a signed-in child's grade (the site's lock): the Change chip and the grade row in Pause are hidden, the save's grade kept (owner, 2026-12-16)", () => {
+    const g = boot(3, { grade: 5 }, true);
+    expect(g.bodyClasses).toEqual(["grade-locked"]);
+    expect(g.cur()).toBe(3);
+    expect(g.save().grade).toBe(5);
+    expect(boot(3).bodyClasses).toEqual([]);
+    expect(src).toContain("body.grade-locked #bChangeGrade, body.grade-locked #gradeRow2, body.grade-locked #gradeQ2{display:none !important}");
   });
 
   it("change still works: a grade picked in the game is played and saved as today", () => {

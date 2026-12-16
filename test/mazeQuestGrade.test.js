@@ -3,7 +3,8 @@ import { describe, it, expect } from "vitest";
 import { readFileSync } from "node:fs";
 
 const page = readFileSync(new URL("../games/maze-quest.html", import.meta.url), "utf8");
-const snippet = readFileSync(new URL("../assets/lib/childGrade.snippet.js", import.meta.url), "utf8");
+const snippet = readFileSync(new URL("../assets/lib/childGrade.snippet.js", import.meta.url), "utf8")
+  + readFileSync(new URL("../assets/lib/gradeLock.snippet.js", import.meta.url), "utf8");
 const pure = page.split("/* BEGIN pure */")[1].split("/* END pure */")[0];
 const grab = (name) => {
   const start = page.indexOf("        function " + name + "(");
@@ -60,6 +61,19 @@ describe("Maze Quest grade from the site", () => {
       expect(g.fixed.hidden).toBe(true);
       expect(g.saved["mq-grade"]).toBeUndefined();
     }
+  });
+
+  it("a signed-in child's grade (the site's lock): Playing at, no Change, no row, nothing saved (owner, 2026-12-16)", () => {
+    const g = boot("?grade=3&gradeLock=1");
+    expect(g.api.gradeIndex).toBe(3);
+    expect(g.row.style.display).toBe("none");
+    expect(g.fixed.hidden).toBe(false);
+    expect(g.fixed.text).toBe("Playing at 3rd grade.");
+    expect(g.fixed.children).toEqual([]);
+    g.api.showGradeRow(true);
+    expect(g.row.style.display).toBe("none");
+    expect(g.saved["mq-grade"]).toBeUndefined();
+    expect(boot("?gradeLock=1").row.style.display).toBe("");   // no grade: the row as today
   });
 
   it("Change shows the grades again, and a pick saves as today", () => {

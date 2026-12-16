@@ -342,6 +342,8 @@ p:last-child{ margin-bottom:0; }
    and the same height whether or not a button sits beside it */
 .listhead{ display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:14px; min-height:64px; margin:0 0 24px; }
 .listhead > h2{ font-size:1.9rem; margin:0; }
+/* Online Games: the count is the page's heading (no banner above it) */
+.listhead > .listhead__h1{ font-size:clamp(1.6rem, 2.6vw, 2.3rem); line-height:1.15; margin:0; flex:1 1 420px; max-width:22ch; }
 
 /* ============================================================ LAYOUT */
 .shell{ width:min(var(--shell), 100% - var(--gut)*2); margin-inline:auto; }
@@ -450,6 +452,7 @@ p:last-child{ margin-bottom:0; }
 /* the grade picker beside search on Play and Books (owner, 2026-11-27): one pill, the native list underneath */
 .gradepick{ position:relative; flex:0 0 auto; display:inline-flex; align-items:center; gap:8px; height:52px; padding:0 14px 0 16px; border:var(--line); border-radius:999px; background:var(--paper-card); box-shadow:var(--hard-xs); font-weight:800; font-size:.95rem; color:var(--ink); cursor:pointer; white-space:nowrap; }
 .gradepick svg{ width:18px; height:18px; flex:0 0 auto; }
+.gradepick[hidden]{ display:none; }
 .gradepick select{ position:absolute; inset:0; width:100%; height:100%; opacity:0; cursor:pointer; font-size:16px; }
 .gradepick:focus-within{ outline:3px solid var(--cyan, #1273B0); outline-offset:3px; }
 .gradepick__short{ display:none; }
@@ -4694,6 +4697,11 @@ details.more > .more__body{ padding:4px 20px 22px; display:flex; flex-direction:
 .ptop li:first-child .artpick{ border-top:0; }
 .ptop__item{ grid-template-columns:22px 84px minmax(0,1fr); }
 .ptop__n{ font-weight:800; font-size:1.5rem; line-height:1; letter-spacing:-.04em; text-align:center; }
+/* Online Games: the Top 5 goes above the long games list on smaller screens, not under all of it */
+@media (max-width:960px){ .psplit--games > .ptop{ order:-1; } }
+/* the Play page has the Online / Offline tab bar under the header, so the box stops below that, heading in view
+   (owner, 2026-12-16: "i can't see the title when I scroll up") */
+@media (min-width:961px){ .psplit--games > .ptop{ top:calc(var(--nav-h) + 92px); } }
 /* News & Articles: the search box and the cards / list switch */
 .arttools{ display:flex; flex-wrap:wrap; gap:14px; align-items:center; margin-top:18px; width:min(780px, calc(100vw - 32px)); }
 .arttools__search{ position:relative; flex:1 1 260px; display:block; }
@@ -13600,7 +13608,7 @@ function viewHome(){
      It took the place of the scrolling band of promises. "All games" leads, then every online game in the Play
      page's order; the arrows page through on a computer, and phones swipe. */
   if (on("strip")){
-    const shelf = onlineGames().slice().sort(playOrder);
+    const shelf = onlineGames().slice().sort(playOrderFirst(playFirstIds()));
     html += '<section class="gshelf band-grad" aria-label="Games"><div class="gshelf__in">'
       /* the row starts at the beginning, so "earlier" starts switched off (owner, 2026-11-29: "disable"); scrolling
          the row turns each arrow on or off at its end (gshelfArrows) */
@@ -14853,6 +14861,16 @@ let SPIN_RESULT = null;
 
 /* The Play page order: every New game sits at the top, the newest first; the rest go by their "order" number
    (lowest first), then A to Z. */
+/* the games named in the page's "First in the list" field go ahead of everything, in that order (owner, 2026-12-16) */
+function playFirstIds(){
+  return slotText("templates/game", "firstGames").split(/\n+/).map(s => s.trim().replace(/[?#].*$/, "").replace(/\/+$/, "").split("/").pop()).filter(Boolean)
+    .map(w => /^game-/.test(w) ? w : "game-" + w);
+}
+/** The Play page sort: the "First in the list" games in that order, then playOrder. */
+function playOrderFirst(first){
+  const pin = (g) => { const i = first.indexOf(g.id); return i < 0 ? 1e9 : i; };
+  return (a, b) => (pin(a) - pin(b)) || playOrder(a, b);
+}
 function playOrder(a, b){
   const isNew = (g) => String(g.badge || "").trim().toLowerCase() === "new" ? 1 : 0;
   const rank = (g) => (typeof g.order === "number" ? g.order : 1e9);
@@ -14869,26 +14887,50 @@ function viewPlay(sub){
   if (GAME_POOL !== poolKey){ GAME_POOL = poolKey; AppState.gameFilter = { access:"", players:"", q:"" }; }
   const gf = AppState.gameFilter;
   const pool    = gamePool();
-  const list    = pool.filter(g => gameMatches(g, gf, "")).sort(playOrder);
+  const list    = pool.filter(g => gameMatches(g, gf, "")).sort(playOrderFirst(playFirstIds()));
+  const top     = offline ? [] : playTop();
   const note    = offline
     ? "Build a paper bridge, freeze into something new, draw what you hear or pass a story around. Check how to play, then put the device away. Each game uses paper or everyday things and introduces a Word to know. Most are best with a friend or family member."
     : "Games that sneak in learning.";
 
   const key = "play/" + (offline ? "offline" : "online");
-  return cmsHeader(key, "Play", offline ? "Screen-free games with a hands-on twist" : "Custom-built, bite-sized games with a twist", note,
-      "", { asideSmall: true, gradient: true })
+  /* Online Games has no banner: the count leads the page as its heading, "44 custom-built games with an educational
+     twist." (owner, 2026-12-16: "remove. then update the counter to read 44 custom-built games with an educational twist") */
+  const count = offline ? '<h2>' + E(plural(list.length, "game")) + '</h2>'
+    : '<h1 class="listhead__h1">' + list.length + ' custom-built ' + (list.length === 1 ? "game" : "games")
+      + ' with an <span class="hl">educational</span> twist.</h1>';
+  return (offline ? cmsHeader(key, "Play", "Screen-free games with a hands-on twist", note, "", { asideSmall: true, gradient: true }) : "")
     + '<section class="section"><div class="shell">'
     + cmsBody(key)
-    + '<div class="listhead"><h2>' + E(plural(list.length, "game")) + '</h2>'
+    + '<div class="listhead">' + count
     + listToolsHTML({ id:"gfq-search", label:"Search games", q: gf.q, setAct:"gf-set", openAct:"gf-modal-open", activeCount: gameFilterActive(gf), grade: !offline })
     + '</div>'
     + (offline ? "" : gradeNoteHTML("games"))
+    + (top.length ? '<div class="psplit psplit--games"><div>' : "")
     + (list.length
         ? '<div class="grid grid--games">' + list.map(g => gameCard(g)).join("") + '</div>'
         : pool.length
           ? noMatchesHTML("gf-clear", !offline)
           : '<div class="empty">' + slot("templates/game", "emptyList") + '</div>')
+    + (top.length ? '</div>' + playTopHTML(top) + '</div>' : "")
     + '</div></section>';
+}
+/** The Online Games Top 5 (owner, 2026-12-16): the games named in the page's fields, one web address per line, in
+    that order. A line that doesn't match a published online game is skipped, so a typo never shows a broken row. */
+function playTop(){
+  const games = onlineGames();
+  const want = slotText("templates/game", "topGames").split(/\n+/).map(s => s.trim().replace(/[?#].*$/, "").replace(/\/+$/, "").split("/").pop()).filter(Boolean);
+  const out = [];
+  want.forEach(w => { const g = games.find(x => x.id === w || x.id === "game-" + w); if (g && out.indexOf(g) < 0 && out.length < 5) out.push(g); });
+  return out;
+}
+function playTopHTML(top){
+  return '<aside class="ptop artbox artbox--picks" aria-labelledby="gtop-title"><h3 id="gtop-title">' + slot("templates/game", "topTitle") + '</h3><ol>'
+    + top.map((g, i) => '<li><a class="artpick ptop__item" href="#/play/' + E(g.id) + '">'
+      + '<span class="ptop__n" aria-hidden="true">' + (i + 1) + '</span>'
+      + (g.cover && g.cover.src ? '<img class="skel" src="' + E(thumbSrc(g.cover.src)) + '" alt="" loading="lazy"' + coverFocus(g.cover) + '>' : '<span class="artpick__blank"></span>')
+      + '<span><b>' + nameHTML(g.title) + '</b><small>' + (g.kind === "members" ? "Free account" : "Free") + '</small></span></a></li>').join("")
+    + '</ol></aside>';
 }
 
 /** A cover's focus point ("50% 10%"), so a wide card or poster that crops a 4:3 cover keeps the kid's face in view
@@ -15307,13 +15349,17 @@ async function openGameStage(idOrRecord){
   }
   /* the grade (the grade picker's, or a picked child's: siteGrade) goes to a game (never a studio app), so it can start at that grade: a public game gets
      ?grade=N, a private game's sealed code sets window.CCS_GRADE first (kept on Start over); a book gets ?grade=N too,
-     for its questions at the end (owner, 2026-11-23: Let's find out what you learned!) */
+     for its questions at the end (owner, 2026-11-23: Let's find out what you learned!). When the grade is the signed-in
+     child's own (gradeLocked), a game is told so and shows no grade picker of its own (owner, 2026-12-16): a public game
+     gets &gradeLock=1, a private game's sealed code window.CCS_GRADE_LOCK too. A book has no picker, so never the lock. */
   const grade = siteGrade();
   if (grade !== null && !g.bare){
-    if (g.srcdoc !== undefined) g = Object.assign({}, g, { srcdoc: withChildGrade(g.srcdoc, grade) });
+    const lock = gradeLocked();
+    if (g.srcdoc !== undefined) g = Object.assign({}, g, { srcdoc: withChildGrade(g.srcdoc, grade, lock) });
     else if (/^\/?(games|books)\/[^?#]+\.html/.test(g.path)){
       const hash = g.path.indexOf("#"), base = hash < 0 ? g.path : g.path.slice(0, hash), tail = hash < 0 ? "" : g.path.slice(hash);
-      g = Object.assign({}, g, { path: base + (base.indexOf("?") < 0 ? "?" : "&") + "grade=" + grade + tail });
+      const locked = lock && /^\/?games\//.test(base) ? "&gradeLock=1" : "";
+      g = Object.assign({}, g, { path: base + (base.indexOf("?") < 0 ? "?" : "&") + "grade=" + grade + locked + tail });
     }
   }
   /* and the picked child's name, so a game like Robo Math Buddy doesn't ask it: only into a private game's sealed
@@ -19242,6 +19288,10 @@ function gradePickKeep(v){
 /* if the library modules failed to load (2026-11-28: one older Safari couldn't read), no grade, rather than every game
    and Studio app failing to open */
 function siteGrade(){ return typeof siteGradeFrom === "function" ? siteGradeFrom(gradePickStored(), progressPickedGrade()) : null; }
+/** The grade is the signed-in child's own (a child picked in "Who's creating today?", and siteGrade is their grade): the
+    pill steps aside and games are told not to show their grade pickers (owner, 2026-12-16: "when child is signed in, no
+    need to show the grade picker"). gradeLockFrom: assets/lib/progress.js. */
+function gradeLocked(){ return typeof gradeLockFrom === "function" && gradeLockFrom(gradePickStored(), progressPickedGrade()); }
 function gameAdaptsToGrade(g){
   const file = String((g && g.path) || "").split(/[?#]/)[0].split("/").pop().replace(/\.html$/, "");
   return GRADE_GAMES.indexOf(file) >= 0 || GRADE_GAMES.indexOf(String((g && g.portalSlug) || "")) >= 0;
@@ -19249,7 +19299,8 @@ function gameAdaptsToGrade(g){
 function gradePickHTML(){
   const g = siteGrade(), now = g === null ? "any" : String(g);
   const opts = [["any", "Any grade"]].concat(GRADE_LABELS.map((l, i) => [String(i), l]));
-  return '<label class="gradepick">' + ic("graduation-cap")
+  /* a signed-in child already has a grade: the pill is there but hidden, so it comes back in place when nobody is picked */
+  return '<label class="gradepick"' + (gradeLocked() ? " hidden" : "") + '>' + ic("graduation-cap")
     + '<span class="gradepick__long" aria-hidden="true">' + E(g === null ? "Any grade" : gradeLabel(g)) + '</span>'
     + '<span class="gradepick__short" aria-hidden="true">' + E(g === null ? "Any" : gradeShortLabel(g)) + '</span>' + ic("chevron-down")
     + '<select data-act="grade-pick" aria-label="Your child’s grade">'
@@ -19275,6 +19326,7 @@ function gradePickPaint(){
   const pick = document.querySelector(".gradepick");
   if (!pick) return;
   /* in place, so the dropdown keeps its focus */
+  pick.hidden = gradeLocked();
   const g = siteGrade(), sel = pick.querySelector("select"), long = pick.querySelector(".gradepick__long"), short = pick.querySelector(".gradepick__short");
   if (sel) sel.value = g === null ? "any" : String(g);
   if (long) long.textContent = g === null ? "Any grade" : gradeLabel(g);
@@ -30318,7 +30370,14 @@ const PAGE_SLOTS = {
     { key:"posterNote", section:"Game poster", label:"Note on the poster", fb:"Opens in the full window. Press “Close” to come back." },
     { key:"membersNote", section:"Free-account games", label:"Note on a free-account poster", fb:"Free with a family account." },
     { key:"membersTitle", section:"Free-account games", label:"Why-join heading", fb:"What a free family account adds" },
-    { key:"emptyList", section:"Play pages", label:"When a list has no games", fb:"No games published in this group yet." }
+    { key:"emptyList", section:"Play pages", label:"When a list has no games", fb:"No games published in this group yet." },
+    /* the Top 5 beside the Online Games list, like the Family Portal's (owner, 2026-12-16) */
+    { key:"topTitle", section:"Online Games Top 5", label:"Top 5 heading", fb:"Our Top 5 Games" },
+    { key:"topGames", section:"Online Games Top 5", label:"Top 5: one game’s web address (or the end of it, like game-doodle-dash) per line, in order", type:"para",
+      fb:"game-doodle-dash\ngame-hands-free-builder\ngame-remote-lunar-salvage\ngame-matching-suits\ngame-color-mix-maze" },
+    /* the games at the very front of the Online Games list, in order, ahead of the New ones (owner, 2026-12-16) */
+    { key:"firstGames", section:"Online Games order", label:"First in the list: one game’s web address (or the end of it, like game-kart-rally) per line, in order", type:"para",
+      fb:"game-kart-rally\ngame-golden-door-dash\ngame-color-mix-maze\ngame-chess-iq\ngame-sky-hoops\ngame-bounce-up" }
   ],
   "watch": [
     { key:"newestEyebrow", section:"Newest episode", label:"Eyebrow over the newest episode", fb:"Newest episode" },

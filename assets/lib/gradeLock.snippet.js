@@ -1,0 +1,1 @@
+const CCS_GRADE_LOCKED = CCS_CHILD_GRADE !== null && (() => { try { return window.CCS_GRADE_LOCK === true || new URLSearchParams(location.search).get("gradeLock") === "1"; } catch (_e) { return false; } })();

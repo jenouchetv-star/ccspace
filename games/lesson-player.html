@@ -598,6 +598,8 @@ const PARAMS = new URLSearchParams(location.search);
 const SLUG = K.slugOk(PARAMS.get("lesson")) ? PARAMS.get("lesson") : null;
 const GAME_ID = "lesson-" + (SLUG || "none");
 const CCS_CHILD_GRADE = (() => { try { const raw = window.CCS_GRADE ?? new URLSearchParams(location.search).get("grade"); const n = typeof raw === "number" ? raw : /^[0-6]$/.test(String(raw)) ? Number(raw) : NaN; return Number.isInteger(n) && n >= 0 && n <= 6 ? n : null; } catch (_e) { return null; } })();
+/* the grade is the signed-in child's own (the site sends ?gradeLock=1 or window.CCS_GRADE_LOCK): no grade picker (owner, 2026-12-16) */
+const CCS_GRADE_LOCKED = CCS_CHILD_GRADE !== null && (() => { try { return window.CCS_GRADE_LOCK === true || new URLSearchParams(location.search).get("gradeLock") === "1"; } catch (_e) { return false; } })();
 const REDUCED = (() => { try { return matchMedia("(prefers-reduced-motion: reduce)").matches; } catch (_e) { return false; } })();
 const TOUCH = (() => { try { return matchMedia("(pointer: coarse)").matches && !matchMedia("(any-pointer: fine)").matches; } catch (_e) { return false; } })();
 if (TOUCH) document.body.classList.add("touch");
@@ -856,6 +858,7 @@ function starsFor(right, n){ const f = n ? right / n : 1; return f >= 0.9 ? 3 : 
 /* ---------- the friend's short, kind lines ---------- */
 const LINES = {
   start: "Hi! Pick your grade, then tap Play.",
+  startSet: "Hi! Tap Play when you're ready.",
   ask: ["Take your time.", "You've got this.", "Look closely.", "Nice and easy.", "Let's try this one.", "I'm cheering for you."],
   right: ["Nice work!", "You got it!", "Great thinking!", "Yes! Well done.", "That's right!"],
   combo: ["Combo! Keep it going!", "You're on a roll!", "Streak! Amazing!"],
@@ -1076,13 +1079,15 @@ function openStart(){
   setScore(0, false); paintBest();
   $("prog").setAttribute("aria-valuenow", "0"); $("progBar").style.width = "0";
   paintPlayBtn();
-  say(LINES.start);
+  say(CCS_GRADE_LOCKED ? LINES.startSet : LINES.start);
   show("sStart");
   fitPreview();
 }
 function paintGrades(){
   const L = S.L;
   $("grades").innerHTML = K.GRADE_SHORT.map((g, i) => L.grades[String(i)] ? '<button type="button" data-g="' + i + '" aria-pressed="' + (i === S.grade) + '" aria-label="' + K.GRADE_NAMES[i] + (bestOf(i) ? ", best score " + bestOf(i) : "") + '">' + g + (bestOf(i) ? "<small>Best " + fmt(bestOf(i)) + "</small>" : "") + "</button>" : "").join("");
+  /* the signed-in child's own grade: no grade buttons (owner, 2026-12-16) */
+  document.querySelector(".pickh").hidden = CCS_GRADE_LOCKED; $("grades").hidden = CCS_GRADE_LOCKED; $("who").hidden = CCS_GRADE_LOCKED;
   $("who").textContent = CCS_CHILD_GRADE !== null ? "Picked: " + K.GRADE_NAMES[K.gradeFrom(CCS_CHILD_GRADE)] + ". You can try another grade any time." : "Pick a grade to start. You can try another grade any time.";
   const set = L.grades[String(S.grade)], n = set ? flatten(set).length : 0;
   $("sFacts").textContent = (set ? set.skill + " · " : "") + n + " questions" + (L.minutes ? " · about " + Number(L.minutes) + " minutes" : "");
@@ -1171,7 +1176,7 @@ function begin(fresh){
     at.rounds.forEach((r, i) => { if (S.rounds[i]) Object.assign(S.rounds[i], r); });
   }
   setScore(at ? at.score : 0, false); paintBest(); paintCombo();
-  const chip = $("gradeChip"); chip.hidden = false; chip.textContent = K.GRADE_NAMES[S.grade];
+  const chip = $("gradeChip"); chip.hidden = CCS_GRADE_LOCKED; chip.textContent = K.GRADE_NAMES[S.grade];
   chip.setAttribute("aria-label", "Playing at " + K.GRADE_NAMES[S.grade] + ". Change the grade");
   const e0 = S.items[S.pos];
   if (at) banner("Welcome back!", "Question " + (S.pos + 1) + " of " + S.items.length + ": " + roundTitle(S.set.rounds[e0.r], e0.r));
@@ -1503,6 +1508,7 @@ function endLesson(){
 }
 $("bAgain").onclick = () => begin(true);
 $("bGrade").onclick = () => openStart();
+if (CCS_GRADE_LOCKED) $("bGrade").parentElement.hidden = true;   /* the signed-in child's own grade: no Pick another grade */
 $("bPrint").onclick = () => {
   try { window.open("/games/lesson-worksheet.html?lesson=" + encodeURIComponent(SLUG) + "&grade=" + S.grade, "_blank", "noopener"); } catch (_e) { /* popups blocked */ }
 };

@@ -525,6 +525,8 @@ body{
 
 <script>
 const CCS_CHILD_GRADE = (() => { try { const raw = window.CCS_GRADE ?? new URLSearchParams(location.search).get("grade"); const n = typeof raw === "number" ? raw : /^[0-6]$/.test(String(raw)) ? Number(raw) : NaN; return Number.isInteger(n) && n >= 0 && n <= 6 ? n : null; } catch (_e) { return null; } })();
+/* the grade is the signed-in child's own (the site sends ?gradeLock=1 or window.CCS_GRADE_LOCK): no grade picker (owner, 2026-12-16) */
+const CCS_GRADE_LOCKED = CCS_CHILD_GRADE !== null && (() => { try { return window.CCS_GRADE_LOCK === true || new URLSearchParams(location.search).get("gradeLock") === "1"; } catch (_e) { return false; } })();
 /* BEGIN pure */
 /* ---------- grades: board size, how long the first pattern is, how fast the lights flash (ms per light) ---------- */
 const GRADE_ORDER = ["K","1","2","3","4","5"];
@@ -754,12 +756,14 @@ function starsFor(longest, grade){
   /* a picked child: the game starts at their grade (never saved as the game's own pick); the grade row waits behind "Change" */
   const gradeIdForChild = (n) => GRADE_ORDER[Math.min(n, 5)];
   function showGradeRow(show){
+    if (CCS_GRADE_LOCKED) show = false;   /* the signed-in child's own grade: the row and its Change never show */
     const fixed = $("grade-fixed");
     $("grade-label").hidden = !show; $("grades").hidden = !show;
     if (!fixed) return;
     if (show || CCS_CHILD_GRADE === null){ fixed.hidden = true; return; }
     fixed.innerHTML = "";
-    fixed.appendChild(document.createTextNode("Playing at " + GRADES[st.grade].name + ". "));
+    fixed.appendChild(document.createTextNode("Playing at " + GRADES[st.grade].name + (CCS_GRADE_LOCKED ? "." : ". ")));
+    if (CCS_GRADE_LOCKED){ fixed.hidden = false; return; }
     const c = document.createElement("button");
     c.type = "button"; c.className = "grade-change"; c.id = "grade-change"; c.style.background = "none";   /* the skin styles every button without an inline background as a chunky pill */ c.textContent = "Change";
     c.addEventListener("click", () => { S("click"); showGradeRow(true); const on = document.querySelector('.grade[aria-checked="true"]'); if (on) on.focus(); });

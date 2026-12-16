@@ -68,6 +68,14 @@ export function siteGradeFrom(pick, childGrade) {
   return childGradeFrom(childGrade);
 }
 
+/** The grade is the signed-in child's own: a child is picked, and the grade games open at (siteGradeFrom) is theirs.
+    Then the site hides its grade picker and tells games not to show theirs (owner, 2026-12-16: "when child is signed
+    in, no need to show the grade picker"). A grade picked on this device that is not the child's keeps the pickers. */
+export function gradeLockFrom(pick, childGrade) {
+  const child = childGradeFrom(childGrade);
+  return child !== null && siteGradeFrom(pick, child) === child;
+}
+
 /** The picker's short label on a phone: "K", "1st" to "5th". */
 export function gradeShortLabel(n) {
   return ["K", "1st", "2nd", "3rd", "4th", "5th"][n] || "";
@@ -121,15 +129,17 @@ export function findAgeForGrade(g) {
   return age <= 5 ? "3-5" : age <= 8 ? "6-8" : "9-12";
 }
 
-const GRADE_TAG = /<script>window\.CCS_GRADE=\d+;<\/script>/g;
+const GRADE_TAG = /<script>window\.CCS_GRADE=\d+;(window\.CCS_GRADE_LOCK=true;)?<\/script>/g;
 
 /** A private game's code with the grade set before anything of its own runs: right after <head>, or at the start
-    (after a <!doctype>, so the game keeps its standards mode). Never twice; a bad grade changes nothing. */
-export function withChildGrade(html, g) {
+    (after a <!doctype>, so the game keeps its standards mode). Never twice; a bad grade changes nothing. locked: the
+    grade is the signed-in child's (gradeLockFrom), so window.CCS_GRADE_LOCK is set too and the game shows no grade
+    picker; it only ever comes with a grade. */
+export function withChildGrade(html, g, locked) {
   const grade = childGradeFrom(g);
   const src = String(html ?? "");
   if (grade === null) return src;
-  const tag = "<script>window.CCS_GRADE=" + grade + ";</script>";
+  const tag = "<script>window.CCS_GRADE=" + grade + ";" + (locked === true ? "window.CCS_GRADE_LOCK=true;" : "") + "</script>";
   const s = src.replace(GRADE_TAG, "");
   const head = /<head(\s[^>]*)?>/i.exec(s);
   const at = head ? head.index + head[0].length : ((/^\s*<!doctype[^>]*>\s*/i.exec(s) || [""])[0]).length;

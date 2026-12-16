@@ -203,15 +203,15 @@ describe("the page", () => {
 describe("grade adjust: starts at the picked child's grade", () => {
   const part = page.split("const gradeIdForChild")[1].split("  function radioKeys")[0];
   /* a tiny page: the grade row's label and buttons, and the "Playing at" line */
-  function setup(childGrade) {
+  function setup(childGrade, locked = false) {
     const mk = () => ({ style: {}, hidden: false, innerHTML: "", children: [], listeners: {}, appendChild(c) { this.children.push(c); }, addEventListener(t, f) { this.listeners[t] = f; }, focus() {} });
     const els = { "grade-label": mk(), grades: mk(), "grade-fixed": mk() };
     els["grade-fixed"].hidden = true;
     const doc = { createTextNode: (t) => ({ text: t }), createElement: () => mk(), querySelector: () => null };
     const st = { grade: "K" };
-    const api = new Function("CCS_CHILD_GRADE", "GRADE_ORDER", "GRADES", "st", "$", "document", "S",
+    const api = new Function("CCS_CHILD_GRADE", "CCS_GRADE_LOCKED", "GRADE_ORDER", "GRADES", "st", "$", "document", "S",
       "const gradeIdForChild" + part + "; return { gradeIdForChild, showGradeRow };")(
-      childGrade, R.GRADE_ORDER, R.GRADES, st, (id) => els[id], doc, () => {});
+      childGrade, locked, R.GRADE_ORDER, R.GRADES, st, (id) => els[id], doc, () => {});
     if (childGrade !== null) st.grade = api.gradeIdForChild(childGrade);
     api.showGradeRow(childGrade === null);
     return { els, st, api };
@@ -241,6 +241,18 @@ describe("grade adjust: starts at the picked child's grade", () => {
     expect(els.grades.hidden).toBe(false);
     expect(els["grade-label"].hidden).toBe(false);
     expect(els["grade-fixed"].hidden).toBe(true);
+  });
+  it("a signed-in child's grade (the site's lock): Playing at, no Change, and the row never shows, even back at the menu (owner, 2026-12-16)", () => {
+    const { els, api } = setup(2, true);
+    expect(line(els)).toBe("Playing at 2nd grade.");
+    expect(els.grades.hidden).toBe(true);
+    expect(els["grade-label"].hidden).toBe(true);
+    expect(els["grade-fixed"].hidden).toBe(false);
+    api.showGradeRow(true);   // toMenu
+    expect(els.grades.hidden).toBe(true);
+    expect(els["grade-fixed"].hidden).toBe(false);
+    expect(els["grade-fixed"].children.some((c) => c.textContent === "Change")).toBe(false);
+    expect(page).toContain('const CCS_GRADE_LOCKED = CCS_CHILD_GRADE !== null && (() => { try { return window.CCS_GRADE_LOCK === true');
   });
   it("Change shows the grades again", () => {
     const { els, api } = setup(3);

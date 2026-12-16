@@ -151,7 +151,9 @@ describe("grade adjust: starts at the picked child's grade", () => {
   const idFor = gradeIdFor;
   it("starts at the child's grade without the picker", () => {
     expect(["k", "1", "2", "3", "4", "5"].map((id, n) => idFor(n))).toEqual(["k", "1", "2", "3", "4", "5"]);
-    expect(page).toContain('if (CCS_CHILD_GRADE !== null){\n  grade = GRADES.find((g) => g.id === gradeIdFor(CCS_CHILD_GRADE));');
+    expect(page).toContain('if (CCS_CHILD_GRADE !== null){\n  /* the signed-in child\'s own grade (CCS_GRADE_LOCKED): no Change grade buttons, so the picker never opens */\n'
+      + '  if (CCS_GRADE_LOCKED){ $("gradeBtn").style.display = "none"; $("regrade").style.display = "none"; }\n'
+      + '  grade = GRADES.find((g) => g.id === gradeIdFor(CCS_CHILD_GRADE));');
     expect(M.GRADES.map((g) => g.id)).toContain(idFor(2));
   });
   it("resumes a saved round at the same grade, else starts fresh", () => {
