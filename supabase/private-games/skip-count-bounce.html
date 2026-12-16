@@ -210,6 +210,7 @@
   @keyframes ccsLoadIn{to{opacity:1;transform:none}}
   @keyframes ccsLoadFill{0%{width:0}100%{width:86%}}
   @media (prefers-reduced-motion: reduce){ #ccsLoad .ccsl-lg,#ccsLoad .ccsl-gn{animation:none;opacity:1;transform:none} #ccsLoad .ccsl-bar i{animation:none;width:60%} #ccsLoad{transition:none} }
+.k5fresh{margin:8px 0 0}.k5fresh[hidden]{display:none}.k5fresh button{background:none;border:0;padding:4px 2px;font:inherit;font-size:14px;font-weight:700;color:#1273B0;text-decoration:underline;text-underline-offset:3px;cursor:pointer}.k5fresh button:focus-visible{outline:3px solid #FFD23F;outline-offset:2px;border-radius:6px}
 </style>
 </head>
 <body>
@@ -255,6 +256,7 @@
         <div class="picks" id="worldPicks" role="group" aria-labelledby="worldLbl"></div>
       </div>
       <div class="playrow"><button class="btn play" id="playBtn">Play</button></div>
+      <p class="k5fresh" id="freshRow" hidden><button type="button" id="freshBtn">Start from Level 1 instead</button></p>
     </div>
     <div class="host" aria-hidden="true">
       <div class="bubble" id="hostSay">Hi, I'm Averi! Let's dance to the count.</div>
@@ -347,9 +349,28 @@
     const t = new THREE.CanvasTexture(cv); if (repeat){ t.wrapS = t.wrapT = THREE.RepeatWrapping; } t.anisotropy = 4;
     return bag.add(t);
   }
+  /* The site runs this game in a sealed frame with no storage of its own, so the site keeps a small save for it on this
+     device (ccsSave, index.html). Nothing is sent up until the old save has come back, so a new save never wipes it. */
+  const SAVE_NAME = "skip-count-bounce", SAVE = {};
+  let saveReady = false, saveWant = false, saveT = 0;
+  function saveUp(){
+    if (!saveReady){ saveWant = true; return; }
+    clearTimeout(saveT);
+    saveT = setTimeout(() => { try { if (parent !== window) parent.postMessage({ ccsSave:"set", game:SAVE_NAME, data:SAVE }, "*"); } catch(e){} }, 250);
+  }
+  function saveOpen(){ if (saveReady) return; saveReady = true; if (saveWant) saveUp(); }
+  window.addEventListener("message", (ev) => {
+    const d = ev.data;
+    if (ev.source !== parent || !d || typeof d !== "object" || d.ccsSave !== "data" || d.game !== SAVE_NAME) return;
+    const first = !saveReady;
+    if (first && d.data && typeof d.data === "object" && !Array.isArray(d.data)) saveCame(d.data);
+    saveOpen();
+  });
+  try { if (parent !== window) parent.postMessage({ ccsSave:"get", game:SAVE_NAME }, "*"); else saveReady = true; } catch(e){ saveReady = true; }
+  setTimeout(saveOpen, 2500);   /* opened somewhere that never answers */
   const store = {
-    get(k){ try { return JSON.parse(localStorage.getItem("scb-" + k)); } catch(e){ return null; } },
-    set(k, v){ try { localStorage.setItem("scb-" + k, JSON.stringify(v)); } catch(e){} },
+    get(k){ try { const v = localStorage.getItem("scb-" + k); if (v !== null) return JSON.parse(v); } catch(e){} return Object.prototype.hasOwnProperty.call(SAVE, k) ? SAVE[k] : null; },
+    set(k, v){ SAVE[k] = v; try { localStorage.setItem("scb-" + k, JSON.stringify(v)); } catch(e){} saveUp(); },
   };
   const FONT = "'Plus Jakarta Sans',system-ui,sans-serif";
   const range = (n, f) => Array.from({ length:n }, (_, i) => f(i));
@@ -906,6 +927,38 @@
   const G = { band:bandOfGrade(CCS_CHILD_GRADE), world:0, level:0, mode:"title", paused:false, lv:null, world3d:null, simT:0, stars:[], learned:new Map(), answers:[], beat:0, wave:-1 };
   if (G.band == null){ const s = store.get("band"); G.band = Number.isInteger(s) && s >= 0 && s <= 2 ? s : 0; G.bandFromSite = false; } else G.bandFromSite = true;
   const savedStars = store.get("stars") || {};
+
+  /* Where the player got to in each world, for each grade: Play carries on from there and never sends them back to
+     Level 1 (owner, 2026-12-16: "do not start them from the beginning ... make sure they resume where they left off").
+     { "<band id>": { w: the world they were last in, "0": level, "1": level, "2": level } } */
+  const savedAt = store.get("at") || {};
+  function atOf(w){ const a = savedAt[BANDS[G.band].id], l = a && a[w]; return Number.isInteger(l) && l >= 0 && l <= 2 ? l : 0; }
+  function keepAt(w, l, lastW){ const id = BANDS[G.band].id, a = savedAt[id] = savedAt[id] || {}; a[w] = l; a.w = lastW == null ? w : lastW; store.set("at", savedAt); }
+  function lastWorld(){ const a = savedAt[BANDS[G.band].id]; return a && Number.isInteger(a.w) && a.w >= 0 && a.w <= 2 ? a.w : null; }
+  if (lastWorld() !== null) G.world = lastWorld();
+  /* the levels before the one they carry on from still count on the "what you learned" stars */
+  function resumeStars(l){ for (let i = 0; i < l; i++) G.stars[i] = savedStars[BANDS[G.band].id + "-" + G.world + "-" + i] || 0; }
+  function playLabel(){
+    const at = atOf(G.world), b = $("#playBtn"), f = $("#freshRow");
+    if (b) b.textContent = at > 0 ? "Continue at Level " + (at + 1) : "Play";
+    if (f) f.hidden = !(at > 0);
+  }
+  /* the save the site kept came back (a moment after the game opened) */
+  function saveCame(d){
+    for (const k in d) if (k !== "stars" && k !== "at" && !Object.prototype.hasOwnProperty.call(SAVE, k)) SAVE[k] = d[k];
+    if (d.stars && typeof d.stars === "object") for (const k in d.stars){ const n = +d.stars[k]; if (n > 0 && n <= 3) savedStars[k] = Math.max(savedStars[k] || 0, n); }
+    SAVE.stars = savedStars;
+    if (d.at && typeof d.at === "object") for (const k in d.at) if (!savedAt[k] && d.at[k] && typeof d.at[k] === "object") savedAt[k] = d.at[k];
+    SAVE.at = savedAt;
+    if (G.mode !== "title") return;
+    const built = !!document.querySelector("#worldPicks .wcard");   /* before boot, the title isn't drawn yet: just set them */
+    if (!G.bandFromSite && Number.isInteger(d.band) && d.band >= 0 && d.band <= 2 && d.band !== G.band){
+      const p = built && document.querySelector('#gradePicks .pick[data-band="' + d.band + '"]'); if (p) p.click(); else G.band = d.band; }
+    const w = lastWorld();
+    if (w !== null && w !== G.world){ const c = built && document.querySelector('#worldPicks .wcard[data-world="' + w + '"]'); if (c){ c.click(); return; } G.world = w; }
+    if (built) buildTitle();
+  }
+  $("#freshBtn").addEventListener("click", () => { keepAt(G.world, 0); $("#playBtn").click(); });
   const st = { ball:{ x:0, y:3.4, vx:0, vy:0 }, phase:"chute", pt:0, alpha:1, sq:0, px:0, tx:0, pv:0, dip:0, dipX:0, wrong:0, slotWrong:0, tried:false, bubbles:[], spawnT:-1, noHit:0, missHint:false, aimHint:false, cool:0, chuteK:0, clearT:0, slotN:0 };
 
   /** Builds (or reuses) the 3D world. Worlds are rebuilt only when the world changes. */
@@ -1119,6 +1172,7 @@
     '<svg viewBox="0 0 120 60"><rect width="120" height="60" fill="#14204F"/><g fill="#fff" opacity=".8"><circle cx="30" cy="12" r="1"/><circle cx="58" cy="8" r="1.3"/><circle cx="84" cy="16" r="1"/><circle cx="70" cy="24" r=".8"/><circle cx="44" cy="22" r=".8"/></g><path d="M60 6 l3 6 6 1 -4.5 4 1 6 -5.5 -3 -5.5 3 1 -6 -4.5 -4 6 -1z" fill="#FFC23F"/><path d="M48 8 L40 48 L80 48 L72 8z" fill="#FFF3C8" opacity=".25"/><rect y="46" width="120" height="14" fill="#5E3B24"/><rect y="46" width="120" height="2" fill="#C9963B"/><path d="M0 0 H22 Q18 20 22 46 H0z" fill="#B3122E"/><path d="M120 0 H98 Q102 20 98 46 H120z" fill="#B3122E"/><path d="M0 0 H120 V6 Q110 10 100 6 Q90 10 80 6 Q70 10 60 6 Q50 10 40 6 Q30 10 20 6 Q10 10 0 6z" fill="#9E0F28"/></svg>',
   ];
   function buildTitle(){
+    playLabel();
     $("#gradePicks").closest(".sec").hidden = CCS_GRADE_LOCKED;   /* the signed-in child's own grade: no grade picks */
     $("#gradePicks").innerHTML = BANDS.map((b, i) => '<button class="pick" data-band="' + i + '" aria-pressed="' + (i === G.band) + '"><b>' + b.label + "</b><small>" + b.sub + "</small></button>").join("");
     $("#worldPicks").innerHTML = WORLDS.map((w, i) => { const s = [0, 1, 2].reduce((a, l) => a + (savedStars[BANDS[G.band].id + "-" + i + "-" + l] || 0), 0);
@@ -1132,10 +1186,11 @@
     setTimeout(() => { const b = $("#playBtn"); if (b) b.focus({ preventScroll:true }); }, 50);
   }
   function loadPreview(){ loadLevel(G.world, 0, true); }
-  $("#playBtn").addEventListener("click", () => { G.learned = new Map(); G.stars = []; startLevel(0); });
+  $("#playBtn").addEventListener("click", () => { G.learned = new Map(); G.stars = []; const at = atOf(G.world); resumeStars(at); startLevel(at); });
 
   const chipRow = (seq, given, doneSet, max) => { const out = []; seq.forEach((v, i) => { if (out.length >= (max || 9)) return; out.push(i < given ? '<span class="chip given">' + v + "</span>" : doneSet && doneSet.has(v) ? '<span class="chip got">' + v + "</span>" : '<span class="chip q">?</span>'); }); return out.join(""); };
   function startLevel(l){
+    keepAt(G.world, l);
     G.level = l; G.mode = "intro"; G.paused = false;
     hudEl.classList.remove("off"); ["#ctlL", "#ctlR"].forEach((k) => $(k).classList.toggle("hide", !TOUCH));
     loadLevel(G.world, l, false); renderTrack(); fit(true);
@@ -1190,6 +1245,7 @@
     const lv = G.lv, b = BANDS[G.band];
     const stars = clamp(3 - (st.wrong > 0 ? 1 : 0) - (st.wrong > 2 ? 1 : 0), 1, 3);
     const key = b.id + "-" + G.world + "-" + G.level; savedStars[key] = Math.max(savedStars[key] || 0, stars); store.set("stars", savedStars);
+    if (G.level < 2) keepAt(G.world, G.level + 1); else { keepAt(G.world, 0, Math.min(2, G.world + 1)); }   /* the next level waits; a finished world starts over and the next world is picked */
     G.stars[G.level] = stars;
     const l = lessonFor(lv.spec, lv.seq); if (!G.learned.has(l.id)) G.learned.set(l.id, l);
     G.beat = 1; G.wave = 0;

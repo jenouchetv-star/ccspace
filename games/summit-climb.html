@@ -162,7 +162,24 @@
      off"). Kept on this device, so the start page offers it next time too; a won game starts fresh. */
   const AT_KEY = "ccs-arcade-at:" + TYPE + ":" + TITLE;
   try { const n = parseInt(localStorage.getItem(AT_KEY), 10); if (n > 0 && n < TOUR.length) resumeAt = n; } catch (e) { /* a sealed frame may not keep it */ }
-  function keepAt(n){ resumeAt = n; try { if (n > 0) localStorage.setItem(AT_KEY, String(n)); else localStorage.removeItem(AT_KEY); } catch (e) {} }
+  /* a family-account game runs in the site's sealed frame, which has no storage of its own: the site keeps it (ccsSave) */
+  const SAVE_NAME = "arcade-" + TITLE.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+  let sealed = false;
+  try { localStorage.getItem(AT_KEY); } catch (e) { sealed = true; }
+  function keepAt(n){
+    resumeAt = n;
+    try { if (n > 0) localStorage.setItem(AT_KEY, String(n)); else localStorage.removeItem(AT_KEY); } catch (e) {}
+    if (sealed) try { parent.postMessage({ ccsSave:"set", game:SAVE_NAME, data:{ at:n } }, "*"); } catch (e) {}
+  }
+  if (sealed && parent !== window){
+    window.addEventListener("message", (ev) => {
+      const d = ev.data;
+      if (ev.source !== parent || !d || typeof d !== "object" || d.ccsSave !== "data" || d.game !== SAVE_NAME || !d.data) return;
+      const n = parseInt(d.data.at, 10);
+      if (resumeAt === 0 && n > 0 && n < TOUR.length && !$("menu").hidden){ resumeAt = n; showResume(); }
+    });
+    try { parent.postMessage({ ccsSave:"get", game:SAVE_NAME }, "*"); } catch (e) {}
+  }
   function showResume(){ $("bPlay").textContent = resumeAt > 0 ? "Continue at Level " + (resumeAt + 1) : "Start game"; $("freshRow").hidden = !(resumeAt > 0); }
   try { const s = localStorage.getItem("ccs-arcade-speed"); if (s === "slow" || s === "medium" || s === "fast") speed = s; } catch (e) { /* a sealed frame may not keep settings */ }
 
