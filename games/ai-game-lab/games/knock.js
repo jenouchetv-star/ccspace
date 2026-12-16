@@ -292,7 +292,7 @@
     let o = ART[name];
     if (!o){
       o = ART[name] = { ok:false, done:false, img:null };
-      try { const im = new Image(); im.decoding = "async"; im.onload = () => { o.ok = im.naturalWidth > 0; o.done = true; artLoaded(); }; im.onerror = () => { o.done = true; artLoaded(); }; im.src = "/assets/games/arcade-bg/knock-" + name + ".webp"; o.img = im; } catch (e){ o.done = true; /* no images here: keep the drawn versions */ }
+      try { const im = new Image(); im.crossOrigin = "anonymous"; im.decoding = "async"; im.onload = () => { o.ok = im.naturalWidth > 0; o.done = true; artLoaded(); }; im.onerror = () => { o.done = true; artLoaded(); }; im.src = "/assets/games/arcade-bg/knock-" + name + ".webp"; o.img = im; } catch (e){ o.done = true; /* no images here: keep the drawn versions */ }
     }
     return o.ok ? o.img : null;
   }

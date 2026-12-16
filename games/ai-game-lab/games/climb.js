@@ -184,7 +184,7 @@
   const IMGS = {};
   function artImg(url){
     let e = IMGS[url];
-    if (!e){ e = IMGS[url] = { ok:false, t:0, wait:[] }; const im = new Image(); im.decoding = "async"; im.onload = () => { if (im.naturalWidth > 0){ e.img = im; e.ok = true; e.t = performance.now(); e.wait.splice(0).forEach((fn) => fn()); } }; im.onerror = () => { e.failed = true; e.wait = []; }; im.src = url; }
+    if (!e){ e = IMGS[url] = { ok:false, t:0, wait:[] }; const im = new Image(); im.crossOrigin = "anonymous"; im.decoding = "async"; im.onload = () => { if (im.naturalWidth > 0){ e.img = im; e.ok = true; e.t = performance.now(); e.wait.splice(0).forEach((fn) => fn()); } }; im.onerror = () => { e.failed = true; e.wait = []; }; im.src = url; }
     return e;
   }
   const backImg = (w) => artImg("/assets/games/arcade-bg/climb-" + w + ".webp");

@@ -876,7 +876,7 @@
   function palette(G){ const look = LOOK[G.world], C = G.P.pc, haze = C(look.haze); return { C, haze, hz:(col, k) => mix(C(col), haze, k), sun:C(look.sun[4]), rb:G.P.rainbow }; }
   /* the painted backdrops: one Image per file, loaded once and shared; onReady callbacks redraw stills */
   const IMGS = {};
-  function paintImg(url){ let e = IMGS[url]; if (!e){ e = IMGS[url] = { img:new Image(), ok:false, bad:false, wait:[] }; e.img.decoding = "async"; e.img.onload = () => { e.ok = true; e.wait.splice(0).forEach((f) => { try { f(); } catch (err){} }); }; e.img.onerror = () => { e.bad = true; e.wait.length = 0; }; e.img.src = url; } return e; }
+  function paintImg(url){ let e = IMGS[url]; if (!e){ e = IMGS[url] = { img:new Image(), ok:false, bad:false, wait:[] }; e.img.crossOrigin = "anonymous"; e.img.decoding = "async"; e.img.onload = () => { e.ok = true; e.wait.splice(0).forEach((f) => { try { f(); } catch (err){} }); }; e.img.onerror = () => { e.bad = true; e.wait.length = 0; }; e.img.src = url; } return e; }
   /* a painted layer made into a seamless loop WITHOUT mirroring: trim 4px off each side, crossfade the last 22% over the
      first 22% (two gradient-masked copies added together), tile width = w - overlap. Blur (if any) runs ONCE over three
      copies side by side and keeps the middle one, so the loop point has no dark line. Grey theme = a grayscale filter. */

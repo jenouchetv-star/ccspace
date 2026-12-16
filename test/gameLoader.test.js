@@ -46,9 +46,9 @@ const GAMES = {
   "games/dodge-storm.html": "Dodge Storm",
   "games/bounce-up.html": "Bounce Up",
   "games/ribbon-road.html": "Ribbon Road",
-  "games/block-smash.html": "Block Smash",
+  "supabase/private-games/block-smash.html": "Block Smash",
   "games/marble-maze.html": "Marble Maze",
-  "games/golden-door-dash.html": "Golden Door Dash",
+  "supabase/private-games/golden-door-dash.html": "Golden Door Dash",
   "games/sky-hoops.html": "Sky Hoops",
   "games/kart-rally.html": "Kart Rally",
   "games/summit-climb.html": "Summit Climb"
