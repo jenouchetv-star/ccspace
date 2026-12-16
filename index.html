@@ -27195,7 +27195,8 @@ function adminCardRequests(){
   const count = (slug) => rows.filter(r => r.card === slug).length;
   return '<div class="row-between" style="margin-bottom:20px;flex-wrap:wrap;gap:12px"><div>'
     + '<span class="admin-eyebrow">Newsletter</span><h1 class="admin-page-title" style="text-transform:none;font-size:1.5rem">Card requests</h1>'
-    + '<p class="admin-meta">People who scanned a business card and asked for it by email. Getting a card doesn’t sign anyone up; a ticked news box sends them the usual confirm email.</p></div>'
+    + '<p class="admin-meta">People who scanned a business card and asked for it by email. Getting a card doesn’t sign anyone up; a ticked news box sends them the usual confirm email. '
+    + 'Send nudge emails someone who hasn’t joined one reminder about the free family account (only once, and only people whose card email said a reminder might come).</p></div>'
     + (mine ? '<button class="admin-btn admin-btn--primary" data-act="open-card">' + ic("id-card") + ' Open my card</button>' : '')
     + '</div>'
     + '<div class="row" style="gap:10px;flex-wrap:wrap;margin-bottom:16px">'
@@ -27205,9 +27206,63 @@ function adminCardRequests(){
       ? '<div class="stack" style="gap:8px">' + rows.map(r => '<div class="admin-card admin-card--flat"><div class="row-between" style="align-items:center;flex-wrap:wrap;gap:8px">'
           + '<div><h4 style="margin:0;font-size:.92rem">' + E(r.email || "") + '</h4>'
           + '<p class="admin-meta" style="margin:2px 0 0">' + E((CARD_NAMES[r.card] || { first:r.card }).first) + '’s card &middot; ' + E(r.at ? fmtDate(r.at, true) : "") + '</p></div>'
-          + (r.news ? '<span class="admin-chip">Ticked news</span>' : '')
+          + '<div class="row" style="gap:8px;align-items:center;flex-wrap:wrap">' + (r.news ? '<span class="admin-chip">Ticked news</span>' : '') + cardNudgeHTML(r) + '</div>'
           + '</div></div>').join("") + '</div>'
       : '<div class="admin-card admin-card--flat"><p class="admin-meta" style="margin:0">No requests yet. When someone scans a card and asks for it, they show up here.</p></div>');
+}
+
+/* Card requests: what each person can get next (owner, 2026-12-16: "can i send a nudge email? add nudge email button").
+   Nobody on the list gets one (no extra email to subscribers); someone who ticked news but never confirmed can get the
+   confirm email again; someone who only asked for the card gets one nudge, if their card email said one might come
+   (nudgeOk, saved by send-card since 2026-12-16). The email itself is sent by send-card (action nudge / reconfirm). */
+function cardRequestState(r){
+  const email = String(r.email || "").trim().toLowerCase();
+  const subs = db.list("subscribers").filter(s => String(s.email || "").trim().toLowerCase() === email);
+  if (subs.some(s => s.status === "published")) return "joined";
+  if (r.news) return r.reconfirmedAt && Date.now() - Date.parse(r.reconfirmedAt) < 864e5 ? "reconfirmed" : "reconfirm";
+  if (r.nudgedAt) return "nudged";
+  return r.nudgeOk ? "nudge" : "early";
+}
+function cardNudgeHTML(r){
+  const st = cardRequestState(r), id = E(r.id);
+  if (st === "joined") return '<span class="admin-chip">Has a family account</span>';
+  if (st === "nudged") return '<span class="admin-chip">Nudged ' + E(fmtDate(r.nudgedAt)) + '</span>';
+  if (st === "reconfirmed") return '<span class="admin-chip">Confirm email sent ' + E(fmtDate(r.reconfirmedAt)) + '</span>';
+  if (st === "early") return '<span class="admin-chip" title="Their card email said we wouldn’t write again, so they can’t be nudged">No reminder promised</span>';
+  return st === "nudge"
+    ? '<button type="button" class="admin-btn admin-btn--sm admin-btn--primary" data-act="card-nudge" data-id="' + id + '">' + ic("send") + ' Send nudge</button>'
+    : '<button type="button" class="admin-btn admin-btn--sm" data-act="card-reconfirm" data-id="' + id + '">' + ic("send") + ' Resend confirm email</button>';
+}
+function confirmCardEmail(r, kind){
+  const nudge = kind === "nudge";
+  openModal(
+    '<div class="admin-scope" style="font-family:var(--admin-font-body);color:var(--admin-ink)">'
+    + '<div class="modal__head"><div>'
+    + '<span class="admin-eyebrow">' + (nudge ? "Send nudge" : "Resend confirm email") + '</span>'
+    + '<h3 class="admin-section-title" style="margin-top:4px;text-transform:none">Email ' + E(r.email || "") + '?</h3>'
+    + '</div><button class="admin-btn admin-btn--ghost admin-btn--icon" data-act="close-modal" aria-label="Close">' + ic("x","i-lg") + '</button></div>'
+    + '<p class="admin-meta" style="margin:0 0 14px">' + (nudge
+      ? 'They get one reminder about the free family account, from ' + E((CARD_NAMES[r.card] || { first:r.card }).first) + '. It can only be sent once.'
+      : 'They get the usual &#8220;Please confirm your free family account&#8221; email again. The link works for 24 hours.') + '</p>'
+    + '<div class="modal__foot">'
+    + '<button class="admin-btn admin-btn--ghost" data-act="close-modal">Go back</button>'
+    + '<button class="admin-btn admin-btn--primary" data-act="card-email-yes" data-id="' + E(r.id) + '" data-kind="' + (nudge ? "nudge" : "reconfirm") + '">' + ic("send") + ' Yes, send it</button>'
+    + '</div></div>',
+    null, "admin-modal"
+  );
+}
+async function sendCardEmail(id, kind, btn){
+  const r = db.find("cardRequests", id);
+  if (!r) return;
+  if (btn) btn.disabled = true;
+  const res = await sb.functions.invoke("send-card", { body: { action: kind, id: id } });
+  const detail = res.error ? (await nlFunctionError(res)) || res.error.message : (res.data && !res.data.ok ? res.data.error : "");
+  closeModal();
+  if (detail){ toast("Not sent: " + detail, "bad"); render(); return; }
+  /* the server saved the date (admins can only read card_requests); this keeps the page in step without a reload */
+  Object.assign(r, kind === "nudge" ? { nudgedAt: res.data.nudgedAt } : { reconfirmedAt: res.data.reconfirmedAt });
+  toast(kind === "nudge" ? "Nudge sent to " + r.email : "Confirm email sent to " + r.email);
+  render();
 }
 
 function adminAdmins(){
@@ -36159,6 +36214,9 @@ const ACTIONS = {
     closeModal();
     f();
   },
+  "card-nudge": (el) => { const r = db.find("cardRequests", el.getAttribute("data-id")); if (r) confirmCardEmail(r, "nudge"); },
+  "card-reconfirm": (el) => { const r = db.find("cardRequests", el.getAttribute("data-id")); if (r) confirmCardEmail(r, "reconfirm"); },
+  "card-email-yes": (el) => sendCardEmail(el.getAttribute("data-id"), el.getAttribute("data-kind"), el),
   "confirm-send-newsletter-yes": () => { if (PENDING_SEND_NEWSLETTER){ const f = PENDING_SEND_NEWSLETTER; PENDING_SEND_NEWSLETTER = null; f(); } },
   "legal-history-view": (el) => {
     openModal(legalHistoryViewHTML(el.getAttribute("data-id"), Number(el.getAttribute("data-idx"))), null, "admin-modal");

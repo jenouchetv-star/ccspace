@@ -108,6 +108,35 @@ describe("send-card", () => {
     expect(btn).toBeGreaterThan(pic);
     expect(fnSrc.slice(pic, btn)).toContain("background:#1273B0;");
   });
+  it("says in the card email that one reminder may follow, and marks new requests as nudgeable", () => {
+    expect(fnSrc).toContain("We may send you one reminder about the free family account, and nothing more unless you join our news.");
+    expect(fnSrc).not.toContain("We won't email you again unless you join our news.");
+    expect(fnSrc).toContain("ip: ipKey, nudgeOk: true }");
+  });
+  it("nudges and re-sends the confirm email only for an active admin, never to someone on the list, and nudges once", () => {
+    const admin = fnSrc.slice(fnSrc.indexOf("async function adminAction"), fnSrc.indexOf("Deno.serve("));
+    expect(fnSrc).toContain('if (body.action === "nudge" || body.action === "reconfirm") return await adminAction(req, body);');
+    expect(admin.indexOf('caller.rpc("is_active_admin")')).toBeGreaterThan(0);
+    expect(admin.indexOf('caller.rpc("is_active_admin")')).toBeLessThan(admin.indexOf("SUPABASE_SERVICE_ROLE_KEY"));
+    expect(admin).toContain('mine.some((s) => s.data?.status === "published")');
+    expect(admin).toContain("if (req0.nudgeOk !== true)");
+    expect(admin).toContain('.is("data->>nudgedAt", null)');
+    expect(admin).toContain("if (!res.ok) {\n      await db.from(\"card_requests\").update({ data: req0 })");
+    expect(admin).toContain('purpose: "subscribe"');
+  });
+  it("sends the nudge wording the owner approved, with the Join page button", () => {
+    expect(fnSrc).toContain("Hi, thanks for saving ${esc(p.first)}'s card!");
+    expect(fnSrc).toContain("44 custom-built games with an educational twist");
+    expect(fnSrc).toContain('bigButton(`${origin}/join`, "Make my free family account")');
+    expect(fnSrc).toContain("We'll only send this note once.");
+  });
+  it("shows the right button for each person on Admin -> Card requests", () => {
+    expect(index).toContain('if (subs.some(s => s.status === "published")) return "joined";');
+    expect(index).toContain('return r.nudgeOk ? "nudge" : "early";');
+    expect(index).toContain('data-act="card-nudge"');
+    expect(index).toContain('data-act="card-reconfirm"');
+    expect(index).toContain('sb.functions.invoke("send-card", { body: { action: kind, id: id } })');
+  });
   it("sends the card picture that is in the repo", () => {
     expect(fnSrc).toContain("/assets/email/card/${esc(slug)}.png");
     for (const s of ["jeno", "leeandria", "kel", "danielle"]) expect(existsSync(new URL("../assets/email/card/" + s + ".png", import.meta.url))).toBe(true);
