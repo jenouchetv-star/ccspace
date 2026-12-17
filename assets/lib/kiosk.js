@@ -82,20 +82,23 @@ function qrLink(tab, code, itemId){
   return SITE + page + (itemId ? "/" + encodeURIComponent(itemId) : "") + "?k=" + encodeURIComponent(code) + "&from=qr";
 }
 /** The reader, in its kiosk mode (no video card on the last page). */
-function readerUrl(id){ return "/books/reader.html?story=" + encodeURIComponent(id) + "&kiosk=1"; }
+function readerUrl(id){ return "/books/reader?story=" + encodeURIComponent(id) + "&kiosk=1"; }   /* not .html: Pages redirects that here */
 /** A sealed game has no address of its own; this points its relative files at the folder it came from. */
+/* A sealed game can't be watched from outside, so it tells the kiosk itself that someone is playing: any touch, click or
+   key, at most once a second. Without it a kid in the middle of a game would be reset (review finding 2). */
+var BEAT = '<script>(function(){var t=0;function b(){var n=Date.now();if(n-t<1000)return;t=n;try{parent.postMessage({ccsKioskBeat:1},"*")}catch(e){}}'
+  + '["pointerdown","keydown","touchstart"].forEach(function(e){addEventListener(e,b,{capture:true,passive:true})})})();</script>';
 function withBase(html, path){
   var dir = String(path || "").replace(/[?#].*$/, "").replace(/[^/]*$/, "");
-  var tag = '<base href="/' + dir + '">';
+  var tag = '<base href="/' + dir + '">' + BEAT;
   var m = /<head\b[^>]*>/i.exec(html);
   return m ? html.slice(0, m.index + m[0].length) + tag + html.slice(m.index + m[0].length) : tag + html;
 }
-/** 2 minutes with no touch: "Still here?" for 10 seconds, then the kiosk starts over for the next family. */
+/** 5 minutes with no touch and the kiosk starts over for the next family. No "Still here?" notice (owner, 2026-12-17). */
 function idle(o){
-  var quiet = o.now - o.last, warnAt = o.warnAt || 120000, resetAt = o.resetAt || 130000;
-  return quiet >= resetAt ? "reset" : quiet >= warnAt ? "warn" : "active";
+  return o.now - o.last >= (o.after || 300000) ? "reset" : "active";
 }
 /* END pure */
 window.KioskLib = { SITE: SITE, codeFromName: codeFromName, isCode: isCode, embedCode: embedCode, splitItems: splitItems,
-  visibleItems: visibleItems, qrLink: qrLink, readerUrl: readerUrl, withBase: withBase, idle: idle };
+  visibleItems: visibleItems, qrLink: qrLink, readerUrl: readerUrl, withBase: withBase, idle: idle, BEAT: BEAT };
 })();

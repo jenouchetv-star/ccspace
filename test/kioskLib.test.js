@@ -6,7 +6,7 @@ import { readFileSync } from "node:fs";
 const lib = readFileSync(new URL("../assets/lib/kiosk.js", import.meta.url), "utf8").replace(/\r\n/g, "\n");
 const K = (() => {
   const s = lib.slice(lib.indexOf("/* BEGIN pure */"), lib.indexOf("/* END pure */"));
-  return new Function(s + "\nreturn { SITE, codeFromName, isCode, embedCode, splitItems, visibleItems, qrLink, withBase, readerUrl, idle };")();
+  return new Function(s + "\nreturn { SITE, codeFromName, isCode, embedCode, splitItems, visibleItems, qrLink, withBase, readerUrl, idle, BEAT };")();
 })();
 let fn;
 beforeAll(async () => {
@@ -77,21 +77,28 @@ describe("links", () => {
     expect(K.qrLink("books", "joes-diner", "story-how-computers-see")).toBe("https://www.chikescreativespace.com/stories/story-how-computers-see?k=joes-diner&from=qr");
   });
   it("opens a book in the reader's kiosk mode", () => {
-    expect(K.readerUrl("story-question-mark")).toBe("/books/reader.html?story=story-question-mark&kiosk=1");
-    expect(K.readerUrl("a b")).toBe("/books/reader.html?story=a%20b&kiosk=1");
+    // /books/reader, not reader.html: Pages redirects .html away, and the redirect target is what gets framed (review finding 1)
+    expect(K.readerUrl("story-question-mark")).toBe("/books/reader?story=story-question-mark&kiosk=1");
+    expect(K.readerUrl("a b")).toBe("/books/reader?story=a%20b&kiosk=1");
   });
   it("gives a sealed game the folder its own files live in", () => {
-    expect(K.withBase("<html><head><title>x</title></head></html>", "games/maze-quest.html")).toBe('<html><head><base href="/games/"><title>x</title></head></html>');
-    expect(K.withBase('<!doctype html><HEAD lang="en"><b>', "games/ai/run.html")).toBe('<!doctype html><HEAD lang="en"><base href="/games/ai/"><b>');
-    expect(K.withBase("<p>no head</p>", "")).toBe('<base href="/"><p>no head</p>');
+    const B = K.BEAT;   // the heartbeat goes in right after the base (review finding 2)
+    expect(K.withBase("<html><head><title>x</title></head></html>", "games/maze-quest.html")).toBe('<html><head><base href="/games/">' + B + '<title>x</title></head></html>');
+    expect(K.withBase('<!doctype html><HEAD lang="en"><b>', "games/ai/run.html")).toBe('<!doctype html><HEAD lang="en"><base href="/games/ai/">' + B + '<b>');
+    expect(K.withBase("<p>no head</p>", "")).toBe('<base href="/">' + B + '<p>no head</p>');
+  });
+  it("tells the kiosk about every touch inside a sealed game, at most once a second, so playing never looks idle", () => {
+    expect(K.BEAT).toMatch(/^<script>[\s\S]*<\/script>$/);
+    for (const w of ['"pointerdown"', '"keydown"', '"touchstart"', "ccsKioskBeat", "parent.postMessage", "1000"]) expect(K.BEAT).toContain(w);
   });
 });
 
 describe("the idle reset", () => {
-  it("is active for 2 minutes, warns for 10 seconds, then resets", () => {
-    expect(K.idle({ now: 119999, last: 0 })).toBe("active");
-    expect(K.idle({ now: 120000, last: 0 })).toBe("warn");
-    expect(K.idle({ now: 129999, last: 0 })).toBe("warn");
-    expect(K.idle({ now: 130000, last: 0 })).toBe("reset");
+  // owner, 2026-12-17: no "Still here?" notice, and 5 minutes instead of 2
+  it("is active for 5 minutes with no touch, then resets, with no warning in between", () => {
+    expect(K.idle({ now: 299999, last: 0 })).toBe("active");
+    expect(K.idle({ now: 300000, last: 0 })).toBe("reset");
+    expect(K.idle({ now: 399999, last: 100000 })).toBe("active");
+    expect(K.idle({ now: 120000, last: 0 })).toBe("active");
   });
 });

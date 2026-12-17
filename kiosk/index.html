@@ -9,7 +9,7 @@
      The kiosk on a restaurant's menu tablet: their app shows this page in an iframe from its own Games button. Kids
      play the free games and read the free books right here; a family-account game or book shows a QR code for a
      grown-up's phone and "Send me this game". Every tab has a QR code to the site and "Email me these games/books".
-     Nothing a patron types is kept on the tablet, and after 2 minutes with no touch it starts over for the next family.
+     Nothing a patron types is kept on the tablet, and after 5 minutes with no touch it starts over for the next family.
      The admins set each restaurant up in Admin -> Kiosks (on/off, All games or Free games only). Logic: assets/lib/kiosk.js;
      emails and counts: the kiosk Edge Function. -->
 <base href="/">
@@ -149,10 +149,6 @@
   .filter__b[aria-pressed="true"] span{ color:var(--ink); }
   .filter__note{ font-size:15px; font-weight:700; color:var(--mute); margin-left:6px; }
 
-  .still{ position:fixed; inset:0; z-index:40; display:grid; place-items:center; background:rgba(30,34,38,.6); }
-  .still div{ background:#fff; border:var(--line); border-radius:14px; padding:30px 40px; text-align:center; }
-  .still b{ display:block; font-size:30px; }
-  .still span{ display:block; margin-top:8px; font-size:18px; color:var(--mute); }
 
   .off{ height:100%; display:grid; place-items:center; text-align:center; padding:8vh 8vw; background:linear-gradient(170deg, #E1F0F9, #FAF4E6 75%); }
   .off h1{ font-size:clamp(26px,4vw,44px); margin:24px 0 18px; font-weight:800; }
@@ -244,7 +240,6 @@
   <div id="stageBox"></div>
 </div>
 
-<div class="still" id="still" hidden><div><b>Still here? Tap anywhere</b><span>Starting over in a few seconds.</span></div></div>
 
 <script src="/assets/lib/kiosk.js"></script>
 <script src="/assets/vendor/qrcode-generator/1.4.4/qrcode.js"></script>
@@ -277,7 +272,13 @@
   }
   function src(s){ return /^https?:|^\//.test(s || "") ? s : "/" + (s || ""); }
 
-  function showOff(){ $("app").hidden = true; $("off").hidden = false; }
+  /* off, or the network blinked: try again in a minute, so a tablet comes back by itself (review finding 3) */
+  var retry = null;
+  function showOff(){
+    closeStage(); closeSheet(); closeMail();
+    $("app").hidden = true; $("off").hidden = false;
+    if (KioskLib.isCode(code) && !retry) retry = setTimeout(start, 60000);
+  }
 
   /* ---------- the two tabs ---------- */
   function selectTab(t){
@@ -409,6 +410,10 @@
     growFrom(fromCard, "book");
     f.setAttribute("sandbox", "allow-scripts allow-same-origin");
     f.setAttribute("allow", "fullscreen; autoplay");
+    /* the reader is this site's own page, so its touches can be heard directly: reading never looks idle (review finding 2) */
+    f.addEventListener("load", function(){
+      try { ["pointerdown", "keydown", "touchstart"].forEach(function(t){ f.contentDocument.addEventListener(t, touch, { passive: true, capture: true }); }); } catch(_e){}
+    });
     f.src = KioskLib.readerUrl(item.id);
   }
   function closeStage(){ $("stageBox").innerHTML = ""; $("stage").hidden = true; onStage = null; document.querySelector(".top").classList.remove("is-away"); }
@@ -545,23 +550,29 @@
   })();
 
   /* ---------- starting over for the next family ---------- */
+  var bootAt = Date.now();
   function resetKiosk(){
+    /* a tablet stays on for days: after 6 hours, start fresh at the next reset (new games, new page versions) */
+    if (Date.now() - bootAt > 6 * 3600000) return location.reload();
     closeStage();
     closeSheet();
     closeMail();
     saves.clear();
     selectTab("games");
     window.scrollTo(0, 0);
-    $("still").hidden = true;
     lastTouch = Date.now();
+    fresh = true;
+    /* turned off in Admin -> Kiosks? the next family sees the off screen */
+    call({ action: "hello" }).then(function(r){ if (r && r.ok && !r.on) showOff(); }).catch(function(){});
   }
-  function touch(){ lastTouch = Date.now(); $("still").hidden = true; }
+  /* after a reset nothing is counting until the next family touches, so an empty kiosk isn't reset over and over */
+  var fresh = true;
+  function touch(){ lastTouch = Date.now(); fresh = false; }
   ["pointerdown", "keydown", "touchstart"].forEach(function(t){ document.addEventListener(t, touch, { passive: true, capture: true }); });
   setInterval(function(){
-    if ($("app").hidden) return;
-    var s = KioskLib.idle({ now: Date.now(), last: lastTouch, warnAt: 120000, resetAt: 130000 });
-    if (s === "warn") $("still").hidden = false;
-    else if (s === "reset") resetKiosk();
+    if ($("app").hidden || fresh) return;
+    /* no "Still here?" (owner, 2026-12-17): 5 minutes with no touch and the kiosk simply starts over */
+    if (KioskLib.idle({ now: Date.now(), last: lastTouch }) === "reset") resetKiosk();
   }, 1000);
 
   /* Back to menu: only inside the restaurant's app, and the kiosk starts over first */
@@ -575,8 +586,9 @@
   });
 
   /* ---------- start ---------- */
-  if (!KioskLib.isCode(code)) return showOff();
-  call({ action: "hello" }).then(function(r){
+  function start(){
+    retry = null;
+    return call({ action: "hello" }).then(function(r){
     if (!r || !r.on) return showOff();
     show = r.show === "free" ? "free" : "all";
     return Promise.all([
@@ -591,9 +603,12 @@
       lists = KioskLib.splitItems(flat(res[0]), flat(res[1]), firstIds);
       $("off").hidden = true;
       $("app").hidden = false;
+      lastTouch = Date.now();
       selectTab("games");
     });
-  }).catch(showOff);
+    }).catch(showOff);
+  }
+  if (!KioskLib.isCode(code)) showOff(); else start();
 })();
 </script>
 </body>

@@ -47,7 +47,9 @@ describe("_headers: the kiosk and the book reader may be framed by other sites, 
     for (let j = i + 1; j < lines.length && /^\s+\S/.test(lines[j]); j++) out.push(lines[j].trim());
     return out;
   };
-  for (const path of ["/kiosk/*", "/books/reader.html"]) {
+  /* /books/reader is the address the kiosk opens: Cloudflare Pages redirects /books/reader.html to it (308), and the
+     page it lands on is the one that must allow framing (review finding 1, checked live with curl) */
+  for (const path of ["/kiosk/*", "/books/reader", "/books/reader.html"]) {
     it(path + " drops the this-site-only rules and allows any https site", () => {
       const b = block(path);
       expect(b).not.toBeNull();
@@ -63,6 +65,6 @@ describe("_headers: the kiosk and the book reader may be framed by other sites, 
     expect(all).toContain("Content-Security-Policy: frame-ancestors 'self'; object-src 'none'; base-uri 'self'");
     expect(code).not.toMatch(/frame-ancestors[^;\n]*\*/i);
     const opened = code.split("\n").filter((l) => /^\S/.test(l)).filter((l) => (block(l.trim()) || []).some((x) => /frame-ancestors https:/.test(x)));
-    expect(opened.map((l) => l.trim())).toEqual(["/kiosk/*", "/books/reader.html"]);
+    expect(opened.map((l) => l.trim())).toEqual(["/kiosk/*", "/books/reader", "/books/reader.html"]);
   });
 });

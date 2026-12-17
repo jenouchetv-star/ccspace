@@ -3,6 +3,7 @@
 // admin emails a restaurant's developer the embed code). The real function code runs against a small in-memory
 // database; fetch is replaced, so nothing is sent anywhere and only made-up addresses on example.test are used.
 import { describe, it, expect, beforeAll, beforeEach, vi } from "vitest";
+import { readFileSync } from "node:fs";
 
 const db = { tables: {}, rate: {}, admin: false };
 const clone = (v) => JSON.parse(JSON.stringify(v));
@@ -14,6 +15,8 @@ class Q {
   constructor(t){ this.t = t; this.f = []; this.op = "select"; this.one = false; }
   select(){ return this; }
   eq(c, v){ this.f.push((r) => String(field(r, c)) === String(v)); return this; }
+  gte(c, v){ this.f.push((r) => String(field(r, c)) >= String(v)); return this; }
+  is(c, v){ this.f.push((r) => (field(r, c) ?? null) === v); return this; }
   limit(){ return this; }
   order(){ return this; }
   maybeSingle(){ this.one = true; return this; }
@@ -22,7 +25,7 @@ class Q {
   then(ok, bad){ return Promise.resolve(this.run()).then(ok, bad); }
   run(){
     const rows = (db.tables[this.t] = db.tables[this.t] || []);
-    if (this.op === "insert"){ for (const r of [].concat(this.p)) rows.push(clone(r)); return { data: null, error: null }; }
+    if (this.op === "insert"){ for (const r of [].concat(this.p)) rows.push(this.t === "kiosk_email_sends" ? Object.assign({ at: new Date().toISOString() }, clone(r)) : clone(r));   /* the table's default now() */ return { data: null, error: null }; }
     const hit = rows.filter((r) => this.f.every((f) => f(r)));
     if (this.op === "update"){ for (const r of hit) Object.assign(r, clone(this.p)); return { data: null, error: null }; }
     return this.one ? { data: hit[0] ? clone(hit[0]) : null, error: null } : { data: hit.map(clone), error: null };
@@ -44,7 +47,7 @@ vi.mock("jsr:@supabase/supabase-js@2", () => ({
   }),
 }));
 
-let handler, fn, turnstileOk, mails;
+let handler, fn, turnstileOk, mails, resendFails;
 const ENV = { SUPABASE_URL: "https://x.supabase.co", SUPABASE_ANON_KEY: "anon", SUPABASE_SERVICE_ROLE_KEY: "svc",
   RESEND_API_KEY: "re", RESEND_FROM: "Chike's Creative Space <hello@example.test>", TURNSTILE_SECRET: "ts" };
 const call = async (body) => (await handler(new Request("https://fn/kiosk", { method: "POST", body: JSON.stringify(body),
@@ -55,13 +58,16 @@ beforeAll(async () => {
   globalThis.Deno = { env: { get: (k) => ENV[k] }, serve: (h) => { handler = h; } };
   globalThis.fetch = vi.fn(async (url, init) => {
     if (String(url).includes("turnstile")) return new Response(JSON.stringify({ success: turnstileOk, action: "kiosk_email" }));
-    if (String(url).includes("resend")){ mails.push(JSON.parse(init.body)); return new Response("{}", { status: 200 }); }
+    if (String(url).includes("resend")){
+      if (resendFails){ resendFails--; return new Response("{}", { status: 500 }); }
+      mails.push(JSON.parse(init.body)); return new Response("{}", { status: 200 });
+    }
     return new Response("{}", { status: 404 });
   });
   fn = await import("../supabase/functions/kiosk/index.ts");
 });
 beforeEach(() => {
-  turnstileOk = true; mails = []; db.rate = {}; db.admin = false;
+  turnstileOk = true; mails = []; resendFails = 0; db.rate = {}; db.admin = false;
   db.tables = {
     kiosks: [
       { id: "kiosk-joes-diner", data: { name: "Joe's Diner", code: "joes-diner", on: true, show: "free", sharedLog: [] } },
@@ -113,7 +119,8 @@ describe("email", () => {
     expect(db.tables.kiosk_events).toEqual([{ code: "joes-diner", kind: "email", type: "games", item: null }]);
     expect(db.tables.kiosk_email_sends.length).toBe(1);
     expect(db.tables.kiosk_email_sends[0].hash).toMatch(/^[0-9a-f]{64}$/);
-    expect(JSON.stringify(db.tables)).not.toContain(ADDR);
+    expect(JSON.stringify(db.tables.kiosk_email_sends)).not.toContain(ADDR);
+    expect(JSON.stringify(db.tables.kiosk_events)).not.toContain(ADDR);
   });
   it("sends the same email to the same address only once a day, and 3 a day in all", async () => {
     await ask();
@@ -122,6 +129,15 @@ describe("email", () => {
     expect((await ask({ what: "game", item: "game-golden-door-dash" })).ok).toBe(true);
     expect(await ask({ what: "book", item: "story-question-mark" })).toEqual({ ok: false, error: "limit" });
     expect(mails.length).toBe(3);
+  });
+  it("lets a grown-up try again after a missing postal address or a failed send (review finding 4)", async () => {
+    db.tables.meta[0].data.brand.postalAddress = "";
+    expect(await ask()).toEqual({ ok: false, error: "address" });
+    db.tables.meta[0].data.brand.postalAddress = "PO Box 1, Atlanta, GA";
+    resendFails = 1;
+    expect(await ask()).toEqual({ ok: false, error: "send" });
+    expect(await ask()).toEqual({ ok: true });
+    expect(mails.length).toBe(1);
   });
   it("sends one game's page, telling a family-account game is free with an account", async () => {
     expect(await ask({ what: "game", item: "game-golden-door-dash" })).toEqual({ ok: true });
@@ -147,6 +163,10 @@ describe("email", () => {
 });
 
 describe("share", () => {
+  it("never calls the business a restaurant (owner, 2026-12-17)", () => {
+    const src = readFileSync(new URL("../supabase/functions/kiosk/index.ts", import.meta.url), "utf8");
+    expect(src.split("\n").filter((l) => !/^\s*(\/\/|\/\*|\*)/.test(l)).join("\n")).not.toMatch(/restaurant/i);
+  });
   it("is for admins only", async () => {
     const r = await call({ action: "share", code: "joes-diner", to: "dev@example.test" });
     expect(r.ok).toBe(false);

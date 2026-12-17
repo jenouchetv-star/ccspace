@@ -157,10 +157,10 @@ export function shareEmailHtml(code: string, note: string, brand: Brand, origin:
     + `<p style="margin:0 0 6px;font-size:15px;font-weight:700;color:#1E2226;">1. Paste this where the games should open</p>` + pre(c.iframe)
     + `<p style="margin:0 0 6px;font-size:15px;font-weight:700;color:#1E2226;">2. Close it when someone taps Back to menu</p>`
     + para("Our Back to menu button sends your page a message. Add this to your page and close the games window where it says so:") + pre(c.listener)
-    + `<p style="margin:0 0 6px;font-size:15px;font-weight:700;color:#1E2226;">If your menu app can't embed a page</p>`
+    + `<p style="margin:0 0 6px;font-size:15px;font-weight:700;color:#1E2226;">If your app can't embed a page</p>`
     + para("Open this link from your Games button instead:") + pre(c.link)
     + para(`Questions? Reply to this email or write to ${String(brand.email || "info@chikescreativespace.com")}.`),
-    "You got this email because someone at Chike's Creative Space sent you the code for your restaurant's tablets.", brand, origin);
+    "You got this email because someone at Chike's Creative Space sent you the code for your business's tablets.", brand, origin);
 }
 
 Deno.serve(async (req) => {
@@ -255,18 +255,24 @@ Deno.serve(async (req) => {
     }
     const itemId = one ? items[0].id : "";
 
+    /* the postal address first, so a missing one never uses up a family's tries (review finding 4) */
+    const brand = await brandOf();
+    if (!String(brand.postalAddress || "").trim()) return json({ ok: false, error: "address" }, 503);
+
+    /* "already got this today" counts only emails that really went out, so a failed send can be tried again */
     const hash = await sha256Hex("kiosk|" + email);
+    let same = db.from("kiosk_email_sends").select("id").eq("hash", hash).eq("what", what)
+      .gte("at", new Date(Date.now() - 86400_000).toISOString());
+    same = itemId ? same.eq("item", itemId) : same.is("item", null);
+    const { data: sent } = await same.limit(1);
+    if (sent && sent.length) return json({ ok: false, error: "limit" }, 429);
     for (const [bucket, key, max] of [
-      ["kiosk_mail_same", await sha256Hex("kiosk|" + email + "|" + what + "|" + itemId), 1],
       ["kiosk_mail_addr", hash, 3],
       ["kiosk_mail_code", code, 150],
       ["kiosk_mail_all", "all", 300],
     ] as [string, string, number][]) {
       if (!(await take(bucket, key, max, 86400))) return json({ ok: false, error: "limit" }, 429);
     }
-
-    const brand = await brandOf();
-    if (!String(brand.postalAddress || "").trim()) return json({ ok: false, error: "address" }, 503);
     const subject = what === "games" ? "The games from the tablet" : what === "books" ? "The books from the tablet" : `${items[0].title}, from the tablet`;
     const res = await send(email, subject + " | Chike's Creative Space", kioskEmailHtml(what as "games", items, brand, origin), brand);
     if (!res.ok) return json({ ok: false, error: "send" }, 502);

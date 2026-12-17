@@ -53,6 +53,8 @@ describe("opening things", () => {
   });
   it("opens a book in the reader's kiosk mode", () => {
     expect(fnBody("readBook")).toContain("KioskLib.readerUrl(");
+    // touches inside the reader count as someone being there (review finding 2): it's this site's page, so listen to it
+    for (const w of ['f.addEventListener("load"', '"pointerdown"', "f.contentDocument.addEventListener(t, touch"]) expect(fnBody("readBook")).toContain(w);
     expect(fnBody("readBook")).toContain('"allow-scripts allow-same-origin"');
   });
   it("shows the family-account sheet for a locked game or book, with its QR code", () => {
@@ -80,8 +82,21 @@ describe("opening things", () => {
 });
 
 describe("starting over", () => {
-  it("uses the 2 minute idle and 10 second notice, and resets everything", () => {
-    expect(script).toMatch(/KioskLib\.idle\(\{ now: Date\.now\(\), last: lastTouch, warnAt: 120000, resetAt: 130000 \}\)/);
+  it("keeps itself up to date (review finding 3): re-checks on/off at every reset, reloads after 6 hours, retries when off", () => {
+    const r = fnBody("resetKiosk");
+    expect(r).toMatch(/Date\.now\(\) - bootAt > 6 \* 3600000\) return location\.reload\(\);/);
+    expect(r).toMatch(/call\(\{ action: "hello" \}\)[\s\S]*showOff\(\)/);
+    expect(fnBody("showOff")).toMatch(/setTimeout\(start, 60000\)/);
+    expect(fnBody("start")).toContain('call({ action: "hello" })');
+  });
+  it("waits for the next touch after a reset, so an empty kiosk isn't reset over and over", () => {
+    expect(script).toMatch(/if \(\$\("app"\)\.hidden \|\| fresh\) return;/);
+    expect(fnBody("touch")).toContain("fresh = false;");
+    expect(fnBody("resetKiosk")).toContain("fresh = true;");
+  });
+  it("uses the 5 minute idle with no notice, and resets everything", () => {
+    expect(script).toMatch(/KioskLib\.idle\(\{ now: Date\.now\(\), last: lastTouch \}\) === "reset"\) resetKiosk\(\);/);
+    expect(page).not.toMatch(/Still here\? Tap|id="still"/);
     const r = fnBody("resetKiosk");
     for (const s of ["closeStage()", "closeSheet()", "closeMail()", "saves.clear()", 'selectTab("games")', "scrollTo(0, 0)"]) expect(r).toContain(s);
   });
@@ -97,7 +112,7 @@ describe("starting over", () => {
 describe("words and look", () => {
   it("uses the agreed words", () => {
     for (const w of ["Back to menu", "Email me these games", "Email me these books", "Send me this game", "Send me this book",
-      "Grown-ups: we'll email you a link. We won't add you to any list.", "Sent! Check your email.", "Free with a family account", "Still here? Tap anywhere"]) {
+      "Grown-ups: we'll email you a link. We won't add you to any list.", "Sent! Check your email.", "Free with a family account"]) {
       expect(page).toContain(w);
     }
     expect(page).not.toMatch(/subscriber|mailing list|donat/i);

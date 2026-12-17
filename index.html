@@ -10863,8 +10863,10 @@ const ADMIN_NAV = [
   { hash:"#/admin/welcome-emails", label:"Welcome emails",  icon:"mail-plus" },
   { hash:"#/admin/subscribers",    label:"Subscribers",     icon:"mail",         col:"subscribers" },
   { hash:"#/admin/card-requests",  label:"Card requests",   icon:"id-card",      col:"cardRequests" },
-  { hash:"#/admin/kiosks",         label:"Kiosks",          icon:"tablet",       col:"kiosks" },
   { hash:"#/family",               label:"Open the portal", icon:"external-link" },
+
+  { heading:"Kiosks", icon:"tablet" },
+  { hash:"#/admin/kiosks",         label:"Business kiosks", icon:"tablet",       col:"kiosks" },
 
   { heading:"Operations", icon:"workflow" },
   { hash:"#/admin/support",        label:"Support queue",   icon:"life-buoy" },
@@ -10884,6 +10886,17 @@ const ADMIN_NAV = [
   { heading:"Admin Access", icon:"shield-check" },
   { hash:"#/admin/admins", label:"Admins", icon:"shield-check" }
 ];
+
+/* The menu group a page sits under ("Newsletter" for Subscribers), for the breadcrumb, so it matches the
+   navigation (owner, 2026-12-17). "" for pages above every group, like the Dashboard. */
+function adminNavGroup(hash){
+  let group = "";
+  for (const n of ADMIN_NAV){
+    if (n.heading) group = n.heading;
+    else if (n.hash === hash) return group;
+  }
+  return "";
+}
 
 /* Change this when the site is deployed into a subfolder. */
 const SITE_BASE = "/";
@@ -27288,16 +27301,16 @@ function adminKiosks(){
   if (KIOSK_COUNTS === null){ KIOSK_COUNTS = "loading"; loadKioskCounts(); }
   const rows = db.list("kiosks").slice().sort((a, b) => String(a.name || "").localeCompare(String(b.name || "")));
   return '<div class="row-between" style="margin-bottom:20px;flex-wrap:wrap;gap:12px"><div>'
-    + '<span class="admin-eyebrow">Newsletter</span><h1 class="admin-page-title" style="text-transform:none;font-size:1.5rem">Kiosks</h1>'
-    + '<p class="admin-meta">Restaurant tablets that show our games and books. Each restaurant gets its own code; its developer pastes the embed code into their menu app. '
+    + '<span class="admin-eyebrow">Kiosks</span><h1 class="admin-page-title" style="text-transform:none;font-size:1.5rem">Business kiosks</h1>'
+    + '<p class="admin-meta">Tablets at businesses that show our games and books. Each business gets its own code; its developer pastes the embed code into their app. '
     + 'Free games and books play on the tablet; family-account ones show a QR code and an email button. Nothing a patron types is kept, and nobody is signed up.</p></div>'
-    + '<button class="admin-btn admin-btn--primary" data-act="kiosk-add">' + ic("plus") + ' Add a restaurant</button></div>'
+    + '<button class="admin-btn admin-btn--primary" data-act="kiosk-add">' + ic("plus") + ' Add a business</button></div>'
     + (KIOSK_COUNTS && KIOSK_COUNTS.error ? '<div class="admin-callout" style="margin-bottom:16px">' + ic("info") + '<span>Counts show once the kiosk tables are set up (supabase/kiosks.sql).</span></div>' : '')
     + (!window.KioskLib
       ? '<div class="admin-card admin-card--flat"><p class="admin-meta" style="margin:0">Loading&hellip;</p></div>'
       : rows.length
         ? '<div class="stack" style="gap:14px">' + rows.map(adminKioskCard).join("") + '</div>'
-        : '<div class="admin-card admin-card--flat"><p class="admin-meta" style="margin:0">No restaurants yet. Add one to get its embed code.</p></div>');
+        : '<div class="admin-card admin-card--flat"><p class="admin-meta" style="margin:0">No businesses yet. Add one to get its embed code.</p></div>');
 }
 function adminKioskCard(k){
   const id = E(k.id), c = KioskLib.embedCode(k.code), on = k.on === true, free = k.show === "free";
@@ -27330,10 +27343,10 @@ function adminKioskCard(k){
 function openKioskAdd(){
   openModal('<div class="admin-scope" style="font-family:var(--admin-font-body);color:var(--admin-ink)">'
     + '<div class="modal__head"><div><span class="admin-eyebrow">Kiosks</span>'
-    + '<h3 class="admin-section-title" style="margin-top:4px;text-transform:none">Add a restaurant</h3></div>'
+    + '<h3 class="admin-section-title" style="margin-top:4px;text-transform:none">Add a business</h3></div>'
     + '<button type="button" class="admin-btn admin-btn--ghost admin-btn--icon" data-act="close-modal" aria-label="Close">' + ic("x","i-lg") + '</button></div>'
     + '<form data-act="kiosk-add-save"><div class="modal__body">'
-    + '<div class="admin-field"><label for="kiosk-name">Restaurant name</label><input class="admin-input" id="kiosk-name" name="name" maxlength="80" placeholder=" " required></div>'
+    + '<div class="admin-field"><label for="kiosk-name">Business name</label><input class="admin-input" id="kiosk-name" name="name" maxlength="80" placeholder=" " required></div>'
     + '<div class="admin-field" style="margin-top:14px"><label for="kiosk-code">Code</label><input class="admin-input" id="kiosk-code" name="code" maxlength="40" placeholder=" " autocapitalize="off" spellcheck="false">'
     + '<p class="admin-meta" style="margin:6px 0 0">Part of the kiosk&rsquo;s address. Leave it empty to make one from the name (Joe&rsquo;s Diner becomes joes-diner).</p></div>'
     + '</div><div class="modal__foot">'
@@ -27349,7 +27362,7 @@ function openKioskShare(k){
     + '<form data-act="kiosk-share-yes"><input type="hidden" name="code" value="' + E(k.code) + '"><div class="modal__body">'
     + '<div class="admin-field"><label for="kiosk-to">Developer&rsquo;s email</label><input class="admin-input" id="kiosk-to" name="to" type="email" maxlength="254" placeholder=" " required></div>'
     + '<div class="admin-field" style="margin-top:14px"><label for="kiosk-note">A note (optional)</label><textarea class="admin-input" id="kiosk-note" name="note" rows="3" maxlength="500" placeholder=" "></textarea></div>'
-    + '<p class="admin-meta" style="margin:12px 0 0">They get the embed code, the plain link and how Back to menu works. Only send it to the restaurant&rsquo;s developer.</p>'
+    + '<p class="admin-meta" style="margin:12px 0 0">They get the embed code, the plain link and how Back to menu works. Only send it to the business&rsquo;s developer.</p>'
     + '</div><div class="modal__foot">'
     + '<button type="button" class="admin-btn admin-btn--ghost" data-act="close-modal">Go back</button>'
     + '<button type="submit" class="admin-btn admin-btn--primary">' + ic("send") + ' Yes, send it</button>'
@@ -29694,6 +29707,8 @@ function viewAdmin(section, id, sub){
   const current = section === "notifications" ? { label:"Notifications" }
     : (ADMIN_NAV.find(n => n.hash === routeHash) || ADMIN_NAV[0]);
 
+  const crumbGroup = current.hash ? adminNavGroup(current.hash) : "";
+
   if (presenceChannel && presenceTrackedLabel !== current.label){
     presenceTrackedLabel = current.label;
     trackAdminPresence(current.label);
@@ -29792,7 +29807,8 @@ function viewAdmin(section, id, sub){
     + '</nav>'
     + '<div class="admin-main">'
     + '<header class="admin-topbar">'
-    + '<div class="admin-topbar__crumb">Admin<span aria-hidden="true">/</span><b>' + E(current.label) + '</b></div>'
+    + '<div class="admin-topbar__crumb">Admin<span aria-hidden="true">/</span>'
+    + (crumbGroup ? E(crumbGroup) + '<span aria-hidden="true">/</span>' : '') + '<b>' + E(current.label) + '</b></div>'
     + '<div class="admin-topbar__actions">'
     + (myCardSlug() ? '<button type="button" class="admin-btn admin-btn--sm admin-btn--primary" data-act="open-card" aria-label="Open your business card">' + ic("id-card") + ' Card</button>' : '')
     + notificationBell()
@@ -37365,7 +37381,7 @@ async function handleSubmit(form, act){
   if (act === "kiosk-add-save"){
     const name = form.elements["name"].value.trim();
     const code = (form.elements["code"].value.trim() || (window.KioskLib ? KioskLib.codeFromName(name) : "")).toLowerCase();
-    if (!name){ toast("Add the restaurant's name.", "bad"); return; }
+    if (!name){ toast("Add the business's name.", "bad"); return; }
     if (!window.KioskLib || !KioskLib.isCode(code)){ toast("Codes use lowercase letters, numbers and dashes, like joes-diner.", "bad"); return; }
     if (db.find("kiosks", "kiosk-" + code)){ toast("That code is taken. Try another.", "bad"); return; }
     db.add("kiosks", { id: "kiosk-" + code, name: name, code: code, on: true, show: "all", sharedLog: [] });

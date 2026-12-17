@@ -19,12 +19,22 @@ const kioskScanParams = new Function(fnBody("kioskScanParams") + "\nreturn kiosk
 describe("Admin -> Kiosks", () => {
   it("is an admin-only collection with its own page, right after Card requests", () => {
     expect(index).toMatch(/const ADMIN_ONLY_COLLECTIONS = \[[^\]]*"kiosks"/);
-    expect(index).toMatch(/\{ hash:"#\/admin\/card-requests"[^\n]*\n\s*\{ hash:"#\/admin\/kiosks",\s*label:"Kiosks",\s*icon:"tablet",\s*col:"kiosks" \}/);
+    // its own group in the menu, not under Newsletter (owner, 2026-12-17: "place the Kiosks in a separate tab")
+    const nav = index.split("const ADMIN_NAV = [")[1].split("\n];")[0];
+    const group = nav.split('{ heading:"Kiosks", icon:"tablet" }')[1];
+    expect(group).toBeDefined();
+    expect(group.split("{ heading:")[0]).toMatch(/^,?\s*\{ hash:"#\/admin\/kiosks",\s*label:"Business kiosks",\s*icon:"tablet",\s*col:"kiosks" \},?\s*$/);
+    expect(nav.split('{ heading:"Newsletter"')[1].split("{ heading:")[0]).not.toContain("#/admin/kiosks");
+    expect(fnBody("adminKiosks")).toContain('<span class="admin-eyebrow">Kiosks</span>');
     expect(index).toMatch(/else if \(section === "kiosks"\) body = adminKiosks\(\);/);
   });
-  it("shows each restaurant's switches, embed code, sharing and counts", () => {
+  it("shows each business's switches, embed code, sharing and counts", () => {
     const page = fnBody("adminKiosks") + fnBody("adminKioskCard") + fnBody("loadKioskCounts");
-    for (const w of ["Kiosks", "Add a restaurant", "Copy", "Share this code", "Plays", "QR scans", "Emails", "Last 30 days", "All time",
+    // any business, not only restaurants (owner, 2026-12-17: "A business name since this could apply to any business")
+    const words = page + fnBody("openKioskAdd") + fnBody("openKioskShare") + index.split('"kiosk-add-save"')[1].slice(0, 600);
+    expect(words).not.toMatch(/restaurant/i);
+    for (const w of ["Business name", "Add a business"]) expect(words).toContain(w);
+    for (const w of ["Kiosks", "Add a business", "Copy", "Share this code", "Plays", "QR scans", "Emails", "Last 30 days", "All time",
       "All games", "Free games only", "Turn off", "Turn on"]) expect(page).toContain(w);
     expect(page).toContain('sb.rpc("kiosk_counts")');
     expect(page).toContain("KioskLib.embedCode(");

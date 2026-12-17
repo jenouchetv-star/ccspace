@@ -123,7 +123,7 @@ Opening things:
 
 ### Idle reset
 
-After 2 minutes with no touch, a "Still here? Tap anywhere" notice shows for 10 seconds; then the kiosk closes any game,
+After 5 minutes with no touch the kiosk simply starts over (no "Still here?" notice: owner, 2026-12-17); it closes any game,
 book and sheet, clears fields and in-memory saves, returns to the Games tab and scrolls to the top. Touches
 inside a sealed game or the reader count (both post a small heartbeat message on input).
 
@@ -211,7 +211,7 @@ Nothing goes live until the owner says "push".
 - Free games run sealed like `/tv`; games stay unframeable by other sites. Only the kiosk page and the book reader are
   opened to framing.
 - Games that need a camera are left off the kiosk.
-- 2-minute idle reset with a 10-second "Still here?" notice; game saves kept in memory only.
+- 5-minute idle reset, no notice (owner, 2026-12-17); game saves kept in memory only.
 - Email limits (once a day per address per email, 3 a day per address, 150 a day per kiosk, 300 a day in all) and only a
   hash of the address stored.
 - Plays counted when a game or book opens; Admin splits plays into games and books.
