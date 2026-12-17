@@ -1,0 +1,111 @@
+// The kiosk page on restaurant tablets (kiosk/index.html; owner, 2026-12-17). Its logic is tested in kioskLib.test.js;
+// this pins what the page itself promises: a patron's email is never kept, games run sealed, books open in the
+// reader's kiosk mode, family-account items show the sheet, the idle reset clears everything, and the site's words
+// and look.
+import { describe, it, expect } from "vitest";
+import { readFileSync } from "node:fs";
+
+const read = (p) => readFileSync(new URL("../" + p, import.meta.url), "utf8").replace(/\r\n/g, "\n");
+const page = read("kiosk/index.html");
+const script = page.slice(page.indexOf("<script>"));
+const reader = read("books/reader.html");
+const fnBody = (name) => {
+  const i = script.indexOf("function " + name + "(");
+  expect(i, name).toBeGreaterThan(-1);
+  let depth = 0, j = script.indexOf("{", i);
+  for (let k = j; k < script.length; k++){ if (script[k] === "{") depth++; else if (script[k] === "}" && --depth === 0) return script.slice(i, k + 1); }
+  return "";
+};
+
+describe("a patron's email", () => {
+  it("email field never keeps an address", () => {
+    const input = page.match(/<input[^>]*id="mailInput"[^>]*>/)[0];
+    for (const a of ['type="email"', 'autocomplete="off"', 'autocapitalize="off"', 'spellcheck="false"']) expect(input).toContain(a);
+    expect(page).not.toMatch(/<form\b/i);
+    expect(fnBody("clearMail")).toMatch(/var input = \$\("mailInput"\);\s*input\.value = "";/);
+    expect(fnBody("clearMail")).toMatch(/\.name = "m" \+ Math\.random\(\)/);
+    expect(fnBody("openMail")).toContain("clearMail()");
+    expect(fnBody("closeMail")).toContain("clearMail()");
+    expect(fnBody("resetKiosk")).toContain("closeMail()");
+    expect(fnBody("sendMail")).toContain("clearMail()");
+  });
+  it("is never saved on the tablet", () => {
+    expect(script).not.toMatch(/localStorage\.setItem|sessionStorage|document\.cookie\s*=/);
+  });
+  it("can't be sent twice by two quick taps", () => {
+    const send = fnBody("sendMail");
+    expect(send).toMatch(/if \(sending( \|\| !mailFor)?\) return;/);
+    expect(send).toMatch(/\$\("mailSend"\)\.disabled = true/);
+  });
+});
+
+describe("opening things", () => {
+  it("runs a free game sealed, with its own folder as the base, and never reads family-account game code", () => {
+    expect(script).toContain('setAttribute("sandbox", "allow-scripts allow-popups")');
+    expect(fnBody("playGame")).toContain("KioskLib.withBase(");
+    expect(fnBody("playGame")).toContain(".srcdoc = ");
+    expect(page).not.toContain("portal_game_files");
+    expect(page).not.toMatch(/allow-top-navigation/);
+  });
+  it("keeps a game's saves in memory only, cleared at every reset", () => {
+    expect(script).toMatch(/var saves = new Map\(\)/);
+    expect(fnBody("resetKiosk")).toContain("saves.clear()");
+  });
+  it("opens a book in the reader's kiosk mode", () => {
+    expect(fnBody("readBook")).toContain("KioskLib.readerUrl(");
+    expect(fnBody("readBook")).toContain('"allow-scripts allow-same-origin"');
+  });
+  it("shows the family-account sheet for a locked game or book, with its QR code", () => {
+    const open = fnBody("openItem");
+    expect(open).toMatch(/if \(!item\.free\) return openSheet\(item\)/);
+    expect(fnBody("openSheet")).toContain("KioskLib.qrLink(");
+  });
+  it("counts a play when a free game or book opens", () => {
+    expect(fnBody("openItem")).toMatch(/kind: "play", type: item\.kind, item: item\.id/);
+  });
+  it("opens a book's or game's \"You may also like\" card inside the kiosk", () => {
+    expect(fnBody("onMessage")).toMatch(/ccsOpen/);
+    expect(fnBody("openHref")).toMatch(/\^\\\/\(play\|stories\)\\\//);
+  });
+  it("hides family-account items when the restaurant chose Free games only", () => {
+    expect(script).toMatch(/KioskLib\.visibleItems\(/);
+  });
+});
+
+describe("starting over", () => {
+  it("uses the 2 minute idle and 10 second notice, and resets everything", () => {
+    expect(script).toMatch(/KioskLib\.idle\(\{ now: Date\.now\(\), last: lastTouch, warnAt: 120000, resetAt: 130000 \}\)/);
+    const r = fnBody("resetKiosk");
+    for (const s of ["closeStage()", "closeSheet()", "closeMail()", "saves.clear()", 'selectTab("games")', "scrollTo(0, 0)"]) expect(r).toContain(s);
+  });
+  it("tells the restaurant's app to close on Back to menu, and only shows that button inside an app", () => {
+    expect(script).toMatch(/window\.parent\.postMessage\(\{ ccsKiosk: "close" \}, "\*"\)/);
+    expect(script).toMatch(/\$\("back"\)\.hidden = window\.parent === window/);
+  });
+  it("shows a calm screen when the kiosk is off or unknown", () => {
+    expect(page).toContain("Games aren't available on this tablet right now");
+  });
+});
+
+describe("words and look", () => {
+  it("uses the agreed words", () => {
+    for (const w of ["Back to menu", "Email me these games", "Email me these books", "Send me this game", "Send me this book",
+      "Grown-ups: we'll email you a link. We won't add you to any list.", "Sent! Check your email.", "Free with a family account", "Still here? Tap anywhere"]) {
+      expect(page).toContain(w);
+    }
+    expect(page).not.toMatch(/subscriber|mailing list|donat/i);
+    expect(page).not.toMatch(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/u);
+  });
+  it("follows the site's button and heading rules", () => {
+    expect(page).toMatch(/\.btn--primary\{[^}]*background:#1273B0/);
+    expect(page).not.toMatch(/\.btn[^{]*\{[^}]*border-radius:\s*999px/);
+    expect(page).not.toMatch(/h[1-3][^{]*\{[^}]*text-transform:\s*uppercase/);
+  });
+});
+
+describe("the reader's kiosk mode", () => {
+  it("leaves the video card off its last page when opened with kiosk=1", () => {
+    expect(reader).toMatch(/const KIOSK = new URLSearchParams\(location\.search\)\.get\('kiosk'\) === '1';/);
+    expect(reader).toMatch(/\(vid && !KIOSK \? card\("Episode "/);
+  });
+});

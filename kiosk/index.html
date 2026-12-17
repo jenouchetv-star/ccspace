@@ -1,0 +1,461 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Games and books | Chike's Creative Space</title>
+<meta name="robots" content="noindex">
+<!-- chikescreativespace.com/kiosk/<code> (owner, 2026-12-17; docs/superpowers/specs/2026-12-17-game-kiosk-design.md).
+     The kiosk on a restaurant's menu tablet: their app shows this page in an iframe from its own Games button. Kids
+     play the free games and read the free books right here; a family-account game or book shows a QR code for a
+     grown-up's phone and "Send me this game". Every tab has a QR code to the site and "Email me these games/books".
+     Nothing a patron types is kept on the tablet, and after 2 minutes with no touch it starts over for the next family.
+     The admins set each restaurant up in Admin -> Kiosks (on/off, All games or Free games only). Logic: assets/lib/kiosk.js;
+     emails and counts: the kiosk Edge Function. -->
+<base href="/">
+<link rel="icon" href="/favicon.ico" sizes="any">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@500;700;800&display=swap" rel="stylesheet">
+<style>
+  :root{ --ink:#1E2226; --paper:#FAF4E6; --cyan:#1273B0; --sun:#F2C230; --plum:#6C3E8C; --sky:#C6E1F2; --mute:#4B5259; --line:3px solid var(--ink); }
+  *{ box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+  html,body{ margin:0; height:100%; }
+  body{ background:var(--paper); color:var(--ink); font-family:"Plus Jakarta Sans",system-ui,sans-serif; overflow:hidden; user-select:none; -webkit-user-select:none; }
+  button{ font:inherit; color:inherit; cursor:pointer; }
+  [hidden]{ display:none !important; }
+  :focus-visible{ outline:4px solid var(--cyan); outline-offset:3px; }
+
+  .app{ height:100%; display:grid; grid-template-rows:auto 1fr; }
+  .top{ display:flex; align-items:center; gap:18px; padding:12px 20px; background:#fff; border-bottom:var(--line); }
+  .top__logo{ height:52px; width:auto; display:block; }
+  .tabs{ display:flex; gap:10px; margin:0 auto; }
+  .tab{ min-height:56px; min-width:150px; padding:0 26px; border:var(--line); border-radius:14px; background:#fff; font-weight:800; font-size:20px; }
+  .tab[aria-selected="true"]{ background:var(--sun); }
+  .back{ min-height:56px; padding:0 20px; border:var(--line); border-radius:14px; background:#fff; font-weight:800; font-size:18px; display:inline-flex; align-items:center; gap:8px; }
+  .back svg{ width:22px; height:22px; }
+  .top__spacer{ width:52px; }
+
+  .body{ min-height:0; display:grid; grid-template-columns:1fr 300px; }
+  .grid{ min-height:0; overflow-y:auto; overscroll-behavior:contain; padding:22px; display:grid; grid-template-columns:repeat(auto-fill, minmax(210px, 1fr)); gap:20px; align-content:start; }
+  .card{ display:flex; flex-direction:column; text-align:left; padding:0; border:var(--line); border-radius:14px; background:#fff; overflow:hidden; box-shadow:4px 4px 0 var(--ink); transition:transform .18s cubic-bezier(.2,.8,.3,1), box-shadow .18s cubic-bezier(.2,.8,.3,1); }
+  .card:active{ transform:translate(3px,3px); box-shadow:1px 1px 0 var(--ink); }
+  .card__pic{ position:relative; aspect-ratio:16/10; background:var(--sky); border-bottom:var(--line); }
+  .card__pic img{ width:100%; height:100%; object-fit:cover; display:block; }
+  .card__badge{ position:absolute; left:10px; top:10px; background:var(--plum); color:#fff; font-size:13px; font-weight:800; padding:5px 11px; border-radius:999px; display:inline-flex; align-items:center; gap:5px; }
+  .card__badge svg{ width:14px; height:14px; }
+  .card__body{ padding:12px 14px 14px; }
+  .card__title{ display:block; font-size:18px; font-weight:800; line-height:1.25; }
+  .card__meta{ display:block; margin-top:4px; font-size:14px; color:var(--mute); font-weight:700; }
+  .empty{ grid-column:1/-1; font-size:18px; color:var(--mute); padding:30px 0; }
+
+  .side{ border-left:var(--line); background:#E1F0F9; padding:22px 20px; display:flex; flex-direction:column; align-items:center; text-align:center; gap:12px; overflow-y:auto; }
+  .side h2{ margin:0; font-size:22px; font-weight:800; }
+  .side p{ margin:0; font-size:16px; line-height:1.4; color:#2B3137; }
+  .qr{ background:#fff; border:var(--line); border-radius:14px; padding:12px; width:200px; aspect-ratio:1; display:grid; place-items:center; }
+  .qr svg{ width:100%; height:100%; }
+  .btn{ min-height:56px; padding:0 22px; border:var(--line); border-radius:14px; font-weight:800; font-size:18px; display:inline-flex; align-items:center; justify-content:center; gap:8px; }
+  .btn svg{ width:22px; height:22px; }
+  .btn--primary{ background:#1273B0; color:#fff; }
+  .btn--plain{ background:#fff; }
+  .btn:disabled{ opacity:.55; cursor:default; }
+  .no-mail .mailbtn{ display:none !important; }
+
+  /* the family-account sheet and the email sheet */
+  .scrim{ position:fixed; inset:0; background:rgba(30,34,38,.55); display:grid; place-items:center; padding:20px; z-index:20; animation:fade .2s cubic-bezier(.2,.8,.3,1); }
+  @keyframes fade{ from{ opacity:0; } }
+  .sheet{ position:relative; width:min(720px, 100%); max-height:100%; overflow-y:auto; background:#fff; border:var(--line); border-radius:14px; padding:26px; }
+  .sheet h2{ margin:0 0 6px; font-size:28px; font-weight:800; line-height:1.2; padding-right:56px; }
+  .sheet p{ margin:0 0 14px; font-size:18px; line-height:1.45; color:#2B3137; }
+  .close{ position:absolute; right:14px; top:14px; width:56px; height:56px; border:var(--line); border-radius:14px; background:#fff; display:grid; place-items:center; }
+  .close svg{ width:24px; height:24px; }
+  .lock{ display:grid; grid-template-columns:1fr 220px; gap:24px; align-items:start; }
+  .lock__pic{ width:100%; aspect-ratio:16/10; object-fit:cover; border:var(--line); border-radius:12px; display:block; margin-bottom:14px; }
+  .lock__qr{ display:flex; flex-direction:column; align-items:center; gap:10px; text-align:center; font-size:16px; font-weight:700; }
+  .lock__qr .qr{ width:220px; }
+  .mail label{ display:block; font-weight:800; font-size:18px; margin:4px 0 8px; }
+  .mail input{ width:100%; min-height:60px; font:inherit; font-size:22px; padding:0 16px; border:var(--line); border-radius:12px; user-select:text; -webkit-user-select:text; }
+  .mail__ts{ min-height:70px; margin:14px 0 4px; }
+  .mail__row{ display:flex; gap:12px; flex-wrap:wrap; margin-top:10px; }
+  .mail__note{ min-height:28px; margin:12px 0 0 !important; font-weight:700; }
+  .mail__note.is-good{ color:#2C6B2A; }
+  .mail__note.is-bad{ color:#A02A22; }
+
+  /* a game or book, full screen */
+  .stage{ position:fixed; inset:0; z-index:10; background:#132029; display:grid; grid-template-rows:auto 1fr; }
+  .stage__bar{ display:flex; align-items:center; gap:14px; padding:10px 16px; background:#fff; border-bottom:var(--line); }
+  .stage__title{ font-weight:800; font-size:20px; flex:1; min-width:0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .stage iframe{ width:100%; height:100%; border:0; display:block; background:#fff; }
+
+  .still{ position:fixed; inset:0; z-index:40; display:grid; place-items:center; background:rgba(30,34,38,.6); }
+  .still div{ background:#fff; border:var(--line); border-radius:14px; padding:30px 40px; text-align:center; }
+  .still b{ display:block; font-size:30px; }
+  .still span{ display:block; margin-top:8px; font-size:18px; color:var(--mute); }
+
+  .off{ height:100%; display:grid; place-items:center; text-align:center; padding:8vh 8vw; background:linear-gradient(170deg, #E1F0F9, #FAF4E6 75%); }
+  .off h1{ font-size:clamp(26px,4vw,44px); margin:24px 0 18px; font-weight:800; }
+
+  @media (orientation:portrait), (max-width:900px){
+    .body{ grid-template-columns:1fr; grid-template-rows:1fr auto; }
+    .side{ border-left:0; border-top:var(--line); flex-direction:row; flex-wrap:wrap; justify-content:center; text-align:left; padding:14px 18px; }
+    .side .qr{ width:120px; }
+    .side__words{ flex:1; min-width:200px; display:flex; flex-direction:column; gap:6px; }
+    .tab{ min-width:0; padding:0 18px; }
+    .lock{ grid-template-columns:1fr; }
+  }
+  @media (prefers-reduced-motion:reduce){ .scrim{ animation:none; } .card{ transition:none; } }
+</style>
+</head>
+<body>
+<div class="off" id="off" hidden>
+  <div>
+    <img class="top__logo" src="/assets/brand/logo.webp" alt="Chike's Creative Space" width="603" height="320" style="margin:0 auto;height:72px">
+    <h1>Games aren't available on this tablet right now</h1>
+    <button class="back" type="button" data-back hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m12 19-7-7 7-7"/><path d="M19 12H5"/></svg>Back to menu</button>
+  </div>
+</div>
+
+<div class="app" id="app" hidden>
+  <header class="top">
+    <img class="top__logo" src="/assets/brand/logo.webp" alt="Chike's Creative Space" width="603" height="320">
+    <div class="tabs" role="tablist" aria-label="Games and books">
+      <button class="tab" id="tabGames" role="tab" type="button" aria-selected="true" aria-controls="grid">Games</button>
+      <button class="tab" id="tabBooks" role="tab" type="button" aria-selected="false" aria-controls="grid">Books</button>
+    </div>
+    <button class="back" id="back" type="button" data-back hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m12 19-7-7 7-7"/><path d="M19 12H5"/></svg>Back to menu</button>
+  </header>
+  <div class="body">
+    <main class="grid" id="grid" role="tabpanel" aria-labelledby="tabGames"></main>
+    <aside class="side" id="side">
+      <div class="qr" id="qr" aria-hidden="true"></div>
+      <div class="side__words">
+        <h2>Take them home</h2>
+        <p id="sideNote">Scan with a phone camera to play these games at home, free.</p>
+        <button class="btn btn--primary mailbtn" id="emailAll" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="m22 7-10 6L2 7"/></svg><span id="emailAllLabel">Email me these games</span></button>
+      </div>
+    </aside>
+  </div>
+</div>
+
+<div class="scrim" id="sheet" hidden>
+  <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="sheetTitle">
+    <button class="close" type="button" data-close="sheet" aria-label="Close"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
+    <div class="lock">
+      <div>
+        <img class="lock__pic" id="sheetPic" alt="">
+        <h2 id="sheetTitle"></h2>
+        <p>Free with a family account. A grown-up can scan the code to play at home, or we can email the link.</p>
+        <button class="btn btn--primary mailbtn" id="sendOne" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="m22 7-10 6L2 7"/></svg><span id="sendOneLabel">Send me this game</span></button>
+      </div>
+      <div class="lock__qr"><div class="qr" id="sheetQr" aria-hidden="true"></div>Scan to play at home</div>
+    </div>
+  </div>
+</div>
+
+<div class="scrim" id="mail" hidden>
+  <div class="sheet mail" role="dialog" aria-modal="true" aria-labelledby="mailTitle">
+    <button class="close" type="button" data-close="mail" aria-label="Close"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
+    <h2 id="mailTitle">Email me these games</h2>
+    <p>Grown-ups: we'll email you a link. We won't add you to any list.</p>
+    <label for="mailInput">Your email</label>
+    <input id="mailInput" type="email" inputmode="email" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" maxlength="254" placeholder="name@example.com">
+    <div class="mail__ts" id="mailTs"></div>
+    <div class="mail__row">
+      <button class="btn btn--primary" id="mailSend" type="button">Send</button>
+      <button class="btn btn--plain" type="button" data-close="mail">Not now</button>
+    </div>
+    <p class="mail__note" id="mailNote" role="status" aria-live="polite"></p>
+  </div>
+</div>
+
+<div class="stage" id="stage" hidden>
+  <div class="stage__bar">
+    <span class="stage__title" id="stageTitle"></span>
+    <button class="btn btn--plain" type="button" id="stageClose"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>Close</button>
+  </div>
+  <div id="stageBox"></div>
+</div>
+
+<div class="still" id="still" hidden><div><b>Still here? Tap anywhere</b><span>Starting over in a few seconds.</span></div></div>
+
+<script src="/assets/lib/kiosk.js"></script>
+<script src="/assets/vendor/qrcode-generator/1.4.4/qrcode.js"></script>
+<script>
+(function(){
+  "use strict";
+  var SB = "https://wdctkfhwygwwulipwnys.supabase.co";
+  var KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6IndkY3RrZmh3eWd3d3VsaXB3bnlzIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODgwMTUzNjUsImV4cCI6MjEwMzU5MTM2NX0.5KraVohURHNDx-n0mb6o3egJPf1KkpecBSz8fMRlQcI";
+  var TS_KEY = "0x4AAAAAAEuXo1F4-NJmNcsf";
+  var HDR = { apikey: KEY, Authorization: "Bearer " + KEY };
+  var $ = function(id){ return document.getElementById(id); };
+  var code = (location.pathname.match(/^\/kiosk\/([^/?#]+)/) || [])[1] || "";
+
+  var tab = "games", show = "all", lists = { games: [], books: [] };
+  var saves = new Map();          /* a sealed game's small saves: in memory only, gone at every reset */
+  var lastTouch = Date.now(), mailFor = null, sending = false, tsId = null, tsToken = "", tsReady = false;
+  var sheetItem = null;
+
+  function esc(s){ return String(s == null ? "" : s).replace(/[&<>"']/g, function(c){ return { "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;" }[c]; }); }
+  function call(body){
+    return fetch(SB + "/functions/v1/kiosk", { method: "POST", headers: Object.assign({ "Content-Type": "application/json" }, HDR), body: JSON.stringify(Object.assign({ code: code }, body)) })
+      .then(function(r){ return r.json(); });
+  }
+  function rows(q){
+    return fetch(SB + "/rest/v1/" + q, { headers: HDR }).then(function(r){ return r.ok ? r.json() : []; }).catch(function(){ return []; });
+  }
+  function drawQr(el, text){
+    try { var q = window.qrcode(0, "M"); q.addData(text); q.make(); el.innerHTML = q.createSvgTag({ scalable: true, margin: 0 }); } catch(e){ el.textContent = ""; }
+  }
+  function src(s){ return /^https?:|^\//.test(s || "") ? s : "/" + (s || ""); }
+
+  function showOff(){ $("app").hidden = true; $("off").hidden = false; }
+
+  /* ---------- the two tabs ---------- */
+  function selectTab(t){
+    tab = t;
+    $("tabGames").setAttribute("aria-selected", String(t === "games"));
+    $("tabBooks").setAttribute("aria-selected", String(t === "books"));
+    $("grid").setAttribute("aria-labelledby", t === "games" ? "tabGames" : "tabBooks");
+    $("emailAllLabel").textContent = t === "games" ? "Email me these games" : "Email me these books";
+    $("sideNote").textContent = t === "games" ? "Scan with a phone camera to play these games at home, free." : "Scan with a phone camera to read these books at home, free.";
+    drawQr($("qr"), KioskLib.qrLink(t, code));
+    renderGrid();
+  }
+  function renderGrid(){
+    var items = KioskLib.visibleItems(lists[tab], show);
+    $("grid").innerHTML = items.length ? items.map(function(it, i){
+      var focus = it.cover && /^\d{1,3}% \d{1,3}%$/.test(it.cover.focus || "") ? ' style="object-position:' + it.cover.focus + '"' : "";
+      return '<button class="card" type="button" data-i="' + i + '">'
+        + '<span class="card__pic">' + (it.cover && it.cover.src ? '<img src="' + esc(src(it.cover.src)) + '" alt="" loading="lazy"' + focus + '>' : "")
+        + (it.free ? "" : '<span class="card__badge"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>Free account</span>')
+        + '</span><span class="card__body"><span class="card__title">' + esc(it.title) + '</span>'
+        + (it.kind === "game" && it.players ? '<span class="card__meta">' + esc(String(it.players).replace(/^1$/, "1 player").replace(/^(\d+)$/, "$1 players")) + '</span>' : "")
+        + '</span></button>';
+    }).join("") : '<p class="empty">Nothing here yet.</p>';
+    $("grid").scrollTop = 0;
+  }
+  $("grid").addEventListener("click", function(e){
+    var b = e.target.closest(".card");
+    if (!b) return;
+    openItem(KioskLib.visibleItems(lists[tab], show)[+b.getAttribute("data-i")]);
+  });
+  $("tabGames").addEventListener("click", function(){ selectTab("games"); });
+  $("tabBooks").addEventListener("click", function(){ selectTab("books"); });
+
+  /* ---------- opening a game or a book ---------- */
+  function openItem(item){
+    if (!item) return;
+    if (!item.free) return openSheet(item);
+    call({ action: "event", kind: "play", type: item.kind, item: item.id }).catch(function(){});
+    return item.kind === "game" ? playGame(item) : readBook(item);
+  }
+  function stageFrame(title){
+    $("stageTitle").textContent = title;
+    var f = document.createElement("iframe");
+    f.title = title;
+    $("stageBox").innerHTML = "";
+    $("stageBox").appendChild(f);
+    $("stageBox").style.height = "100%";
+    $("stage").hidden = false;
+    return f;
+  }
+  /* a free game runs sealed, the way /tv runs one: its code is fetched and run in a frame with no address of its own */
+  function playGame(item){
+    var f = stageFrame(item.title);
+    f.setAttribute("sandbox", "allow-scripts allow-popups");
+    f.setAttribute("allow", "fullscreen; autoplay");
+    var load = item.path
+      ? fetch("/" + item.path.replace(/^\/+/, "")).then(function(r){ return r.ok ? r.text() : ""; })
+      : rows("game_files?select=data&id=eq." + encodeURIComponent(item.id)).then(function(r){ return r[0] && r[0].data ? String(r[0].data.html || "") : ""; });
+    load.then(function(html){
+      if (!html){ closeStage(); return; }
+      if ($("stageBox").firstChild !== f) return;   /* closed while it loaded */
+      f.srcdoc = KioskLib.withBase(html, item.path || "");
+      f.focus();
+    }).catch(closeStage);
+  }
+  function readBook(item){
+    var f = stageFrame(item.title);
+    f.setAttribute("sandbox", "allow-scripts allow-same-origin");
+    f.setAttribute("allow", "fullscreen; autoplay");
+    f.src = KioskLib.readerUrl(item.id);
+  }
+  function closeStage(){ $("stageBox").innerHTML = ""; $("stage").hidden = true; }
+  $("stageClose").addEventListener("click", closeStage);
+
+  /* a "You may also like" card in a book, or a link a game asks to open: only the site's own games and books, inside the kiosk */
+  function openHref(href){
+    var m = /^\/(play|stories)\/([\w-]{1,120})/.exec(String(href || ""));
+    if (!m) return;
+    var list = m[1] === "play" ? lists.games : lists.books;
+    var item = KioskLib.visibleItems(list, show).filter(function(i){ return i.id === m[2]; })[0];
+    if (!item) return;
+    closeStage();
+    openItem(item);
+  }
+  function onMessage(ev){
+    var f = $("stageBox").firstChild;
+    if (!f || ev.source !== f.contentWindow) return;
+    touch();
+    var d = ev.data;
+    if (!d || typeof d !== "object") return;
+    if (typeof d.ccsOpen === "string") return openHref(d.ccsOpen);
+    if ((d.ccsSave === "get" || d.ccsSave === "set") && typeof d.game === "string" && /^[a-z0-9][a-z0-9-]{0,39}$/.test(d.game)){
+      if (d.ccsSave === "set"){ try { var t = JSON.stringify(d.data); if (t && t.length <= 4096) saves.set(d.game, t); } catch(e){} return; }
+      var data = null; try { data = JSON.parse(saves.get(d.game) || "null"); } catch(e){}
+      ev.source.postMessage({ ccsSave: "data", game: d.game, data: data }, "*");
+    }
+    /* the reader's ccs-book and quiz messages are left alone: a shared tablet has no child and no progress report */
+  }
+  window.addEventListener("message", onMessage);
+
+  /* ---------- a family-account game or book ---------- */
+  function openSheet(item){
+    sheetItem = item;
+    $("sheetTitle").textContent = item.title;
+    $("sheetPic").src = item.cover && item.cover.src ? src(item.cover.src) : "";
+    $("sheetPic").hidden = !(item.cover && item.cover.src);
+    $("sendOneLabel").textContent = item.kind === "game" ? "Send me this game" : "Send me this book";
+    drawQr($("sheetQr"), KioskLib.qrLink(item.kind === "game" ? "games" : "books", code, item.id));
+    $("sheet").hidden = false;
+  }
+  function closeSheet(){ $("sheet").hidden = true; sheetItem = null; }
+  $("sendOne").addEventListener("click", function(){ if (sheetItem) openMail(sheetItem.kind, sheetItem); });
+  $("emailAll").addEventListener("click", function(){ openMail(tab, null); });
+
+  /* ---------- email: nothing typed here is ever kept ---------- */
+  function clearMail(){
+    var input = $("mailInput");
+    input.value = "";
+    input.name = "m" + Math.random().toString(36).slice(2);   /* a new name each time, so the browser has nothing to suggest */
+    $("mailNote").textContent = "";
+    $("mailNote").className = "mail__note";
+  }
+  function openMail(what, item){
+    clearMail();
+    mailFor = { what: what, item: item };
+    $("mailTitle").textContent = what === "games" ? "Email me these games" : what === "books" ? "Email me these books"
+      : (what === "game" ? "Send me this game" : "Send me this book");
+    $("mailSend").disabled = false;
+    sending = false;
+    $("mail").hidden = false;
+    renderTurnstile();
+    $("mailInput").focus();
+  }
+  function closeMail(){
+    clearMail();
+    mailFor = null;
+    sending = false;
+    if (tsId !== null && window.turnstile){ try { window.turnstile.remove(tsId); } catch(e){} }
+    tsId = null; tsToken = "";
+    $("mail").hidden = true;
+  }
+  function renderTurnstile(){
+    if (!tsReady || !window.turnstile) return;
+    if (tsId !== null){ try { window.turnstile.remove(tsId); } catch(e){} }
+    tsToken = "";
+    tsId = window.turnstile.render($("mailTs"), { sitekey: TS_KEY, action: "kiosk_email", callback: function(t){ tsToken = t; }, "expired-callback": function(){ tsToken = ""; } });
+  }
+  var MAIL_ERR = {
+    limit: "That address already got this today.",
+    email: "Check the email address, then send again.",
+    turnstile: "Tap the check box, then send again.",
+    off: "Email isn't available on this tablet right now."
+  };
+  function sendMail(){
+    if (sending || !mailFor) return;
+    var email = $("mailInput").value.trim();
+    var note = $("mailNote");
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)){ note.textContent = MAIL_ERR.email; note.className = "mail__note is-bad"; return; }
+    if (!tsToken){ note.textContent = MAIL_ERR.turnstile; note.className = "mail__note is-bad"; return; }
+    sending = true;
+    $("mailSend").disabled = true;
+    note.textContent = "Sending..."; note.className = "mail__note";
+    call({ action: "email", what: mailFor.what, item: mailFor.item ? mailFor.item.id : undefined, email: email, turnstile: tsToken })
+      .then(function(r){
+        if (r && r.ok){
+          clearMail();
+          note.textContent = "Sent! Check your email."; note.className = "mail__note is-good";
+          setTimeout(function(){ if (!$("mail").hidden) { closeMail(); closeSheet(); } }, 4000);
+          return;
+        }
+        throw new Error(r && r.error || "send");
+      })
+      .catch(function(e){
+        sending = false;
+        $("mailSend").disabled = false;
+        note.textContent = MAIL_ERR[e.message] || "That didn't send. Please try again later.";
+        note.className = "mail__note is-bad";
+        renderTurnstile();
+      });
+  }
+  $("mailSend").addEventListener("click", sendMail);
+  $("mailInput").addEventListener("keydown", function(e){ if (e.key === "Enter") sendMail(); });
+  document.addEventListener("click", function(e){
+    var c = e.target.closest("[data-close]");
+    if (c) (c.getAttribute("data-close") === "mail" ? closeMail : closeSheet)();
+  });
+  /* the bot check; if it can't load here, the email buttons go and the QR codes stay */
+  window.ccsKioskTs = function(){ tsReady = true; if (!$("mail").hidden) renderTurnstile(); };
+  (function(){
+    var s = document.createElement("script");
+    s.src = "https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit&onload=ccsKioskTs";
+    s.async = true;
+    s.onerror = function(){ document.body.classList.add("no-mail"); };
+    document.head.appendChild(s);
+    setTimeout(function(){ if (!tsReady) document.body.classList.add("no-mail"); }, 15000);
+  })();
+
+  /* ---------- starting over for the next family ---------- */
+  function resetKiosk(){
+    closeStage();
+    closeSheet();
+    closeMail();
+    saves.clear();
+    selectTab("games");
+    window.scrollTo(0, 0);
+    $("still").hidden = true;
+    lastTouch = Date.now();
+  }
+  function touch(){ lastTouch = Date.now(); $("still").hidden = true; }
+  ["pointerdown", "keydown", "touchstart"].forEach(function(t){ document.addEventListener(t, touch, { passive: true, capture: true }); });
+  setInterval(function(){
+    if ($("app").hidden) return;
+    var s = KioskLib.idle({ now: Date.now(), last: lastTouch, warnAt: 120000, resetAt: 130000 });
+    if (s === "warn") $("still").hidden = false;
+    else if (s === "reset") resetKiosk();
+  }, 1000);
+
+  /* Back to menu: only inside the restaurant's app, and the kiosk starts over first */
+  $("back").hidden = window.parent === window;
+  Array.prototype.forEach.call(document.querySelectorAll("[data-back]"), function(b){
+    b.hidden = window.parent === window;
+    b.addEventListener("click", function(){
+      resetKiosk();
+      window.parent.postMessage({ ccsKiosk: "close" }, "*");
+    });
+  });
+
+  /* ---------- start ---------- */
+  if (!KioskLib.isCode(code)) return showOff();
+  call({ action: "hello" }).then(function(r){
+    if (!r || !r.on) return showOff();
+    show = r.show === "free" ? "free" : "all";
+    return Promise.all([
+      rows("games?select=id,data&data->>status=eq.published"),
+      rows("stories?select=id,data&data->>status=eq.published"),
+      rows("pages?select=data&id=eq.page-templates-game")
+    ]).then(function(res){
+      var flat = function(list){ return list.map(function(r){ return Object.assign({}, r.data, { id: r.id }); }); };
+      var first = res[2][0] && res[2][0].data && res[2][0].data.texts ? String(res[2][0].data.texts.firstGames || "") : "";
+      var firstIds = first.split(/\n+/).map(function(s){ return s.trim().replace(/[?#].*$/, "").replace(/\/+$/, "").split("/").pop(); })
+        .filter(Boolean).map(function(w){ return /^game-/.test(w) ? w : "game-" + w; });
+      lists = KioskLib.splitItems(flat(res[0]), flat(res[1]), firstIds);
+      $("off").hidden = true;
+      $("app").hidden = false;
+      selectTab("games");
+    });
+  }).catch(showOff);
+})();
+</script>
+</body>
+</html>
