@@ -46,7 +46,7 @@ describe("which games and books show, in the site's order", () => {
   const stories = [
     { id: "story-b", title: "B Book", status: "published", order: 2, pages: [{}], card: { src: "b.webp" } },
     { id: "story-a", title: "A Book", status: "published", order: 1, pages: [{}], card: { src: "a.webp" } },
-    { id: "story-how-computers-see", title: "How Computers See", status: "published", kind: "members", order: 3, card: { src: "h.webp" } },
+    { id: "story-how-computers-see", title: "How Computers See", status: "published", kind: "members", order: 3, image: { src: "h.webp", alt: "A boy" } },
     { id: "story-text-only", title: "Text Only", status: "published", order: 4 },
     { id: "story-draft", title: "Draft", status: "draft", pages: [{}] },
   ];
@@ -60,6 +60,7 @@ describe("which games and books show, in the site's order", () => {
   it("lists books by order; a family-account book stays (locked), a book with no pages and a draft go", () => {
     expect(out.books.map((b) => [b.id, b.free])).toEqual([["story-a", true], ["story-b", true], ["story-how-computers-see", false]]);
     expect(out.books[0].cover).toEqual({ src: "a.webp" });
+    expect(out.books[2].cover).toEqual({ src: "h.webp", alt: "A boy" });   // a book with only an image (the Books page uses it too)
   });
   it("shows only free things when the restaurant picks Free games only", () => {
     expect(K.visibleItems(out.games, "free").map((g) => g.id)).toEqual(["game-word-quest", "game-new", "game-maze-quest"]);

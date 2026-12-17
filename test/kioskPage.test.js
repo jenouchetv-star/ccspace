@@ -70,6 +70,13 @@ describe("opening things", () => {
   it("hides family-account items when the restaurant chose Free games only", () => {
     expect(script).toMatch(/KioskLib\.visibleItems\(/);
   });
+  it("lets a family pick All or Free; the restaurant's Free games only wins; a tab change or a reset goes back to All", () => {
+    expect(fnBody("shown")).toMatch(/KioskLib\.visibleItems\(lists\[tab\], show === "free" \? "free" : filter\)/);
+    expect(fnBody("renderGrid")).toMatch(/show === "free" \? "" :/);   // no filter row when only free things show
+    for (const w of ['"All games"', '"Free games"', '"All books"', '"Free books"']) expect(fnBody("filterRow")).toContain(w);
+    expect(fnBody("selectTab")).toContain('filter = "all";');
+    expect(fnBody("openHref")).toContain("KioskLib.visibleItems(list, show)");   // a "You may also like" link ignores the family's filter
+  });
 });
 
 describe("starting over", () => {

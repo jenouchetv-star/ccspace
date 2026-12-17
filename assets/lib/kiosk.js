@@ -67,7 +67,7 @@ function splitItems(games, stories, firstIds){
     var rank = function(s){ return typeof s.order === "number" ? s.order : 1e9; };
     return rank(x) - rank(y) || String(x.title || "").localeCompare(String(y.title || ""));
   }).map(function(r){
-    return { id: r.id, title: String(r.title || ""), cover: r.card || r.cover || {}, free: r.kind !== "members", kind: "book" };
+    return { id: r.id, title: String(r.title || ""), cover: r.card || r.cover || r.image || {}, free: r.kind !== "members", kind: "book" };
   });
   return { games: g, books: b };
 }
