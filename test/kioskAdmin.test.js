@@ -40,6 +40,12 @@ describe("Admin -> Kiosks", () => {
     expect(page).toContain("KioskLib.embedCode(");
     expect(index.match(/<iframe src="https:\/\/www\.chikescreativespace\.com\/kiosk/g)).toBeNull();   // the code comes from KioskLib only
   });
+  it("links each business to its kiosk, opening in a new tab (owner, 2026-12-17: add link to the game kiosk interface)", () => {
+    const card = fnBody("adminKioskCard");
+    expect(card).toContain('<a class="admin-btn admin-btn--sm" href="' + "' + E(c.link) + '" + '" target="_blank" rel="noopener">');
+    expect(card).toContain("Open the kiosk</a>");
+    expect(card).toMatch(/<a href="' \+ E\(c\.link\) \+ '" target="_blank" rel="noopener">\/kiosk\/' \+ E\(k\.code\) \+ '<\/a>/);
+  });
   it("saves a new restaurant with a checked, unused code", () => {
     const add = index.slice(index.indexOf('if (act === "kiosk-add-save")'), index.indexOf('if (act === "kiosk-share-yes")'));
     expect(add).toContain("KioskLib.isCode(code)");
