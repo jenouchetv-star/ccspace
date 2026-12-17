@@ -153,7 +153,7 @@ export function shareEmailHtml(code: string, note: string, brand: Brand, origin:
   return shell("Chike's Creative Space kiosk code",
     `<h1 style="margin:0 0 12px;font-size:23px;line-height:1.3;color:#1E2226;">The Chike's Creative Space games for your tablets</h1>`
     + (note ? para(note) : "")
-    + para("This puts our free learning games and picture books on your menu tablets. Show it from your own Games button, as large as the tablet's screen (at least 768 by 600).")
+    + para("This puts our free learning games and picture books on your tablets. Show it from your own Games button, as large as the tablet's screen (at least 768 by 600).")
     + `<p style="margin:0 0 6px;font-size:15px;font-weight:700;color:#1E2226;">1. Paste this where the games should open</p>` + pre(c.iframe)
     + `<p style="margin:0 0 6px;font-size:15px;font-weight:700;color:#1E2226;">2. Close it when someone taps Back to menu</p>`
     + para("Our Back to menu button sends your page a message. Add this to your page and close the games window where it says so:") + pre(c.listener)
