@@ -30,7 +30,8 @@ site and a free family account. The kiosk is a door to the site, not a second si
     on chikescreativespace.com (where the family can make a free family account), and "Send me this game" / "Send me
     this book" (email a link to it).
 - Every tab offers a QR code to that tab's site page and "Email me these games" / "Email me these books".
-- Admin -> Kiosks: one entry per restaurant, its always-current embed code with Copy, "Share this code" (email the
+- Admin -> Kiosks: one entry per restaurant, with a "Show: All games / Free games only" toggle (owner: "make sure to add
+a toggle from all games to free games only"; with Free games only that tablet hides family-account games and books), its always-current embed code with Copy, "Share this code" (email the
   code to the restaurant's developer), an on/off switch, and counts of plays, QR scans and emails per restaurant.
 
 ## Non-goals

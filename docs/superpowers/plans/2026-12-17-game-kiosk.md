@@ -41,7 +41,7 @@
 - Test: `test/kioskSql.test.js`
 
 **Interfaces:**
-- Produces: tables `kiosks (id text pk, data jsonb, created_at, updated_at)` (data: `{ name, code, on, createdAt, sharedLog: [{to, by, at}] }`, id = `kiosk-<code>`), `kiosk_events (id bigserial pk, code text not null, kind text check in ('play','qr','email'), type text, item text, at timestamptz default now())`, `kiosk_email_sends (id bigserial pk, hash text, what text, item text, code text, at timestamptz default now())`; function `kiosk_counts() returns table(code text, kind text, type text, last30 bigint, total bigint)` (security definer, `if not is_active_admin() then raise exception`).
+- Produces: tables `kiosks (id text pk, data jsonb, created_at, updated_at)` (data: `{ name, code, on, show: "all"|"free", createdAt, sharedLog: [{to, by, at}] }`, id = `kiosk-<code>`), `kiosk_events (id bigserial pk, code text not null, kind text check in ('play','qr','email'), type text, item text, at timestamptz default now())`, `kiosk_email_sends (id bigserial pk, hash text, what text, item text, code text, at timestamptz default now())`; function `kiosk_counts() returns table(code text, kind text, type text, last30 bigint, total bigint)` (security definer, `if not is_active_admin() then raise exception`).
 
 - [ ] **Step 1: Write the failing test** (`test/kioskSql.test.js`): static checks plus a pglite run.
   - RLS: `kiosks` admin select/insert/update/delete via `is_active_admin()`, anon revoked; `kiosk_events` admin select only; `kiosk_email_sends` no grants to anon/authenticated.
@@ -62,7 +62,7 @@
 **Interfaces:**
 - Consumes: Task 1 tables.
 - Produces (exported from index.ts for tests): `kioskEmailHtml(what: "games"|"books"|"game"|"book", items: Item[], brand: Brand, origin: string): string`, `shareEmailHtml(code: string, note: string, brand: Brand, origin: string): string`, `embedCode(code: string): { iframe: string, link: string, listener: string }` (must equal `KioskLib.embedCode` from Task 4 for the same code), `isKioskCode(s: string): boolean`. Request body `{ action, ... }`; responses `{ ok: true, ... }` or `{ ok: false, error: string }`.
-  - `hello {code}` -> `{ ok:true, on:boolean }` (unknown code -> `on:false`).
+  - `hello {code}` -> `{ ok:true, on:boolean, show:"all"|"free" }` (unknown code -> `on:false`; missing show -> "all").
   - `event {code, kind:"play"|"qr", type?:"game"|"book", item?}` -> `{ ok:true }`; unknown/off code or bad kind -> `{ ok:true, skipped:true }` with no insert; > 120/hour per connection hash -> skipped.
   - `email {code, what, item?, email, turnstile}` -> `{ ok:true }`; errors: `"off"`, `"email"`, `"blocked"`, `"turnstile"`, `"limit"`, `"address"` (no postal address in Brand settings). Items for the email are read server-side from `games` / `stories` (published, the same free/members rule as Task 4's `splitItems`), never from the request.
   - `share {code, to, note?}` -> requires a signed-in active admin (`is_active_admin` rpc with the caller's JWT, as send-card's nudge does); `{ ok:true, sharedLog }`; 20/day.
@@ -117,6 +117,8 @@
   - `readerUrl(id): string` -> `/books/reader.html?story=<encoded id>&kiosk=1`
   - `idle({ now, last, warnAt:120000, resetAt:130000 }): "active"|"warn"|"reset"`
 
+- `visibleItems(items: Item[], show: "all"|"free"): Item[]` (show "free" keeps only `free:true`)
+
 - [ ] **Step 1: Write the failing test** covering each function with the values above, plus: `splitItems` keeps `story-how-computers-see` (`kind:"members"`, no pages) as `free:false`; drops a draft; puts a `badge:"New"` game first; a members game is `free:false`.
 - [ ] **Step 2:** `npx vitest run test/kioskLib.test.js` -> FAIL.
 - [ ] **Step 3:** Implement.
@@ -170,7 +172,7 @@ Page structure (ids the test pins): `#top` (logo, `#tabGames`, `#tabBooks` as `r
   - Admin page text: "Kiosks", "Add a restaurant", "Copy", "Share this code", "Plays", "QR scans", "Emails", "Last 30 days", "All time"; uses `sb.rpc("kiosk_counts")`; the share modal's final button is "Yes, send it" (owner presses it) and calls `sb.functions.invoke("kiosk", { body: { action:"share", ... } })`.
   - Embed box text comes from `KioskLib.embedCode(code)` (no second hard-coded iframe string in index.html).
 - [ ] **Step 2:** `npx vitest run test/kioskAdmin.test.js` -> FAIL.
-- [ ] **Step 3:** Implement ("Add a restaurant" asks for the name, fills a code from `codeFromName`, lets the owner edit it, refuses a taken or invalid code), following `adminCardRequests` / `confirmCardEmail` / `sendCardEmail` (index.html ~27191-27285) for layout, modal and invoke error handling. New kiosk rows: `db.add("kiosks", { id:"kiosk-"+code, name, code, on:true, sharedLog:[] })`; switch: `db.update("kiosks", id, { on })`. Copy uses `navigator.clipboard.writeText` with a toast "Copied".
+- [ ] **Step 3:** Implement ("Add a restaurant" asks for the name, fills a code from `codeFromName`, lets the owner edit it, refuses a taken or invalid code), following `adminCardRequests` / `confirmCardEmail` / `sendCardEmail` (index.html ~27191-27285) for layout, modal and invoke error handling. New kiosk rows: `db.add("kiosks", { id:"kiosk-"+code, name, code, on:true, sharedLog:[] })`; switch: `db.update("kiosks", id, { on })`; "Show" toggle (data-act `kiosk-show`, labels "All games" / "Free games only"): `db.update("kiosks", id, { show })`. Copy uses `navigator.clipboard.writeText` with a toast "Copied".
 - [ ] **Step 4:** `npx vitest run test/kioskAdmin.test.js` -> PASS, then the full suite `npx vitest run` -> no new failures versus before Task 1 (record the baseline failure count first).
 - [ ] **Step 5:** Commit `index.html test/kioskAdmin.test.js`.
 
