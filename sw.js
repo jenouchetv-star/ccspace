@@ -209,9 +209,9 @@ self.addEventListener("fetch", (event) => {
   if (request.mode === "navigate" && sameOrigin && isStaticAsset(url)) return;
 
   /* The standalone pages (/tv, the TV screen for Play on your TV; /join, which opens the Join box; /play/controller,
-     a game's join page; /ar/..., Float the Board's AR page) are their own documents, not the app shell: none is ever
+     a game's join page; /ar/..., Float the Board's AR page; /kiosk/<code>, the restaurant-tablet kiosk) are their own documents, not the app shell: none is ever
      stored under INDEX_URL. The AR page keeps a copy of its own for when there is no signal (arNavigation). */
-  if (request.mode === "navigate" && sameOrigin && /^\/(tv|join|play\/controller|ar)(\/|$)/.test(url.pathname)) {
+  if (request.mode === "navigate" && sameOrigin && /^\/(tv|join|play\/controller|ar|kiosk)(\/|$)/.test(url.pathname)) {
     if (/^\/ar\//.test(url.pathname)) event.respondWith(arNavigation(request));
     return;
   }

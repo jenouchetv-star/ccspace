@@ -34,3 +34,35 @@ describe("_headers framing policy", () => {
     expect(html).toMatch(/<iframe id="gamestage-frame" src="' \+ E\(g\.path\)/);
   });
 });
+
+/* The game kiosk (owner, 2026-12-17): a restaurant's menu app shows /kiosk/<code> in an iframe, and the kiosk shows the
+   book reader in a frame of its own. Browsers check every frame above a page, so exactly these two paths may be framed
+   by any https site; everything else stays this-site-only. */
+describe("_headers: the kiosk and the book reader may be framed by other sites, nothing else", () => {
+  const block = (path) => {
+    const lines = code.split("\n");
+    const i = lines.findIndex((l) => l.trim() === path);
+    if (i < 0) return null;
+    const out = [];
+    for (let j = i + 1; j < lines.length && /^\s+\S/.test(lines[j]); j++) out.push(lines[j].trim());
+    return out;
+  };
+  for (const path of ["/kiosk/*", "/books/reader.html"]) {
+    it(path + " drops the this-site-only rules and allows any https site", () => {
+      const b = block(path);
+      expect(b).not.toBeNull();
+      expect(b).toContain("! X-Frame-Options");
+      expect(b).toContain("! Content-Security-Policy");
+      expect(b).toContain("Content-Security-Policy: frame-ancestors https:; object-src 'none'; base-uri 'self'");
+      expect(code.indexOf("\n" + path)).toBeGreaterThan(code.indexOf("/*"));
+    });
+  }
+  it("keeps every other path this-site-only, and nothing anywhere allows *", () => {
+    const all = block("/*");
+    expect(all).toContain("X-Frame-Options: SAMEORIGIN");
+    expect(all).toContain("Content-Security-Policy: frame-ancestors 'self'; object-src 'none'; base-uri 'self'");
+    expect(code).not.toMatch(/frame-ancestors[^;\n]*\*/i);
+    const opened = code.split("\n").filter((l) => /^\S/.test(l)).filter((l) => (block(l.trim()) || []).some((x) => /frame-ancestors https:/.test(x)));
+    expect(opened.map((l) => l.trim())).toEqual(["/kiosk/*", "/books/reader.html"]);
+  });
+});
