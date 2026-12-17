@@ -7,7 +7,10 @@ const read = (p) => readFileSync(new URL("../" + p, import.meta.url), "utf8").re
 describe("kiosk routing", () => {
   it("serves kiosk/index.html for every /kiosk/<code>, ahead of the app's catch-all", () => {
     const lines = read("_redirects").split("\n").map((l) => l.trim().split(/\s+/).join(" "));
-    const kiosk = lines.indexOf("/kiosk/* /kiosk/index.html 200");
+    // "/kiosk/", not "/kiosk/index.html": Cloudflare Pages redirects .html addresses, so a rewrite to one falls through
+    // to the catch-all and the kiosk showed "That page wandered off" (found live 2026-12-17)
+    expect(lines).not.toContain("/kiosk/* /kiosk/index.html 200");
+    const kiosk = lines.indexOf("/kiosk/* /kiosk/ 200");
     expect(kiosk).toBeGreaterThanOrEqual(0);
     expect(kiosk).toBeLessThan(lines.indexOf("/* /index.html 200"));
   });
