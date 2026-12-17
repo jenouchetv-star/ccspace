@@ -76,6 +76,7 @@ type Item = { id: string; title: string; summary?: string; cover?: { src?: strin
 function gameItem(row: { id: string; data: Record<string, unknown> }): Item | null {
   const d = row.data || {};
   if (d.status !== "published" || !d.interactive) return null;
+  if (/camera|webcam/i.test(String(d.note || "") + " " + ([] as unknown[]).concat(d.tags || []).join(" "))) return null;
   const members = d.kind === "members";
   if (!members && !d.path && !d.hasFile) return null;
   return { id: row.id, title: String(d.title || ""), summary: String(d.summary || ""), cover: (d.cover as Item["cover"]) || {}, free: !members, kind: "game" };
