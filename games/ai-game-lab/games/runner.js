@@ -1,4 +1,4 @@
-/* AI Game Maker: "Golden Door Dash" (type "runner"), a 2D canvas side-scrolling obstacle course.
+/* AI Game Maker: "Golden Door" (type "runner"), a 2D canvas side-scrolling obstacle course.
    Run and jump through a themed course, grab the world's collectibles (stars, gems, pearls, drops, acorns, petals),
    chain them into combos, pick up power-ups, and walk into the glowing golden door to clear each level.
    Hazards and gaps send the hero back to the last checkpoint flag and cost a heart (3 hearts; level 1 is easy).
