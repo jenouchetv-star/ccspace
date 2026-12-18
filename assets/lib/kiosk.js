@@ -16,19 +16,13 @@ function codeFromName(name){
 function isCode(s){
   return typeof s === "string" && s.length <= 40 && /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(s);
 }
-/** What the developer pastes: the iframe, a plain link for menu apps that can't embed, and the Back to menu listener.
+/** What the developer pastes: the iframe, and a plain link for apps that can't embed (no Back to menu: owner, 2026-12-17).
     Kept identical to embedCode in supabase/functions/kiosk/index.ts (the share email). */
 function embedCode(code){
   var link = SITE + "/kiosk/" + code;
   return {
     iframe: '<iframe src="' + link + '" title="Chike\'s Creative Space" width="100%" height="100%" style="border:0" allow="fullscreen; autoplay"></iframe>',
-    link: link,
-    listener: [
-      'window.addEventListener("message", function (e) {',
-      '  if (e.origin !== "' + SITE + '" || !e.data || e.data.ccsKiosk !== "close") return;',
-      '  /* close the games window here */',
-      '});'
-    ].join("\n")
+    link: link
   };
 }
 

@@ -100,9 +100,15 @@ describe("starting over", () => {
     const r = fnBody("resetKiosk");
     for (const s of ["closeStage()", "closeSheet()", "closeMail()", "saves.clear()", 'selectTab("games")', "scrollTo(0, 0)"]) expect(r).toContain(s);
   });
-  it("tells the restaurant's app to close on Back to menu, and only shows that button inside an app", () => {
-    expect(script).toMatch(/window\.parent\.postMessage\(\{ ccsKiosk: "close" \}, "\*"\)/);
-    expect(script).toMatch(/\$\("back"\)\.hidden = window\.parent === window/);
+  it("has no Back to menu button (owner, 2026-12-17: remove the back to menu from the kiosks)", () => {
+    expect(page).not.toMatch(/Back to menu|data-back|id="back"|ccsKiosk: "close"|\.back\{/);
+  });
+  it("shows the blue logo loader while the kiosk starts, then fades it away (owner, 2026-12-17)", () => {
+    expect(page).toMatch(/<div class="load boot" id="boot" role="status">/);
+    expect(page).toMatch(/\.boot\{[^}]*position:fixed[^}]*z-index:30/);
+    expect(fnBody("bootDone")).toContain('classList.add("is-done")');
+    expect(fnBody("showOff")).toContain("bootDone()");
+    expect(fnBody("start")).toContain("bootDone()");
   });
   it("shows a calm screen when the kiosk is off or unknown", () => {
     expect(page).toContain("Games aren't available on this tablet right now");
@@ -111,7 +117,7 @@ describe("starting over", () => {
 
 describe("words and look", () => {
   it("uses the agreed words", () => {
-    for (const w of ["Back to menu", "Email me these games", "Email me these books", "Send me this game", "Send me this book",
+    for (const w of ["Email me these games", "Email me these books", "Send me this game", "Send me this book",
       "Grown-ups: we'll email you a link. We won't add you to any list.", "Sent! Check your email.", "Free with a family account"]) {
       expect(page).toContain(w);
     }

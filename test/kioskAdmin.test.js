@@ -44,6 +44,7 @@ describe("Admin -> Kiosks", () => {
     const card = fnBody("adminKioskCard");
     expect(card).toContain('<a class="admin-btn admin-btn--sm" href="' + "' + E(c.link) + '" + '" target="_blank" rel="noopener">');
     expect(card).toContain("Open the kiosk</a>");
+    expect(card + fnBody("openKioskShare")).not.toMatch(/Back to menu|"listener"/);
     expect(card).toMatch(/<a href="' \+ E\(c\.link\) \+ '" target="_blank" rel="noopener">\/kiosk\/' \+ E\(k\.code\) \+ '<\/a>/);
   });
   it("saves a new restaurant with a checked, unused code", () => {

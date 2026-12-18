@@ -197,7 +197,8 @@ describe("the emails and the embed code", () => {
   it("builds the iframe line the developer pastes", () => {
     expect(fn.embedCode("joes-diner").iframe).toBe('<iframe src="https://www.chikescreativespace.com/kiosk/joes-diner" title="Chike\'s Creative Space" width="100%" height="100%" style="border:0" allow="fullscreen; autoplay"></iframe>');
     expect(fn.embedCode("joes-diner").link).toBe("https://www.chikescreativespace.com/kiosk/joes-diner");
-    expect(fn.embedCode("joes-diner").listener).toContain('e.data.ccsKiosk !== "close"');
+    expect(fn.embedCode("joes-diner").listener).toBeUndefined();   // no Back to menu any more (owner, 2026-12-17)
+    expect(fn.shareEmailHtml("joes-diner", "", { postalAddress: "x" }, "https://www.chikescreativespace.com")).not.toMatch(/Back to menu/);
     expect(fn.isKioskCode("joes-diner")).toBe(true);
     expect(fn.isKioskCode("Joes Diner")).toBe(false);
     expect(fn.isKioskCode("a".repeat(41))).toBe(false);

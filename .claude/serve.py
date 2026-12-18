@@ -36,6 +36,9 @@ class Handler(SimpleHTTPRequestHandler):
             return path
         if os.path.isdir(candidate) and os.path.isfile(os.path.join(candidate, "index.html")):
             return path
+        # /kiosk/<code> is its own page, like _redirects' "/kiosk/*  /kiosk/  200" on the live host.
+        if clean.startswith("/kiosk/"):
+            return "/kiosk/index.html"
         # Anything with a file extension that does not exist is a genuine 404.
         if os.path.splitext(clean)[1]:
             return path

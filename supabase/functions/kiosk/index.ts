@@ -60,12 +60,6 @@ export function embedCode(code: string) {
   return {
     iframe: `<iframe src="${link}" title="Chike's Creative Space" width="100%" height="100%" style="border:0" allow="fullscreen; autoplay"></iframe>`,
     link,
-    listener: [
-      `window.addEventListener("message", function (e) {`,
-      `  if (e.origin !== "${SITE}" || !e.data || e.data.ccsKiosk !== "close") return;`,
-      `  /* close the games window here */`,
-      `});`,
-    ].join("\n"),
   };
 }
 
@@ -146,7 +140,7 @@ export function kioskEmailHtml(what: "games" | "books" | "game" | "book", items:
     FOOTER, brand, origin);
 }
 
-/** To the restaurant's developer: what to paste, and how Back to menu works. */
+/** To the business's developer: what to paste (no Back to menu: owner, 2026-12-17). */
 export function shareEmailHtml(code: string, note: string, brand: Brand, origin: string) {
   const c = embedCode(code);
   const pre = (t: string) => `<pre style="margin:0 0 16px;padding:12px 14px;background:#F3F5F7;border-radius:10px;font-family:Consolas,Menlo,monospace;font-size:12px;line-height:1.5;white-space:pre-wrap;word-break:break-all;color:#1E2226;">${esc(t)}</pre>`;
@@ -154,9 +148,7 @@ export function shareEmailHtml(code: string, note: string, brand: Brand, origin:
     `<h1 style="margin:0 0 12px;font-size:23px;line-height:1.3;color:#1E2226;">The Chike's Creative Space games for your tablets</h1>`
     + (note ? para(note) : "")
     + para("This puts our free learning games and picture books on your tablets. Show it from your own Games button, as large as the tablet's screen (at least 768 by 600).")
-    + `<p style="margin:0 0 6px;font-size:15px;font-weight:700;color:#1E2226;">1. Paste this where the games should open</p>` + pre(c.iframe)
-    + `<p style="margin:0 0 6px;font-size:15px;font-weight:700;color:#1E2226;">2. Close it when someone taps Back to menu</p>`
-    + para("Our Back to menu button sends your page a message. Add this to your page and close the games window where it says so:") + pre(c.listener)
+    + `<p style="margin:0 0 6px;font-size:15px;font-weight:700;color:#1E2226;">Paste this where the games should open</p>` + pre(c.iframe)
     + `<p style="margin:0 0 6px;font-size:15px;font-weight:700;color:#1E2226;">If your app can't embed a page</p>`
     + para("Open this link from your Games button instead:") + pre(c.link)
     + para(`Questions? Reply to this email or write to ${String(brand.email || "info@chikescreativespace.com")}.`),
