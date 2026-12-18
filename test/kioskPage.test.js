@@ -117,15 +117,16 @@ describe("starting over", () => {
 
 describe("words and look", () => {
   it("tells patrons to play on their phone and at home, and points to the website under the email button (owner, 2026-12-18)", () => {
-    expect(page).toContain('<p id="sideNote">Play these games on your mobile device.<br>Continue to play at home as well.</p>');
-    expect(script).toContain('"Play these games on your mobile device.<br>Continue to play at home as well."');
-    expect(script).toContain('"Read these books on your mobile device.<br>Continue to read at home as well."');
+    expect(page).toContain('<p id="sideNote">and continue to play at home</p>');
+    expect(script).toContain('"and continue to play at home"');
+    expect(script).toContain('"and continue to read at home"');
     expect(page).not.toContain("Play these games at home, free.");
-    expect(page).toContain('<h2 id="sideHead">Play on your mobile device</h2>');   /* was Take them home (owner, 2026-12-18) */
+    expect(page).toContain('<h2 id="sideHead">Play on your device</h2>');   /* was Take them home (owner, 2026-12-18) */
     expect(page).not.toContain("Take them home");
     const btn = page.indexOf('id="emailAll"'), visit = page.indexOf('<p class="side__visit">or visit www.chikescreativespace.com</p>');
     expect(visit).toBeGreaterThan(btn);
-    expect(visit).toBeLessThan(page.indexOf('class="side__fine"'));
+    expect(visit).toBeLessThan(page.indexOf('</aside>'));
+    expect(page).not.toContain('side__fine');   /* "We won't add you to any list" gone from the side (owner, 2026-12-18); the email sheet still says it */
     expect(page).toMatch(/\.side__visit\{[^}]*font-size:14px/);
   });
   it("sets the logo 280px in from the left, in the header and the game bar alike so it never moves (owner, 2026-12-17)", () => {
