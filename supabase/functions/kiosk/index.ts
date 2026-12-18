@@ -1,7 +1,7 @@
 // Chike's Creative Space - kiosk Edge Function
 //
-// The game kiosk on restaurant menu tablets (owner, 2026-12-17; spec docs/superpowers/specs/2026-12-17-game-kiosk-design.md).
-// A restaurant's developer embeds https://www.chikescreativespace.com/kiosk/<code> in their menu app (kiosk/index.html);
+// The game kiosk on business tablets (owner, 2026-12-17; spec docs/superpowers/specs/2026-12-17-game-kiosk-design.md).
+// A business's developer embeds https://www.chikescreativespace.com/kiosk/<code> in their app (kiosk/index.html);
 // that page and index.html call this function with a plain fetch:
 //
 //   hello  {code}                          is this kiosk on, and does it show all games or free games only
@@ -11,7 +11,7 @@
 //                                          "Email me these games / books" (what games|books) or "Send me this game /
 //                                          book" (what game|book, item = its id). Sent only to the address typed on
 //                                          the tablet. Never signs anyone up. Only a SHA-256 of the address is kept.
-//   share  {code, to, note?}               Admin -> Kiosks "Share this code": emails the embed code to the restaurant's
+//   share  {code, to, note?}               Admin -> Kiosks "Share this code": emails the embed code to the business's
 //                                          developer. Signed-in active admins only; the owner presses Send.
 //
 // Limits (rate_take, the same counter send-card uses): events 120 an hour per connection; emails: the same email to
