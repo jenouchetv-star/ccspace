@@ -116,6 +116,10 @@ describe("starting over", () => {
 });
 
 describe("words and look", () => {
+  it("sets the logo 280px in from the left, in the header and the game bar alike so it never moves (owner, 2026-12-17)", () => {
+    expect(page).toMatch(/\.top__logo\{[^}]*margin-left:280px/);
+    expect(page).toMatch(/\.stage__logo\{[^}]*margin-left:280px/);
+  });
   it("uses the agreed words", () => {
     for (const w of ["Email me these games", "Email me these books", "Send me this game", "Send me this book",
       "Grown-ups: we'll email you a link. We won't add you to any list.", "Sent! Check your email.", "Free with a family account"]) {
