@@ -116,6 +116,16 @@ describe("starting over", () => {
 });
 
 describe("words and look", () => {
+  it("tells patrons to play on their phone and at home, and points to the website under the email button (owner, 2026-12-18)", () => {
+    expect(page).toContain('<p id="sideNote">Play these games on your mobile device.<br>Continue to play at home as well.</p>');
+    expect(script).toContain('"Play these games on your mobile device.<br>Continue to play at home as well."');
+    expect(script).toContain('"Read these books on your mobile device.<br>Continue to read at home as well."');
+    expect(page).not.toContain("Play these games at home, free.");
+    const btn = page.indexOf('id="emailAll"'), visit = page.indexOf('<p class="side__visit">or visit www.chikescreativespace.com</p>');
+    expect(visit).toBeGreaterThan(btn);
+    expect(visit).toBeLessThan(page.indexOf('class="side__fine"'));
+    expect(page).toMatch(/\.side__visit\{[^}]*font-size:14px/);
+  });
   it("sets the logo 280px in from the left, in the header and the game bar alike so it never moves (owner, 2026-12-17)", () => {
     expect(page).toMatch(/\.top__logo\{[^}]*margin-left:280px/);
     expect(page).toMatch(/\.stage__logo\{[^}]*margin-left:280px/);
