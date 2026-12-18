@@ -121,6 +121,8 @@ describe("words and look", () => {
     expect(script).toContain('"Play these games on your mobile device.<br>Continue to play at home as well."');
     expect(script).toContain('"Read these books on your mobile device.<br>Continue to read at home as well."');
     expect(page).not.toContain("Play these games at home, free.");
+    expect(page).toContain('<h2 id="sideHead">Play on your mobile device</h2>');   /* was Take them home (owner, 2026-12-18) */
+    expect(page).not.toContain("Take them home");
     const btn = page.indexOf('id="emailAll"'), visit = page.indexOf('<p class="side__visit">or visit www.chikescreativespace.com</p>');
     expect(visit).toBeGreaterThan(btn);
     expect(visit).toBeLessThan(page.indexOf('class="side__fine"'));
