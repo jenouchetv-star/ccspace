@@ -251,7 +251,7 @@
   .clock{ width:min(340px,78vw); height:min(340px,78vw); touch-action:none; display:block; }
   /* laptop heights: the clock and its tools shrink so the light blue button bar (where "Get my sticker" shows) stays in view */
   @media (max-height:900px) and (min-width:981px){
-    .clock:not(.mini){ width:min(340px, calc(100vh - 496px)); height:min(340px, calc(100vh - 496px)); }
+    .clock:not(.mini){ width:min(340px, calc(100vh - 410px)); height:min(340px, calc(100vh - 410px)); }
     .area{ gap:8px; }
     .scene{ padding-top:36px; padding-bottom:14px; }
     .gears svg{ width:44px; height:44px; }
@@ -265,6 +265,14 @@
   .clock .num.tap{ cursor:pointer; }
   .digital{ font-weight:800; font-size:30px; font-variant-numeric:tabular-nums; background:#1E2226; color:#9EE8A3; border-radius:12px; padding:2px 18px; letter-spacing:.04em; border:3px solid var(--ink); min-width:150px; text-align:center; }
   .steppers{ display:flex; gap:8px; flex-wrap:wrap; justify-content:center; }
+  .readout{ display:flex; align-items:center; justify-content:center; gap:14px; flex-wrap:wrap; }
+  .digital{ display:flex; align-items:flex-end; gap:3px; padding:8px 16px !important; min-width:0 !important; }
+  .digital .seg{ width:24px; height:42px; display:block; }
+  .digital .seg .on{ fill:#9EE8A3; filter:drop-shadow(0 0 3px rgba(158,232,163,.65)); }
+  .digital .seg .off{ fill:rgba(158,232,163,.08); }
+  .segcolon{ display:flex; flex-direction:column; justify-content:center; gap:10px; height:42px; padding:0 2px; }
+  .segcolon i{ width:6px; height:6px; border-radius:1px; background:#9EE8A3; box-shadow:0 0 4px rgba(158,232,163,.7); }
+  .segampm{ margin-left:8px; font-size:16px; font-weight:800; letter-spacing:.04em; color:#9EE8A3; line-height:1; padding-bottom:2px; }
   .step{ min-width:66px; height:56px; border:3px solid var(--ink); border-radius:14px; background:#fff; font-weight:800; font-size:15px; cursor:pointer; box-shadow:3px 3px 0 var(--ink); padding:0 10px; }
   .step:active{ transform:translate(2px,2px); box-shadow:1px 1px 0 var(--ink); }
   .gears{ display:flex; gap:10px; align-items:center; font-size:13px; font-weight:700; color:var(--ink-soft); }
@@ -1184,6 +1192,24 @@ function paintSky(t, on){
   sm.style.left = (10 + day * 76) + "%"; sm.style.top = (k.night ? 16 : 34 - Math.sin(day * Math.PI) * 18) + "%";
 }
 
+/* ---------- the digital readout: lit seven-segment numbers like a real digital clock (owner 2026-12-19) ---------- */
+const SEG_ON = { 0: "abcdef", 1: "bc", 2: "abged", 3: "abgcd", 4: "fgbc", 5: "afgcd", 6: "afgedc", 7: "abc", 8: "abcdefg", 9: "abcdfg" };
+const SEG_SHAPE = {
+  a: "6,4 9,1 27,1 30,4 27,7 9,7", g: "6,32 9,29 27,29 30,32 27,35 9,35", d: "6,60 9,57 27,57 30,60 27,63 9,63",
+  f: "4,6 7,9 7,27 4,30 1,27 1,9", b: "32,6 35,9 35,27 32,30 29,27 29,9", e: "4,34 7,37 7,55 4,58 1,55 1,37", c: "32,34 35,37 35,55 32,58 29,55 29,37"
+};
+function segDigit(n){
+  const on = SEG_ON[n] || "";
+  return '<svg class="seg" viewBox="0 0 36 64" aria-hidden="true"><g transform="skewX(-6) translate(4 0)">' + Object.keys(SEG_SHAPE).map(k => '<polygon points="' + SEG_SHAPE[k] + '" class="' + (on.indexOf(k) >= 0 ? "on" : "off") + '"/>').join("") + '</g></svg>';
+}
+function setDigital(el, text){
+  const m = /^(\d{1,2}):(\d{2})\s*(.*)$/.exec(text);
+  el.setAttribute("aria-label", text);
+  if (!m){ el.textContent = text; return; }
+  const hh = m[1].length < 2 ? '<svg class="seg" viewBox="0 0 36 64" aria-hidden="true"><g transform="skewX(-6) translate(4 0)">' + Object.keys(SEG_SHAPE).map(k => '<polygon points="' + SEG_SHAPE[k] + '" class="off"/>').join("") + '</g></svg>' + segDigit(+m[1]) : segDigit(+m[1][0]) + segDigit(+m[1][1]);
+  el.innerHTML = hh + '<span class="segcolon" aria-hidden="true"><i></i><i></i></span>' + segDigit(+m[2][0]) + segDigit(+m[2][1]) + (m[3] ? '<span class="segampm" aria-hidden="true">' + esc(m[3]) + '</span>' : "");
+}
+
 /* ---------- the clock component ---------- */
 function clockSVG(t, o){
   o = o || {};
@@ -1216,9 +1242,12 @@ function liveClock(t, o){
   const steps = o.hourOnly ? [[-60, "- 1 hour"], [60, "+ 1 hour"]]
     : snap === 1 ? [[-60, "- 1 hr"], [-5, "- 5 min"], [-1, "- 1 min"], [1, "+ 1 min"], [5, "+ 5 min"], [60, "+ 1 hr"]]
     : [[-60, "- 1 hr"], [-snap, "- " + snap + " min"], [snap, "+ " + snap + " min"], [60, "+ 1 hr"]];
+  /* the time buttons sit either side of the digital readout: back in time on the left, forward on the right (owner 2026-12-19) */
+  const stepBtns = (list) => '<div class="steppers">' + list.map(s => '<button type="button" class="step" data-d="' + s[0] + '">' + s[1] + '</button>').join("") + '</div>';
   const html = clockSVG(G.t, { live: true, id: "liveClock" })
-    + (o.digital === false ? "" : '<div class="digital" id="digital"></div>')
-    + '<div class="steppers">' + steps.map(s => '<button type="button" class="step" data-d="' + s[0] + '">' + s[1] + '</button>').join("") + '</div>';
+    + '<div class="readout">' + stepBtns(steps.filter(s => s[0] < 0))
+    + (o.digital === false ? "" : '<div class="digital" id="digital" role="status"></div>')
+    + stepBtns(steps.filter(s => s[0] > 0)) + '</div>';
   G.ui.live = { snap, hourOnly: !!o.hourOnly, ampm: !!o.ampm || L.ampm, onChange: o.onChange || (() => {}), sky: o.sky !== false };
   return html;
 }
@@ -1257,7 +1286,7 @@ function paintLive(){
   const lv = G.ui.live;
   c.querySelector(".mh") && (c.querySelector(".mh").style.transform = "rotate(" + minuteAngle(G.t) + "deg)");
   c.querySelector(".hh").style.transform = "rotate(" + hourAngle(G.t) + "deg)";
-  const d = $("digital"); if (d) d.textContent = fmt(G.t, lv.ampm);
+  const d = $("digital"); if (d) setDigital(d, fmt(G.t, lv.ampm));
   c.setAttribute("aria-valuenow", String(G.t.h * 60 + G.t.m));
   c.setAttribute("aria-valuetext", timeWords(G.t) + (lv.ampm ? (G.t.h < 12 ? " a.m." : " p.m.") : "") + (G.t.m >= 45 ? ". The hour hand is almost on " + h12(G.t.h + 1) + "." : "."));
   if (lv.sky) paintSky(G.t, true);
@@ -1580,7 +1609,7 @@ function openClockLab(){
       if (G.labDone >= 3 && !$("bNext").hidden === false){ const nb = $("bNext"); nb.hidden = false; nb.innerHTML = "Get my sticker " + icon("star"); nb.onclick = () => openDone(); }
       setTimeout(() => { sayTry(); say(nextTry().q); setFriend("wave"); }, 1500);
     }
-  } }) + '<div class="gears" aria-hidden="true"><svg viewBox="-34 -34 68 68" id="gearM">' + gearPath(12, 30) + '</svg><svg viewBox="-34 -34 68 68" id="gearH">' + gearPath(12, 30, "#F2C230") + '</svg><span>The long hand\'s gear turns 12 times<br>for one turn of the short hand\'s gear.</span></div>'
+  } })
     + '<button type="button" class="btn btn--quiet" id="bWhy">Show me why</button>';
   wireLiveClock();
   $("bWhy").onclick = () => sweep();
