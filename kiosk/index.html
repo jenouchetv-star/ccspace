@@ -97,6 +97,8 @@
   .lock__qr .qr{ width:220px; }
   .mail label{ display:block; font-weight:800; font-size:18px; margin:4px 0 8px; }
   .mail input{ width:100%; min-height:60px; font:inherit; font-size:22px; padding:0 16px; border:var(--line); border-radius:12px; user-select:text; -webkit-user-select:text; }
+  .mail__back{ margin:0 0 14px; min-height:48px; padding:0 16px 0 10px; gap:4px; }
+  .mail__back svg{ width:22px; height:22px; }
   .mail__ts{ min-height:70px; margin:14px 0 4px; }
   .mail__row{ display:flex; gap:12px; flex-wrap:wrap; margin-top:10px; }
   .mail__note{ min-height:28px; margin:12px 0 0 !important; font-weight:700; }
@@ -203,9 +205,9 @@
 </div>
 
 <div class="scrim" id="sheet" hidden>
-  <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="sheetTitle">
+  <div class="sheet" id="sheetDlg" role="dialog" aria-modal="true" aria-labelledby="sheetTitle">
     <button class="close" type="button" data-close="sheet" aria-label="Close"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
-    <div class="lock">
+    <div class="lock" id="lockView">
       <div>
         <img class="lock__pic" id="sheetPic" alt="">
         <h2 id="sheetTitle"></h2>
@@ -218,8 +220,11 @@
 </div>
 
 <div class="scrim" id="mail" hidden>
-  <div class="sheet mail" role="dialog" aria-modal="true" aria-labelledby="mailTitle">
+  <div class="sheet" id="mailDlg" role="dialog" aria-modal="true" aria-labelledby="mailTitle">
     <button class="close" type="button" data-close="mail" aria-label="Close"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
+    <!-- the form itself; for one game or book it moves into that game's pop-up (owner, 2026-12-18) -->
+    <div class="mail" id="mailBody">
+    <button class="btn btn--plain mail__back" id="mailBack" type="button" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg>Back</button>
     <h2 id="mailTitle">Email me these games</h2>
     <p>Grown-ups: we'll email you a link. We won't add you to any list.</p>
     <label for="mailInput">Your email</label>
@@ -227,9 +232,10 @@
     <div class="mail__ts" id="mailTs"></div>
     <div class="mail__row">
       <button class="btn btn--primary" id="mailSend" type="button">Send</button>
-      <button class="btn btn--plain" type="button" data-close="mail">Not now</button>
+      <button class="btn btn--plain" id="mailNotNow" type="button" data-close="mail">Not now</button>
     </div>
     <p class="mail__note" id="mailNote" role="status" aria-live="polite"></p>
+    </div>
   </div>
 </div>
 
@@ -472,7 +478,7 @@
     drawQr($("sheetQr"), KioskLib.qrLink(item.kind === "game" ? "games" : "books", code, item.id));
     $("sheet").hidden = false;
   }
-  function closeSheet(){ $("sheet").hidden = true; sheetItem = null; }
+  function closeSheet(){ if (mailFor) closeMail(); $("sheet").hidden = true; sheetItem = null; }
   $("sendOne").addEventListener("click", function(){ if (sheetItem) openMail(sheetItem.kind, sheetItem); });
   $("emailAll").addEventListener("click", function(){ openMail(tab, null); });
 
@@ -491,7 +497,14 @@
       : (what === "game" ? "Send me this game" : "Send me this book");
     $("mailSend").disabled = false;
     sending = false;
-    $("mail").hidden = false;
+    /* one game or book: the form takes the place of that game's pop-up, with Back; the side button gets its own */
+    var inSheet = !!item;
+    var body = $("mailBody");
+    if (inSheet){ $("sheetDlg").appendChild(body); $("lockView").hidden = true; }
+    else { $("mailDlg").appendChild(body); $("mail").hidden = false; }
+    $("mailBack").hidden = !inSheet;
+    $("mailNotNow").hidden = inSheet;
+    $("sheetDlg").setAttribute("aria-labelledby", inSheet ? "mailTitle" : "sheetTitle");
     renderTurnstile();
     $("mailInput").focus();
   }
@@ -502,7 +515,11 @@
     if (tsId !== null && window.turnstile){ try { window.turnstile.remove(tsId); } catch(e){} }
     tsId = null; tsToken = "";
     $("mail").hidden = true;
+    $("mailDlg").appendChild($("mailBody"));
+    $("lockView").hidden = false;
+    $("sheetDlg").setAttribute("aria-labelledby", "sheetTitle");
   }
+  $("mailBack").addEventListener("click", closeMail);
   function renderTurnstile(){
     if (!tsReady || !window.turnstile) return;
     if (tsId !== null){ try { window.turnstile.remove(tsId); } catch(e){} }
@@ -529,7 +546,7 @@
         if (r && r.ok){
           clearMail();
           note.textContent = "Sent! Check your email."; note.className = "mail__note is-good";
-          setTimeout(function(){ if (!$("mail").hidden) { closeMail(); closeSheet(); } }, 4000);
+          setTimeout(function(){ if (mailFor) { closeMail(); closeSheet(); } }, 4000);
           return;
         }
         throw new Error(r && r.error || "send");
@@ -549,7 +566,7 @@
     if (c) (c.getAttribute("data-close") === "mail" ? closeMail : closeSheet)();
   });
   /* the bot check; if it can't load here, the email buttons go and the QR codes stay */
-  window.ccsKioskTs = function(){ tsReady = true; if (!$("mail").hidden) renderTurnstile(); };
+  window.ccsKioskTs = function(){ tsReady = true; if (mailFor) renderTurnstile(); };
   (function(){
     var s = document.createElement("script");
     s.src = "https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit&onload=ccsKioskTs";

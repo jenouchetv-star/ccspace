@@ -62,6 +62,19 @@ describe("opening things", () => {
     expect(open).toMatch(/if \(!item\.free\) return openSheet\(item\)/);
     expect(fnBody("openSheet")).toContain("KioskLib.qrLink(");
   });
+  it("opens Send me this game inside the same pop-up, with a Back button to the game (owner, 2026-12-18)", () => {
+    expect(page).toMatch(/<button class="btn btn--plain mail__back" id="mailBack" type="button" hidden>[\s\S]*?Back<\/button>/);
+    const open = fnBody("openMail");
+    expect(open).toMatch(/var inSheet = !!item;/);
+    expect(open).toMatch(/if \(inSheet\)\{ \$\("sheetDlg"\)\.appendChild\(body\); \$\("lockView"\)\.hidden = true; \}/);
+    expect(open).toMatch(/\$\("mailBack"\)\.hidden = !inSheet;/);
+    const close = fnBody("closeMail");
+    expect(close).toMatch(/\$\("mailDlg"\)\.appendChild\(\$\("mailBody"\)\)/);
+    expect(close).toMatch(/\$\("lockView"\)\.hidden = false;/);
+    expect(script).toContain('$("mailBack").addEventListener("click", closeMail);');
+    expect(fnBody("closeSheet")).toContain("if (mailFor) closeMail();");
+    expect(script).not.toMatch(/!\$\("mail"\)\.hidden/);   /* "is the email form open" is mailFor now, wherever the form sits */
+  });
   it("counts a play when a free game or book opens", () => {
     expect(fnBody("openItem")).toMatch(/kind: "play", type: item\.kind, item: item\.id/);
   });
