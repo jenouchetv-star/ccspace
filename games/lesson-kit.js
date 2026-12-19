@@ -23,9 +23,37 @@
   var PLURAL = { block: "blocks", ball: "balls", car: "cars", duck: "ducks", star: "stars", fish: "fish", bear: "teddy bears", apple: "apples", robot: "robots" };
 
   /** One toy in a 40 by 40 box. */
+  /* Illustrated toys (Higgsfield, 2026-12-19, owner: the flat icons didn't meet the design quality): a page turns them on
+     with useArt(true); printed worksheets keep the line drawings. One picture per toy, recolored by a hue turn from its
+     own color; a toy left white (not counted yet) shows faded gray. */
+  var ART = false, ART_DIR = "/assets/learning/toys/";
+  var ART_BASE = { block: "#2F6FC8", ball: "#F08A2E", car: "#E0393A", duck: "#F7D23E", star: "#F7D23E", fish: "#6CB8E6", bear: "#A86B3C", apple: "#D9342B" };
+  /* recolor: the toy's shading (gray levels) is mapped onto the target color, dark outline to ink, its body to the
+     color, its highlights toward white, so a red star is really red and a brown robot really brown */
+  function lum(hex){ var n = parseInt(hex.slice(1), 16); return (0.2126 * (n >> 16) + 0.7152 * ((n >> 8) & 255) + 0.0722 * (n & 255)) / 255; }
+  function tintDef(id, shape, fill){
+    var mid = shape === "robot" ? 0.62 : Math.max(0.3, Math.min(0.82, lum(ART_BASE[shape]))), n = parseInt(fill.slice(1), 16);
+    var c = [(n >> 16) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255], ink = [0.118, 0.133, 0.149];
+    var tab = [[], [], []];
+    for (var k = 0; k <= 10; k++){
+      var x = k / 10;
+      for (var ch = 0; ch < 3; ch++){
+        var v = x <= mid ? ink[ch] + (c[ch] - ink[ch]) * Math.pow(x / mid, 0.8) : c[ch] + (1 - c[ch]) * Math.pow((x - mid) / (1 - mid), 1.4) * 0.85;
+        tab[ch].push(v.toFixed(3));
+      }
+    }
+    return '<filter id="' + id + '" color-interpolation-filters="sRGB"><feColorMatrix type="saturate" values="0"/><feComponentTransfer>'
+      + '<feFuncR type="table" tableValues="' + tab[0].join(" ") + '"/><feFuncG type="table" tableValues="' + tab[1].join(" ") + '"/><feFuncB type="table" tableValues="' + tab[2].join(" ") + '"/>'
+      + "</feComponentTransfer></filter>";
+  }
   function shapeG(shape, fill){
-    var a = ' fill="' + fill + '" stroke="' + INK + '" stroke-width="2.2" stroke-linejoin="round"';
-    var w = ' fill="#fff" stroke="' + INK + '" stroke-width="1.8"';
+    if (ART && (ART_BASE[shape] || shape === "robot")){
+      var img = '<image href="' + ART_DIR + shape + '.webp" x="-3" y="-3" width="46" height="46"';
+      if (/^#fff(fff)?$/i.test(fill)) return img + ' style="filter:grayscale(1) opacity(.38)"/>';
+      if (!/^#[0-9a-f]{6}$/i.test(fill) || (ART_BASE[shape] || "#8fa3b0").toLowerCase() === fill.toLowerCase()) return img + "/>";
+      var id = "lkt-" + shape + "-" + fill.slice(1).toLowerCase();
+      return tintDef(id, shape, fill) + img + ' filter="url(#' + id + ')"/>';
+    }
     switch (shape){
       case "ball": return '<circle cx="20" cy="20" r="15"' + a + '/><path d="M6.5 15.5 Q20 25 33.5 15.5" fill="none" stroke="' + INK + '" stroke-width="2"/>';
       case "car": return '<path d="M4 28 V21 Q4 17.5 8 17 L12.5 10.5 Q13.5 9 15.5 9 H25.5 Q27.5 9 28.5 10.5 L32 17 Q36 17.5 36 21 V28 Z"' + a + '/><path d="M15 12 H25.5 L28 16.5 H12.5 Z"' + w + '/><circle cx="12" cy="29" r="4.6"' + w + '/><circle cx="28" cy="29" r="4.6"' + w + '/>';
@@ -203,5 +231,5 @@
     + ".lk-drop{animation:lkDrop .32s cubic-bezier(.2,.7,.2,1)}@keyframes lkDrop{from{transform:translateY(-26px);opacity:0}to{transform:none;opacity:1}}"
     + "@media (prefers-reduced-motion: reduce){.lk-drop{animation:none}}";
   window.LessonKit = { slugOk: slugOk, gradeFrom: gradeFrom, GRADE_NAMES: GRADE_NAMES, GRADE_SHORT: GRADE_SHORT, levelOf: levelOf,
-    esc: esc, shapeG: shapeG, picHTML: picHTML, baseTenSVG: baseTenSVG, picLabel: picLabel, PLURAL: PLURAL, CSS: CSS };
+    useArt: function(on){ ART = !!on; }, esc: esc, shapeG: shapeG, picHTML: picHTML, baseTenSVG: baseTenSVG, picLabel: picLabel, PLURAL: PLURAL, CSS: CSS };
 })();
