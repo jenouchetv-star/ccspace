@@ -14815,6 +14815,9 @@ function openLesson(id){
   const l = LESSONS.find(x => x.id === id);
   if (!l || !lessonReady(l)) return;
   if (l.account && !portalHasAccess()) return;
+  /* an open lesson is a step in the browser's history, so Back closes it and stays on Lessons instead of leaving for the page
+     before (owner 2026-12-19: "when I click on the back button on the browser while on a lessons page, it takes me to Games") */
+  try { if (!(history.state && history.state.ccsLesson)) history.pushState({ ccsLesson: l.id }, "", location.href); } catch (_e) { /* no history here */ }
   openGameStage({ id: "lesson-" + l.id, title: l.title, path: l.path || ("games/lesson-player.html?lesson=" + l.id), icon: "graduation-cap", sharePath: "/lessons/" + l.subject });
 }
 
@@ -15390,7 +15393,7 @@ async function openGameStage(idOrRecord){
            of the shortcut, forwarded to the same close routine. */
         /* not for a studio app: there Escape just lets go of a picked shape, and closing would lose the place */
         if (!g.bare){
-          GAMESTAGE_KEY_HANDLER = (e) => { if (e.key === "Escape" && closeGameStage()) leaveBookAddress(); };
+          GAMESTAGE_KEY_HANDLER = (e) => { if (e.key === "Escape" && closeGameStage()){ leaveBookAddress(); leaveLessonStep(); } };
           frame.contentWindow.addEventListener("keydown", GAMESTAGE_KEY_HANDLER);
         }
       }
@@ -15557,6 +15560,12 @@ window.addEventListener("message", (ev) => {
   } catch(_e){ /* storage blocked, or the frame is gone: the game just starts without its record */ }
 });
 
+/** Close a lesson with the stage's own Close button or Escape: step back over the history entry openLesson() added, so a
+    later Back doesn't land on the same page again (the popstate that follows closes the stage). */
+function leaveLessonStep(){
+  try { if (history.state && history.state.ccsLesson){ history.back(); return true; } } catch (_e) { /* no history here */ }
+  return false;
+}
 function closeGameStage(){
   if (!$(".gamestage")) return false;
   const frame = $("#gamestage-frame");
@@ -35686,7 +35695,7 @@ const ACTIONS = {
     if (path) openGameStage({ id: "activity-" + a.id, title: a.title, path: path, icon: "pencil", sharePath: "/activity/" + a.id });
   },
   "open-lesson": (el) => openLesson(el.getAttribute("data-id")),
-  "close-game": () => { if (closeGameStage()) leaveBookAddress(); },
+  "close-game": () => { if (closeGameStage()){ leaveBookAddress(); leaveLessonStep(); } },
   "game-tv": (el) => openTvPanel(el),
   "tv-pair": async (el) => {
     const input = document.getElementById("tv-code"), msg = document.getElementById("tv-pair-msg");
@@ -38217,7 +38226,7 @@ document.addEventListener("keydown", (ev) => {
     return;
   }
   if (ev.key === "Escape" && closeMediaPicker()) return;
-  if (ev.key === "Escape" && closeGameStage()){ leaveBookAddress(); return; }
+  if (ev.key === "Escape" && closeGameStage()){ leaveBookAddress(); leaveLessonStep(); return; }
   if (ev.key === "Escape" && $("#modal-root .modal")){ closeModal(); return; }
   if (ev.key === "Escape" && $("#sheet-root .sheet")){ closeSheet(); return; }
   if (ev.key === "Escape" && AppState.admin.quickUpdate.panelOpen){ AppState.admin.quickUpdate.panelOpen = false; renderQuickUpdatePanel(); return; }

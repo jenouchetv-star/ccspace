@@ -178,6 +178,8 @@
      the card starts 18px under the bar (not centered down the page), 1200px wide with 22px sides, 14px corners, white,
      and Start lesson sits 16px below the path instead of touching it */
   .stage:has(> #sStart:not([hidden])){ align-items:flex-start; padding:18px 22px 30px; }
+  /* the story sits near the top like the landing, not floating in the middle of a tall window (owner 2026-12-19: "the top margin is too much") */
+  .stage:has(> #sStory:not([hidden])){ align-items:flex-start; padding-top:22px; }
   #sStart{ max-width:1156px; border-radius:14px; background:#fff; }
   #sStart .pbody > .row{ margin-top:16px; }
   .hero{ display:flex; align-items:center; gap:18px; text-align:left; }
@@ -566,6 +568,12 @@
   .stcmp div{ background:#fff; border:3px solid var(--ink); border-radius:14px; overflow:hidden; animation:stin .45s var(--ease) both; }
   .stcmp h4{ margin:0; padding:8px 14px; background:var(--subj); color:#fff; font:400 21px/1.15 "Lilita One",system-ui,sans-serif; border-bottom:3px solid var(--ink); }
   .stcmp p{ margin:0; padding:10px 14px 12px; font-size:16px; font-weight:700; line-height:1.35; }
+  /* cards with a picture (Map Makers position words, owner 2026-12-19: "visualize this"): two across, the picture on top */
+  .stcmp.pics{ grid-template-columns:repeat(2, minmax(0,1fr)); }
+  .stcmp.pics div{ display:flex; flex-direction:column; }
+  .stcmp.pics img{ order:-1; display:block; width:100%; height:clamp(96px, 17vh, 150px); object-fit:contain; background:#fff; border-bottom:3px solid var(--ink); padding:4px 0; }
+  .stcmp.pics h4{ font-size:19px; padding:6px 12px; }
+  .stcmp.pics p{ font-size:15px; padding:8px 12px 10px; }
   .stimg{ margin:0; width:100%; border:3px solid var(--ink); border-radius:16px; overflow:hidden; background:#fff; }
   .stimg img{ display:block; width:100%; aspect-ratio:16/10; object-fit:cover; }
   .stimg figcaption{ padding:10px 14px; font-size:15px; font-weight:700; border-top:3px solid var(--ink); }
@@ -573,7 +581,7 @@
   .stledge .sp{ flex:1; }
   .stbtn{ color:#fff; border-color:#fff; }
   #stNext{ min-width:150px; }
-  #stNext.go{ background:#1273B0; color:#FFF6EE; border-radius:14px; }
+  #stNext.go{ background:#1273B0; color:#FFF6EE; border-radius:999px; }
   .fb .showme{ margin-left:10px; }
   @media (max-width: 860px){ .stbody{ grid-template-columns:1fr; } .sttalk{ grid-template-columns:84px 1fr; } .stface{ width:84px; height:170px; } .stbubble p{ font-size:18px; } }
 
@@ -1107,6 +1115,14 @@ function questionLines(type, q, shown){
 const roundClearLine = (n) => "Round " + n + " clear!";
 const nextUpLine = (title) => "Next up: " + title + ".";
 const endLine = (right, n) => "You got " + right + " of " + n + " right on your own!";
+/* the cards a story scene shows that its sentence doesn't name are read aloud after it, so the voice covers every card
+   (owner 2026-12-19: "the voice over did not mention the inside and near and the next to and between") */
+function cardLines(sc){
+  const cmp = sc && sc.show && Array.isArray(sc.show.compare) ? sc.show.compare.slice(0, 4) : [];
+  const said = String(sc && sc.say || "").toLowerCase();
+  return cmp.filter(p => Array.isArray(p) && p[0] && /[a-z0-9]/i.test(String(p[0])) && said.indexOf(String(p[0]).toLowerCase()) < 0)
+    .map(p => String(p[0]).trim().replace(/[.!?]+$/, "") + (p[1] ? ": " + String(p[1]).trim().replace(/[.!?]+$/, "") : "") + ".");
+}
 /* END voice-pure */
 const VOICE_DIR = "/assets/learning/voice/";
 const clip = new Audio();
@@ -1307,7 +1323,8 @@ function showHTML(sh){
     return '<div class="visual"><div class="stsent">' + sh.sentence.map((t, i) => '<span' + (on.includes(i) ? ' class="on"' : "") + ">" + esc(t) + "</span>").join("") + "</div></div>";
   }
   if (Array.isArray(sh.compare)){
-    return '<div class="stcmp">' + sh.compare.slice(0, 4).map((p, i) => '<div style="animation-delay:' + (REDUCED ? 0 : i * 140) + 'ms"><h4>' + esc(p[0]) + "</h4><p>" + esc(p[1] || "") + "</p></div>").join("") + "</div>";
+    const pics = sh.compare.slice(0, 4).every(p => typeof p[2] === "string" && /^assets\/[\w\/.-]+\.(webp|png|jpg)$/.test(p[2]));
+    return '<div class="stcmp' + (pics ? " pics" : "") + '">' + sh.compare.slice(0, 4).map((p, i) => '<div style="animation-delay:' + (REDUCED ? 0 : i * 140) + 'ms">' + (pics ? '<img src="/' + esc(p[2]) + '" alt="">' : "") + "<h4>" + esc(p[0]) + "</h4><p>" + esc(p[1] || "") + "</p></div>").join("") + "</div>";
   }
   if (typeof sh.image === "string" && IMAGE_RE.test(sh.image)){
     return '<figure class="stimg"><img src="/' + esc(sh.image.replace(/^\//, "")) + '" alt="' + esc(sh.alt || "") + '">' + (sh.alt ? "<figcaption>" + esc(sh.alt) + "</figcaption>" : "") + "</figure>";
@@ -1331,12 +1348,12 @@ function paintScene(){
   const nx = $("stNext");
   nx.textContent = ST.re ? "Now you try" : last ? "Start round 1" : "Next";
   nx.classList.toggle("go", last);
-  say(sc.say); speak([sc.say]);
+  say(sc.say); speak([sc.say].concat(cardLines(sc)));
   $("stSay").focus({ preventScroll: true });
 }
 $("stNext").onclick = () => { if (ST.i < ST.scenes.length - 1){ ST.i++; paintScene(); return; } hush(); const f = ST.onDone; ST.onDone = null; if (f) f(); };
 $("stBack").onclick = () => { if (ST.i > 0){ ST.i--; paintScene(); } };
-$("stHear").onclick = () => { const sc = ST.scenes[ST.i]; if (sc) speak([sc.say]); };
+$("stHear").onclick = () => { const sc = ST.scenes[ST.i]; if (sc) speak([sc.say].concat(cardLines(sc))); };
 
 function paintBest(){ $("best").textContent = fmt(bestOf(S.grade)); }
 function setScore(n, animate){ const from = S.score; S.score = n; if (animate) countUp($("score"), from, n, 500); else $("score").textContent = fmt(n); }
