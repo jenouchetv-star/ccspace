@@ -160,6 +160,12 @@
   .hero .friend{ width:112px; height:124px; object-fit:contain; display:block; flex:none; }
   .hero .ht{ flex:1; min-width:0; }
   .hero #lotTitle{ width:120px; height:120px; }
+  /* with a banner: the picture fills the top of the card and the title sits on it, bottom left, on its own label */
+  .lbanner{ position:relative; height:clamp(220px, 34vw, 360px); border-bottom:3px solid var(--ink); overflow:hidden; background:var(--hl); }
+  .lbanner img{ width:100%; height:100%; object-fit:cover; object-position:var(--bpos, 50% 40%); display:block; }
+  .has-banner .hero .friend, .has-banner .hero #lotTitle{ display:none; }
+  .has-banner .hero{ margin-top:-118px; position:relative; z-index:1; }
+  .has-banner .hero .ht{ flex:none; max-width:min(540px, 64%); background:var(--card); border:3px solid var(--ink); border-radius:14px; padding:12px 18px 14px; }
   .eyebrow{ display:inline-block; margin:0; font-weight:800; font-size:12px; letter-spacing:.12em; text-transform:uppercase; color:#fff; background:var(--subj); border-radius:999px; padding:3px 12px; }
   .title h1{ font-family:"Lilita One",system-ui,sans-serif; font-weight:400; font-size:clamp(32px, 5vw, 46px); line-height:1.05; margin:6px 0 4px; }
   .title h1 span{ background:linear-gradient(transparent 60%, var(--hl) 60%); padding:0 6px 0 2px; }
@@ -168,13 +174,13 @@
   .pvh, .pickh{ font-size:16px; margin:14px 0 8px; }
   /* the preview: each card is a real question panel 520 by 440, drawn by the same code, then scaled down (--k) */
   .preview{ display:grid; grid-template-columns:repeat(4, minmax(0,1fr)); gap:14px; }
-  .pv{ position:relative; aspect-ratio:520/440; border:3px solid var(--ink); border-radius:14px; overflow:hidden; background:var(--card); pointer-events:none; text-align:center; }
-  .pv-in{ position:absolute; left:0; top:0; width:520px; height:440px; transform-origin:0 0; transform:scale(var(--k,.42)); }
+  .pv{ position:relative; aspect-ratio:520/360; border:3px solid var(--ink); border-radius:14px; overflow:hidden; background:var(--card); pointer-events:none; text-align:center; }
+  .pv-in{ position:absolute; left:0; top:0; width:520px; height:360px; display:flex; flex-direction:column; transform-origin:0 0; transform:scale(var(--k,.42)); }
   .pv .strip{ padding:12px 18px; }
   .pv .strip .rname{ font-size:26px; }
   .pv .strip .rname .ic{ width:26px; height:26px; }
   .pv .strip .qn{ font-size:18px; margin-left:auto; }
-  .pv .pbody{ padding:14px 18px; }
+  .pv .pbody{ padding:14px 22px 18px; flex:1; display:flex; flex-direction:column; justify-content:center; }
   .pv .qq{ font-size:25px; margin:0 auto 12px; max-width:none; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; }
   .pv-area{ display:flex; flex-direction:column; align-items:center; gap:14px; }
   .pv .visual{ padding:10px 14px; min-height:0; }
@@ -427,6 +433,9 @@
     .hero{ flex-direction:column; text-align:center; gap:6px; }
     .hero .friend{ width:96px; height:104px; }
     .hero #lotTitle{ display:none; }
+    .lbanner{ height:190px; }
+    .has-banner .hero{ margin-top:-42px; }
+    .has-banner .hero .ht{ max-width:100%; text-align:left; padding:10px 14px 12px; }
     .preview{ grid-template-columns:repeat(2, minmax(0,1fr)); gap:10px; }
     .grades{ grid-template-columns:repeat(3,1fr); }
     .qq{ font-size:22px; margin:6px auto 14px; }
@@ -492,7 +501,10 @@
   <aside class="side" id="side" aria-hidden="true"><img id="sideImg" alt=""><span class="nm" id="sideName"></span></aside>
 
   <!-- the title screen: the lesson, its friend, the grade, Play -->
-  <section class="panel title" id="sStart" hidden><div class="pbody">
+  <section class="panel title" id="sStart" hidden>
+    <!-- the lesson's painted banner (Higgsfield, from the friend's full character sheet; owner 2026-12-19: "elevate the landing pages") -->
+    <div class="lbanner" id="sBanner" hidden><img id="bannerImg" alt="" decoding="async"></div>
+    <div class="pbody">
     <div class="hero">
       <img class="friend" id="friendImg" alt="">
       <div class="ht">
@@ -694,7 +706,8 @@ function cheerSide(on){
 }
 
 /* ---------- the subject: the panel's color, the stage's shapes, a big picture ---------- */
-const SUBJECT_COLOR = { math: "#6C3E8C", science: "#2E8B57", reading: "#8A5A00", writing: "#A0522D", art: "#B23A7A", music: "#0C6B64", engineering: "#C4661A", technology: "#1273B0", world: "#1273B0" };
+/* CCS brand colors only (owner, 2026-12-19: brown is not a CCS color) */
+const SUBJECT_COLOR = { math: "#6C3E8C", science: "#3A7A37", reading: "#1273B0", writing: "#BC3229", art: "#9C2287", music: "#0C6B64", engineering: "#C4661A", technology: "#0A5280", world: "#235E85" };
 const INK = "#1E2226";
 const DECO = {
   math: ['<rect x="8" y="8" width="84" height="84" rx="12" fill="#F2C230" stroke="' + INK + '" stroke-width="4"/><text x="50" y="68" text-anchor="middle" font-family="Lilita One,sans-serif" font-size="52" fill="' + INK + '">3</text>',
@@ -1066,10 +1079,19 @@ function paintBest(){ $("best").textContent = fmt(bestOf(S.grade)); }
 function setScore(n, animate){ const from = S.score; S.score = n; if (animate) countUp($("score"), from, n, 500); else $("score").textContent = fmt(n); }
 
 /* ---------- the title screen ---------- */
+/* lessons with a painted banner, and where the picture's focus sits when it is cropped (owner, 2026-12-19) */
+const BANNERS = {
+  "sentence-sandwich": "50% 45%", "vowel-team-train": "50% 40%", "yunas-letter-lanterns": "50% 35%",
+  "kiyahs-color-kitchen": "50% 35%", "pattern-parade": "50% 45%", "corey-toy-count": "50% 50%",
+  "block-tower-tens": "50% 45%", "five-senses-safari": "50% 40%", "life-cycle-garden": "50% 45%", "map-makers": "50% 40%"
+};
 function openStart(){
   hush(); stopCamera(); stopFloat(); stopClock();
   const L = S.L;
   $("friendImg").hidden = false;
+  const banner = BANNERS[SLUG];
+  $("sBanner").hidden = !banner; $("sStart").classList.toggle("has-banner", !!banner);
+  if (banner){ $("bannerImg").src = "/assets/learning/banners/" + SLUG + ".webp"; $("sBanner").style.setProperty("--bpos", banner); }
   $("sEyebrow").textContent = cleanSubject(L.subject) + " lesson with " + FR.name;
   $("sTitle").textContent = String(L.title || "");
   $("sSum").textContent = String(L.summary || "");
