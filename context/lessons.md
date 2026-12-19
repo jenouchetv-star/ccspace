@@ -43,3 +43,13 @@ The 10 lessons in `assets/learning/lessons/*.json` are questions only. Each grad
 block-tower-tens, corey-toy-count, five-senses-safari, kiyahs-color-kitchen, life-cycle-garden, map-makers, pattern-parade, sentence-sandwich, vowel-team-train, yunas-letter-lanterns.
 
 The Shapes lesson (draft, `docs/mockups/lessons/shapes-draft.html`) is being built to this rule.
+
+## Lesson page layout (owner, 2026-12-19)
+
+"design the lessons to have a proper landing, standard progress stepper. buttons and UI components/elements placed where they make sense" and "apply these layout rules to all of the lesson pages". Model: docs/mockups/lessons/color-kitchen-draft.html.
+
+- **Landing first.** Every lesson opens on its own home: the painted banner, the title, a one-line promise, facts (parts, grades, time), and one blue Start lesson button above the fold at 1366x768 (Keep going / Practice again later). Below it, the parts as cards the child can open.
+- **One standard progress stepper** in the top bar: a numbered dot per part on one line, a green check when done, the current part in sun yellow with its name in a pill, "Part 3 of 5" above it. Only steppers a child can press get the hard ink shadow; a stepper that only shows progress has none, so it never looks like a row of buttons.
+- **Actions live under the work.** Every button for a part sits on the dark ledge under the stage; the next part is always the blue button on the far right. No buttons floating between cards.
+- **Each component looks like what it is.** Kiyah (or the host) talks in a speech bubble; the lesson is an index card with a checklist; saved work (My paints) looks like the real thing (a palette). Not one card style for everything.
+- **Brand:** CCS lesson tokens (ink lines, Lilita One titles, sun, cyan, leaf, cream), halftone background, no flat grey boxes.

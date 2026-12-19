@@ -138,8 +138,9 @@ describe("a lesson picks up where the child stopped", () => {
     expect(player).toContain('$("bAgain").onclick = () => begin(true);');
   });
   it("Keep going resumes; Start over begins again; a changed lesson starts over", () => {
-    expect(player).toContain('$("bStart").onclick = () => begin(false);');
-    expect(player).toContain('$("bOver").onclick = () => begin(true);');
+    /* a fresh start tells the story first (teach before asking); a saved place goes straight back to the question */
+    expect(player).toContain('$("bStart").onclick = () => resumeAt() ? begin(false) : openStory(() => begin(false));');
+    expect(player).toContain('$("bOver").onclick = () => openStory(() => begin(true));');
     expect(pfn("resumeAt")).toContain("flatten(set).length === a.n ? a : null");
     expect(pfn("paintPlayBtn")).toContain('b.textContent = at ? "Keep going" : "Start lesson";');
   });
@@ -150,5 +151,18 @@ describe("a lesson picks up where the child stopped", () => {
     expect(got.best).toEqual({ 1: 400 });
     expect(Object.keys(got.at)).toEqual(["1"]);
     expect(got.at[1]).toMatchObject({ pos: 5, n: 26, score: 900 });
+  });
+});
+
+describe("lessons teach first, then ask (owner, 2026-12-19)", () => {
+  const player = readFileSync(new URL("../games/lesson-player.html", import.meta.url), "utf8");
+  it("plays the grade's story before round 1 and replays its scene on a miss", () => {
+    expect(player).toContain('id="sStory"');
+    expect(player).toContain('fetch("/assets/learning/narratives/" + SLUG + ".json"');
+    expect(player).toContain("reteachFor(S.cur.e.r)");
+  });
+  it("a senses question is answered by tapping the body part on the friend", () => {
+    expect(player).toContain("function bodyFor(e)");
+    expect(player).toContain('class="pick bspot"');
   });
 });

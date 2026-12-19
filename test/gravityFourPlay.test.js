@@ -21,7 +21,10 @@ describe("Gravity 4 on the Play page", () => {
     expect(statements).not.toMatch(/portal_game_files|gameHtml|<html/i); // the code stays in the locked table
   });
   it("shows a Free account lock on its card", () => {
-    expect(fn("gameCard")).toContain('g.kind === "members" ? \'<span class="card__badge chip chip--members">\' + ic("lock") + \' Free account</span>\'');
+    expect(fn("gameCard")).toContain('g.kind === "members" ? \'<span class="chip chip--members">\' + ic("lock") + \' Free account</span>\'');
+    /* New sits right beside Free account, in one badge row (owner, 2026-12-19) */
+    expect(fn("gameCard")).toContain("cardBadges(");
+    expect(index).toContain(".card__badges{");
     expect(index).toContain(".chip--members{");
   });
   it("never plays the game on its own page: a subscriber goes to the portal entry", () => {
