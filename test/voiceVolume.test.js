@@ -12,6 +12,7 @@ const GAME_VOICES = {
   "games/write-with-yuna.html": 'voice.volume = 0.8 * (window.CCSSound && CCSSound.volume ? CCSSound.volume("sfx") : 1);',
   "games/tell-time.html": 'voice.volume = 0.8 * (window.CCSSound && CCSSound.volume ? CCSSound.volume("sfx") : 1);',
   "games/lesson-player.html": "clip.volume = Math.max(0, Math.min(1, 0.8 * sfxVol()));",
+  "games/shapes.html": 'voice.volume = Math.max(0, Math.min(1, 0.8 * (window.CCSSound && CCSSound.volume ? CCSSound.volume("sfx") : 1)));',
   "supabase/private-games/math-robot.html": 'voiceNow.volume = 0.8 * (window.CCSSound && CCSSound.volume ? CCSSound.volume("sfx") : 1);',
   "supabase/private-games/remote-lunar-salvage.html": 'voiceClip.volume = 0.8 * (window.CCSSound && CCSSound.volume ? CCSSound.volume("sfx") : 1);',
   "supabase/private-games/solar-system-sandbox.html": 'voiceClip.volume = 0.8 * (window.CCSSound && CCSSound.volume ? CCSSound.volume("sfx") : 1);'

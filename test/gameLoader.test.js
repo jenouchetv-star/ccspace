@@ -32,6 +32,7 @@ const GAMES = {
   "supabase/private-games/solar-system-sandbox.html": "Solar System Sandbox",
   "games/write-with-yuna.html": "Write with Yuna",
   "games/tell-time.html": "Tell Time with Chike",
+  "games/shapes.html": "Shapes with Kiyah",
   "games/drop-2048.html": "Drop 2048",
   "supabase/private-games/ai-game-lab.html": "AI Game Lab",
   "supabase/private-games/color-mix-maze.html": "Color Mix Maze",
