@@ -158,14 +158,15 @@ describe("the AI lessons on the Create page", () => {
     expect(index).toContain('{ id:"ai",        label:"AI Lesson",  icon:"bot"');
     expect(index).toContain('{id:"members",label:"Free account"}');
   });
-  it("show only on Lessons now: the finder, home page, related activities, collections and Create's lists leave them out", () => {
+  it("are back on Create's Digital Activities (owner, 2026-12-19), and the finder, home page, related activities and collections still leave them out", () => {
     expect(fn("publishedActivities")).toContain('a.status === "published" && a.kind !== "members"');
     expect(fn("createActivities")).toContain('a.status === "published"');
-    /* owner, 2026-12-03: "Move all of the other Lessons to the lessons page": Create lists everything but type "ai" */
-    expect(fn("createListActivities")).toContain('a.type !== "ai"');
+    /* owner, 2026-12-19: "move these to the digital activities page": Create lists every published activity again */
+    expect(fn("createListActivities")).toContain("return createActivities();");
+    expect(index).toContain('const COMPUTER_TYPES = ["ai", "computer"];');
     expect(fn("viewCreate")).toContain("let list = createListActivities();");
     expect(fn("createFilterMatches")).toContain("return createListActivities().filter(");
-    expect(fn("aiLessons")).toContain("isAiLesson(a)");
+    expect(index).not.toContain("function aiLessons(");
   });
   it("have a lock on the card, and a click opens the join notice (or the lesson, for a subscriber), never an activity page", () => {
     expect(fn("activityCard")).toContain('if (a.kind === "members") return membersActivityCard(a);');

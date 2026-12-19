@@ -14,11 +14,12 @@ const K = (() => { const window = {}; new Function("window", kitSrc)(window); re
 const tens = JSON.parse(read("assets/learning/lessons/block-tower-tens.json"));
 
 describe("the Lessons page", () => {
-  it("is switched on and lists every lesson, then the AI Lessons", () => {
+  it("is switched on and lists every lesson (the AI Lessons are on Digital Activities again, owner 2026-12-19)", () => {
     expect(index).toContain("const LEARN_ENABLED = true;");
     const v = fn("viewLearn");
     expect(v).toContain("LESSONS.filter(lessonReady).concat(LESSONS.filter(l => !lessonReady(l) && lessonShown(l)))");
-    expect(v).toContain("ai.map(aiLessonCardHTML)");
+    expect(v).not.toContain("aiLesson");
+    expect(fn("viewLearnSubject")).not.toContain("aiLesson");
     expect(v).not.toContain("slice(0, 4)");
   });
   it("keeps unfinished lessons as drafts only an admin sees", () => {
@@ -140,7 +141,7 @@ describe("a lesson picks up where the child stopped", () => {
     expect(player).toContain('$("bStart").onclick = () => begin(false);');
     expect(player).toContain('$("bOver").onclick = () => begin(true);');
     expect(pfn("resumeAt")).toContain("flatten(set).length === a.n ? a : null");
-    expect(pfn("paintPlayBtn")).toContain('b.textContent = at ? "Keep going" : "Play";');
+    expect(pfn("paintPlayBtn")).toContain('b.textContent = at ? "Keep going" : "Start lesson";');
   });
   it("keeps only clean saved places", () => {
     const pure = player.slice(player.indexOf("const intIn"), player.indexOf("/* opened alone or as a public game"));
