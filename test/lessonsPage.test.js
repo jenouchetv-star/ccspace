@@ -30,10 +30,10 @@ describe("the Lessons page", () => {
     expect(fn("learnDoorsHTML")).toContain('learn-door learn-door--empty" aria-disabled="true"');
     expect(fn("viewLearnSubject")).toContain('if (!n) return notFound("page");');
   });
-  it("has Write with Yuna under Reading and Writing, opening its activity page", () => {
-    expect(index).toContain('{ id:"write-with-yuna", title:"Write with Yuna", friend:"yuna", subject:"reading"');
-    expect(index).toContain('href:"#/activity/act-write-with-yuna"');
-    expect(index).toMatch(/const LESSONS_READY = \[[^\]]*"write-with-yuna"/);
+  /* Write with Yuna is a Digital Activity only, not a lesson (owner 2026-12-19); a lesson card with its own href still opens it */
+  it("keeps Write with Yuna off the Lessons page", () => {
+    expect(index).not.toContain('{ id:"write-with-yuna"');
+    expect(index).not.toMatch(/const LESSONS_READY = \[[^\]]*"write-with-yuna"/);
     expect(fn("lessonCardHTML")).toContain('data-act="go" data-hash="\' + E(l.href) + \'"');
   });
   it("ends with a card made like the Family account page's closing card", () => {
