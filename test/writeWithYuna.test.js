@@ -403,8 +403,8 @@ describe("the look and the voice", () => {
     const copy = W.allLines().concat(...W.GRADES.map(g => W.itemsFor(g.id).flatMap(it => [it.title, it.question, it.answer, it.done, it.sound || ""])), Object.values(W.TIPS).map(t => t.more));
     copy.forEach(t => { expect(t).not.toMatch(/\b(he|she|him|her|his|hers)\b/i); expect(t.includes("—")).toBe(false); });
   });
-  it("opens on the logo loader named Write with Yuna; the pad is a remote, so it has none", () => {
-    expect(game).toContain('data-name="Write with Yuna"');
+  it("opens on the logo loader named Writing Skills; the pad is a remote, so it has none", () => {
+    expect(game).toContain('data-name="Writing Skills"');
     expect(pad).not.toContain('id="ccsLoad"');
   });
   it("starts at the picked child's grade", () => {
