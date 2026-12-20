@@ -78,6 +78,8 @@ function post(body, opts = {}) {
 let VOICE_NOW = null;
 function say(key) {
   stopVoice();
+  /* off until the family chooses sound: the site's one setting (owner, 2026-12-20) */
+  try { if (localStorage.getItem("ccs-sound") !== "on") return; } catch (_e) { return; }
   try {
     const a = new Audio(VOICE + key + ".mp3");
     a.volume = 0.8;

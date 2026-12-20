@@ -292,7 +292,7 @@
 <div id="ccsLoad" role="status" aria-live="polite" data-name="AI Game Lab"><img class="ccsl-lg" src="/assets/brand/logo.webp" alt="Chike's Creative Space"><div class="ccsl-bar"><i></i></div><div class="ccsl-gn"><small>Loading</small><b></b></div></div>
 <script id="ccsLoadJs">(function(){ var el = document.getElementById("ccsLoad"); if (!el) return; var t0 = Date.now(), gone = false, hold = 1000, snd = null; var b = el.querySelector(".ccsl-gn b"); if (b) b.textContent = el.getAttribute("data-name") || "";
   /* the logo sound (owner's pick 1A, 2026-11-17): played a bit faster; quiet when sound is off on the site or the browser blocks it */
-  var on = true; try { on = localStorage.getItem("ccs-sound") !== "off"; } catch (e) { /* a sealed frame can't read the site's setting */ }
+  var on = window.CCS_SOUND === "on"; if (!window.CCS_SOUND){ try { on = localStorage.getItem("ccs-sound") === "on"; } catch (e) { /* a sealed frame gets the site's setting as window.CCS_SOUND */ } }
   if (on){ try { snd = new Audio("/assets/games/loader/logo-intro.mp3"); snd.volume = 0.7; snd.playbackRate = 1.5; var p = snd.play(); if (p && p.then) p.then(function(){ hold = 1600; }, function(){ snd = null; }); } catch (e) { snd = null; } }
   function fade(){ var a = snd; if (!a) return; var t = setInterval(function(){ a.volume = Math.max(0, a.volume - 0.07); if (a.volume <= 0){ clearInterval(t); a.pause(); } }, 90); }
   function hide(){ if (gone) return; gone = true; el.className = "ready"; setTimeout(function(){ el.className = "ready gone"; fade(); setTimeout(function(){ if (el.parentNode) el.parentNode.removeChild(el); }, 500); }, 320); }
@@ -1035,7 +1035,8 @@ async function aiSay(text, extra, clip){
    She only says her first questions out loud (owner, 2026-12-15); everything else is read, not spoken.
    The owner's pick: Kokoro Aoede, a little higher, every sentence ending in "!". */
 const clipAudio = new Audio(); clipAudio.volume = 0.8;
-let voiceOn = true; try { voiceOn = localStorage.getItem("agm-voice") !== "off"; } catch (e) { /* sealed frame */ }
+/* off until the family chooses sound: the site's one setting, set in this sealed code (owner, 2026-12-20) */
+let voiceOn = window.CCS_SOUND === "on";
 function speak(clip, turn, force){
   if (!voiceOn && !force) return;
   document.querySelectorAll(".hear.on").forEach((b) => b.classList.remove("on"));
@@ -1044,13 +1045,15 @@ function speak(clip, turn, force){
   if (b){ b.classList.add("on"); clipAudio.onended = clipAudio.onerror = () => b.classList.remove("on"); }
   clipAudio.play().catch(() => b && b.classList.remove("on"));
 }
-function setVoice(on){
-  voiceOn = on; try { localStorage.setItem("agm-voice", on ? "on" : "off"); } catch (e) { /* sealed frame */ }
+function setVoice(on, fromSite){
+  voiceOn = on;
+  if (!fromSite){ try { if (window.parent !== window) window.parent.postMessage({ ccsSound: on ? "on" : "off" }, "*"); } catch (e) { /* gone */ } }
   const t = $("voiceTg"); t.setAttribute("aria-pressed", on); t.querySelector("span").textContent = on ? "Voice on" : "Voice off";
   if (!on) clipAudio.pause();
 }
 $("voiceTg").addEventListener("click", () => setVoice(!voiceOn));
-setVoice(voiceOn);
+setVoice(voiceOn, true);
+addEventListener("message", (e) => { const d = e.data; if (d && (d.ccsSoundSet === "on" || d.ccsSoundSet === "off") && (d.ccsSoundSet === "on") !== voiceOn) setVoice(d.ccsSoundSet === "on", true); });
 
 /* the message box at the bottom */
 function setBusy(b){ busy = b; send.disabled = b || !box.value.trim(); $("composer").classList.toggle("busy", b); }

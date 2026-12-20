@@ -8,7 +8,7 @@ import { readFileSync } from "node:fs";
 const src = readFileSync(new URL("../games/game-sound.js", import.meta.url), "utf8");
 
 function fakeWorld({ saved = null, sealed = false, framed = false } = {}){
-  const log = [], posted = [], stored = {};
+  const log = [], posted = [], stored = { "ccs-sound": "on" };   /* the family picked sound */
   if (saved) stored["ccs-game-save:volume"] = JSON.stringify(saved);
   const param = (name, v) => ({ value: v == null ? 1 : v, setValueAtTime(x){ this.value = x; }, linearRampToValueAtTime(x){ this.value = x; }, exponentialRampToValueAtTime(){}, setTargetAtTime(x){ log.push([name, x]); this.value = x; } });
   let n = 0;

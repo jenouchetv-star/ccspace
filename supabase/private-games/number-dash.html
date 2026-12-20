@@ -143,7 +143,7 @@
 <div id="ccsLoad" role="status" aria-live="polite" data-name="Math Runner"><img class="ccsl-lg" src="/assets/brand/logo.webp" alt="Chike's Creative Space"><div class="ccsl-bar"><i></i></div><div class="ccsl-gn"><small>Loading</small><b></b></div></div>
 <script id="ccsLoadJs">(function(){ var el = document.getElementById("ccsLoad"); if (!el) return; var t0 = Date.now(), gone = false, hold = 1000, snd = null; var b = el.querySelector(".ccsl-gn b"); if (b) b.textContent = el.getAttribute("data-name") || "";
   /* the logo sound (owner's pick 1A, 2026-11-17): played a bit faster; quiet when sound is off on the site or the browser blocks it */
-  var on = true; try { on = localStorage.getItem("ccs-sound") !== "off"; } catch (e) { /* a sealed frame can't read the site's setting */ }
+  var on = window.CCS_SOUND === "on"; if (!window.CCS_SOUND){ try { on = localStorage.getItem("ccs-sound") === "on"; } catch (e) { /* a sealed frame gets the site's setting as window.CCS_SOUND */ } }
   if (on){ try { snd = new Audio("/assets/games/loader/logo-intro.mp3"); snd.volume = 0.7; snd.playbackRate = 1.5; var p = snd.play(); if (p && p.then) p.then(function(){ hold = 1600; }, function(){ snd = null; }); } catch (e) { snd = null; } }
   function fade(){ var a = snd; if (!a) return; var t = setInterval(function(){ a.volume = Math.max(0, a.volume - 0.07); if (a.volume <= 0){ clearInterval(t); a.pause(); } }, 90); }
   function hide(){ if (gone) return; gone = true; el.className = "ready"; setTimeout(function(){ el.className = "ready gone"; fade(); setTimeout(function(){ if (el.parentNode) el.parentNode.removeChild(el); }, 500); }, 320); }
@@ -350,7 +350,8 @@ const REDUCED = matchMedia("(prefers-reduced-motion: reduce)").matches;
 const $ = (id) => document.getElementById(id);
 /* the volume button (music and game sounds), beside the Sound button in the pause menu */
 /* one Sound button (owner, 2026-11-26): the kit's Sound button opens one panel whose switch drives this game's own sound */
-if (window.CCSSound && CCSSound.mixer){ const vb = CCSSound.mixer({ className: "btn", compact: false, toggle: { isOn: () => { try { return Sfx.on; } catch (e) { return true; } }, set: v => { Sfx.on = v; $("sound-btn").textContent = v ? "Sound on" : "Sound off"; } } }); vb.style.background = ""; $("sound-btn").after(vb); $("sound-btn").style.display = "none"; }
+if (window.CCSSound && CCSSound.mixer){ const vb = CCSSound.mixer({ className: "btn", compact: false, toggle: { isOn: () => { try { return Sfx.on; } catch (e) { return true; } }, set: v => { Sfx.on = v; $("sound-btn").textContent = v ? "Sound on" : "Sound off"; if (CCSSound.isOn() !== v) CCSSound.setOn(v); } } });
+  CCSSound.onChange((v) => { if (v !== Sfx.on){ Sfx.on = v; $("sound-btn").textContent = v ? "Sound on" : "Sound off"; } }); vb.style.background = ""; $("sound-btn").after(vb); $("sound-btn").style.display = "none"; }
 const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: "high-performance" });
 renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 1.5));
 renderer.setSize(innerWidth, innerHeight);
@@ -813,7 +814,8 @@ const Streaks = (() => {
 /* the soundtrack file: on the site (the game runs inside the site's page, so this path works there and in the preview) */
 const MUSIC_URL = "/assets/audio/number-dash-theme.mp3";
 const Sfx = (() => {
-  let ctx = null, master = null, music = null, effects = null, on = true, loop = null;
+  /* off until the family chooses sound: the site's one setting (owner, 2026-12-20), set in this sealed code */
+  let ctx = null, master = null, music = null, effects = null, on = window.CCS_SOUND === "on", loop = null;
   /* the volume panel's two levels (the shared kit remembers them for every game) */
   const level = (k) => window.CCSSound && CCSSound.volume ? CCSSound.volume(k) : 1;
   function wake(){
@@ -1291,7 +1293,7 @@ document.addEventListener("click", (e) => {
   if (a === "quit") toTitle();
   if (a === "grade-row"){ gradeRowOpen = true; paintGradeRow(); const cur = document.querySelector('#levels [data-level="' + Game.level + '"]'); if (cur) setTimeout(() => cur.focus({ preventScroll: true }), 60); }
   if (a === "grade"){ pause(); const cur = document.querySelector("#pause-levels .is-on"); if (cur) setTimeout(() => cur.focus({ preventScroll: true }), 60); }
-  if (a === "sound"){ Sfx.on = !Sfx.on; b.textContent = Sfx.on ? "Sound on" : "Sound off"; }
+  if (a === "sound"){ Sfx.on = !Sfx.on; b.textContent = Sfx.on ? "Sound on" : "Sound off"; if (window.CCSSound && CCSSound.isOn() !== Sfx.on) CCSSound.setOn(Sfx.on); }
 });
 
 /* ======================= the loop ======================= */

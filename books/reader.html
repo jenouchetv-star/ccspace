@@ -1336,6 +1336,8 @@ document.addEventListener('DOMContentLoaded', async function () {
   /* the voice: each line's own clip at 80%, one after another; the device's voice only when a clip is missing */
   function qzStop(){ QZ.queue = []; if (QZ.audio){ QZ.audio.pause(); QZ.audio = null; } if (canSpeak) speechSynthesis.cancel(); }
   function qzSay(lines){ qzStop(); QZ.queue = lines.filter(Boolean); qzNext(); }
+  /* the K and 1st quiz reads itself only when sound was chosen: Read to me, or the site's sound on (owner, 2026-12-20) */
+  const qzAuto = () => { if (params.get('read') === '1') return true; try { return localStorage.getItem('ccs-sound') === 'on'; } catch (_e) { return false; } };
   function qzNext(){
     const t = QZ.queue.shift(); if (!t) return;
     const a = new Audio('/assets/books/quiz/' + QR.qzLineKey(t) + '.mp3'); a.volume = 0.8; QZ.audio = a;
@@ -1386,7 +1388,7 @@ document.addEventListener('DOMContentLoaded', async function () {
     const item = QZ.items[QZ.i];
     QZ.picked = -1; QZ.order = qzShuffle(item.choices.length);
     qzDraw();
-    if (QZ.level === 'k1') qzSay([item.q].concat(QZ.order.map(k => item.choices[k])));
+    if (QZ.level === 'k1' && qzAuto()) qzSay([item.q].concat(QZ.order.map(k => item.choices[k])));
     else qzStop();
   }
   if (QZ.items.length) qzDraw();
@@ -1410,14 +1412,14 @@ document.addEventListener('DOMContentLoaded', async function () {
         if (msg && window.parent && window.parent !== window){ try { window.parent.postMessage(msg, '*'); } catch (_e) { /* opened on its own */ } }
       }
       qzDraw();
-      if (QZ.level === 'k1') qzSay(k === 0 ? [QR.QZ_LINES.right, item.why] : [QR.QZ_LINES.wrong, item.choices[0], item.why]);
+      if (QZ.level === 'k1' && qzAuto()) qzSay(k === 0 ? [QR.QZ_LINES.right, item.why] : [QR.QZ_LINES.wrong, item.choices[0], item.why]);
       const next = bookPagesEl.querySelector('.qz__next'); if (next) next.focus({ preventScroll: true });
     }
     else if (act === 'next'){
       if (QZ.i < QZ.items.length - 1){ QZ.i++; qzAsk(); }
       else {
         QZ.phase = 'done'; qzDraw();
-        if (QZ.level === 'k1') qzSay([QR.QZ_LINES.done, QR.qzScoreLine(QZ.results.filter(Boolean).length)]); else qzStop();
+        if (QZ.level === 'k1' && qzAuto()) qzSay([QR.QZ_LINES.done, QR.qzScoreLine(QZ.results.filter(Boolean).length)]); else qzStop();
       }
     }
     else if (act === 'again'){ qzStop(); QZ.phase = 'start'; qzDraw(); goToPage(1); }

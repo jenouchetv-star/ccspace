@@ -139,7 +139,10 @@ describe("a lesson picks up where the child stopped", () => {
   });
   it("Keep going resumes; Start over begins again; a changed lesson starts over", () => {
     /* a fresh start tells the story first (teach before asking); a saved place goes straight back to the question */
-    expect(player).toContain('$("bStart").onclick = () => resumeAt() ? begin(false) : openStory(() => begin(false));');
+    expect(player).toContain('  return resumeAt() ? begin(false) : openStory(() => begin(false));\n}');
+    /* two ways to start: quiet, or with audio; the choice is remembered (owner, 2026-12-20) */
+    expect(player).toContain('$("bStart").onclick = () => startLesson(false);\n$("bStartAudio").onclick = () => startLesson(true);');
+    expect(player).toContain("if (window.CCSSound) CCSSound.setOn(withAudio, true);");
     expect(player).toContain('$("bOver").onclick = () => openStory(() => begin(true));');
     expect(pfn("resumeAt")).toContain("flatten(set).length === a.n ? a : null");
     expect(pfn("paintPlayBtn")).toContain('b.textContent = at ? "Keep going" : "Start lesson";');

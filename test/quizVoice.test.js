@@ -97,7 +97,7 @@ describe("both quiz cards", () => {
   it("the weekly quiz and the quick questions both read K-1 aloud this way", () => {
     for (const f of ["openPopQuiz", "openItemQuiz"]) {
       const o = body(f);
-      expect(o, f).toContain('const canSay = level === "k1";');
+      expect(o, f).toContain('const canSay = level === "k1" && siteSoundOn();');
       expect(o, f).toContain("say(quizQuestionParts(q.question, q.choices))");
       expect(o, f).toContain("say(quizReplyParts(st, q.choices))");
       expect(o, f).not.toContain("SpeechSynthesisUtterance");

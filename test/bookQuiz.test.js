@@ -67,7 +67,9 @@ describe("the voice", () => {
   it("plays at 80%, reads K and 1st aloud by itself, and the others when the speaker is tapped", () => {
     expect(reader).toContain("const a = new Audio('/assets/books/quiz/' + QR.qzLineKey(t) + '.mp3'); a.volume = 0.8; QZ.audio = a;");
     expect(reader).toContain("u.lang = 'en-US'; u.rate = 0.9; u.volume = 0.8;");
-    expect(reader).toContain("if (QZ.level === 'k1') qzSay([item.q].concat(QZ.order.map(k => item.choices[k])));");
+    /* by itself only when sound was chosen: Read to me, or the site's sound on (owner, 2026-12-20) */
+    expect(reader).toContain("if (QZ.level === 'k1' && qzAuto()) qzSay([item.q].concat(QZ.order.map(k => item.choices[k])));");
+    expect(reader).toContain("if (params.get('read') === '1') return true; try { return localStorage.getItem('ccs-sound') === 'on'; }");
   });
 });
 

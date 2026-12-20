@@ -323,7 +323,7 @@
 <div id="ccsLoad" role="status" aria-live="polite" data-name="HexaGone!"><img class="ccsl-lg" src="/assets/brand/logo.webp" alt="Chike's Creative Space"><div class="ccsl-bar"><i></i></div><div class="ccsl-gn"><small>Loading</small><b></b></div></div>
 <script id="ccsLoadJs">(function(){ var el = document.getElementById("ccsLoad"); if (!el) return; var t0 = Date.now(), gone = false, hold = 1000, snd = null; var b = el.querySelector(".ccsl-gn b"); if (b) b.textContent = el.getAttribute("data-name") || "";
   /* the logo sound (owner's pick 1A, 2026-11-17): played a bit faster; quiet when sound is off on the site or the browser blocks it */
-  var on = true; try { on = localStorage.getItem("ccs-sound") !== "off"; } catch (e) { /* a sealed frame can't read the site's setting */ }
+  var on = window.CCS_SOUND === "on"; if (!window.CCS_SOUND){ try { on = localStorage.getItem("ccs-sound") === "on"; } catch (e) { /* a sealed frame gets the site's setting as window.CCS_SOUND */ } }
   if (on){ try { snd = new Audio("/assets/games/loader/logo-intro.mp3"); snd.volume = 0.7; snd.playbackRate = 1.5; var p = snd.play(); if (p && p.then) p.then(function(){ hold = 1600; }, function(){ snd = null; }); } catch (e) { snd = null; } }
   function fade(){ var a = snd; if (!a) return; var t = setInterval(function(){ a.volume = Math.max(0, a.volume - 0.07); if (a.volume <= 0){ clearInterval(t); a.pause(); } }, 90); }
   function hide(){ if (gone) return; gone = true; el.className = "ready"; setTimeout(function(){ el.className = "ready gone"; fade(); setTimeout(function(){ if (el.parentNode) el.parentNode.removeChild(el); }, 500); }, 320); }
@@ -1386,6 +1386,10 @@ const SFX_DIR = "/assets/games/hexago/sfx/";
 const SFX_LEVEL = 0.5;    /* every sound effect at half its old level; the Sound slider works on top (owner, 2026-11-17: too loud) */
 const BOUNCE_VOL = 0.25;   /* the landing thump plays on every bounce, so it stays soft (owner, 2026-11-17; was 0.55) */
 const SFX_FILES = { land: "land", gem: "gem", collapse: "collapse", boing: "boing", switch: "switch", complete: "complete", hoverOn: "hover" };
+/* the site's one sound setting (owner, 2026-12-20: off until the family chooses it), set in this sealed code; the game
+   bar's sound button changes it */
+let siteSoundOn = window.CCS_SOUND === "on";
+addEventListener("message", (e) => { const d = e.data; if (d && (d.ccsSoundSet === "on" || d.ccsSoundSet === "off")){ siteSoundOn = d.ccsSoundSet === "on"; Sound.setVolumes(app.save.settings); } });
 const Sound = {
   ctx: null, master: null, music: null, sfx: null, src: null, track: null, loading: null, samples: {}, theme: "city", wantMusic: false, duckGain: 1, noiseBuf: null,
   unlock(){
@@ -1408,7 +1412,7 @@ const Sound = {
   setVolumes(s){
     if (!this.ctx) return;
     const t = this.ctx.currentTime;
-    this.master.gain.setTargetAtTime(s.master / 100, t, 0.02);
+    this.master.gain.setTargetAtTime(siteSoundOn ? s.master / 100 : 0, t, 0.02);
     this.music.gain.setTargetAtTime(s.music / 100 * 0.45 * this.duckGain, t, 0.08);
     this.sfx.gain.setTargetAtTime(s.sfx / 100 * SFX_LEVEL, t, 0.02);
   },

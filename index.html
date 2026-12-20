@@ -2512,6 +2512,10 @@ body.qu-panel-open .nav__drawer-cta .btn--teal{ max-width:calc((100% - 10px)/2 -
 /* the poster's buttons are a little shorter than other large buttons (owner, 2026-11-30: "reduce the height of the
    button and make it blue and white") */
 .gameposter .btn--lg{ min-height:50px; padding:10px 28px; }
+/* Play now and Play with sound, side by side (owner, 2026-12-20: "make the buttons smaller"); stacked on a phone */
+.gameposter__starts{ display:flex; gap:10px; flex-wrap:wrap; justify-content:center; }
+.gameposter__starts .btn{ min-height:44px; padding:8px 20px; }
+@media (max-width:560px){ .gameposter__starts{ flex-direction:column; align-items:stretch; } }
 .gameposter__mark{
   width:clamp(64px,9vw,88px); aspect-ratio:1; display:grid; place-items:center;
   background:var(--paper-card); border:var(--line); border-radius:20px;
@@ -14983,10 +14987,10 @@ function gamePoster(g){
     + '<div class="gameposter__inner">'
     /* the site's blue, so the button stands out on every cover, yellow ones included */
     /* "Play now" (owner, 2026-11-30); the game's name stays in the label read to screen readers */
-    + '<button class="btn btn--lg btn--cyan" data-act="open-game" data-id="' + E(g.id) + '" aria-label="Play ' + E(g.title) + ' now">'
-    + ic("play") + ' Play now</button>'
+    /* two ways to start (owner, 2026-12-20): Play now is quiet, Play with sound turns sound on; smaller buttons */
+    + '<div class="gameposter__starts">' + soundStartButtons('data-act="open-game" data-id="' + E(g.id) + '"', "Play now") + '</div>'
     + '</div>'
-    + '<span class="gameposter__note">' + E(slotText("templates/game", "posterNote")) + '</span>'
+    + '<span class="gameposter__note gameposter__note--wrap">' + E(soundNote()) + '</span>'
     + '</div>';
 }
 
@@ -15040,14 +15044,14 @@ function membersPoster(g, what){
     + '<div class="gameposter__inner">'
     + (sub
         /* a subscriber plays right here: the game's code is fetched for them and opens in the game stage */
-        ? '<button type="button" class="btn btn--lg btn--cyan" data-act="members-play" data-slug="' + E(g.portalSlug || "") + '" data-title="' + E(g.title) + '"'
-          + (g.id ? ' data-game-id="' + E(g.id) + '"' : "") + (act ? "" : ' aria-label="Play ' + E(g.title) + ' now"') + '>' + (act ? ic("wand-sparkles") + ' Try it' : ic("play") + ' Play now') + '</button>'
+        ? '<div class="gameposter__starts">' + soundStartButtons('data-act="members-play" data-slug="' + E(g.portalSlug || "") + '" data-title="' + E(g.title) + '"'
+          + (g.id ? ' data-game-id="' + E(g.id) + '"' : ""), act ? "Try it" : "Play now") + '</div>'
         /* a child who taps a locked game is not shown the joining pitch: the button says a grown-up can unlock it, and
            opens Chike's note (draft D, owner, 2026-11-29: "Approve") */
         : '<button type="button" class="btn btn--lg btn--paper" data-act="lock-open" data-slug="' + E(g.portalSlug || "") + '" data-game="' + E(g.title) + '"' + w + '>'
           + ic("lock") + ' A grown-up can unlock this</button>')
     + '</div>'
-    + (sub ? "" : '<span class="gameposter__note gameposter__note--wrap">' + E(slotText("templates/game", "membersNote")) + '</span>')
+    + '<span class="gameposter__note gameposter__note--wrap">' + E(sub ? soundNote() : slotText("templates/game", "membersNote")) + '</span>'
     + '</div>';
 }
 
@@ -15246,6 +15250,7 @@ function gameStage(g){
     + '<span class="gamestage__brand">'
     + '<span class="brand__mark brand__mark--sm"><img src="assets/brand/logo.webp" alt="Chike&#39;s Creative Space" width="603" height="320"></span></span>'
     + '<span class="gamestage__title">' + ic(g.icon || "dices") + '<span>' + nameHTML(g.title) + '</span></span>'
+    + '<button class="btn btn--sm btn--paper gamestage__iconbtn gamestage__sound" data-act="game-sound" aria-pressed="false" aria-label="Sound"></button>'
     + '<button class="btn btn--sm btn--paper gamestage__iconbtn" data-act="game-tv" aria-label="On TV" aria-haspopup="dialog" aria-expanded="false">' + ic("tv") + '<span class="gamestage__btn-label"> On TV</span></button>'
     + '<button class="btn btn--sm btn--paper gamestage__iconbtn" data-act="share-over" data-url="' + E(location.origin + stageSharePath(g)) + '" data-title="' + E(g.title) + '" aria-label="Share">' + ic("share-2") + '<span class="gamestage__btn-label"> Share</span></button>'
     + (g.ownRestart ? "" : '<button class="btn btn--sm btn--paper gamestage__iconbtn" data-act="game-reload" aria-label="Start over">' + ic("rotate-ccw") + '<span class="gamestage__btn-label"> Start over</span></button>')
@@ -15290,6 +15295,46 @@ function gameStageCoverFit(){
 /* A game with its own logo loader (#ccsLoad) takes over from the cover as soon as its loader is up: the game's logo
    and name skip their fade-in (the cover already showed them) and its bar carries on from where the cover's was, so
    it reads as one loading screen. A sealed game gets that as a style in its code; a site game is checked in place. */
+/* ---------- sound is off until the family chooses it (owner, 2026-12-20: "don't play audio or sound by default on
+   CCS let the user select the option and remember their preference ... Let the user see that there's an option before
+   proceeding"). One setting for the whole site on this device, localStorage "ccs-sound" ("on" / "off", nothing yet =
+   off), the same key games/game-sound.js keeps. A game's page has Play now and Play with sound; the game bar has a
+   sound button; a sealed game gets the setting as window.CCS_SOUND and sends changes back as { ccsSound }. ---------- */
+const SOUND_KEY = "ccs-sound";
+function siteSoundOn(){ try { return localStorage.getItem(SOUND_KEY) === "on"; } catch(_e){ return false; } }
+function setSiteSound(on){
+  try { localStorage.setItem(SOUND_KEY, on ? "on" : "off"); } catch(_e){ /* storage blocked: this visit only */ }
+  paintStageSound();
+}
+const SOUND_TAG = /<script>window\.CCS_SOUND="(on|off)";<\/script>/g;
+/** A sealed game's code with the sound setting set before anything of its own runs (like withChildGrade). */
+function withSound(html, on){
+  if (typeof html !== "string") return html;
+  const tag = '<script>window.CCS_SOUND="' + (on ? "on" : "off") + '";<' + '/script>';
+  const s = html.replace(SOUND_TAG, "");
+  const head = /<head(\s[^>]*)?>/i.exec(s);
+  const at = head ? head.index + head[0].length : ((/^\s*<!doctype[^>]*>\s*/i.exec(s) || [""])[0]).length;
+  return s.slice(0, at) + tag + s.slice(at);
+}
+/** The game bar's sound button shows the setting. */
+function paintStageSound(){
+  const b = document.querySelector('.gamestage [data-act="game-sound"]'); if (!b) return;
+  const on = siteSoundOn();
+  b.innerHTML = ic(on ? "volume-2" : "volume-x") + '<span class="gamestage__btn-label"> ' + (on ? "Sound on" : "Sound off") + "</span>";
+  b.setAttribute("aria-pressed", on ? "true" : "false");
+  b.setAttribute("aria-label", on ? "Sound on. Turn sound off" : "Sound off. Turn sound on");
+  b.classList.toggle("is-on", on);
+  drawIcons();
+}
+/** The two ways to start a game on its page: the one picked last time is the blue one, and first. */
+function soundStartButtons(attrs, label){
+  const on = siteSoundOn();
+  const quiet = '<button type="button" class="btn btn--' + (on ? "paper" : "cyan") + '" ' + attrs + ' data-sound="off">' + ic("play") + " " + E(label) + "</button>";
+  const loud = '<button type="button" class="btn btn--' + (on ? "cyan" : "paper") + '" ' + attrs + ' data-sound="on">' + ic("volume-2") + " " + E(label === "Play now" ? "Play with sound" : label + " with sound") + "</button>";
+  return on ? loud + quiet : quiet + loud;
+}
+const soundNote = () => siteSoundOn() ? "Sound is on. The sound button on the game bar turns it off." : "Sound is off unless you pick Play with sound.";
+
 function withLoaderHandoff(html){
   if (typeof html !== "string" || html.indexOf('id="ccsLoad"') < 0) return html;
   const css = '<style id="ccsLoadHandoff">#ccsLoad .ccsl-lg,#ccsLoad .ccsl-gn{animation:none!important;opacity:1!important;transform:none!important}'
@@ -15342,6 +15387,7 @@ async function openGameStage(idOrRecord){
     if (!g.bare){
       $("#modal-root").innerHTML = gameStage(Object.assign({}, g, { pending: true }));
       rootAssetPaths($("#modal-root"));
+      paintStageSound();
       gameStageCoverFit();
       document.body.classList.add("no-scroll");
       drawIcons();
@@ -15372,9 +15418,11 @@ async function openGameStage(idOrRecord){
   const kidName = g.srcdoc !== undefined && !g.bare ? progressPickedName() : "";
   if (kidName) g = Object.assign({}, g, { srcdoc: withChildName(g.srcdoc, kidName) });
   if (g.srcdoc !== undefined && !g.bare) g = Object.assign({}, g, { srcdoc: withLoaderHandoff(g.srcdoc) });
+  if (g.srcdoc !== undefined) g = Object.assign({}, g, { srcdoc: withSound(g.srcdoc, siteSoundOn()) });
   GAMESTAGE_CURRENT = g;
   $("#modal-root").innerHTML = gameStage(g);
   rootAssetPaths($("#modal-root"));
+  paintStageSound();
   gameStageCoverFit();
   document.body.classList.add("no-scroll");
   drawIcons();
@@ -15557,6 +15605,16 @@ window.addEventListener("message", (ev) => {
   else if (d.ccsCamera === "stop" && CamRelay.win === ev.source) camRelayStop();
 });
 
+/* a site game or a lesson (same storage) changed it: the bar shows it */
+window.addEventListener("storage", (ev) => { if (ev.key === SOUND_KEY) paintStageSound(); });
+/* a game turned sound on or off with its own button: the site keeps it (a sealed game can't) and the bar shows it */
+window.addEventListener("message", (ev) => {
+  const d = ev.data;
+  if (!d || typeof d !== "object" || (d.ccsSound !== "on" && d.ccsSound !== "off")) return;
+  const frame = document.getElementById("gamestage-frame");
+  if (!frame || frame.contentWindow !== ev.source) return;
+  if ((d.ccsSound === "on") !== siteSoundOn()) setSiteSound(d.ccsSound === "on");
+});
 /* A sealed game (a members-only game such as Math Runner runs in a frame with no storage of its own) asks the site
    to keep a small save for it on this device, such as the most coins for each grade: { ccsSave: "set", game, data }
    keeps it, { ccsSave: "get", game } answers that frame alone with { ccsSave: "data", game, data }. */
@@ -19853,7 +19911,7 @@ async function openPopQuiz(childId){
   if (!quizBubbleAllowed(AppState.route)) return;
 
   /* Kindergarten and 1st grade: read aloud in Heart's voice (quizVoicePlay) */
-  const canSay = level === "k1";
+  const canSay = level === "k1" && siteSoundOn();   /* read aloud only when the family chose sound (owner, 2026-12-20) */
   const say = (parts) => { if (canSay) quizVoicePlay(parts); };
   const sayQuestion = (q) => say(quizQuestionParts(q.question, q.choices));
 
@@ -19988,7 +20046,7 @@ async function openItemQuiz(){
   const from = { title: (rec.title || "") + (set.practice ? ". Just for fun" : ""), pic: pic ? thumbSrc(pic) : "", full: pic || "" };
 
   /* Kindergarten and 1st grade: read aloud in Heart's voice, as in the weekly quiz */
-  const canSay = level === "k1";
+  const canSay = level === "k1" && siteSoundOn();   /* read aloud only when the family chose sound (owner, 2026-12-20) */
   const say = (parts) => { if (canSay) quizVoicePlay(parts); };
   const sayQuestion = (q) => say(quizQuestionParts(q.question, q.choices));
   const st = { i: 0, right: 0, busy: false, result: null, choice: -1, error: false, ended: false };
@@ -27052,7 +27110,7 @@ function bizLoaderHTML(name){
 }
 function bizLoaderStart(){
   const s = { t0: Date.now(), hold: 1000, snd: null };
-  let on = true; try { on = localStorage.getItem("ccs-sound") !== "off"; } catch(_e){ /* fine */ }
+  let on = false; try { on = localStorage.getItem("ccs-sound") === "on"; } catch(_e){ /* fine */ }
   if (on){
     try {
       const a = new Audio("/assets/games/loader/logo-intro.mp3"); a.volume = 0.7; a.playbackRate = 1.5;
@@ -34903,6 +34961,7 @@ const ACTIONS = {
      Family Portal page first. Its code still only ever comes from the portal, for a signed-in subscriber. */
   "members-play": async (el) => {
     if (el.getAttribute("aria-busy") === "true") return;
+    if (el.hasAttribute("data-sound")) setSiteSound(el.getAttribute("data-sound") === "on");
     const slug = el.getAttribute("data-slug") || "", title = el.getAttribute("data-title") || "Game";
     const gid = el.getAttribute("data-game-id");
     const sharePath = gid ? "/play/" + encodeURIComponent(gid) : "/newsletter/" + encodeURIComponent(slug);
@@ -35721,7 +35780,7 @@ const ACTIONS = {
   },
 
   /* on a portal game entry's page, playing it records the entry (anywhere else progressEntryPlayed does nothing) */
-  "open-game": (el) => { openGameStage(el.getAttribute("data-id")); progressEntryPlayed(); },
+  "open-game": (el) => { if (el.hasAttribute("data-sound")) setSiteSound(el.getAttribute("data-sound") === "on"); openGameStage(el.getAttribute("data-id")); progressEntryPlayed(); },
   /* a Digital Activity's own app (Write with Yuna): it opens in the game stage, so the picked grade and the answers work */
   "open-activity-app": (el) => {
     const a = db.find("activities", el.getAttribute("data-id")), path = activityAppPath(a);
@@ -35730,6 +35789,13 @@ const ACTIONS = {
   "open-lesson": (el) => openLesson(el.getAttribute("data-id")),
   "close-game": () => { if (closeGameStage()){ leaveBookAddress(); leaveLessonStep(); } },
   "game-tv": (el) => openTvPanel(el),
+  /* the game bar's sound button: flips the site's setting and tells the game (a sealed game can't see storage) */
+  "game-sound": () => {
+    const on = !siteSoundOn();
+    setSiteSound(on);
+    const f = document.getElementById("gamestage-frame");
+    try { if (f && f.contentWindow) f.contentWindow.postMessage({ ccsSoundSet: on ? "on" : "off" }, "*"); } catch(_e){ /* gone */ }
+  },
   "tv-pair": async (el) => {
     const input = document.getElementById("tv-code"), msg = document.getElementById("tv-pair-msg");
     el.disabled = true; if (msg){ msg.className = "tvpair__msg"; msg.textContent = "Connecting\u2026"; }

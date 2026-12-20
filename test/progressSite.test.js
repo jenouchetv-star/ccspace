@@ -789,7 +789,7 @@ describe("Chike's pop quiz", () => {
   it("K to 1st is read aloud", () => {
     const o = body("openPopQuiz");
     /* in Heart's voice: the recorded pieces (owner, 2026-11-25), the device's voice only for a piece not recorded */
-    expect(o).toContain('const canSay = level === "k1";');
+    expect(o).toContain('const canSay = level === "k1" && siteSoundOn();');
     expect(o).toContain("quizVoicePlay(parts)");
     expect(o).toContain("say(quizQuestionParts(q.question, q.choices))");
     expect(o).toContain("say(quizReplyParts(st, q.choices))");

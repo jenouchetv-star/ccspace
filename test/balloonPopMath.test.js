@@ -64,8 +64,10 @@ describe("every grade's questions", () => {
 });
 
 describe("playing", () => {
-  it("has sound on unless the player turned it off, and a button to turn it off", () => {
-    expect(page).toContain('soundOn = localStorage.getItem("bpm-sound") !== "off"');
+  it("has sound off until the family picks it (the site's one setting, owner 2026-12-20), and a button to turn it on", () => {
+    expect(page).toContain('let ctx = null, soundOn = SITE_SOUND.on;');
+    expect(page).toContain('try { return localStorage.getItem("ccs-sound") === "on"; } catch (e) { return false; }');
+    expect(page).not.toContain('"bpm-sound"');
     expect(page).toContain('id="soundBtn"');
   });
   it("gives a hint after two misses, shows the work after three, then lights up the right balloon", () => {

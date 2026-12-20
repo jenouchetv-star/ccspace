@@ -11,9 +11,14 @@
      el.appendChild(CCSSound.button());     // the standard on/off button (a volume button appears beside it)
      CCSSound.volume("music"), CCSSound.onVolume(fn)  // the player's volume levels, for a game's own sounds
 
-   Sound is ON unless the player turned it off. The choice is kept
-   in localStorage under "ccs-sound" ("on" / "off") and is shared by
-   every game that uses this kit. Browsers only allow sound after the
+   Sound is OFF until the player chooses it (owner, 2026-12-20: "don't
+   play audio or sound by default on CCS let the user select the option
+   and remember their preference"): Play with sound on a game's page,
+   Start with audio on a lesson, or this kit's Sound button. The choice
+   is kept in localStorage under "ccs-sound" ("on" / "off") and is
+   shared by every game. A game in the site's sealed frame can't reach
+   storage: the site sets window.CCS_SOUND in its code, and a change is
+   sent up to the site page ({ ccsSound: "on" | "off" }) to keep. Browsers only allow sound after the
    player's first click, tap or key press; the kit waits for that.
    Two volume levels sit under the switch, music and game sounds, set
    with the volume button and remembered for every game (see VOLUME).
@@ -21,12 +26,13 @@
 (function(){
   "use strict";
   var KEY = "ccs-sound";
-  var on = true;
-  try { on = localStorage.getItem(KEY) !== "off"; } catch (e) {}
+  var on = false, sealedSound = false;
+  if (window.CCS_SOUND === "on" || window.CCS_SOUND === "off") on = window.CCS_SOUND === "on";
+  else { try { on = localStorage.getItem(KEY) === "on"; } catch (e) { sealedSound = true; } }
   var ctx = null, master = null, unlocked = false;
   var sfxBus = null, musicBus = null, mixers = [], volFns = [], hasMusicFlag = false;
   var lastAt = {};                       /* name -> time it last played, so fast repeats stay gentle */
-  var buttons = [];
+  var buttons = [], changeFns = [];
 
   function audio(){
     if (!ctx){
@@ -188,12 +194,15 @@
     b.setAttribute("aria-label", "Sound");
     b.title = on ? "Turn sound off" : "Turn sound on";
   }
-  function setOn(v){
+  function setOn(v, fromSite){
     on = !!v;
-    try { localStorage.setItem(KEY, on ? "on" : "off"); } catch (e) {}
+    if (!sealedSound){ try { localStorage.setItem(KEY, on ? "on" : "off"); } catch (e) { sealedSound = true; } }
+    /* the site page keeps it (a sealed frame), and its game bar's sound button shows it */
+    if (!fromSite){ try { if (window.parent && window.parent !== window) window.parent.postMessage({ ccsSound: on ? "on" : "off" }, "*"); } catch (e) {} }
     if (!on && master && ctx){ master.gain.setTargetAtTime(0.0001, ctx.currentTime, 0.03); setTimeout(function(){ if (!on && master) master.gain.value = 0.5; }, 300); }
     buttons.forEach(paint); mixers.forEach(paintMixer); paintSwitch();
-    if (on){ unlock(); play("click"); }
+    changeFns.forEach(function(f){ try { f(on); } catch (e) {} });
+    if (on){ unlock(); if (!fromSite) play("click"); }
   }
   /* opts.compact: icon only (for tight top bars). The button carries an inline background so the shared skin's
      pill rule does not restyle it; style it further with the class "ccs-sound-btn". */
@@ -368,7 +377,14 @@
     + "@media (prefers-reduced-motion:reduce){.ccs-mix-switch i,.ccs-mix-switch i::after{transition:none}}";
   (document.head || document.documentElement).appendChild(css);
 
+  /* the site's game bar sound button, or Play with sound, sets it from outside */
+  window.addEventListener("message", function(e){ var d = e.data; if (d && (d.ccsSoundSet === "on" || d.ccsSoundSet === "off") && (d.ccsSoundSet === "on") !== on) setOn(d.ccsSoundSet === "on", true); });
+  /* another tab or the site page changed it */
+  window.addEventListener("storage", function(e){ if (e.key === KEY && (e.newValue === "on") !== on) setOn(e.newValue === "on", true); });
+
   window.CCSSound = { play: play, isOn: function(){ return on; }, setOn: setOn, button: button, names: Object.keys(SOUNDS),
     samples: samples, loop: loop, ready: function(name){ return !!(SAMPLES[name] && SAMPLES[name].buf); },
-    volume: volume, setVolume: setVolume, onVolume: onVolume, hasMusic: hasMusic, mixer: mixer };
+    volume: volume, setVolume: setVolume, onVolume: onVolume, hasMusic: hasMusic, mixer: mixer,
+    /* a game with its own sound switch follows the site's: onChange(fn) hears every change (fn(on)) */
+    onChange: function(fn){ if (typeof fn === "function") changeFns.push(fn); } };
 })();

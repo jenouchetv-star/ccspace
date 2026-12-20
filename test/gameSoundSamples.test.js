@@ -29,7 +29,7 @@ function fakeWorld({ soundOff = false } = {}){
     addEventListener(t, f){ (listeners[t] = listeners[t] || []).push(f); },
     fetch: (url) => Promise.resolve({ ok: true, arrayBuffer: () => Promise.resolve({ name: url, slice(){ return this; } }) }),
   };
-  const store = { getItem: () => soundOff ? "off" : null, setItem(){} };
+  const store = { getItem: () => soundOff ? "off" : "on", setItem(){} };   /* the family picked sound */
   const doc = { createElement: () => ({ style: {}, dataset: {}, addEventListener(){}, setAttribute(){}, appendChild(){} }), head: { appendChild(){} }, currentScript: { src: "https://example.org/games/game-sound.js" } };
   new Function("window", "localStorage", "document", "fetch", src)(win, store, doc, win.fetch);
   const unlock = () => (listeners.pointerdown || []).forEach(f => f());

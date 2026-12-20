@@ -80,11 +80,12 @@ describe("every game opens on the logo loading screen", () => {
     it(file + " plays the logo sound, faster, and fades it with the screen", () => {
       const h = read(file);
       expect(h).toContain('snd = new Audio("/assets/games/loader/logo-intro.mp3"); snd.volume = 0.7; snd.playbackRate = 1.5;');
-      /* the site's sound-off setting is honored where the page can read it; a sealed frame can't, and must still play */
-      if (file.endsWith("chikes-gravity-four.html")) expect(h).toContain("var on = true; /* this sealed frame can't read the site's sound setting */");
-      /* Spelling Summit also honors its own sound switch (sound off = "Show it" instead of the word clips) */
-      else if (file.endsWith("spelling-summit.html")) expect(h).toContain('var on = true; try { on = localStorage.getItem("ccs-sound") !== "off" && localStorage.getItem("ccs-spelling-summit-sound") !== "off"; } catch (e) {');
-      else expect(h).toContain('var on = true; try { on = localStorage.getItem("ccs-sound") !== "off"; } catch (e) {');
+      /* sound is off until the family chooses it (owner, 2026-12-20): a sealed frame gets the site's setting as
+         window.CCS_SOUND, a site game reads "ccs-sound"; nothing yet means quiet */
+      if (file.endsWith("chikes-gravity-four.html")) expect(h).toContain('var on = window.CCS_SOUND === "on"; /* this sealed frame gets the site\'s sound setting as window.CCS_SOUND */');
+      else if (file.endsWith("spelling-summit.html")) expect(h).toContain('var on = window.CCS_SOUND === "on"; if (!window.CCS_SOUND) try { on = localStorage.getItem("ccs-sound") === "on"; }');
+      else expect(h).toContain('var on = window.CCS_SOUND === "on"; if (!window.CCS_SOUND){ try { on = localStorage.getItem("ccs-sound") === "on"; } catch (e) {');
+      expect(h).not.toContain('!== "off"; } catch (e) { /* a sealed frame');
       expect(h).toContain("if (on){ try { snd = new Audio(");
       expect(h).toContain("p.then(function(){ hold = 1600; }, function(){ snd = null; })");
       expect(h).toContain('el.className = "ready gone"; fade();');

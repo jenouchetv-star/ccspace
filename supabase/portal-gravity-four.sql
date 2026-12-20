@@ -167,7 +167,8 @@ body.pad-nav button:focus,body.pad-nav input:focus{outline:3px solid var(--ink)!
    ============================================================ */
 (function(){
   "use strict";
-  var on = true;
+  /* off until the family chooses sound: the site sets window.CCS_SOUND in this sealed code (owner, 2026-12-20) */
+  var on = window.CCS_SOUND === "on";
   var ctx = null, master = null, unlocked = false;
   var lastAt = {};                       /* name -> time it last played, so fast repeats stay gentle */
   var buttons = [];
@@ -256,12 +257,14 @@ body.pad-nav button:focus,body.pad-nav input:focus{outline:3px solid var(--ink)!
     b.setAttribute("aria-label", "Sound");
     b.title = on ? "Turn sound off" : "Turn sound on";
   }
-  function setOn(v){
+  function setOn(v, fromSite){
     on = !!v;
+    if (!fromSite){ try { if (window.parent && window.parent !== window) window.parent.postMessage({ ccsSound: on ? "on" : "off" }, "*"); } catch (e) {} }
     if (!on && master && ctx){ master.gain.setTargetAtTime(0.0001, ctx.currentTime, 0.03); setTimeout(function(){ if (!on && master) master.gain.value = 0.5; }, 300); }
     buttons.forEach(paint);
-    if (on){ unlock(); play("click"); }
+    if (on){ unlock(); if (!fromSite) play("click"); }
   }
+  window.addEventListener("message", function(e){ var d = e.data; if (d && (d.ccsSoundSet === "on" || d.ccsSoundSet === "off") && (d.ccsSoundSet === "on") !== on) setOn(d.ccsSoundSet === "on", true); });
   /* opts.compact: icon only (for tight top bars). The button carries an inline background so the shared skin's
      pill rule does not restyle it; style it further with the class "ccs-sound-btn". */
   function button(opts){
@@ -397,7 +400,7 @@ body.pad-nav button:focus,body.pad-nav input:focus{outline:3px solid var(--ink)!
 <div id="ccsLoad" role="status" aria-live="polite" data-name="Chike&#39;s Gravity 4"><img class="ccsl-lg" src="/assets/brand/logo.webp" alt="Chike's Creative Space"><div class="ccsl-bar"><i></i></div><div class="ccsl-gn"><small>Loading</small><b></b></div></div>
 <script id="ccsLoadJs">(function(){ var el = document.getElementById("ccsLoad"); if (!el) return; var t0 = Date.now(), gone = false, hold = 1000, snd = null; var b = el.querySelector(".ccsl-gn b"); if (b) b.textContent = el.getAttribute("data-name") || "";
   /* the logo sound (owner's pick 1A, 2026-11-17): played a bit faster; quiet when sound is off on the site or the browser blocks it */
-  var on = true; /* this sealed frame can't read the site's sound setting */
+  var on = window.CCS_SOUND === "on"; /* this sealed frame gets the site's sound setting as window.CCS_SOUND */
   if (on){ try { snd = new Audio("/assets/games/loader/logo-intro.mp3"); snd.volume = 0.7; snd.playbackRate = 1.5; var p = snd.play(); if (p && p.then) p.then(function(){ hold = 1600; }, function(){ snd = null; }); } catch (e) { snd = null; } }
   function fade(){ var a = snd; if (!a) return; var t = setInterval(function(){ a.volume = Math.max(0, a.volume - 0.07); if (a.volume <= 0){ clearInterval(t); a.pause(); } }, 90); }
   function hide(){ if (gone) return; gone = true; el.className = "ready"; setTimeout(function(){ el.className = "ready gone"; fade(); setTimeout(function(){ if (el.parentNode) el.parentNode.removeChild(el); }, 500); }, 320); }

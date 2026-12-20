@@ -208,7 +208,7 @@
 <div id="ccsLoad" role="status" aria-live="polite" data-name="Melody Flyer"><img class="ccsl-lg" src="/assets/brand/logo.webp" alt="Chike's Creative Space"><div class="ccsl-bar"><i></i></div><div class="ccsl-gn"><small>Loading</small><b></b></div></div>
 <script id="ccsLoadJs">(function(){ var el = document.getElementById("ccsLoad"); if (!el) return; var t0 = Date.now(), gone = false, hold = 1000, snd = null; var b = el.querySelector(".ccsl-gn b"); if (b) b.textContent = el.getAttribute("data-name") || "";
   /* the logo sound (owner's pick 1A, 2026-11-17): played a bit faster; quiet when sound is off on the site or the browser blocks it */
-  var on = true; try { on = localStorage.getItem("ccs-sound") !== "off"; } catch (e) { /* a sealed frame can't read the site's setting */ }
+  var on = window.CCS_SOUND === "on"; if (!window.CCS_SOUND){ try { on = localStorage.getItem("ccs-sound") === "on"; } catch (e) { /* a sealed frame gets the site's setting as window.CCS_SOUND */ } }
   if (on){ try { snd = new Audio("/assets/games/loader/logo-intro.mp3"); snd.volume = 0.7; snd.playbackRate = 1.5; var p = snd.play(); if (p && p.then) p.then(function(){ hold = 1600; }, function(){ snd = null; }); } catch (e) { snd = null; } }
   function fade(){ var a = snd; if (!a) return; var t = setInterval(function(){ a.volume = Math.max(0, a.volume - 0.07); if (a.volume <= 0){ clearInterval(t); a.pause(); } }, 90); }
   function hide(){ if (gone) return; gone = true; el.className = "ready"; setTimeout(function(){ el.className = "ready gone"; fade(); setTimeout(function(){ if (el.parentNode) el.parentNode.removeChild(el); }, 500); }, 320); }
@@ -391,11 +391,16 @@
   function patternLabel(notes){ const w = moves(notes); return w.every((x) => x === w[0]) ? PLURAL[w[0]] : w.join(", "); }
 
   /* ================= sound: the site's recorded kalimba (Sound Space samples), never generated tones ================= */
+/* the site's one sound setting (owner, 2026-12-20: off until the family chooses it); a sealed game gets it as
+     window.CCS_SOUND, tells the site page of a change, and hears the game bar's sound button */
+  const SITE_SOUND = { on: (() => { if (window.CCS_SOUND) return window.CCS_SOUND === "on"; try { return localStorage.getItem("ccs-sound") === "on"; } catch (e) { return false; } })(),
+    tell(v){ try { localStorage.setItem("ccs-sound", v ? "on" : "off"); } catch (e) {} try { if (window.parent !== window) window.parent.postMessage({ ccsSound: v ? "on" : "off" }, "*"); } catch (e) {} },
+    listen(fn){ addEventListener("message", (e) => { const d = e.data; if (d && (d.ccsSoundSet === "on" || d.ccsSoundSet === "off")) fn(d.ccsSoundSet === "on"); }); } };
   const SND_KEY = "ccs-melody-flyer-sound";
   const SAMPLE_NOTES = [60, 66, 72, 79, 85, 91];                 // file name = MIDI note of the recording
   const SAMPLE_BASE = "/assets/apps/sound-space/samples/kalimba/";
   const AUD = { ctx:null, master:null, raw:new Map(), bufs:new Map(), fetches:0, decodes:0, on:true, vol:.8, played:[], pre:null, ready:null, lastRate:null, starts:0 };
-  try { AUD.on = localStorage.getItem(SND_KEY) !== "off"; } catch(e){}
+  AUD.on = SITE_SOUND.on;
   /** Downloads the recordings once (bytes only; decoding waits for the first tap). */
   function prefetch(){
     if (AUD.pre) return AUD.pre;
@@ -437,7 +442,8 @@
     $("#hearTxt").textContent = AUD.on ? (G && G.hearLabel) || "Hear it again" : "See it again";
     if (st && st.tune) renderStrip();
   }
-  function setSound(on){ AUD.on = on; try { localStorage.setItem(SND_KEY, on ? "on" : "off"); } catch(e){} if (AUD.master) AUD.master.gain.value = on ? AUD.vol : 0; refreshSoundBtn(); }
+  function setSound(on, fromSite){ AUD.on = on; if (!fromSite) SITE_SOUND.tell(on); if (AUD.master) AUD.master.gain.value = on ? AUD.vol : 0; refreshSoundBtn(); }
+  SITE_SOUND.listen((v) => { if (v !== AUD.on) setSound(v, true); });
 
   /* ================= bands, worlds, levels ================= */
   const BANDS = [

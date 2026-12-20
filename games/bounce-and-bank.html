@@ -1340,7 +1340,7 @@
 <div id="ccsLoad" role="status" aria-live="polite" data-name="Bounce &amp; Bank"><img class="ccsl-lg" src="/assets/brand/logo.webp" alt="Chike's Creative Space"><div class="ccsl-bar"><i></i></div><div class="ccsl-gn"><small>Loading</small><b></b></div></div>
 <script id="ccsLoadJs">(function(){ var el = document.getElementById("ccsLoad"); if (!el) return; var t0 = Date.now(), gone = false, hold = 1000, snd = null; var b = el.querySelector(".ccsl-gn b"); if (b) b.textContent = el.getAttribute("data-name") || "";
   /* the logo sound (owner's pick 1A, 2026-11-17): played a bit faster; quiet when sound is off on the site or the browser blocks it */
-  var on = true; try { on = localStorage.getItem("ccs-sound") !== "off"; } catch (e) { /* a sealed frame can't read the site's setting */ }
+  var on = window.CCS_SOUND === "on"; if (!window.CCS_SOUND){ try { on = localStorage.getItem("ccs-sound") === "on"; } catch (e) { /* a sealed frame gets the site's setting as window.CCS_SOUND */ } }
   if (on){ try { snd = new Audio("/assets/games/loader/logo-intro.mp3"); snd.volume = 0.7; snd.playbackRate = 1.5; var p = snd.play(); if (p && p.then) p.then(function(){ hold = 1600; }, function(){ snd = null; }); } catch (e) { snd = null; } }
   function fade(){ var a = snd; if (!a) return; var t = setInterval(function(){ a.volume = Math.max(0, a.volume - 0.07); if (a.volume <= 0){ clearInterval(t); a.pause(); } }, 90); }
   function hide(){ if (gone) return; gone = true; el.className = "ready"; setTimeout(function(){ el.className = "ready gone"; fade(); setTimeout(function(){ if (el.parentNode) el.parentNode.removeChild(el); }, 500); }, 320); }
@@ -2365,8 +2365,9 @@
         const MASTER_VOLUME = 0.5;
         const TINK_GAP_MS = 40; // at most one peg tink this often, so a cascade never piles up
         const TINK_NOTES = [1568, 1760, 2093, 2349, 2637]; // G6 A6 C7 D7 E7 - a pentatonic, so any run of tinks sounds pleasant
-        let soundOn = true;
-        try { soundOn = localStorage.getItem(SOUND_STORAGE_KEY) !== 'off'; } catch (e) { /* storage unavailable - default on */ }
+        /* off until the family chooses sound: the site's one setting, "ccs-sound" (owner, 2026-12-20) */
+        let soundOn = false;
+        try { soundOn = localStorage.getItem('ccs-sound') === 'on'; } catch (e) { /* storage unavailable - quiet */ }
         let audioCtx = null;
         let masterGain = null;
         let noiseBuffer = null;
@@ -2561,13 +2562,15 @@
             soundOn = on;
             soundToggle.setAttribute('aria-pressed', on ? 'true' : 'false');
             soundToggle.title = on ? 'Sound on - click to turn it off' : 'Sound off - click to turn it on';
-            try { localStorage.setItem(SOUND_STORAGE_KEY, on ? 'on' : 'off'); } catch (e) { /* remembered for this visit only */ }
+            try { localStorage.setItem('ccs-sound', on ? 'on' : 'off'); } catch (e) { /* remembered for this visit only */ }
+            if (window.CCSSound && CCSSound.isOn() !== on) CCSSound.setOn(on, true);
             if (masterGain && audioCtx) {
                 masterGain.gain.cancelScheduledValues(audioCtx.currentTime);
                 masterGain.gain.setTargetAtTime(on ? MASTER_VOLUME : 0, audioCtx.currentTime, 0.02);
             }
         }
         soundToggle.setAttribute('aria-pressed', soundOn ? 'true' : 'false');
+        if (window.CCSSound && CCSSound.onChange) CCSSound.onChange((v) => { if (v !== soundOn) setSound(v); });
         soundToggle.title = soundOn ? 'Sound on - click to turn it off' : 'Sound off - click to turn it on';
         if (window.CCSSound && CCSSound.mixer) {
             /* one Sound button (owner, 2026-11-26): its switch drives this game's own sound setting */

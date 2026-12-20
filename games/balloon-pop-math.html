@@ -318,7 +318,7 @@
 <div id="ccsLoad" role="status" aria-live="polite" data-name="Balloon Pop Math"><img class="ccsl-lg" src="/assets/brand/logo.webp" alt="Chike's Creative Space"><div class="ccsl-bar"><i></i></div><div class="ccsl-gn"><small>Loading</small><b></b></div></div>
 <script id="ccsLoadJs">(function(){ var el = document.getElementById("ccsLoad"); if (!el) return; var t0 = Date.now(), gone = false, hold = 1000, snd = null; var b = el.querySelector(".ccsl-gn b"); if (b) b.textContent = el.getAttribute("data-name") || "";
   /* the logo sound (owner's pick 1A, 2026-11-17): played a bit faster; quiet when sound is off on the site or the browser blocks it */
-  var on = true; try { on = localStorage.getItem("ccs-sound") !== "off"; } catch (e) { /* a sealed frame can't read the site's setting */ }
+  var on = window.CCS_SOUND === "on"; if (!window.CCS_SOUND){ try { on = localStorage.getItem("ccs-sound") === "on"; } catch (e) { /* a sealed frame gets the site's setting as window.CCS_SOUND */ } }
   if (on){ try { snd = new Audio("/assets/games/loader/logo-intro.mp3"); snd.volume = 0.7; snd.playbackRate = 1.5; var p = snd.play(); if (p && p.then) p.then(function(){ hold = 1600; }, function(){ snd = null; }); } catch (e) { snd = null; } }
   function fade(){ var a = snd; if (!a) return; var t = setInterval(function(){ a.volume = Math.max(0, a.volume - 0.07); if (a.volume <= 0){ clearInterval(t); a.pause(); } }, 90); }
   function hide(){ if (gone) return; gone = true; el.className = "ready"; setTimeout(function(){ el.className = "ready gone"; fade(); setTimeout(function(){ if (el.parentNode) el.parentNode.removeChild(el); }, 500); }, 320); }
@@ -602,10 +602,14 @@ function digitChoices(d){ return [d, ...shuffle([0, 1, 2, 3, 4, 5, 6, 7, 8, 9].f
 /* END math */
 
 /* =====================================================================
-   SOUND: made in the browser, no files. On unless the player turns it off.
+   SOUND: made in the browser, no files. Off until the family chooses sound (the site's one setting).
    ===================================================================== */
-let ctx = null, soundOn = true;
-try { soundOn = localStorage.getItem("bpm-sound") !== "off"; } catch (e) {}
+/* the site's one sound setting (owner, 2026-12-20: off until the family chooses it); a sealed game gets it as
+   window.CCS_SOUND, tells the site page of a change, and hears the game bar's sound button */
+const SITE_SOUND = { on: (() => { if (window.CCS_SOUND) return window.CCS_SOUND === "on"; try { return localStorage.getItem("ccs-sound") === "on"; } catch (e) { return false; } })(),
+  tell(v){ try { localStorage.setItem("ccs-sound", v ? "on" : "off"); } catch (e) {} try { if (window.parent !== window) window.parent.postMessage({ ccsSound: v ? "on" : "off" }, "*"); } catch (e) {} },
+  listen(fn){ addEventListener("message", (e) => { const d = e.data; if (d && (d.ccsSoundSet === "on" || d.ccsSoundSet === "off")) fn(d.ccsSoundSet === "on"); }); } };
+let ctx = null, soundOn = SITE_SOUND.on;
 /* every sound goes through one knob that follows the volume panel's level (the shared kit remembers it) */
 let out = null;
 const sfxLevel = () => window.CCSSound && CCSSound.volume ? CCSSound.volume("sfx") : 1;
@@ -925,9 +929,13 @@ function drawSound(){
 if (window.CCSSound && CCSSound.mixer){ $("soundBtn").before(CCSSound.mixer({ background: "#fff", compact: false, toggle: { isOn: () => soundOn, set: v => { if (v !== soundOn) $("soundBtn").click(); } } })); $("soundBtn").style.display = "none"; }
 $("soundBtn").addEventListener("click", () => {
   soundOn = !soundOn; drawSound();
-  try { localStorage.setItem("bpm-sound", soundOn ? "on" : "off"); } catch (e) {}
+  if (window.CCSSound) CCSSound.setOn(soundOn, true);
+  SITE_SOUND.tell(soundOn);
   if (soundOn) play("pop");
 });
+/* the site's sound button (or another tab) changed it */
+const followSite = (v) => { if (v !== soundOn){ soundOn = v; drawSound(); } };
+if (window.CCSSound && CCSSound.onChange) CCSSound.onChange(followSite); else SITE_SOUND.listen(followSite);
 
 drawSound();
 drawGrades();
