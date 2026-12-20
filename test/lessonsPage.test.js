@@ -97,7 +97,7 @@ describe("Stack it: building tens and ones", () => {
     expect(builds).toEqual([11, 17, 15, 18, 20, 35, 72, 99, 306, 152]);
   });
   it("the player takes build items, adds and takes off bricks, snaps ten into one, and checks the value", () => {
-    expect(player).toContain('if (!/^(choice|count|order|pop|hunt|build)$/.test(type)) type = "choice";');
+    expect(player).toContain('if (!/^(choice|count|order|pop|hunt|build|mix)$/.test(type)) type = "choice";');
     expect(pfn("startBuild")).toContain('data-add="');
     expect(player).toContain('data-snap="ten">Snap 10 ones into a ten</button>');
     expect(pfn("checkBuild")).toContain("const it = c.e.it, val = BUILD.h * 100 + BUILD.t * 10 + BUILD.o;");

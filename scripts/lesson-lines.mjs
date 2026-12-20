@@ -8,10 +8,12 @@ import { readFileSync, readdirSync } from "node:fs";
 
 const player = readFileSync(new URL("../games/lesson-player.html", import.meta.url), "utf8").replace(/\r\n/g, "\n");
 const pure = player.split("/* BEGIN voice-pure */")[1].split("/* END voice-pure */")[0];
-const V = new Function(pure + "; return { spoken, lineKey, questionLines, roundClearLine, nextUpLine, endLine };")();
+const V = new Function(pure + "; return { spoken, lineKey, questionLines, roundClearLine, nextUpLine, endLine, mixTipLines };")();
 const roundTitle = (rd, r) => rd.type === "pop" && (!rd.title || /pop/i.test(rd.title)) ? "Gem grab" : String(rd.title || "Round " + (r + 1));
 
 export const lines = new Set(["Good try!", "That's it!", "Great job!", "or"]);
+/* the mixing bowl's tips (Frost it rounds) */
+for (const t of V.mixTipLines()) lines.add(t);
 const dir = new URL("../assets/learning/lessons/", import.meta.url);
 for (const f of readdirSync(dir).filter(f => f.endsWith(".json"))){
   const L = JSON.parse(readFileSync(new URL(f, dir), "utf8"));
@@ -28,6 +30,7 @@ for (const f of readdirSync(dir).filter(f => f.endsWith(".json"))){
         for (const l of V.questionLines(type, it.q, it.choices || [])) lines.add(l);
         if (it.hint) lines.add(it.hint);
         if (it.why) lines.add(it.why);
+        if (it.goal && it.goal.extra) lines.add(it.goal.extra);
       }
     });
     for (let k = 0; k <= n; k++) lines.add(V.endLine(k, n));
