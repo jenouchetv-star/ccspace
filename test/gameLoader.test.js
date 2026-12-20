@@ -30,7 +30,7 @@ const GAMES = {
   "supabase/private-games/pic-pop-puzzle.html": "Pic-a-Puzzle",
   "supabase/private-games/remote-lunar-salvage.html": "Remote Lunar Mission",   /* was Remote Lunar Salvage (owner renamed it, 2026-11-18) */
   "supabase/private-games/solar-system-sandbox.html": "Solar System Sandbox",
-  "games/write-with-yuna.html": "Write with Yuna",
+  "games/write-with-yuna.html": "Writing Skills",
   "games/tell-time.html": "Tell Time with Chike",
   "games/shapes.html": "Shapes with Kiyah",
   "games/drop-2048.html": "Drop 2048",
