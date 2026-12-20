@@ -13,14 +13,14 @@ const topFolders = [...new Set(tracked.filter((f) => f.includes("/")).map((f) =>
 const topFiles = tracked.filter((f) => !f.includes("/"));
 
 // what the site itself serves
-const PUBLIC_FOLDERS = ["assets", "games", "books", "join", "play", "write", "tv", "ar", "kiosk"];   // kiosk/: the restaurant-tablet game kiosk (/kiosk/<code>); join/: /join opens the Join box; play/: /play/controller, the short address on Stack 'Em Up!'s table screen; write/: Write with Yuna's /write address; tv/: the TV screen for Play on your TV (/tv); ar/: Float the Board's AR page and printable card (/ar/float-the-board/)
+const PUBLIC_FOLDERS = ["assets", "games", "books", "join", "play", "write", "tv", "ar", "kiosk", "worksheets"];   // worksheets/: printable lesson worksheets (free family account); kiosk/: the restaurant-tablet game kiosk (/kiosk/<code>); join/: /join opens the Join box; play/: /play/controller, the short address on Stack 'Em Up!'s table screen; write/: Write with Yuna's /write address; tv/: the TV screen for Play on your TV (/tv); ar/: Float the Board's AR page and printable card (/ar/float-the-board/)
 const PUBLIC_FILES = ["index.html", "sw.js", "offline.html", "manifest.webmanifest", "art-space.webmanifest","favicon.ico", "robots.txt", "sitemap.xml", "llms.txt",
   "_headers", "_redirects"];   // Pages reads these two and never serves them
 // served but harmless (no secrets, nothing members-only); listed so a new root file has to be decided on
 const HARMLESS_FILES = ["README.md", "package.json", "package-lock.json", "vitest.config.js", ".env.example", ".gitignore", ".assetsignore", "qt=q_95.webp"];
 // Pages never serves the functions/ folder itself: it runs it
 const RUN_NOT_SERVED = ["functions"];
-const BLOCKED_FOLDERS = ["supabase", "test", "docs", "scripts", "workers", ".github", ".claude"];
+const BLOCKED_FOLDERS = ["supabase", "test", "docs", "context", "scripts", "workers", ".github", ".claude"];
 const BLOCKED_FILES = ["MAINTENANCE.md", "Chikes_Creative_Space_PWA_Mobile_Implementation.md", "Chikes_Creative_Space_Content_Inventory_Updated.md"];
 
 describe("the project's private files are not served by the live site", () => {

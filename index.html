@@ -2918,6 +2918,7 @@ body.is-admin .btn--lg:hover{ box-shadow:0 4px 14px rgba(20,34,44,.16); }
 .bar i{ display:block; height:100%; background:var(--sun); }
 
 /* ============================================================ MODAL / DRAWER */
+.scrim--over-stage{ z-index:1200 !important; }   /* a box opened from inside a game or lesson, above its stage */
 .scrim{
   position:fixed; inset:0; z-index:1000; background:rgba(20,12,4,.62);
   backdrop-filter:blur(3px); -webkit-backdrop-filter:blur(3px);
@@ -11183,6 +11184,7 @@ function closeModal(){
   AppState.createFilterDraft = null;
   AppState.storyFilterDraft = null;
   document.body.classList.remove("no-scroll");
+  if ($(".gamestage")) document.body.classList.add("no-scroll");   /* a lesson still open under the closed box */
   if (MODAL_TRIGGER && document.contains(MODAL_TRIGGER)) MODAL_TRIGGER.focus();
   MODAL_TRIGGER = null;
 }
@@ -14678,7 +14680,7 @@ const LESSONS = [
   { id:"zechs-paper-bridge", title:"Zech's Paper Bridge", friend:"zech", subject:"engineering", icon:"spline", blurb:"Fold paper into strong shapes and see how much it holds." },
   { id:"ramp-racers", title:"Ramp Racers", friend:"corey", subject:"engineering", icon:"car", account:true, blurb:"Push, pull and slope: make a car go farther." },
   { id:"try-again-tower", title:"The Try-Again Tower", friend:"mateo", subject:"engineering", icon:"castle", account:true, grit:true, blurb:"Plan it, test it, then make it better." },
-  { id:"kiyahs-color-kitchen", title:"Kiyah's Color Kitchen", friend:"kiyah", subject:"art", icon:"palette", blurb:"Mix colors, then pick the right ones for a picture.", picture:"assets/learning/cards/kiyahs-color-kitchen.webp" },
+  { id:"kiyahs-color-kitchen", title:"Kiyah's Color Kitchen", friend:"kiyah", subject:"art", icon:"palette", blurb:"Bake with color: mix frosting, then pick the right colors for every treat.", picture:"assets/learning/cards/kiyahs-color-kitchen.webp", worksheet:"worksheets/kiyahs-color-kitchen.html" },
   { id:"averis-feeling-faces", title:"Averi's Feeling Faces", friend:"averi", subject:"art", icon:"smile", grit:true, blurb:"Show a feeling with a face, then draw it." },
   { id:"pattern-parade", title:"Pattern Parade", friend:"kiyah", subject:"art", icon:"shapes", blurb:"Lines, textures and patterns that repeat.", picture:"assets/learning/cards/pattern-parade.webp" },
   { id:"mateos-shape-sculptures", title:"Mateo's Shape Sculptures", friend:"mateo", subject:"art", icon:"box", account:true, blurb:"Flat shapes and solid shapes you can build." },
@@ -15417,6 +15419,35 @@ window.addEventListener("message", (ev) => {
   /* closing the app from its own address goes back to the studio dashboard */
   if (/^\/create\/studio\/[a-z]+/.test(location.pathname)){ STUDIO_APP_OPENED = ""; navigate("#/create/studio"); }
 });
+/* A lesson's "Download the worksheet" (owner, 2026-12-19: "make one per grade for free family accounts"): the lesson asks
+   the page. A signed-in family (or an admin) gets the worksheet for the picked grade in a new tab; everyone else gets the
+   Join box, as the studio apps' "Join free" does. "status" lets the lesson word its link. Only the game stage frame, only a
+   lesson listed with a worksheet, only grades K to 5. */
+window.addEventListener("message", (ev) => {
+  const d = ev.data;
+  if (!d || typeof d !== "object" || d.ccsWorksheet == null) return;
+  const stage = $("#gamestage-frame");
+  if (!stage || ev.source !== stage.contentWindow) return;
+  if (d.ccsWorksheet === "status"){ try { ev.source.postMessage({ ccsWorksheet: "status", ok: portalHasAccess() }, "*"); } catch(_e){ /* the frame is gone */ } return; }
+  const w = d.ccsWorksheet;
+  if (!w || typeof w !== "object") return;
+  const l = LESSONS.find(x => x.id === w.lesson), g = Number(w.grade);
+  if (!l || typeof l.worksheet !== "string" || !/^worksheets\/[a-z0-9-]+\.html$/.test(l.worksheet) || !Number.isInteger(g) || g < 0 || g > 5) return;
+  if (portalHasAccess()){
+    const url = "/" + l.worksheet + "?grade=" + g;
+    const win = window.open(url, "_blank");
+    if (win){ try { win.opener = null; } catch(_e){ /* already on its own */ } }
+    else location.href = url;   /* a blocked new tab: open it here instead */
+    return;
+  }
+  /* not signed in: the Join box opens on top of the lesson, which stays open underneath (owner, 2026-12-20: "It should
+     not make the user navigate away from the page they are on") */
+  const stageEl = $(".gamestage");
+  if (stageEl && stageEl.parentElement === $("#modal-root")) document.body.appendChild(stageEl);   /* the box replaces #modal-root's contents */
+  ACTIONS["open-mailing-list"](null);
+  const scrim = document.querySelector("#modal-root > .scrim");
+  if (scrim) scrim.classList.add("scrim--over-stage");
+});
 /* "You may also like:" at the end of a book (owner, 2026-11-30: "these buttons doesn't seem to work"): the book runs in
    a sandboxed frame that may not change the page, so its cards ask the page to open a book, an episode or a game. Only
    the game stage frame counts, and only those site addresses. */
@@ -15576,6 +15607,7 @@ function closeGameStage(){
   }
   GAMESTAGE_KEY_HANDLER = null;
   $("#modal-root").innerHTML = "";
+  document.querySelectorAll(".gamestage").forEach(el => el.remove());   /* a stage lifted out of #modal-root (worksheet Join box) */
   document.body.classList.remove("no-scroll");
   /* Art Space or Sound Space closed with a save still on its way: its card shows in the corner (owner, 2026-11-25) */
   bgSaveReveal();
