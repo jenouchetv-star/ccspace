@@ -735,6 +735,11 @@
   .stledge{ display:flex; align-items:center; gap:10px; padding:12px 18px; background:#E6F0F2; border-top:3px solid var(--ink); }
   .stledge .sp{ flex:1; }
   .stbtn{ color:var(--ink); border-color:var(--ink); background:#fff; }
+  /* sound off: a note and a way to turn it on, in place of Hear it again (owner, 2026-12-20) */
+  .stoff{ display:flex; align-items:center; gap:10px; flex-wrap:wrap; }
+  .stoff[hidden]{ display:none; }
+  .stoff__t{ display:inline-flex; align-items:center; gap:6px; font-weight:800; font-size:15px; color:var(--ink); }
+  .stoff__t .ic{ width:18px; height:18px; }
   #stNext{ min-width:150px; }
   #stNext.go{ background:#1273B0; color:#FFF6EE; border-radius:999px; }
   .fb .showme{ margin-left:10px; }
@@ -888,6 +893,7 @@
     <div class="stledge">
       <button class="btn btn--quiet stbtn" id="stBack" type="button">Back</button>
       <button class="btn btn--quiet stbtn" id="stHear" type="button">Hear it again</button>
+      <span class="stoff" id="stOff" hidden><span class="stoff__t" id="stOffT">Sound off</span><button class="btn btn--quiet stbtn" id="stSoundOn" type="button">Turn sound on</button></span>
       <span class="sp"></span>
       <button class="btn btn--sun" id="stNext" type="button">Next</button>
     </div>
@@ -1223,6 +1229,7 @@ const ICONS = {
   search: '<circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/>',
   check: '<path d="M20 6 9 17l-5-5"/>',
   volume: '<path d="M11 5 6 9H2v6h4l5 4V5z"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/>',
+  mute: '<path d="M11 5 6 9H2v6h4l5 4V5z"/><path d="m22 9-6 6"/><path d="m16 9 6 6"/>',
   camera: '<path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"/><circle cx="12" cy="13" r="3"/>',
   cameraOff: '<path d="M2 2l20 20"/><path d="M7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16"/><path d="M9.5 4h5L17 7h3a2 2 0 0 1 2 2v7.5"/><path d="M14.12 15.12a3 3 0 1 1-4.24-4.24"/>',
   lock: '<rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/>',
@@ -1238,6 +1245,8 @@ const roundTitle = (rd, r) => rd.type === "pop" && (!rd.title || /pop/i.test(rd.
 const shownQ = (e) => qText(e.type, e.it.q);
 $("bListen").innerHTML = icon("volume") + "Listen";
 $("stHear").innerHTML = icon("volume") + "Hear it again";   /* a speaker on the story's replay button (owner 2026-12-19) */
+$("stOffT").innerHTML = icon("mute") + "Sound off";
+$("stSoundOn").innerHTML = icon("volume") + "Turn sound on";
 $("bAgain").innerHTML = icon("again") + "Practice again";   /* lessons, not games (owner, 2026-12-19) */
 $("bPrint").innerHTML = icon("printer") + "Print worksheet";
 $("camPill").innerHTML = icon("lock") + "Camera stays on this device";
@@ -1594,11 +1603,21 @@ function paintScene(){
   nx.textContent = ST.re ? "Now you try" : last ? "Start round 1" : "Next";
   nx.classList.toggle("go", last);
   say(sc.say); speak([sc.say].concat(cardLines(sc)));
+  paintStSound();
   $("stSay").focus({ preventScroll: true });
 }
 $("stNext").onclick = () => { if (ST.i < ST.scenes.length - 1){ ST.i++; paintScene(); return; } hush(); const f = ST.onDone; ST.onDone = null; if (f) f(); };
 $("stBack").onclick = () => { if (ST.i > 0){ ST.i--; paintScene(); } };
 $("stHear").onclick = () => { const sc = ST.scenes[ST.i]; if (sc) speak([sc.say].concat(cardLines(sc))); };
+/* with sound off there is nothing to hear again: say so, and offer to turn it on (owner, 2026-12-20) */
+function paintStSound(){ const on = soundOn(); $("stHear").hidden = !on; $("stOff").hidden = on; }
+$("stSoundOn").onclick = () => {
+  if (window.CCSSound) CCSSound.setOn(true, true);
+  paintStSound(); paintPlayBtn();
+  $("stHear").focus({ preventScroll: true });
+  const sc = ST.scenes[ST.i]; if (sc) speak([sc.say].concat(cardLines(sc)));
+};
+if (window.CCSSound && CCSSound.onChange) CCSSound.onChange(() => { paintStSound(); if (!soundOn()) hush(); });
 
 function paintBest(){ $("best").textContent = fmt(bestOf(S.grade)); }
 function setScore(n, animate){ const from = S.score; S.score = n; if (animate) countUp($("score"), from, n, 500); else $("score").textContent = fmt(n); }
