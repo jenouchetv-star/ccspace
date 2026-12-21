@@ -99,7 +99,7 @@
      background token, so the browser chrome never clashes with the page. -->
 <link rel="manifest" href="/manifest.webmanifest" id="app-manifest">
 <script>/* Chike's Creative Studio pages install as the Art Space app (art-space.webmanifest), the rest as the site */
-(function(){ try { if (/^\/create\/studio(\/|$)/.test(location.pathname)){ var l = document.getElementById("app-manifest"); l.href = "/art-space.webmanifest"; window.ART_MANIFEST_AT_LOAD = true; } } catch(e){} })();</script>
+(function(){ try { if (/^\/(create\/)?studio(\/|$)/.test(location.pathname)){ var l = document.getElementById("app-manifest"); l.href = "/art-space.webmanifest"; window.ART_MANIFEST_AT_LOAD = true; } } catch(e){} })();</script>
 <meta name="theme-color" content="#FAF4E6">
 <!-- /favicon.ico had no real file behind it - some browsers, feed
      readers, and bots still request this exact path regardless of the
@@ -10655,6 +10655,8 @@ function layerToThumbnailHTML(layer){
 const PUBLIC_NAV = [
   { hash:"#/",           label:"Home",       icon:"house" },
   { hash:"#/create",     label:"Create",     icon:"wand-sparkles" },
+  /* Creative Space Studio has its own page and menu item (owner, 2026-12-21: "move the Creative Space Studio in it's own page") */
+  { hash:"#/studio",     label:"CS Studio",  icon:"palette" },
   { hash:"#/lessons",    label:"Lessons",         icon:"graduation-cap" },
   { hash:"#/stories",    label:"Books",           icon:"book-open" },
   { hash:"#/watch",      label:"Videos",          icon:"clapperboard" },
@@ -10685,7 +10687,7 @@ const TOUR_STOPS = [
     target:"#finder .shell", fallbackTarget:".pagehead .shell, #main",
     body:"Create is my favorite spot - hands-on activities and projects. Use these filters to find something by age, type, or material.",
     next:"Next, my studio for making things on screen." },
-  { key:"studio", hash:"#/create/studio", navLabel:"Creative Space Studio", title:"Creative Space Studio", icon:"palette",
+  { key:"studio", hash:"#/studio", navLabel:"Creative Space Studio", title:"Creative Space Studio", icon:"palette",
     target:".pagehead .shell", fallbackTarget:"#main",
     body:"Creative Space Studio has real making apps for kids. Open Art Space to draw, paint and design on a computer or tablet - and more studio apps are on the way.",
     next:"Next, a whole shelf of stories." },
@@ -10785,8 +10787,7 @@ function studioSettings(){
 const CREATE_NAV = [
   { hash:"#/create",        sub:"",       label:"What Should We Create Today?" },
   { hash:"#/create/browse", sub:"browse", label:"Art & Craft Activities" },
-  { hash:"#/create/tech",   sub:"tech",   label:"Digital Activities" },
-  { hash:"#/create/studio", sub:"studio", label:"Creative Space Studio" }
+  { hash:"#/create/tech",   sub:"tech",   label:"Digital Activities" }
 ];
 /* The apps inside Chike's Creative Studio. Art Space works (subscribers only for now); Book Studio and Card
    Maker Studio show on the dashboard, switched off, until their character pictures are ready.
@@ -11008,10 +11009,15 @@ function parseRoute(address){
     const sub = (seg[1] === "printables") ? "printables" : "amazon";
     return { name:"shop", params:{ sub:sub }, query:query };
   }
-  /* Create's tabs: the finder (/create), the library, computer & tablet lessons, and the studio */
+  /* Creative Space Studio: /studio, and an app at /studio/<app> (its own page since 2026-12-21; the old /create/studio
+     addresses open the same page, and the address bar is changed to /studio as it draws) */
+  if (seg[0] === "studio" || (seg[0] === "create" && seg[1] === "studio")){
+    const at = seg[0] === "studio" ? 1 : 2;
+    return { name:"studio", params:{ app: STUDIO_APPS.some(s => s.id === seg[at]) ? seg[at] : "" }, query:query };
+  }
+  /* Create's tabs: the finder (/create), the library, and computer & tablet lessons */
   if (seg[0] === "create") return { name:"create", params:{ sub: CREATE_NAV.some(i => i.sub === seg[1]) ? seg[1] : "",
-    /* /create/studio/art: one studio app inside Chike's Creative Studio */
-    app: seg[1] === "studio" && STUDIO_APPS.some(s => s.id === seg[2]) ? seg[2] : "" }, query:query };
+    app: "" }, query:query };
   if (seg[0] === "find" && seg[1]) return { name:"find-detail", params:{ id: seg[1] }, query:query };
   /* Lessons: /lessons, and a subject's lessons at /lessons/<subject> (renamed from Learn, owner 2026-12-03: the old
      /learn addresses open the same pages, and the address bar is changed to /lessons as they draw) */
@@ -11868,7 +11874,7 @@ function navBar(isAdmin){
      with every page they had (owner: "Do not remove the current pages"); tablets and phones keep them as their own
      items. */
   /* Learning sits between Create and Chike & Friends (learning drafts, owner approved 2026-11-30) */
-  const ORDER = ["play", "stories", "watch", "create", "lessons", "characters", "grown-ups", "about", "shop"];
+  const ORDER = ["play", "stories", "watch", "create", "studio", "lessons", "characters", "grown-ups", "about", "shop"];
   const keyOf = (l) => l.hash.replace("#/","").split("/")[0];
   const shop = PUBLIC_NAV.find(l => keyOf(l) === "shop");
   const tray = (label, items) => '<div class="nav__menu" role="group" aria-label="' + E(label) + ' pages">'
@@ -11891,7 +11897,7 @@ function navBar(isAdmin){
     + (shop ? '<a class="nav__menu-link nav__tray-link nav__tray-foot" href="' + shop.hash + '">' + ic(shop.icon, "i") + E(shop.label) + '</a>' : "")
     + '</div>';
   /* the logo is the way home, so Home isn't repeated in the menu (the phone bar keeps its own Home button) */
-  const links = PUBLIC_NAV.filter(l => l.hash !== "#/" && (keyOf(l) !== "lessons" || learnVisible()))
+  const links = PUBLIC_NAV.filter(l => l.hash !== "#/" && (keyOf(l) !== "lessons" || learnVisible()) && (keyOf(l) !== "studio" || studioSettings().live || adminSeesAll()))
     .sort((a, b) => ORDER.indexOf(keyOf(a)) - ORDER.indexOf(keyOf(b)))
     .map(l => {
     const key = keyOf(l);
@@ -11992,7 +11998,7 @@ function bottomNav(){
 function footer(){
   const cols = [
     /* the site's own sub-pages, one column per section (owner, 2026-11-27) */
-    { h:"Explore", links:[["Home","#/"],["Art & Craft Activities","#/create/browse"],["Digital Activities","#/create/tech"],["Creative Space Studio","#/create/studio"],
+    { h:"Explore", links:[["Home","#/"],["Art & Craft Activities","#/create/browse"],["Digital Activities","#/create/tech"],["Creative Space Studio","#/studio"],
         ["Books","#/stories"],["Videos","#/watch"],["Online Games","#/play/online"],["Offline Games","#/play/offline"],["Chike & Friends","#/characters"]] },
     { h:"For Grown-Ups", links:[["Parent & Teacher Guide","#/grown-ups"],["Family account","#/grown-ups/members"],["News & Articles","#/grown-ups/articles"],
         ["Help and Support","#/grown-ups/help"],["Contact Us","#/grown-ups/contact"],["Shop","#/shop"]] },
@@ -13710,7 +13716,7 @@ function viewHome(){
      it; Sound Space shows its light mode (owner: "place this below the art space UI. also show sound space light mode
      ui. Keep the ui side by side and not overlapping.") */
   if (on("newgame")){
-    const studioApp = (shot, shotAlt, icon, name, text) => '<li><a class="studiointro__app" href="#/create/studio" aria-label="' + name + ' in Creative Space Studio">'
+    const studioApp = (shot, shotAlt, icon, name, text) => '<li><a class="studiointro__app" href="#/studio" aria-label="' + name + ' in Creative Space Studio">'
       + '<img class="studiointro__shot skel" src="' + shot + '" alt="' + shotAlt + '" width="1600" height="900" loading="lazy">'
       + '<span class="studiointro__line"><img src="' + icon + '" alt="" width="36" height="36">'
       + '<span><b>' + name + ' <span class="chip chip--ink">Beta</span></b>' + text + '</span></span></a></li>';
@@ -13728,8 +13734,8 @@ function viewHome(){
           "assets/studio/sound-space-icon.svg", "Sound Space", "Build a song track by track with 120 instruments, ready-made beats, and your own playing on the keys or drum pads.")
       + '</ul>'
       + '<div class="row studiointro__actions">'
-      + '<a class="btn btn--cyan" href="#/create/studio">Creative Space Studio</a>'
-      + (portalIsSubscriber() ? "" : '<button type="button" class="btn btn--paper" data-act="open-mailing-list" data-next="/create/studio" data-game="Creative Space Studio">' + ic("mail") + ' Join free</button>')
+      + '<a class="btn btn--cyan" href="#/studio">Creative Space Studio</a>'
+      + (portalIsSubscriber() ? "" : '<button type="button" class="btn btn--paper" data-act="open-mailing-list" data-next="/studio" data-game="Creative Space Studio">' + ic("mail") + ' Join free</button>')
       + '</div>'
       + '</div></section>';
   }
@@ -14110,7 +14116,7 @@ function createNextCards(){
     { hash:"#/create/tech", key:"nextTech", badge:plural(tech, "activity", "activities"),
       img:"assets/create/digital-card.jpg",
       alt:"A girl and a boy look at the friendly math robot they made on a classroom computer", go:"See all Digital Activities" },
-    { hash:"#/create/studio", key:"nextStudio", badge:"Art Space and more", logo:"assets/studio/creative-studio-logo.svg",
+    { hash:"#/studio", key:"nextStudio", badge:"Art Space and more", logo:"assets/studio/creative-studio-logo.svg",
       img:"assets/studio/example-tiger.jpg",
       alt:"A colorful tiger face in a frame of bright leaves, painted in Art Space", go:"Go to Creative Space Studio" }
   ];
@@ -14143,7 +14149,6 @@ function digitalActivityOrder(a, b){
 /** Create, by tab: "" is the finder, "browse" Art & Craft Activities (the library), "tech" Computer Activities,
     "studio" Chike's Creative Studio. */
 function viewCreate(sub){
-  if (sub === "studio") return viewCreateStudio();
   if (sub !== "browse" && sub !== "tech"){
     /* the finder on its own, with a way on to the art & craft library and the computer activities */
     return '<section class="section finder" id="finder"><div class="shell">' + finderPanel("page") + '</div></section>'
@@ -14245,8 +14250,18 @@ function viewCreate(sub){
 
 /** Create > Chike's Creative Studio: its studios, each a tool for making on a screen. Only an admin sees it
     until it is published (admin Creative Studio page). */
+/** An old /create/studio address shows the page, and the address bar says /studio (its own page since 2026-12-21). */
+function studioAddress(){
+  try {
+    const path = location.pathname.replace(/^\//, "");
+    const base = String(typeof SITE_BASE === "string" ? SITE_BASE : "/").replace(/^\//, "");
+    const rest = path.indexOf(base) === 0 ? path.slice(base.length) : path;
+    if (/^create\/studio(\/|$)/.test(rest)) history.replaceState(history.state, "", (typeof SITE_BASE === "string" ? SITE_BASE : "/") + rest.replace(/^create\/studio/, "studio") + location.search);
+  } catch(_e){ /* the address stays as it was */ }
+}
 function viewCreateStudio(){
   if (!studioSettings().live && !adminSeesAll()) return notFound("page");
+  studioAddress();
   const C = "create";
   STUDIO_APP_OPENED = "";
   /* 1. Creative Space Studio itself: what it is, on the site's gradient band, beside a big screenshot of Art Space.
@@ -14267,7 +14282,7 @@ function viewCreateStudio(){
     + '<div class="studiohero__ctas">'
     + (art && art.live ? '<button type="button" class="btn btn--sm btn--cyan" data-act="open-studio-app" data-id="art">' + ic("arrow-right") + ' Open Art Space</button>' : "")
     + '<button type="button" class="btn btn--sm btn--paper" data-act="studio-meet">See the apps ' + ic("arrow-down") + '</button>'
-    + '<button type="button" class="btn btn--sm btn--paper no-print" data-act="share" data-url="' + E(location.origin + "/create/studio") + '" data-title="Creative Space Studio">' + ic("share-2") + ' Share</button>'
+    + '<button type="button" class="btn btn--sm btn--paper no-print" data-act="share" data-url="' + E(location.origin + "/studio") + '" data-title="Creative Space Studio">' + ic("share-2") + ' Share</button>'
     + '</div></div>'
     + '<figure class="studiohero__shot"><img src="assets/studio/art-space-home.jpg" width="1600" height="900" alt="The Art Space editor: brushes and colors on the left, layers on the right, and a bright tiger face on a ring of jungle leaves on the page">'
     + (art && art.members ? '<span class="chip chip--members">' + ic("lock") + ' Free account</span>' : "") + '</figure>'
@@ -14358,7 +14373,7 @@ function studioAppCard(s){
     + '<span class="themeflip__opt themeflip__opt--light" aria-hidden="true">' + ic("sun") + 'Light</span></button>' : "";
   const second = portalIsSubscriber()
     ? (s.id === "art" && !artAppInstalled() ? '<button type="button" class="btn btn--sm btn--paper" data-act="art-install" aria-label="Install ' + E(name) + ' as an app">' + ic("download") + ' Install</button>' : "")
-    : '<button type="button" class="btn btn--sm btn--paper" data-act="open-mailing-list" data-next="/create/studio/' + E(s.id) + '" data-game="' + E(name) + '">' + ic("mail") + ' Join free</button>';
+    : '<button type="button" class="btn btn--sm btn--paper" data-act="open-mailing-list" data-next="/studio/' + E(s.id) + '" data-game="' + E(name) + '">' + ic("mail") + ' Join free</button>';
   return '<article class="card studio-card studio-card--link" data-act="open-studio-app" data-id="' + E(s.id) + '" tabindex="-1">' + media
     + '<div class="card__body">'
     + '<h3 class="card__title studio-card__title"><img class="studio-card__icon" src="' + E(s.appIcon) + '" alt="">' + slot(C, s.id + "Title")
@@ -14370,7 +14385,7 @@ function studioAppCard(s){
     + '<button type="button" class="btn btn--sm btn--cyan" data-act="open-studio-app" data-id="' + E(s.id) + '" aria-label="Launch ' + E(name) + '">' + ic("rocket") + ' Launch ' + E(name) + '</button>'
     + second
     /* shares the app's own address: it opens the app, with its Sign in for someone not on the list */
-    + '<button type="button" class="btn btn--sm btn--paper no-print" data-act="share" data-url="' + E(location.origin + "/create/studio/" + s.id) + '" data-title="' + E(name) + '">' + ic("share-2") + ' Share</button>'
+    + '<button type="button" class="btn btn--sm btn--paper no-print" data-act="share" data-url="' + E(location.origin + "/studio/" + s.id) + '" data-title="' + E(name) + '">' + ic("share-2") + ' Share</button>'
     + '</div></div></article>';
 }
 
@@ -14381,13 +14396,14 @@ function openStudioStage(s){
   /* never the camera or microphone; Sound Space may also use a music keyboard plugged into the computer, and play sound */
   const allow = "clipboard-write; web-share" + (s.id === "sound" ? "; midi; autoplay" : "");
   openGameStage({ id:"studio-" + s.id, title: slotText("create", s.id + "Title"), icon: s.icon, path: s.path,
-    sharePath: "/create/studio/" + s.id, sandboxExtra: "allow-downloads allow-modals", bare: true, allow: allow });
+    sharePath: "/studio/" + s.id, sandboxExtra: "allow-downloads allow-modals", bare: true, allow: allow });
 }
-/** /create/studio/art: the app's own address. It opens the app full-window (once per visit to the address, so
-    closing it stays closed), over the Studio page; the app's Close button goes back to /create/studio. There is no
+/** /studio/art: the app's own address. It opens the app full-window (once per visit to the address, so
+    closing it stays closed), over the Studio page; the app's Close button goes back to /studio. There is no
     separate page for it. An app still Coming soon opens only for an admin, to try it before launch. */
 function viewStudioApp(id){
   if (!studioSettings().live && !adminSeesAll()) return notFound("page");
+  studioAddress();
   const s = STUDIO_APPS.find(x => x.id === id);
   if (!s || !s.path || (!s.live && !adminSeesAll())) return notFound("page");
   if (STUDIO_APP_OPENED !== location.pathname){
@@ -14588,7 +14604,7 @@ function viewActivity(id){
     + (artSpace
         ? '<div class="row" style="margin-top:22px"><img src="assets/studio/creative-studio-logo.svg" alt="" width="52" height="52" style="border-radius:14px">'
           + '<div><div class="tiny mute" style="line-height:1.2">' + slot("templates/activity", "broughtBy") + '</div>'
-          + '<a href="#/create/studio" style="font-weight:800;text-decoration:none;border-bottom:2px solid var(--sun)">Creative Space Studio</a></div></div>'
+          + '<a href="#/studio" style="font-weight:800;text-decoration:none;border-bottom:2px solid var(--sun)">Creative Space Studio</a></div></div>'
         : ch ? '<div class="row" style="margin-top:22px">' + charAvatarHTML(ch, 52, "border:var(--line-thin)")
         + '<div><div class="tiny mute" style="line-height:1.2">' + slot("templates/activity", "broughtBy") + '</div>'
         + '<a href="#/characters/' + E(ch.slug) + '" style="font-weight:800;text-decoration:none;border-bottom:2px solid var(--sun)">' + E(ch.name) + '</a></div></div>' : "")
@@ -15465,7 +15481,7 @@ window.addEventListener("message", (ev) => {
   /* "New here? Join free" in the app's Sign in window: the site's own Join box */
   if (d.ccsStudio === "join"){ ART_JOIN_FROM_STUDIO = Date.now(); ACTIONS["open-mailing-list"](null); return; }
   /* closing the app from its own address goes back to the studio dashboard */
-  if (/^\/create\/studio\/[a-z]+/.test(location.pathname)){ STUDIO_APP_OPENED = ""; navigate("#/create/studio"); }
+  if (/^\/(create\/)?studio\/[a-z]+/.test(location.pathname)){ STUDIO_APP_OPENED = ""; navigate("#/studio"); }
 });
 /* A lesson's "Download the worksheet" (owner, 2026-12-19: "make one per grade for free family accounts"): the lesson asks
    the page. A signed-in family (or an admin) gets the worksheet for the picked grade in a new tab; everyone else gets the
@@ -34551,7 +34567,8 @@ function renderRoute(route){
   if (n !== "admin") subscriberSignInsVisit(false);   // leaving admin ends a visit to the Subscribers list too
   switch(n){
     case "home":              return viewHome();
-    case "create":            return p.app ? viewStudioApp(p.app) : viewCreate(p.sub || "");
+    case "create":            return viewCreate(p.sub || "");
+    case "studio":            return p.app ? viewStudioApp(p.app) : viewCreateStudio();
     case "find-detail":       return viewFindActivity(p.id);
     case "learn":             return learnVisible() ? viewLearn() : notFound("page");
     case "learn-subject":     return learnVisible() ? viewLearnSubject(p.sub) : notFound("page");
@@ -34720,6 +34737,7 @@ const SEO_PAGES = {
   "/create/browse": { h1: "Art and craft activities for kids", title: "Art and Craft Activities for Kids | Chike's Creative Space", desc: "Step-by-step art and craft activities for kids, with the materials, ages and times for each, so a grown-up and a child can make something real together." },
   "/create/tech": { h1: "Digital activities for kids", title: "Digital Activities for Kids | Chike's Creative Space", desc: "Computer and tablet activities for kids: writing, drawing, music and hands-free activities that turn screen time into making time." },
   "/create/studio": { h1: "Creative Space Studio", title: "Drawing and Music Apps for Kids | Chike's Creative Space", desc: "Creative Space Studio: kid-friendly apps for drawing and making music, right in the browser." },
+  "/studio": { h1: "Creative Space Studio", title: "Drawing and Music Apps for Kids | Chike's Creative Space", desc: "Creative Space Studio: kid-friendly apps for drawing and making music, right in the browser." },
   "/lessons": { h1: "Lessons for kids", title: "Free Lessons for Kids: Math, Science, Reading and More | Chike's Creative Space", desc: "Short, hands-on lessons for kids in kindergarten to 5th grade: telling time, counting, science, art, reading and writing, plus AI lessons." },
   "/play": { h1: "Learning games for kids", title: "Free Online Learning Games for Kids | Chike's Creative Space", desc: "Educational games for kids: math, spelling, word search, memory, music and logic games to play in the browser on a computer, tablet or phone." },
   "/play/online": { h1: "Learning games for kids", title: "Free Online Learning Games for Kids | Chike's Creative Space", desc: "Educational games for kids: math, spelling, word search, memory, music and logic games to play in the browser on a computer, tablet or phone." },
@@ -34766,7 +34784,7 @@ function applyPageSeo(){
 
 function routeTitle(){
   const r = AppState.route;
-  const map = { home:"Make it real", create:"Create", play:"Games", watch:"Videos", stories:"Books",
+  const map = { home:"Make it real", create:"Create", studio:"Creative Space Studio", play:"Games", watch:"Videos", stories:"Books",
     characters:"Chike & Friends", "grown-ups":"For Grown-Ups", shop:"Shop",
     test:"Test panel", donate:"Support",
     privacy:"Privacy Policy", terms:"Terms and Conditions", newsletter:"Family Portal", progress:"Progress report", unsubscribe:"Unsubscribe", "article-preview":"Article preview" };
@@ -36556,7 +36574,7 @@ const ACTIONS = {
     /* Chrome and Edge only offer the Art Space app once this page has loaded with its manifest: load it fresh */
     if (!window.ART_MANIFEST_AT_LOAD && "onbeforeinstallprompt" in window){
       toast("Getting Art Space ready to install…");
-      location.assign(location.pathname.replace(/\/create\/studio\/art.*/, "/create/studio") + "?install=1");
+      location.assign(location.pathname.replace(/\/(create\/)?studio\/art.*/, "/studio") + "?install=1");
       return;
     }
     openModal(artInstallHelpHTML(), null, "modal--narrow");
@@ -37066,9 +37084,9 @@ const ACTIONS = {
   "open-studio-app": (el) => {
     const s = STUDIO_APPS.find(x => x.id === el.getAttribute("data-id"));
     if (!s || !s.path) return;
-    /* the app has its own address, /create/studio/art, which opens it straight away */
+    /* the app has its own address, /studio/art, which opens it straight away */
     STUDIO_APP_OPENED = "";
-    navigate("#/create/studio/" + s.id);
+    navigate("#/studio/" + s.id);
   },
   /* a studio that is not ready yet: join the list to hear when it opens (someone on the list already will hear) */
   "studio-notify": (el) => {
@@ -39009,7 +39027,7 @@ else boot();
 var SW_WAITING = null;       /* the new build's worker, ready and waiting */
 var SW_SWITCHING = null;     /* what to do once it has taken over: load the next page */
 /** The admin or the Studio: places where unsaved work lives in the page, so the update waits for a fresh visit. */
-function swHoldUpdateOn(path){ return /^\/?(admin|create\/studio)(\/|$|\?)/.test(String(path || "").replace(SITE_BASE, "/")); }
+function swHoldUpdateOn(path){ return /^\/?(admin|create\/studio|studio)(\/|$|\?)/.test(String(path || "").replace(SITE_BASE, "/")); }
 /** On the way to the next page: when a new build is waiting, switch to it and load that page whole. True when it did. */
 function swUpdateOnNextPage(url){
   const w = SW_WAITING;
@@ -39048,7 +39066,7 @@ window.addEventListener("appinstalled", () => {
 function isIOSDevice(){ return /iPad|iPhone|iPod/.test(navigator.userAgent) && !window.MSStream; }
 
 /* ---- Art Space as an app of its own ---- */
-function onStudioRoute(){ return /^\/create\/studio(\/|$)/.test(location.pathname) || /^#\/create\/studio/.test(location.hash || ""); }
+function onStudioRoute(){ return /^\/(create\/)?studio(\/|$)/.test(location.pathname) || /^#\/(create\/)?studio/.test(location.hash || ""); }
 function syncAppManifest(){
   const l = document.getElementById("app-manifest");
   if (!l) return;

@@ -98,7 +98,7 @@ describe("opening Sound Space", () => {
     const g = opened(sound());
     expect(g.bare).toBe(true);
     expect(g.path).toBe("assets/apps/sound-space.html");
-    expect(g.sharePath).toBe("/create/studio/sound");
+    expect(g.sharePath).toBe("/studio/sound");
     const allow = allowOf(g);
     expect(allow).toBeTruthy();
     expect(allow).not.toMatch(/camera|microphone/);
@@ -176,7 +176,7 @@ describe("the Sound Space row on the Studio page", () => {
       slotDef: (_p, k) => (k in SLOT_FB ? {} : null), location: { origin: "https://site.test" }
     };
     const names = Object.keys(env);
-    const body = "let STUDIO_APP_OPENED = '';\n" + ["viewCreateStudio", "studioInsideBox", "studioSoonBox", "studioAppCard", "studioSoundBox"].map(fn).join("\n") + "\nreturn viewCreateStudio();";
+    const body = "let STUDIO_APP_OPENED = '';\nconst studioAddress = () => {};\n" + ["viewCreateStudio", "studioInsideBox", "studioSoonBox", "studioAppCard", "studioSoundBox"].map(fn).join("\n") + "\nreturn viewCreateStudio();";
     return new Function(...names, body)(...names.map((k) => env[k]));
   }
   const rows = (h) => h.split('<div class="studioart__row').slice(1);
@@ -246,14 +246,14 @@ describe("the Sound Space row on the Studio page", () => {
     const h = studioPage({ live: true, admin: false });
     const share = (url, title) => new RegExp('<button type="button" class="btn (btn--sm )?btn--paper no-print" data-act="share" data-url="' + url.replace(/[.]/g, "\.") + '" data-title="' + title + '"><i data-lucide="share-2"></i> Share</button>');
     const hero = (h.split('class="studiohero__ctas"')[1] || "").split("</div>")[0];
-    expect(hero).toMatch(share("https://site.test/create/studio", "Creative Space Studio"));
+    expect(hero).toMatch(share("https://site.test/studio", "Creative Space Studio"));
     expect(hero).toContain('data-act="studio-meet">See the apps <i data-lucide="arrow-down"></i></button>');   // both apps are below, not just Art Space
     // the intro's three buttons are the small size, so they sit on one row
     expect([...hero.matchAll(/<button type="button" class="btn ([\w -]+)"/g)].map((m) => m[1].split(" ")[0])).toEqual(["btn--sm", "btn--sm", "btn--sm"]);
     const r = rows(h);
     const foot = (row) => (row.split('class="card__foot"')[1] || "").split("</div>")[0];
-    expect(foot(r[0])).toMatch(share("https://site.test/create/studio/art", "Art Space"));
-    expect(foot(r[1])).toMatch(share("https://site.test/create/studio/sound", "Sound Space"));
+    expect(foot(r[0])).toMatch(share("https://site.test/studio/art", "Art Space"));
+    expect(foot(r[1])).toMatch(share("https://site.test/studio/sound", "Sound Space"));
     // Launch stays first and stays the blue one
     expect(foot(r[1]).indexOf("Launch Sound Space")).toBeLessThan(foot(r[1]).indexOf('data-act="share"'));
   });

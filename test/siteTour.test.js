@@ -11,7 +11,7 @@ describe("Site tour", () => {
   it("visits Creative Space Studio right after Create", () => {
     const i = keys.indexOf("studio");
     expect(i).toBe(keys.indexOf("create") + 1);
-    expect(STOPS[i]).toMatchObject({ hash:"#/create/studio", navLabel:"Creative Space Studio", target:".pagehead .shell" });
+    expect(STOPS[i]).toMatchObject({ hash:"#/studio", navLabel:"Creative Space Studio", target:".pagehead .shell" });
   });
   it("visits Articles right after For Grown-Ups", () => {
     const i = keys.indexOf("articles");

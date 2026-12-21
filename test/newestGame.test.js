@@ -12,8 +12,8 @@ describe("the Newest game section", () => {
     const block = html.split('if (on("newgame")){')[1].split("\n  }\n")[0];
     expect(block).toContain('studioApp("assets/studio/art-space-home.jpg"');
     expect(block).toContain(`'<div class="studiointro__head">'   /* no small label over the heading`);   /* (owner, 2026-11-29: "remove") */
-    expect(block).toContain('href="#/create/studio">Creative Space Studio</a>');   /* the Studio page (no icon) */
-    expect(block).toContain('data-act="open-mailing-list" data-next="/create/studio"');   /* Join free, for someone without a family account */
+    expect(block).toContain('href="#/studio">Creative Space Studio</a>');   /* the Studio page (no icon) */
+    expect(block).toContain('data-act="open-mailing-list" data-next="/studio"');   /* Join free, for someone without a family account */
     expect(block).not.toContain("Featured game");
     expect(existsSync(new URL("../assets/studio/art-space-home.jpg", import.meta.url))).toBe(true);
     expect(html).toContain('{ key:"intro", label:"Home page intro", type:"textarea"');

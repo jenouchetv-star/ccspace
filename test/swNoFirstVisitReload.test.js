@@ -43,6 +43,8 @@ describe("a new version, without asking", () => {
     expect(hold("/admin/newsletters")).toBe(true);
     expect(hold("/create/studio/art")).toBe(true);
     expect(hold("/create/studio")).toBe(true);
+    expect(hold("/studio/art")).toBe(true);
+    expect(hold("/studio")).toBe(true);
     expect(hold("/play/online")).toBe(false);
     expect(hold("/create")).toBe(false);
     expect(hold("/administrator-tips")).toBe(false);
