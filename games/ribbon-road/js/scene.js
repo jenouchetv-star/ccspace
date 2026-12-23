@@ -255,6 +255,8 @@ const trimmed = (pts, a, b) => {
 
 /* ---------- sky ---------- */
 const TIMES = {
+  day: { top: "#2e6fc6", mid: "#6fa6e0", horizon: "#c9def0", ground: "#8d9aa3", sun: "#fff4dc", sunDir: [-0.5, 0.78, -0.42], sunInt: 3.1, sunColor: "#fff1da",
+    hemiSky: "#c4dcf4", hemiGround: "#6e6a55", hemiInt: 0.95, fog: "#c7d9ea", fogNear: 220, fogFar: 2400, windows: 0, lamps: 0, exposure: 0.92, glow: 0, clouds: 0.55, hills: "#6f8a6a" },
   sunset: { top: "#22305e", mid: "#7c5a8c", horizon: "#ffb072", ground: "#3a2c34", sun: "#ffd59a", sunDir: [-0.82, 0.1, -0.56], sunInt: 3.4, sunColor: "#ffb47a",
     hemiSky: "#a9b8d6", hemiGround: "#4b3c36", hemiInt: 0.62, fog: "#d79a7c", fogNear: 140, fogFar: 1500, windows: 0.2, lamps: 0.35, exposure: 1.0, glow: 0.18 },
   night: { top: "#03060f", mid: "#0b1430", horizon: "#24284a", ground: "#07080e", sun: "#c7d6ff", sunDir: [0.4, 0.55, -0.7], sunInt: 0.35, sunColor: "#9db2ff",
@@ -264,11 +266,22 @@ function skyMaterial() {
   return new THREE.ShaderMaterial({
     side: THREE.BackSide, depthWrite: false, fog: false,
     uniforms: { top: { value: new THREE.Color() }, mid: { value: new THREE.Color() }, horizon: { value: new THREE.Color() }, ground: { value: new THREE.Color() },
-      sun: { value: new THREE.Color() }, sunDir: { value: new THREE.Vector3() }, sunSize: { value: 1 } },
-    vertexShader: "varying vec3 vDir; void main(){ vDir = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); gl_Position.z = gl_Position.w; }",
-    fragmentShader: `uniform vec3 top, mid, horizon, ground, sun, sunDir; uniform float sunSize; varying vec3 vDir;
-      void main(){ float h = vDir.y; vec3 c = h > 0.0 ? mix(horizon, mix(mid, top, smoothstep(0.18, 0.75, h)), smoothstep(0.0, 0.22, h)) : mix(horizon, ground, smoothstep(0.0, 0.08, -h));
-        float d = max(dot(normalize(vDir), normalize(sunDir)), 0.0);
+      sun: { value: new THREE.Color() }, sunDir: { value: new THREE.Vector3() }, sunSize: { value: 1 }, clouds: { value: 0 } },
+    vertexShader: "varying vec3 vDir; void main(){ vDir = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); gl_Position.z = gl_Position.w; }",
+    fragmentShader: `uniform vec3 top, mid, horizon, ground, sun, sunDir; uniform float sunSize, clouds; varying vec3 vDir;
+      float hash(vec2 p){ vec3 p3 = fract(vec3(p.xyx) * 0.1031); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.x + p3.y) * p3.z); }
+      float noise(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+        return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y); }
+      float fbm(vec2 p){ float v = 0.0, a = 0.5; mat2 r = mat2(0.8, -0.6, 0.6, 0.8); for (int i = 0; i < 6; i++){ v += a * noise(p); p = r * p * 2.03 + vec2(1.7, 9.2); a *= 0.5; } return v; }
+      void main(){ vec3 dir = normalize(vDir); float h = dir.y; vec3 c = h > 0.0 ? mix(horizon, mix(mid, top, smoothstep(0.18, 0.75, h)), smoothstep(0.0, 0.22, h)) : mix(horizon, ground, smoothstep(0.0, 0.08, -h));
+        float d = max(dot(dir, normalize(sunDir)), 0.0);
+        if (clouds > 0.0 && h > 0.0) {
+          vec2 uv = dir.xz / (h + 0.25) * 2.2;
+          float n = fbm(uv + vec2(3.0, 1.0)), cov = smoothstep(1.0 - clouds - 0.05, 1.0 - clouds + 0.38, n);
+          float thick = fbm(uv * 2.1 + 7.0);
+          vec3 cl = mix(vec3(0.78, 0.82, 0.88), vec3(1.0), smoothstep(0.35, 0.75, thick)) + sun * pow(d, 6.0) * 0.25;
+          c = mix(c, cl, cov * smoothstep(0.0, 0.12, h) * 0.85);
+        }
         c += sun * (pow(d, 900.0) * 6.0 * sunSize + pow(d, 24.0) * 0.45 + pow(d, 4.0) * 0.12);
         gl_FragColor = vec4(c, 1.0); }`,
   });
@@ -583,7 +596,7 @@ export function buildScene(renderer, graph, town, opts = {}) {
   }
 
   /* sky, sun, light, fog */
-  const sky = new THREE.Mesh(new THREE.SphereGeometry(3000, 32, 16), skyMaterial()); scene.add(sky);
+  const sky = new THREE.Mesh(new THREE.SphereGeometry(3000, 64, 32), skyMaterial()); scene.add(sky);
   const hemi = new THREE.HemisphereLight(); scene.add(hemi);
   const sun = new THREE.DirectionalLight(); sun.shadow.mapSize.set(2048, 2048);
   Object.assign(sun.shadow.camera, { left: -70, right: 70, top: 70, bottom: -70, near: 1, far: 600 }); sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.6;
@@ -595,12 +608,12 @@ export function buildScene(renderer, graph, town, opts = {}) {
   const envScene = new THREE.Scene(); const envSky = new THREE.Mesh(new THREE.SphereGeometry(100, 32, 16), sky.material); envScene.add(envSky);
   let envRT = null;
 
-  let time = opts.time || "sunset";
+  let time = opts.time || "day";
   function setTime(t) {
-    time = TIMES[t] ? t : "sunset";
+    time = TIMES[t] ? t : "day";
     const P = TIMES[time], u = sky.material.uniforms;
     u.top.value.set(P.top); u.mid.value.set(P.mid); u.horizon.value.set(P.horizon); u.ground.value.set(P.ground); u.sun.value.set(P.sun);
-    u.sunDir.value.set(...P.sunDir).normalize(); u.sunSize.value = time === "night" ? 0.35 : 1;
+    u.sunDir.value.set(...P.sunDir).normalize(); u.sunSize.value = time === "night" ? 0.35 : 1; u.clouds.value = P.clouds || 0;
     hemi.color.set(P.hemiSky); hemi.groundColor.set(P.hemiGround); hemi.intensity = P.hemiInt;
     sun.color.set(P.sunColor); sun.intensity = P.sunInt;
     scene.fog.color.set(P.fog); scene.fog.near = P.fogNear; scene.fog.far = P.fogFar;
@@ -608,7 +621,7 @@ export function buildScene(renderer, graph, town, opts = {}) {
     M.lampHead.emissiveIntensity = 0.6 + 2.4 * P.lamps;
     if (M.glowPts) M.glowPts.opacity = 0.35 + 0.65 * P.lamps;
     if (M.pool) M.pool.opacity = P.glow;
-    M.hills.color.set(time === "night" ? "#0c0e1c" : "#5b4458");
+    M.hills.color.set(P.hills || (time === "night" ? "#0c0e1c" : "#5b4458"));
     renderer.toneMappingExposure = P.exposure;
     if (envRT) envRT.dispose();
     envRT = pmrem.fromScene(envScene, 0.04); scene.environment = envRT.texture;

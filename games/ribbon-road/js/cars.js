@@ -168,12 +168,15 @@ export function makePlayerCar(scene, color = CAR_COLORS[0]) {
   };
 }
 
-/* ---------- the cars: CCS's own designs (owner, 2026-12-23). Approved sheet on Higgsfield (Seedream), shape from
-   Hunyuan3D, cleaned and coloured by scripts/ribbon-road-car.py. No outside credit needed. ---------- */
+/* ---------- the cars (owner, 2026-12-23): vinish.dev models, CC BY 4.0, restyled by kids in the game.
+   The credit line on the start page must stay while these models are used. ---------- */
 
 /** The cars a kid can drive. More unlock with stars earned on errands (owner: "reach a certain score to unlock"). */
 export const CARS = [
-  { id: "fastback", name: "CCS Fastback", file: "ccs-fastback.glb", stars: 0 },
+  { id: "coupe", name: "Sports Coupe", file: "rear-engine-sports-coupe.glb", stars: 0 },
+  { id: "hatch", name: "Hot Hatchback", file: "hot-hatchback.glb", stars: 10 },
+  { id: "fastback", name: "Electric Fastback", file: "electric-fastback.glb", stars: 20 },
+  { id: "suv", name: "Luxury SUV", file: "luxury-suv.glb", stars: 30 },
 ];
 export const PAINTS = [
   { id: "blue", name: "Blue", hex: "#1273B0" }, { id: "yellow", name: "Yellow", hex: "#F2B705" }, { id: "red", name: "Red", hex: "#C8323C" },
@@ -184,7 +187,10 @@ export const RIMS = [
   { id: "silver", name: "Silver", hex: "#C9CDD3", metal: 1, rough: 0.25 }, { id: "gunmetal", name: "Gunmetal", hex: "#4A4F57", metal: 1, rough: 0.35 },
   { id: "black", name: "Black", hex: "#16171A", metal: 0.6, rough: 0.45 }, { id: "gold", name: "Gold", hex: "#C9A23F", metal: 1, rough: 0.3 },
 ];
-export const RIM_STYLES = [{ id: "aero", name: "Aero" }, { id: "five", name: "Five spoke" }, { id: "ten", name: "Ten spoke" }];
+export const RIM_STYLES = [{ id: "original", name: "Original" }, { id: "aero", name: "Aero" }, { id: "five", name: "Five spoke" }, { id: "ten", name: "Ten spoke" }];
+export const CALIPERS = [{ id: "yellow", name: "Yellow", hex: "#F2B705" }, { id: "red", name: "Red", hex: "#C8323C" }, { id: "blue", name: "Blue", hex: "#1273B0" }, { id: "black", name: "Black", hex: "#1B1C20" }];
+export const LIGHTS = [{ id: "ccs", name: "CCS yellow", hex: "#F2B705" }, { id: "white", name: "White", hex: "#DCE8FF" }];
+export const TINTS = [{ id: "light", name: "Light", opacity: 0.35 }, { id: "dark", name: "Dark", opacity: 0.8 }];
 
 /* a wheel built in code: tyre with tread, a rim in one of the styles, a brake disc behind it.
    The wheel's axle is local x; +x faces out on the left side (the right-side wheels are turned round). */
@@ -195,7 +201,14 @@ function buildWheel(style, rimMat, R) {
   for (const sx of [1, -1]) { const ring = new THREE.Mesh(new THREE.RingGeometry(rr, R, 40), wall); ring.rotation.y = sx * Math.PI / 2; ring.position.x = sx * W / 2; g.add(ring); }
   const disc = new THREE.Mesh(new THREE.CylinderGeometry(rr * 0.8, rr * 0.8, 0.03, 32).rotateZ(Math.PI / 2), new THREE.MeshStandardMaterial({ color: "#8b8e93", metalness: 0.9, roughness: 0.4 }));
   disc.position.x = -0.02; g.add(tyre, disc);
-  const face = new THREE.Group(); face.position.x = W / 2 - 0.03; g.add(face);
+  const face = buildRimFace(style, rimMat, rr); face.position.x = W / 2 - 0.03; g.add(face);
+  g.traverse((o) => { if (o.isMesh) o.castShadow = true; });
+  return g;
+}
+
+/* the visible rim: hub, lip and spokes (or an aero plate), facing +x, rim radius rr */
+function buildRimFace(style, rimMat, rr) {
+  const face = new THREE.Group();
   const hub = new THREE.Mesh(new THREE.CylinderGeometry(rr * 0.2, rr * 0.22, 0.05, 20).rotateZ(Math.PI / 2), rimMat); face.add(hub);
   const lip = new THREE.Mesh(new THREE.TorusGeometry(rr * 0.97, 0.018, 8, 40).rotateY(Math.PI / 2), rimMat); face.add(lip);
   const spokes = style === "ten" ? 10 : 5;
@@ -209,8 +222,8 @@ function buildWheel(style, rimMat, R) {
     for (let i = 0; i < spokes; i++) { const sp = new THREE.Mesh(bar, rimMat); const a = (i / spokes) * Math.PI * 2;
       sp.position.set(0, Math.cos(a) * rr * 0.55, Math.sin(a) * rr * 0.55); sp.rotation.x = -a; face.add(sp); }
   }
-  g.traverse((o) => { if (o.isMesh) o.castShadow = true; });
-  return g;
+  face.traverse((o) => { if (o.isMesh) o.castShadow = true; });
+  return face;
 }
 
 /* repaints a CCS model: its colour attribute's alpha marks where the body paint is */
@@ -240,7 +253,7 @@ export async function loadCarModel(car) {
   if (!cache.has(car.id)) cache.set(car.id, loader.loadAsync("/assets/games/ribbon-road/cars/" + car.file));
   const gltf = await cache.get(car.id);
   const model = gltf.scene.clone(true);
-  const paint = [], rims = [];
+  const paint = [], rims = [], calipers = [], leds = [], glass = [];
   model.traverse((o) => {
     if (!o.isMesh) return;
     o.castShadow = true; o.receiveShadow = false;
@@ -249,6 +262,9 @@ export async function loadCarModel(car) {
       const c = m.clone();
       if (/^Paint_/.test(m.name)) paint.push(c);
       if (/^Alloy/.test(m.name)) rims.push(c);
+      if (/^Caliper/.test(m.name)) calipers.push(c);
+      if (m.name === "LED") leds.push(c);
+      if (/^Glass/.test(m.name)) glass.push(c);
       return c;
     });
     o.material = Array.isArray(o.material) ? own : own[0];
@@ -296,7 +312,26 @@ export async function loadCarModel(car) {
     const up = new THREE.Vector3(0, 1, 0).applyQuaternion(parentInv).normalize();
     return { node, q0: node.quaternion.clone(), axle, up, front: i < 2 };
   });
-  return { group, tilt, wheels, paint, rims };
+  /* rim styles: hide the model's own rim parts and put a built rim face in their place */
+  for (const w of wheels) {
+    const parts = []; w.node.traverse((o) => { if (o.isMesh && /^(Alloy|Cap|Bolt)/.test(o.material.name || "")) parts.push(o); });
+    const bb = new THREE.Box3(); w.node.traverse((o) => { if (o.isMesh && /Tyre|Tread|Sidewall/.test(o.material.name || "")) bb.expandByObject(o); });
+    const inv = new THREE.Matrix4().copy(w.node.matrixWorld).invert(), lb = bb.clone().applyMatrix4(inv), sz = lb.getSize(new THREE.Vector3());
+    const out = w.axle.clone().applyQuaternion(w.q0.clone().invert()).normalize();
+    const side = w.node.position.clone().dot(w.axle) >= 0 ? 1 : -1;   /* left wheels face +axle, right wheels face -axle */
+    const local = out.multiplyScalar(side), width = Math.abs(sz.dot(new THREE.Vector3(Math.abs(local.x), Math.abs(local.y), Math.abs(local.z))));
+    const radius = Math.max(sz.x, sz.y, sz.z) / 2;
+    w.setStyle = (style, rimMat) => {
+      if (w.face) { w.node.remove(w.face); w.face = null; }
+      for (const p of parts) p.visible = style === "original";
+      if (style === "original") return;
+      const f = buildRimFace(style, rimMat, radius * 0.7);
+      f.quaternion.setFromUnitVectors(new THREE.Vector3(1, 0, 0), local);
+      f.position.copy(lb.getCenter(new THREE.Vector3())).addScaledVector(local, width * 0.42);
+      w.node.add(f); w.face = f;
+    };
+  }
+  return { group, tilt, wheels, paint, rims, calipers, leds, glass };
 }
 
 const qa = new THREE.Quaternion(), qb = new THREE.Quaternion();
@@ -304,11 +339,17 @@ const qa = new THREE.Quaternion(), qb = new THREE.Quaternion();
 export function makeModelCar(scene, opts = {}) {
   const stand = buildCoupe((opts.paint || PAINTS[0]).hex);
   scene.add(stand.group);
+  const look = { caliper: CALIPERS[0], light: LIGHTS[0], tint: TINTS[0], rimStyle: "original" };
+  const rimFaceMat = new THREE.MeshStandardMaterial({ color: "#C9CDD3", metalness: 1, roughness: 0.25 });
   let live = null, spin = 0, steerVis = 0, pitch = 0, roll = 0, lastY = null, paintHex = (opts.paint || PAINTS[0]).hex, rim = opts.rim || RIMS[0];
   const apply = () => {
     if (!live) return;
     for (const m of live.paint) { m.color.set(paintHex); }
     for (const m of live.rims) { m.color.set(rim.hex); m.metalness = rim.metal; m.roughness = rim.rough; }
+    for (const m of live.calipers) m.color.set(look.caliper.hex);
+    for (const m of live.leds) { m.emissive.set(look.light.hex); m.color.set(look.light.hex); }
+    for (const m of live.glass) { m.opacity = look.tint.opacity; m.transparent = true; }
+    for (const w of live.wheels) if (w.setStyle) w.setStyle(look.rimStyle, rimFaceMat);
   };
   const api = {
     get mesh() { return live ? live.group : stand.group; },
@@ -320,8 +361,11 @@ export function makeModelCar(scene, opts = {}) {
       live = next; scene.add(live.group); apply();
     },
     setPaint(p) { paintHex = p.hex; stand.paintMat.color.set(p.hex); apply(); },
-    setRim(r) { rim = r; apply(); },
-    setRimStyle(style) { if (live) for (const w of live.wheels) if (w.node.userData.rebuild) w.node.userData.rebuild(style); },
+    setRim(r) { rim = r; rimFaceMat.color.set(r.hex); rimFaceMat.metalness = r.metal; rimFaceMat.roughness = r.rough; apply(); },
+    setRimStyle(style) { look.rimStyle = style; apply(); },
+    setCaliper(c) { look.caliper = c; apply(); },
+    setLight(l) { look.light = l; apply(); },
+    setTint(t) { look.tint = t; apply(); },
     sync(car, input, dt) {
       const g = api.mesh, body = live ? live.tilt : stand.body;
       g.position.set(car.x, car.y, car.z);

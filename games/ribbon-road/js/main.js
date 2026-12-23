@@ -3,7 +3,7 @@ import * as THREE from "three";
 import { buildGraph } from "./town.js";
 import { makeCar, step, backOnRoad, mph } from "./drive.js";
 import { buildScene } from "./scene.js";
-import { makeModelCar, CARS, PAINTS, RIMS } from "./cars.js";
+import { makeModelCar, CARS, PAINTS, RIMS, RIM_STYLES, CALIPERS, LIGHTS, TINTS } from "./cars.js";
 import { makeInput, NONE } from "./input.js";
 import { routeFromCar } from "./route.js";
 import { drawSpeedo, drawGps } from "./hud.js";
@@ -20,7 +20,7 @@ const renderer = new THREE.WebGLRenderer({ canvas: cv, antialias: savedQuality !
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-const world = buildScene(renderer, graph, town, { time: "sunset", quality: savedQuality });
+const world = buildScene(renderer, graph, town, { time: "day", quality: savedQuality });
 const camera = new THREE.PerspectiveCamera(62, 1, 0.3, 4500);
 
 const START = { node: "main-1st", heading: Math.PI / 2 };
@@ -113,4 +113,4 @@ requestAnimationFrame(frame);
 $("bPlay").disabled = false;
 
 /* for checking in the browser */
-window.RR = { player, CARS, PAINTS, RIMS, get car() { return car; }, graph, world, renderer, camera, teleport(node, heading = 0) { car = makeCar(graph, node, heading); camHeading = heading; chase(0, true); } };
+window.RR = { player, CARS, PAINTS, RIMS, RIM_STYLES, CALIPERS, LIGHTS, TINTS, get car() { return car; }, graph, world, renderer, camera, teleport(node, heading = 0) { car = makeCar(graph, node, heading); camHeading = heading; chase(0, true); } };
