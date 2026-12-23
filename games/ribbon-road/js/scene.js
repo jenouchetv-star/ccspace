@@ -326,7 +326,9 @@ export function buildScene(renderer, graph, town, opts = {}) {
   const nearStreet = (x, z, gap) => { const n = nearestEdge(graph, x, z, 0, 0); return n && n.edge.kind === "street" && n.dist < HALF.street + gap; };
 
   const raisedRoads = town.roads.map((rd) => graph.edges.get(rd.id + ":f")).filter((e) => e.pts.some((p) => p[1] > 0.05));
-  const onOtherDeck = (x, y, z, id) => raisedRoads.some((e) => {
+  const groundStreets = town.roads.map((rd) => graph.edges.get(rd.id + ":f")).filter((e) => !e.pts.some((p) => p[1] > 0.05));
+  /* true where (x, y, z) lies on another road at about the same height: a joining deck, or a street a ramp starts from */
+  const onOtherDeck = (x, y, z, id) => [...raisedRoads, ...groundStreets].some((e) => {
     if (e.road === id) return false;
     for (let i = 1; i < e.pts.length; i++) {
       const a = e.pts[i - 1], b = e.pts[i], dx = b[0] - a[0], dz = b[2] - a[2], k = Math.max(0, Math.min(1, ((x - a[0]) * dx + (z - a[2]) * dz) / (dx * dx + dz * dz || 1)));
@@ -471,6 +473,15 @@ export function buildScene(renderer, graph, town, opts = {}) {
       }
     }
   }
+  /* every building stands on a paved lot that meets the sidewalk, never on grass */
+  const lotGeo = [];
+  for (const b of placed) {
+    const g = new THREE.PlaneGeometry(b.w + 5, b.d + 5).rotateX(-Math.PI / 2).rotateY(b.rot).translate(b.x, 0.13, b.z);
+    const ps = g.attributes.position, uv = g.attributes.uv;
+    for (let i = 0; i < ps.count; i++) uv.setXY(i, ps.getX(i) / 9, ps.getZ(i) / 9);
+    lotGeo.push(g);
+  }
+  add(lotGeo, M.plaza, false);
   /* a box whose side faces show whole bays and floors (uv: 32 m and `vSpan` m per texture tile), walls or tops only */
   const box = (w, h, d, x, y0, z, rot, vSpan, part) => {
     const g = new THREE.BoxGeometry(w, h, d), uv = g.attributes.uv, nn = g.attributes.normal;
