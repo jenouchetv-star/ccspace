@@ -1,5 +1,5 @@
 // Ribbon Road: routes on the road graph, miles, and the turn-by-turn steps a GPS (or a grown-up) would say. Pure.
-import { pointAt } from "./town.js";
+import { pointAt, nearestEdge } from "./town.js";
 
 const METERS_PER_MILE = 1609.34;
 
@@ -84,3 +84,33 @@ export function distanceAlong(path, x, z) {
 }
 
 export { pointAt };
+
+/** The GPS route from where the car is right now, the way it is facing, to a node.
+    { edges (the first one cut to start at the car), meters, points [[x,y,z]...], uTurn } or null. */
+export function routeFromCar(graph, car, to) {
+  const near = nearestEdge(graph, car.x, car.z, car.level, car.y);
+  if (!near) return null;
+  const e = near.edge;
+  const fwd = Math.cos(car.heading - startHeadingAt(e, near.t)) >= 0;
+  let cur = e, t = near.t;
+  if (!fwd) {
+    const rev = graph.edges.get(e.road + (e.id.endsWith(":f") ? ":b" : ":f"));
+    if (rev) { cur = rev; t = 1 - near.t; }
+  }
+  const s0 = t * cur.length;
+  const pts = [[car.x, car.y, car.z]];
+  for (let k = 0; k < cur.pts.length; k++) if (cur.along[k] > s0 + 0.01) pts.push(cur.pts[k]);
+  const head = { ...cur, pts, length: cur.length - s0 };
+  const rest = cur.to === to ? { edges: [], meters: 0 } : shortestPath(graph, cur.to, to);
+  if (!rest) return null;
+  const edges = [head, ...rest.edges];
+  const points = edges.flatMap((x, i) => (i ? x.pts.slice(1) : x.pts));
+  const uTurn = (!fwd && cur === e) || (rest.edges.length > 0 && rest.edges[0].road === cur.road);
+  return { edges, meters: head.length + rest.meters, points, uTurn };
+}
+function startHeadingAt(e, t) {
+  const s = t * e.length;
+  let k = 1; while (k < e.pts.length - 1 && e.along[k] < s) k++;
+  const a = e.pts[k - 1], b = e.pts[k];
+  return Math.atan2(b[0] - a[0], -(b[2] - a[2]));
+}

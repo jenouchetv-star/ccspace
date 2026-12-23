@@ -215,7 +215,6 @@ export async function loadCarModel(car) {
   model.updateMatrixWorld(true);
   const front = p(fl).add(p(fr)).multiplyScalar(0.5), back = p(rl).add(p(rr)).multiplyScalar(0.5);
   const fwd = front.clone().sub(back).setY(0).normalize();
-  const lateral = p(fl).sub(p(fr)).setY(0).normalize();
   /* turn the model so its front faces +X */
   const align = new THREE.Group(); align.add(model);
   align.rotation.y = -Math.atan2(-fwd.z, fwd.x);
@@ -230,7 +229,10 @@ export async function loadCarModel(car) {
   /* each wheel spins on its axle (the line between left and right wheels) and the front ones steer about up */
   const wheels = [fl, fr, rl, rr].map((node, i) => {
     const parentInv = new THREE.Quaternion(); node.parent.getWorldQuaternion(parentInv); parentInv.invert();
-    const axle = lateral.clone().applyQuaternion(parentInv).normalize();
+    /* the axle runs between the left and right wheel on this side, measured in the wheel's own parent space */
+    const mate = i % 2 ? [fl, fr, rl, rr][i - 1] : [fl, fr, rl, rr][i + 1];
+    const axle = node.position.clone().sub(mate.position).normalize();
+    if (i % 2) axle.negate();
     const up = new THREE.Vector3(0, 1, 0).applyQuaternion(parentInv).normalize();
     return { node, q0: node.quaternion.clone(), axle, up, front: i < 2 };
   });

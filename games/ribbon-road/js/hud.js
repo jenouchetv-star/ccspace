@@ -1,0 +1,126 @@
+// Ribbon Road: the HUD. Pure helpers (tested) plus the canvas drawing for the digital speedometer and the GPS screen.
+import { milesText } from "./route.js";
+
+/** World (x, z) to minimap pixels: the car sits in the middle of a size x size box, facing up; `meters` fit across it. */
+export function minimapTransform(car, size, meters) {
+  const k = size / meters, c = Math.cos(car.heading), s = Math.sin(car.heading), h = size / 2;
+  return (x, z) => {
+    const dx = x - car.x, dz = z - car.z;
+    const fwd = dx * s - dz * c;          /* meters ahead */
+    const right = dx * c + dz * s;        /* meters to the right */
+    return [h + right * k + 0, h - fwd * k + 0];
+  };
+}
+/** Rotation (radians) of the north arrow on a car-up map. */
+export const northArrowAngle = (heading) => -heading;
+/** "Library 0.4 mi", or "Library, almost there" under 0.1 mile. */
+export const markerLabel = (lm, meters) => (meters < 161 ? lm.name + ", almost there" : lm.name + " " + milesText(meters));
+
+/* ---------------- drawing (browser only) ---------------- */
+const GLOW = "#4FB8F0", BLUE = "#1273B0", YELLOW = "#F2B705", DIM = "rgba(214,224,238,.22)";
+
+/* seven-segment digits with bevelled ends, like a car dash */
+const SEGS = { 0: "abcdef", 1: "bc", 2: "abged", 3: "abgcd", 4: "fgbc", 5: "afgcd", 6: "afgedc", 7: "abc", 8: "abcdefg", 9: "abcdfg" };
+function segPath(g, seg, x, y, w, h, t) {
+  const m = h / 2, q = t / 2, gap = t * 0.18;
+  const H = (x0, x1, yy) => { g.moveTo(x0 + gap, yy); g.lineTo(x0 + q + gap, yy - q); g.lineTo(x1 - q - gap, yy - q); g.lineTo(x1 - gap, yy); g.lineTo(x1 - q - gap, yy + q); g.lineTo(x0 + q + gap, yy + q); g.closePath(); };
+  const V = (xx, y0, y1) => { g.moveTo(xx, y0 + gap); g.lineTo(xx + q, y0 + q + gap); g.lineTo(xx + q, y1 - q - gap); g.lineTo(xx, y1 - gap); g.lineTo(xx - q, y1 - q - gap); g.lineTo(xx - q, y0 + q + gap); g.closePath(); };
+  const L = x + q, R = x + w - q, T = y + q, B = y + h - q, M = y + m;
+  ({ a: () => H(L, R, T), b: () => V(R, T, M), c: () => V(R, M, B), d: () => H(L, R, B), e: () => V(L, M, B), f: () => V(L, T, M), g: () => H(L, R, M) })[seg]();
+}
+export function drawDigits(g, text, cx, cy, h, color) {
+  const w = h * 0.52, t = h * 0.13, sp = h * 0.16, total = text.length * w + (text.length - 1) * sp;
+  let x = cx - total / 2;
+  for (const ch of text) {
+    for (const s of "abcdefg") {
+      g.beginPath(); segPath(g, s, x, cy - h / 2, w, h, t);
+      const on = (SEGS[ch] || "").includes(s);
+      g.fillStyle = on ? color : "rgba(214,224,238,.06)"; g.shadowBlur = on ? h * 0.18 : 0; g.shadowColor = color; g.fill();
+    }
+    x += w + sp;
+  }
+  g.shadowBlur = 0;
+}
+
+/** The digital speedometer: a ring of lit bars (0-80 MPH) round big seven-segment numbers. */
+export function drawSpeedo(cv, mphNow, highway) {
+  const dpr = Math.min(2, window.devicePixelRatio || 1), S = cv.clientWidth;
+  if (cv.width !== S * dpr) { cv.width = cv.height = S * dpr; }
+  const g = cv.getContext("2d"); g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, S, S);
+  const c = S / 2, R = S * 0.46, bars = 54, a0 = Math.PI * 0.75, sweep = Math.PI * 1.5, lit = Math.min(1, mphNow / 80) * bars;
+  g.beginPath(); g.arc(c, c, R * 0.98, 0, Math.PI * 2); g.fillStyle = "rgba(9,18,32,.72)"; g.fill();
+  for (let i = 0; i < bars; i++) {
+    const a = a0 + (sweep * (i + 0.5)) / bars, on = i < lit;
+    g.save(); g.translate(c + Math.cos(a) * R * 0.82, c + Math.sin(a) * R * 0.82); g.rotate(a);
+    g.fillStyle = on ? (i / bars > 45 / 80 ? YELLOW : GLOW) : DIM;
+    g.shadowColor = g.fillStyle; g.shadowBlur = on ? 10 : 0;
+    g.fillRect(-R * 0.1, -R * 0.022, R * 0.2, R * 0.044); g.restore();
+  }
+  g.font = `800 ${Math.round(S * 0.075)}px system-ui, sans-serif`; g.textAlign = "center"; g.textBaseline = "middle";
+  for (const v of [0, 20, 40, 60, 80]) {
+    const a = a0 + (sweep * v) / 80;
+    g.fillStyle = v <= mphNow ? GLOW : "rgba(214,224,238,.7)";
+    g.fillText(String(v), c + Math.cos(a) * R * 0.56, c + Math.sin(a) * R * 0.56);
+  }
+  drawDigits(g, String(Math.round(mphNow)), c, c - S * 0.02, S * 0.27, GLOW);
+  g.font = `800 ${Math.round(S * 0.07)}px system-ui, sans-serif`; g.fillStyle = "rgba(214,224,238,.8)";
+  g.fillText(highway ? "MPH  HIGHWAY" : "MPH", c, c + S * 0.22);
+}
+
+/** The GPS screen: glowing streets on deep blue, the route in yellow, the car arrow, an N badge, miles left. */
+export function drawGps(cv, { graph, car, route, dest, meters, full }) {
+  const dpr = Math.min(2, window.devicePixelRatio || 1), W = cv.clientWidth, H = cv.clientHeight;
+  if (cv.width !== W * dpr || cv.height !== H * dpr) { cv.width = W * dpr; cv.height = H * dpr; }
+  const g = cv.getContext("2d"); g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, W, H);
+  const r = 18;
+  g.save(); g.beginPath(); g.roundRect(0, 0, W, H, r); g.clip();
+  const bg = g.createLinearGradient(0, 0, 0, H); bg.addColorStop(0, "#0c2a4e"); bg.addColorStop(1, "#071a33"); g.fillStyle = bg; g.fillRect(0, 0, W, H);
+  /* faint grid */
+  g.strokeStyle = "rgba(79,184,240,.07)"; g.lineWidth = 1;
+  for (let x = 0; x < W; x += 22) { g.beginPath(); g.moveTo(x, 0); g.lineTo(x, H); g.stroke(); }
+  for (let y = 0; y < H; y += 22) { g.beginPath(); g.moveTo(0, y); g.lineTo(W, y); g.stroke(); }
+  /* car-up when driving; north-up and whole town on the full map */
+  const span = full ? 1100 : 340, view = full ? { x: 160, z: 0, heading: 0 } : car;
+  const T = minimapTransform(view, Math.max(W, H), span), ox = (W - Math.max(W, H)) / 2, oy = (H - Math.max(W, H)) / 2 + (full ? 0 : H * 0.2);
+  const P = (p) => { const [x, y] = T(p[0], p[2]); return [x + ox, y + oy]; };
+  const line = (pts, width, color, blur) => {
+    g.beginPath(); pts.forEach((p, i) => { const [x, y] = P(p); i ? g.lineTo(x, y) : g.moveTo(x, y); });
+    g.lineWidth = width; g.strokeStyle = color; g.shadowColor = color; g.shadowBlur = blur; g.lineCap = g.lineJoin = "round"; g.stroke(); g.shadowBlur = 0;
+  };
+  const k = Math.max(W, H) / span;
+  const roads = [...graph.edges.values()].filter((e) => !e.id.endsWith(":b"));
+  for (const lvl of [0, 1]) for (const e of roads) {
+    if ((e.level || 0) !== lvl) continue;
+    const w = Math.max(2.5, (e.kind === "highway" ? 16 : e.kind === "ramp" ? 8 : 11) * k);
+    if (lvl) line(e.pts, w + 4, "#071a33", 0);   /* overpass sits on top with a dark edge */
+    line(e.pts, w, "rgba(79,184,240,.42)", 0);
+    line(e.pts, Math.max(1.6, w * 0.34), "rgba(170,224,252,.95)", 10);
+  }
+  if (route && route.points.length > 1) { line(route.points, Math.max(5, 7 * k), YELLOW, 14); line(route.points, Math.max(2, 2.5 * k), "#fff3c4", 0); }
+  if (dest) {
+    const [x, y] = P([dest.x, 0, dest.z]);
+    g.beginPath(); g.arc(x, y, 9, 0, Math.PI * 2); g.fillStyle = YELLOW; g.shadowColor = YELLOW; g.shadowBlur = 14; g.fill(); g.shadowBlur = 0;
+    g.beginPath(); g.arc(x, y, 3.5, 0, Math.PI * 2); g.fillStyle = "#0c2a4e"; g.fill();
+  }
+  /* the car */
+  const [cx, cy] = P([car.x, 0, car.z]);
+  g.save(); g.translate(cx, cy); g.rotate(full ? car.heading : 0);
+  g.beginPath(); g.arc(0, 0, 13, 0, Math.PI * 2); g.fillStyle = BLUE; g.shadowColor = GLOW; g.shadowBlur = 12; g.fill(); g.shadowBlur = 0;
+  g.lineWidth = 2; g.strokeStyle = "#fff"; g.stroke();
+  g.beginPath(); g.moveTo(0, -7); g.lineTo(5.5, 5.5); g.lineTo(0, 2.5); g.lineTo(-5.5, 5.5); g.closePath(); g.fillStyle = "#fff"; g.fill();
+  g.restore();
+  g.restore();
+  /* frame */
+  g.beginPath(); g.roundRect(1, 1, W - 2, H - 2, r); g.lineWidth = 2; g.strokeStyle = "rgba(79,184,240,.55)"; g.stroke();
+  /* miles left */
+  if (meters != null) {
+    g.font = "800 20px system-ui, sans-serif"; g.textAlign = "left"; g.textBaseline = "top"; g.fillStyle = "#fff";
+    g.shadowColor = "rgba(0,0,0,.6)"; g.shadowBlur = 6; g.fillText(milesText(meters), 14, 12); g.shadowBlur = 0;
+    if (dest) { g.font = "700 13px system-ui, sans-serif"; g.fillStyle = "rgba(214,224,238,.85)"; g.fillText(dest.name, 14, 36); }
+  }
+  /* N badge on the rim, pointing north */
+  const na = full ? 0 : northArrowAngle(car.heading), bx = W / 2 + Math.sin(na) * (W / 2 - 16), by = H / 2 - Math.cos(na) * (H / 2 - 16);
+  const nx = Math.max(16, Math.min(W - 16, bx)), ny = Math.max(16, Math.min(H - 16, by));
+  g.beginPath(); g.arc(nx, ny, 12, 0, Math.PI * 2); g.fillStyle = "#fff"; g.fill();
+  g.font = "900 13px system-ui, sans-serif"; g.textAlign = "center"; g.textBaseline = "middle"; g.fillStyle = "#0c2a4e"; g.fillText("N", nx, ny + 0.5);
+}

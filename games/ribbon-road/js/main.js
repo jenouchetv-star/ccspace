@@ -5,6 +5,8 @@ import { makeCar, step, backOnRoad, mph } from "./drive.js";
 import { buildScene } from "./scene.js";
 import { makeModelCar, CARS, PAINTS, RIMS } from "./cars.js";
 import { makeInput, NONE } from "./input.js";
+import { routeFromCar } from "./route.js";
+import { drawSpeedo, drawGps } from "./hud.js";
 
 const $ = (id) => document.getElementById(id);
 const QKEY = "ccs-ribbon-road-quality";
@@ -26,6 +28,10 @@ let car = makeCar(graph, START.node, START.heading);
 const player = makeModelCar(world.scene, { paint: PAINTS[0], rim: RIMS[0] });
 player.setModel(CARS[0]).catch((e) => console.warn("car model", e));
 const input = makeInput();
+
+/* GPS destination: the library until errands arrive (Task 6) */
+const lm = town.landmarks[0], ln = graph.nodes.get(lm.node);
+let dest = { name: lm.name, node: lm.node, x: ln.x, z: ln.z }, route = null, routeAge = 1, fullMap = false;
 
 let mode = "menu";   /* menu | drive | pause */
 function resize() {
@@ -81,7 +87,7 @@ if (window.CCSPad) {
 }
 
 let last = performance.now();
-const mphEl = $("mph");
+const speedoEl = $("speedo"), gpsEl = $("gps");
 function frame(now) {
   const dt = Math.min(0.1, (now - last) / 1000); last = now;
   if (mode === "drive") {
@@ -89,10 +95,13 @@ function frame(now) {
     if (inp.pause) pause();
     else {
       if (inp.reset) backOnRoad(car, graph);
-      step(car, inp, graph, dt);
+      if (inp.map) { fullMap = !fullMap; gpsEl.classList.toggle("full", fullMap); }
+      step(car, fullMap ? { ...NONE, brake: 1 } : inp, graph, dt);
       player.sync(car, inp, dt);
       chase(dt, false);
-      mphEl.textContent = Math.round(mph(car));
+      if ((routeAge += dt) > 0.25) { route = routeFromCar(graph, car, dest.node); routeAge = 0; }
+      drawSpeedo(speedoEl, mph(car), car.level === 1);
+      drawGps(gpsEl, { graph, car, route, dest, meters: route ? route.meters : null, full: fullMap });
     }
   } else if (mode === "menu") { player.sync(car, NONE, dt); menuCamera(dt); }
   world.update(mode === "menu" ? { x: 230, y: 0, z: 40 } : car);
