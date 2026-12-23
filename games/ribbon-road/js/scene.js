@@ -255,8 +255,8 @@ const trimmed = (pts, a, b) => {
 
 /* ---------- sky ---------- */
 const TIMES = {
-  day: { top: "#2e6fc6", mid: "#6fa6e0", horizon: "#c9def0", ground: "#8d9aa3", sun: "#fff4dc", sunDir: [-0.5, 0.78, -0.42], sunInt: 3.1, sunColor: "#fff1da",
-    hemiSky: "#c4dcf4", hemiGround: "#6e6a55", hemiInt: 0.95, fog: "#c7d9ea", fogNear: 220, fogFar: 2400, windows: 0, lamps: 0, exposure: 0.92, glow: 0, clouds: 0.55, hills: "#6f8a6a" },
+  day: { pano: true, top: "#2e6fc6", mid: "#6fa6e0", horizon: "#c9def0", ground: "#8d9aa3", sun: "#fff4dc", sunDir: [0, 0.72, -0.69], sunInt: 3.1, sunColor: "#fff1da",
+    hemiSky: "#c4dcf4", hemiGround: "#6e6a55", hemiInt: 0.95, fog: "#a9bcbf", fogNear: 260, fogFar: 3800, windows: 0, lamps: 0, exposure: 0.92, glow: 0, clouds: 0.55, hills: "#6f8a6a" },
   sunset: { top: "#22305e", mid: "#7c5a8c", horizon: "#ffb072", ground: "#3a2c34", sun: "#ffd59a", sunDir: [-0.82, 0.1, -0.56], sunInt: 3.4, sunColor: "#ffb47a",
     hemiSky: "#a9b8d6", hemiGround: "#4b3c36", hemiInt: 0.62, fog: "#d79a7c", fogNear: 140, fogFar: 1500, windows: 0.2, lamps: 0.35, exposure: 1.0, glow: 0.18 },
   night: { top: "#03060f", mid: "#0b1430", horizon: "#24284a", ground: "#07080e", sun: "#c7d6ff", sunDir: [0.4, 0.55, -0.7], sunInt: 0.35, sunColor: "#9db2ff",
@@ -266,15 +266,21 @@ function skyMaterial() {
   return new THREE.ShaderMaterial({
     side: THREE.BackSide, depthWrite: false, fog: false,
     uniforms: { top: { value: new THREE.Color() }, mid: { value: new THREE.Color() }, horizon: { value: new THREE.Color() }, ground: { value: new THREE.Color() },
-      sun: { value: new THREE.Color() }, sunDir: { value: new THREE.Vector3() }, sunSize: { value: 1 }, clouds: { value: 0 } },
+      sun: { value: new THREE.Color() }, sunDir: { value: new THREE.Vector3() }, sunSize: { value: 1 }, clouds: { value: 0 }, pano: { value: null }, panoOn: { value: 0 } },
     vertexShader: "varying vec3 vDir; void main(){ vDir = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); gl_Position.z = gl_Position.w; }",
-    fragmentShader: `uniform vec3 top, mid, horizon, ground, sun, sunDir; uniform float sunSize, clouds; varying vec3 vDir;
+    fragmentShader: `uniform vec3 top, mid, horizon, ground, sun, sunDir; uniform float sunSize, clouds, panoOn; uniform sampler2D pano; varying vec3 vDir;
       float hash(vec2 p){ vec3 p3 = fract(vec3(p.xyx) * 0.1031); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.x + p3.y) * p3.z); }
       float noise(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
         return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y); }
       float fbm(vec2 p){ float v = 0.0, a = 0.5; mat2 r = mat2(0.8, -0.6, 0.6, 0.8); for (int i = 0; i < 6; i++){ v += a * noise(p); p = r * p * 2.03 + vec2(1.7, 9.2); a *= 0.5; } return v; }
       void main(){ vec3 dir = normalize(vDir); float h = dir.y; vec3 c = h > 0.0 ? mix(horizon, mix(mid, top, smoothstep(0.18, 0.75, h)), smoothstep(0.0, 0.22, h)) : mix(horizon, ground, smoothstep(0.0, 0.08, -h));
         float d = max(dot(dir, normalize(sunDir)), 0.0);
+        if (panoOn > 0.5) {
+          /* the painted 360 panorama (Higgsfield): longitude across, the horizon in the middle, 153 degrees tall */
+          float lon = atan(dir.x, -dir.z), lat = asin(clamp(h, -1.0, 1.0));
+          vec2 puv = vec2(fract(0.5 + lon / 6.2831853), clamp(0.425 + lat / 2.0, 0.004, 0.996));
+          gl_FragColor = vec4(texture2D(pano, puv).rgb, 1.0); return;
+        }
         if (clouds > 0.0 && h > 0.0) {
           vec2 uv = dir.xz / (h + 0.25) * 2.2;
           float n = fbm(uv + vec2(3.0, 1.0)), cov = smoothstep(1.0 - clouds - 0.05, 1.0 - clouds + 0.38, n);
@@ -593,7 +599,7 @@ export function buildScene(renderer, graph, town, opts = {}) {
     g.rotateY(r() * 3); g.translate(cx + Math.cos(a) * d, h / 2, cz + Math.sin(a) * d); far.push(g);
   }
   const farMat = new THREE.MeshStandardMaterial({ color: "#3a4256", map: facadeTex[3].map, emissiveMap: facadeTex[1].emissive, emissive: new THREE.Color("#ffffff"), emissiveIntensity: 0.5, roughness: 0.9 });
-  windowMats.push(farMat); add(far, farMat, false);
+  windowMats.push(farMat); const farMesh = add(far, farMat, false);
   {
     const seg = 160, pos = [], idx = [];
     for (let i = 0; i <= seg; i++) {
@@ -603,11 +609,16 @@ export function buildScene(renderer, graph, town, opts = {}) {
     }
     const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals();
     M.hills = new THREE.MeshBasicMaterial({ color: "#3b2f4a", side: THREE.DoubleSide, fog: true });
-    scene.add(new THREE.Mesh(g, M.hills));
+    M.hillsMesh = new THREE.Mesh(g, M.hills); scene.add(M.hillsMesh);
   }
 
   /* sky, sun, light, fog */
   const sky = new THREE.Mesh(new THREE.SphereGeometry(3000, 64, 32), skyMaterial()); scene.add(sky);
+  /* the daytime panorama loads after the town shows; until then the code sky stands in */
+  new THREE.TextureLoader().load("/assets/games/ribbon-road/sky/day-panorama.webp", (tex) => {
+    tex.generateMipmaps = false; tex.minFilter = THREE.LinearFilter; tex.wrapS = THREE.RepeatWrapping;   /* no mips: no seam line where the picture wraps */
+    sky.material.uniforms.pano.value = tex; setTime(time);
+  });
   const hemi = new THREE.HemisphereLight(); scene.add(hemi);
   const sun = new THREE.DirectionalLight(); sun.shadow.mapSize.set(2048, 2048);
   Object.assign(sun.shadow.camera, { left: -70, right: 70, top: 70, bottom: -70, near: 1, far: 600 }); sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.6;
@@ -624,7 +635,9 @@ export function buildScene(renderer, graph, town, opts = {}) {
     time = TIMES[t] ? t : "day";
     const P = TIMES[time], u = sky.material.uniforms;
     u.top.value.set(P.top); u.mid.value.set(P.mid); u.horizon.value.set(P.horizon); u.ground.value.set(P.ground); u.sun.value.set(P.sun);
-    u.sunDir.value.set(...P.sunDir).normalize(); u.sunSize.value = time === "night" ? 0.35 : 1; u.clouds.value = P.clouds || 0;
+    u.sunDir.value.set(...P.sunDir).normalize(); u.sunSize.value = time === "night" ? 0.35 : 1; u.clouds.value = P.clouds || 0; u.panoOn.value = P.pano && u.pano.value ? 1 : 0;
+    /* the panorama has its own hills and skyline: the code-drawn ones step aside */
+    M.hillsMesh.visible = farMesh.visible = !u.panoOn.value;
     hemi.color.set(P.hemiSky); hemi.groundColor.set(P.hemiGround); hemi.intensity = P.hemiInt;
     sun.color.set(P.sunColor); sun.intensity = P.sunInt;
     scene.fog.color.set(P.fog); scene.fog.near = P.fogNear; scene.fog.far = P.fogFar;

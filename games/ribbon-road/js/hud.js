@@ -16,6 +16,13 @@ export const northArrowAngle = (heading) => -heading;
 /** "Library 0.4 mi", or "Library, almost there" under 0.1 mile. */
 export const markerLabel = (lm, meters) => (meters < 161 ? lm.name + ", almost there" : lm.name + " " + milesText(meters));
 
+const DIRS = ["N", "NE", "E", "SE", "S", "SW", "W", "NW"];
+/** Heading (radians, clockwise from north) as whole degrees 0-359, three digits, and the nearest of 8 directions. */
+export function compassReading(heading) {
+  const deg = ((Math.round((heading * 180) / Math.PI) % 360) + 360) % 360;
+  return { deg, text: String(deg).padStart(3, "0"), dir: DIRS[Math.round(deg / 45) % 8] };
+}
+
 /* ---------------- drawing (browser only) ---------------- */
 const GLOW = "#4FB8F0", BLUE = "#1273B0", YELLOW = "#F2B705", DIM = "rgba(214,224,238,.22)";
 
@@ -123,4 +130,45 @@ export function drawGps(cv, { graph, car, route, dest, meters, full }) {
   const nx = Math.max(16, Math.min(W - 16, bx)), ny = Math.max(16, Math.min(H - 16, by));
   g.beginPath(); g.arc(nx, ny, 12, 0, Math.PI * 2); g.fillStyle = "#fff"; g.fill();
   g.font = "900 13px system-ui, sans-serif"; g.textAlign = "center"; g.textBaseline = "middle"; g.fillStyle = "#0c2a4e"; g.fillText("N", nx, ny + 0.5);
+  /* how to open or close the full map */
+  const hint = full ? "Close map  (M)" : "Full map  (M)";
+  g.font = "800 12px system-ui, sans-serif"; const tw = g.measureText(hint).width + 20, hx = W - tw - 10, hy = H - 32;
+  g.beginPath(); g.roundRect(hx, hy, tw, 24, 12); g.fillStyle = "rgba(18,115,176,.9)"; g.fill();
+  g.fillStyle = "#fff"; g.textAlign = "center"; g.textBaseline = "middle"; g.fillText(hint, hx + tw / 2, hy + 12.5);
+}
+
+/** The digital compass: a sliding strip of directions with a yellow marker, and the heading in glowing digits. */
+export function drawCompass(cv, heading) {
+  const dpr = Math.min(2, window.devicePixelRatio || 1), W = cv.clientWidth, H = cv.clientHeight;
+  if (cv.width !== W * dpr || cv.height !== H * dpr) { cv.width = W * dpr; cv.height = H * dpr; }
+  const g = cv.getContext("2d"); g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, W, H);
+  const rd = compassReading(heading), stripH = H * 0.5, deg = (heading * 180) / Math.PI, pxPerDeg = W / 120;
+  g.beginPath(); g.roundRect(1, 1, W - 2, H - 2, 14); g.fillStyle = "rgba(9,18,32,.72)"; g.fill();
+  g.strokeStyle = "rgba(79,184,240,.45)"; g.lineWidth = 1.5; g.stroke();
+  g.save(); g.beginPath(); g.rect(8, 0, W - 16, stripH + 6); g.clip();
+  g.textAlign = "center"; g.textBaseline = "middle";
+  for (let d = Math.floor((deg - 70) / 5) * 5; d <= deg + 70; d += 5) {
+    const x = W / 2 + (d - deg) * pxPerDeg, n = ((d % 360) + 360) % 360, major = n % 45 === 0;
+    const fade = 1 - Math.min(1, Math.abs(x - W / 2) / (W / 2));
+    g.globalAlpha = 0.25 + 0.75 * fade;
+    if (major) {
+      const label = DIRS[n / 45], cardinal = label.length === 1;
+      g.font = `${cardinal ? 900 : 800} ${Math.round(stripH * (cardinal ? 0.5 : 0.36))}px system-ui, sans-serif`;
+      g.fillStyle = label === "N" ? "#ff6b6b" : GLOW; g.shadowColor = g.fillStyle; g.shadowBlur = 8;
+      g.fillText(label, x, stripH * 0.55); g.shadowBlur = 0;
+    } else {
+      g.fillStyle = DIM.replace(".22", n % 15 === 0 ? ".7" : ".4");
+      g.fillRect(x - 1, stripH * (n % 15 === 0 ? 0.3 : 0.42), 2, stripH * (n % 15 === 0 ? 0.5 : 0.28));
+    }
+  }
+  g.restore(); g.globalAlpha = 1;
+  /* the yellow marker in the middle */
+  g.beginPath(); g.moveTo(W / 2 - 7, 3); g.lineTo(W / 2 + 7, 3); g.lineTo(W / 2, 12); g.closePath(); g.fillStyle = YELLOW; g.fill();
+  g.fillRect(W / 2 - 1, 10, 2, stripH - 4);
+  /* the heading: three digits, a degree ring and the direction */
+  const dh = H * 0.32, cy = stripH + (H - stripH) / 2;
+  drawDigits(g, rd.text, W / 2 - dh * 0.55, cy, dh, GLOW);
+  g.beginPath(); g.arc(W / 2 + dh * 0.62, cy - dh * 0.38, dh * 0.1, 0, Math.PI * 2); g.strokeStyle = GLOW; g.lineWidth = 2; g.stroke();
+  g.font = `900 ${Math.round(dh * 0.7)}px system-ui, sans-serif`; g.textAlign = "left"; g.fillStyle = YELLOW;
+  g.shadowColor = YELLOW; g.shadowBlur = 8; g.fillText(rd.dir, W / 2 + dh * 0.95, cy + 1); g.shadowBlur = 0;
 }

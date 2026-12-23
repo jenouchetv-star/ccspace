@@ -4,6 +4,7 @@ import { buildGraph } from "../games/ribbon-road/js/town.js";
 import { makeCar } from "../games/ribbon-road/js/drive.js";
 import { routeFromCar } from "../games/ribbon-road/js/route.js";
 import { minimapTransform, northArrowAngle, markerLabel } from "../games/ribbon-road/js/hud.js";
+import { compassReading } from "../games/ribbon-road/js/hud.js";
 
 const town = JSON.parse(readFileSync(new URL("../games/ribbon-road/data/town.json", import.meta.url), "utf8"));
 const g = buildGraph(town);
@@ -46,5 +47,15 @@ describe("Ribbon Road HUD", () => {
     const r = routeFromCar(g, car, "main-1st");
     expect(r.meters).toBeGreaterThan(100);   /* ahead to 2nd Avenue and back, or round the block */
     expect(r.uTurn).toBe(true);
+  });
+});
+
+describe("digital compass", () => {
+  it("reads heading as degrees and a direction", () => {
+    expect(compassReading(0)).toEqual({ deg: 0, text: "000", dir: "N" });
+    expect(compassReading(Math.PI / 2)).toEqual({ deg: 90, text: "090", dir: "E" });
+    expect(compassReading(Math.PI * 1.25)).toEqual({ deg: 225, text: "225", dir: "SW" });
+    expect(compassReading(-Math.PI / 4)).toEqual({ deg: 315, text: "315", dir: "NW" });
+    expect(compassReading(Math.PI * 2 - 0.001)).toEqual({ deg: 0, text: "000", dir: "N" });
   });
 });

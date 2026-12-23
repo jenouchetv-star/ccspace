@@ -6,7 +6,7 @@ import { buildScene } from "./scene.js";
 import { makeModelCar, CARS, PAINTS, RIMS, RIM_STYLES, CALIPERS, LIGHTS, TINTS } from "./cars.js";
 import { makeInput, NONE } from "./input.js";
 import { routeFromCar } from "./route.js";
-import { drawSpeedo, drawGps } from "./hud.js";
+import { drawSpeedo, drawGps, drawCompass } from "./hud.js";
 
 const $ = (id) => document.getElementById(id);
 const QKEY = "ccs-ribbon-road-quality";
@@ -87,7 +87,9 @@ if (window.CCSPad) {
 }
 
 let last = performance.now();
-const speedoEl = $("speedo"), gpsEl = $("gps");
+const speedoEl = $("speedo"), gpsEl = $("gps"), compassEl = $("compass");
+let mapClick = false;
+gpsEl.addEventListener("click", () => { mapClick = true; });
 function frame(now) {
   const dt = Math.min(0.1, (now - last) / 1000); last = now;
   if (mode === "drive") {
@@ -95,12 +97,13 @@ function frame(now) {
     if (inp.pause) pause();
     else {
       if (inp.reset) backOnRoad(car, graph);
-      if (inp.map) { fullMap = !fullMap; gpsEl.classList.toggle("full", fullMap); }
+      if (inp.map || mapClick) { mapClick = false; fullMap = !fullMap; gpsEl.classList.toggle("full", fullMap); }
       step(car, fullMap ? { ...NONE, brake: 1 } : inp, graph, dt);
       player.sync(car, inp, dt);
       chase(dt, false);
       if ((routeAge += dt) > 0.25) { route = routeFromCar(graph, car, dest.node); routeAge = 0; }
       drawSpeedo(speedoEl, mph(car), car.level === 1);
+      drawCompass(compassEl, car.heading);
       drawGps(gpsEl, { graph, car, route, dest, meters: route ? route.meters : null, full: fullMap });
     }
   } else if (mode === "menu") { player.sync(car, NONE, dt); menuCamera(dt); }
