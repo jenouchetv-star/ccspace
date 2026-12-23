@@ -807,7 +807,9 @@
       ents:[e("item", "norm", .22, .34, 17), e("item", "norm", .32, .27, 17), e("item", "rainbow", .42, .24, 19), e("item", "norm", .52, .27, 17), e("item", "norm", .62, .34, 17),
         e("item", "gold", .76, .2, 21), e("power", "wide", .16, .58, 21), e("hazard", "", .8, .55, 30), e("item", "norm", .47, .5, 17)] };
     if (c.extras && c.extras.obstacles === false) s.ents.splice(7, 1);
-    drawWorld(ctx, v); drawEnts(ctx, v, s); drawHero(ctx, v, s, v.heroH * .58); drawUI(ctx, v, s); K.finish(ctx, W, H);
+    drawWorld(ctx, v); drawEnts(ctx, v, s); drawHero(ctx, v, s, v.heroH * .58);
+    if (cw >= 240) drawUI(ctx, v, s);   /* a small level picture shows the world, not the scoreboard (owner, 2026-12-22: "I can't tell what these are") */
+    K.finish(ctx, W, H);
   }
 
   // c.startAt is supported; c.big is a no-op (a single-screen catcher has no bigger play area)
