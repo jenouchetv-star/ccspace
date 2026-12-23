@@ -5136,12 +5136,15 @@ details.more > .more__body{ padding:4px 20px 22px; display:flex; flex-direction:
 #main > .finder:first-child{ padding-bottom:clamp(28px,3.6vw,48px); }
 .game__top{ display:flex; align-items:center; gap:10px 12px; flex-wrap:wrap; margin-bottom:14px; }
 .game__top .crumb{ margin:0 auto 0 0; }
+/* the players, device and controller chips wrap inside their own group, so Share keeps its place at the end of the row */
+.game__chips{ display:flex; flex-wrap:wrap; justify-content:flex-end; align-items:center; gap:8px 12px; flex:0 1 auto; min-width:0; }
 /* on a phone the players and device chips take the line under the crumb, so Share is just its icon at the end of
    that line instead of a line of its own (device label added 2026-11-30) */
 @media (max-width:767px){
   .game__top .crumb{ flex-basis:100%; }
   .game__sharelbl{ display:none; }
   .game__share{ margin-left:auto; padding-inline:10px; }
+  .game__chips{ flex:1 1 0; justify-content:flex-start; }
 }
 .game__head{ display:flex; align-items:center; justify-content:space-between; gap:6px 16px; flex-wrap:wrap; }
 .game__head h1{ margin-right:auto; }
@@ -6400,6 +6403,7 @@ if (typeof window.lucide === "undefined") {
 <!-- Supabase client: same self-hosted-first, CDN+SRI fallback pattern as Lucide above. -->
 <script src="assets/vendor/supabase.js"></script>
 <script src="assets/lib/email-suggest.js" defer></script>
+<script src="games/pad-kit.js" defer></script>
 <script>
 if (typeof window.supabase === "undefined") {
   var s2 = document.createElement("script");
@@ -7138,7 +7142,18 @@ const DEVICE_LABELS = [
 ];
 function deviceChipHTML(rec){
   const d = rec && DEVICE_LABELS.find(x => x.id === rec.device);
-  return d ? '<span class="chip chip--ink">' + ic(d.icon) + ' ' + E(d.label) + '</span>' : "";
+  return (d ? '<span class="chip chip--ink">' + ic(d.icon) + ' ' + E(d.label) + '</span>' : "") + controllerChipHTML(rec);
+}
+/* Games a kid can play with a game controller (owner, 2026-12-22: beta testers asked for PC controllers). Add a game's
+   id here when its controller support ships, so its page shows the controller chip beside the device label. */
+const CONTROLLER_GAMES = new Set(["game-bounce-and-bank", "game-ufo", "game-memory", "game-maze", "game-drop-blox",
+  "game-doodle-dash", "game-chrono-billiards", "game-hexago", "game-math-runner", "game-gravity-four", "game-spacetime",
+  "game-remote-lunar-salvage",
+  /* round 1 (2026-12-22): the ten arcade games */
+  "game-bounce-up", "game-dodge-storm", "game-kart-rally", "game-marble-maze", "game-ribbon-road", "game-sky-catch",
+  "game-sky-hoops", "game-summit-climb", "game-block-smash", "game-golden-door-dash"]);
+function controllerChipHTML(rec){
+  return rec && CONTROLLER_GAMES.has(rec.id) ? '<span class="chip chip--ink" title="Works with game controllers">' + ic("gamepad-2") + ' Works with controllers</span>' : "";
 }
 
 /* Real brand marks Lucide doesn't carry (it only bundles a handful of the
@@ -15258,7 +15273,7 @@ function gameStage(g){
     return '<div class="gamestage gamestage--bare" role="dialog" aria-modal="true" aria-label="' + E(g.title) + '">'
       + '<iframe id="gamestage-frame" src="' + E(g.path) + '" title="' + E(g.title) + '"'
       + ' sandbox="allow-scripts allow-same-origin allow-popups allow-forms' + (g.sandboxExtra ? " " + E(g.sandboxExtra) : "") + '"'
-      + ' allow="' + E(g.allow || "clipboard-write; web-share") + '"></iframe></div>';
+      + ' allow="' + E((g.allow || "clipboard-write; web-share") + "; gamepad") + '"></iframe></div>';
   }
   return '<div class="gamestage' + (g.lesson ? " gamestage--lesson" : "") + '" role="dialog" aria-modal="true" aria-label="' + E(g.title) + '">'
     + '<div class="gamestage__bar">'
@@ -15280,10 +15295,10 @@ function gameStage(g){
     + '</div>'
     + (g.pending ? '' : g.srcdoc !== undefined
         /* pasted code runs in a sealed box: it cannot read this site's storage or sign-ins */
-        ? '<iframe id="gamestage-frame" srcdoc="' + E(g.srcdoc) + '" title="' + E(g.title) + '" sandbox="allow-scripts allow-popups allow-forms" allow="fullscreen; camera; clipboard-write; autoplay; accelerometer; gyroscope"></iframe>'
+        ? '<iframe id="gamestage-frame" srcdoc="' + E(g.srcdoc) + '" title="' + E(g.title) + '" sandbox="allow-scripts allow-popups allow-forms" allow="fullscreen; camera; clipboard-write; autoplay; accelerometer; gyroscope; gamepad"></iframe>'
         : '<iframe id="gamestage-frame" src="' + E(g.path) + '" title="' + E(g.title) + '"'
           + ' sandbox="allow-scripts allow-same-origin allow-popups allow-forms' + (g.sandboxExtra ? " " + E(g.sandboxExtra) : "") + '"'
-          + ' allow="fullscreen; camera; clipboard-write; autoplay; accelerometer; gyroscope' + (g.sandboxExtra ? "; web-share" : "") + '"></iframe>')
+          + ' allow="fullscreen; camera; clipboard-write; autoplay; accelerometer; gyroscope; gamepad' + (g.sandboxExtra ? "; web-share" : "") + '"></iframe>')
     + '</div>';
 }
 
@@ -15349,6 +15364,28 @@ function soundStartButtons(attrs, label){
   return on ? loud + quiet : quiet + loud;
 }
 const soundNote = () => siteSoundOn() ? "Sound is on. The sound button on the game bar turns it off." : "Sound is off unless you pick Play with sound.";
+
+/* A game controller on a game's page (owner, 2026-12-22: "add the game page start buttons to the plan"). The d-pad or
+   stick moves a highlight between Play now and Play with sound and the bottom button starts the game
+   (games/pad-kit.js). Once the game is open the page lets go, so the game in its frame has the controller and no
+   press counts twice. Mouse, touch and keyboard work as before. */
+const PAD_SOUND_NOTE = false;   /* turn on if a real controller test shows Play with sound stays silent until a click */
+function gamePagePad(){
+  if (!window.CCSPad) return;
+  CCSPad.nav({
+    active: () => !!document.querySelector(".gameposter__starts") && !document.querySelector("#gamestage-frame"),
+    items: () => Array.from(document.querySelectorAll(".gameposter__starts button")),
+  });
+}
+/** After a controller opens a game: the game's frame gets focus, so the game reads the controller from here on. */
+function padHandOver(){
+  if (!document.body.classList.contains("ccs-pad")) return;
+  setTimeout(() => {
+    const f = document.getElementById("gamestage-frame"); if (f) f.focus();
+    if (PAD_SOUND_NOTE && siteSoundOn()) toast("Click once to turn on sound");
+  }, 60);
+}
+if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", gamePagePad); else setTimeout(gamePagePad, 0);
 
 function withLoaderHandoff(html){
   if (typeof html !== "string" || html.indexOf('id="ccsLoad"') < 0) return html;
@@ -15744,8 +15781,8 @@ function viewGame(id){
     /* one row on top: the crumb back to the list this game belongs to (online or offline games), then players + Share */
     + '<div class="game__top">'
     + '<div class="crumb"><a href="' + (g.interactive ? "#/play/online" : "#/play/offline") + '">Play: ' + (g.interactive ? "Online" : "Offline") + ' Games</a>' + ic("chevron-right") + '<span>' + nameHTML(g.title) + '</span></div>'
-    + '<span class="chip chip--ink">' + ic("users") + " " + E(playersLabel(g.players)) + '</span>'
-    + deviceChipHTML(g)
+    + '<div class="game__chips"><span class="chip chip--ink">' + ic("users") + " " + E(playersLabel(g.players)) + '</span>'
+    + deviceChipHTML(g) + '</div>'
     + '<button type="button" class="btn btn--sm btn--paper no-print game__share" aria-label="Share" data-act="share" data-url="' + E(location.origin + "/play/" + g.id) + '" data-title="' + E(g.title) + '">' + ic("share-2") + '<span class="game__sharelbl"> Share</span></button></div>'
     /* the title, and when the game launched on the site at the far right of it (owner, 2026-11-17) */
     + '<div class="game__head"><h1 style="font-size:clamp(2rem,4.6vw,3.2rem)">' + nameHTML(g.title) + '</h1>'
@@ -35795,7 +35832,7 @@ const ACTIONS = {
   },
 
   /* on a portal game entry's page, playing it records the entry (anywhere else progressEntryPlayed does nothing) */
-  "open-game": (el) => { if (el.hasAttribute("data-sound")) setSiteSound(el.getAttribute("data-sound") === "on"); openGameStage(el.getAttribute("data-id")); progressEntryPlayed(); },
+  "open-game": (el) => { if (el.hasAttribute("data-sound")) setSiteSound(el.getAttribute("data-sound") === "on"); openGameStage(el.getAttribute("data-id")); progressEntryPlayed(); padHandOver(); },
   /* a Digital Activity's own app (Write with Yuna): it opens in the game stage, so the picked grade and the answers work */
   "open-activity-app": (el) => {
     const a = db.find("activities", el.getAttribute("data-id")), path = activityAppPath(a);

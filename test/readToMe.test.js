@@ -99,7 +99,7 @@ describe("Read to me on the book cards", () => {
     const open = site.split('"open-book": (el) => {')[1].split("\n  },\n")[0];
     expect(open).toContain('el.getAttribute("data-read") === "1"');
     expect(open).toContain('"&read=1"');
-    expect(site).toMatch(/allow="fullscreen; camera; clipboard-write; autoplay; accelerometer; gyroscope' \+ \(g\.sandboxExtra/);
+    expect(site).toMatch(/allow="fullscreen; camera; clipboard-write; autoplay; accelerometer; gyroscope; gamepad' \+ \(g\.sandboxExtra/);
   });
 });
 
