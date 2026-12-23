@@ -67,8 +67,10 @@ function concrete(seed, base = "#9a978f", tile = true) {
 }
 function grass() {
   const c = canvas(256, 256), g = c.getContext("2d"), r = rng(11);
-  g.fillStyle = "#4a5a2c"; g.fillRect(0, 0, 256, 256);
-  speckle(g, 256, 256, 9000, ["#3f4f25", "#56683a", "#5f6e35", "#47552a", "#6b7440"], r, 2);
+  g.fillStyle = "#567a2e"; g.fillRect(0, 0, 256, 256);
+  for (let i = 0; i < 40; i++) { const x = r() * 256, y = r() * 256, rad = 20 + r() * 50, gr = g.createRadialGradient(x, y, 0, x, y, rad);
+    gr.addColorStop(0, r() > 0.5 ? "rgba(120,150,60,.35)" : "rgba(50,80,30,.35)"); gr.addColorStop(1, "rgba(0,0,0,0)"); g.fillStyle = gr; g.fillRect(0, 0, 256, 256); }
+  speckle(g, 256, 256, 14000, ["#4a6b28", "#6a8f3a", "#7a9a44", "#55772e", "#8aa34c", "#3f5c22"], r, 2);
   return tex(c);
 }
 function crosswalk() {
@@ -294,21 +296,19 @@ export function buildScene(renderer, graph, town, opts = {}) {
   };
   for (const k of Object.keys(HALF)) M.road[k] = new THREE.MeshStandardMaterial({ map: T.roads[k], roughness: 0.62, metalness: 0.02, polygonOffset: true, polygonOffsetFactor: -1 });
 
-  /* ground: grass everywhere, a concrete plaza under downtown */
+  /* ground: grass everywhere; sidewalks are built with the streets below */
   const xs = [...graph.nodes.values()].map((n) => n.x), zs = [...graph.nodes.values()].map((n) => n.z);
   const bx = [Math.min(...xs) - 70, Math.max(...xs) + 70], bz = [Math.min(...zs) - 70, Math.max(...zs) + 70];
   T.grass.repeat.set(400, 400);
   const ground = new THREE.Mesh(new THREE.PlaneGeometry(6000, 6000), M.grass); ground.rotation.x = -Math.PI / 2; ground.position.y = -0.05; ground.receiveShadow = true; scene.add(ground);
-  T.plaza.repeat.set((bx[1] - bx[0]) / 6, (bz[1] - bz[0]) / 6);
-  const plaza = new THREE.Mesh(new THREE.PlaneGeometry(bx[1] - bx[0], bz[1] - bz[0]), M.plaza);
-  plaza.rotation.x = -Math.PI / 2; plaza.position.set((bx[0] + bx[1]) / 2, 0, (bz[0] + bz[1]) / 2); plaza.receiveShadow = true; scene.add(plaza);
+  /* no plaza: sidewalks run along the streets and grass shows everywhere else */
 
   /* node degree (how many roads meet), for intersection patches, crosswalks and trims */
   const degree = new Map();
   for (const rd of town.roads) for (const n of [rd.from, rd.to]) degree.set(n, (degree.get(n) || 0) + 1);
   const halfOf = (e) => HALF[e.kind] || HALF.street;
 
-  const roadGeo = { street: [], highway: [], ramp: [] }, deckGeo = [], barrierGeo = [], curbGeo = [], crossGeo = [];
+  const roadGeo = { street: [], highway: [], ramp: [] }, deckGeo = [], barrierGeo = [], curbGeo = [], crossGeo = [], walkGeo = [];
   const pillars = [], lamps = [], trees = [];
   const nearStreet = (x, z, gap) => { const n = nearestEdge(graph, x, z, 0, 0); return n && n.edge.kind === "street" && n.dist < HALF.street + gap; };
 
@@ -366,6 +366,14 @@ export function buildScene(renderer, graph, town, opts = {}) {
           curbGeo.push(wall(cf, o, -0.02, 0.16, -side), strip(cf, o + (side > 0 ? 0.35 : 0), o - (side > 0 ? 0 : 0.35), 0.16, 4));
         }
       }
+      /* sidewalks on both sides, ending where the corner pads take over */
+      const wA = (degree.get(rd.from) || 0) > 1 ? hw + SIDEWALK : 0, wB = (degree.get(rd.to) || 0) > 1 ? hw + SIDEWALK : 0;
+      const wcut = trimmed(e.pts, wA, wB);
+      if (wcut) {
+        const wf = frames(wcut);
+        walkGeo.push(strip(wf, hw + SIDEWALK, hw + 0.35, 0.15, SIDEWALK), strip(wf, -hw - 0.35, -hw - SIDEWALK, 0.15, SIDEWALK));
+        curbGeo.push(wall(wf, hw + SIDEWALK, -0.05, 0.15, 1), wall(wf, -hw - SIDEWALK, -0.05, 0.15, -1));
+      }
       /* crosswalks at busy corners */
       for (const [node, atStart] of [[rd.from, true], [rd.to, false]]) {
         if ((degree.get(node) || 0) < 3 || e.kind !== "street") continue;
@@ -392,7 +400,18 @@ export function buildScene(renderer, graph, town, opts = {}) {
   }
   const add = (geos, mat, shadow = true) => { if (!geos.length) return null; const m = new THREE.Mesh(mergeGeometries(geos), mat); m.receiveShadow = true; m.castShadow = shadow; scene.add(m); return m; };
   for (const k of Object.keys(roadGeo)) add(roadGeo[k], M.road[k], false);
-  add(deckGeo, M.deck); add(barrierGeo, M.conc); add(curbGeo, M.curb, false); add(crossGeo, M.cross, false);
+  /* sidewalk corner pads where streets meet */
+  for (const [id, n] of graph.nodes) {
+    if ((degree.get(id) || 0) < 2 || n.y > 0.05) continue;
+    const d = HALF.street + SIDEWALK / 2;
+    for (const [sx, sz] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) {
+      const x = n.x + sx * d, z = n.z + sz * d, near = nearestEdge(graph, x, z, 0, 0);
+      if (near && near.dist < HALF.street + 0.4) continue;
+      const g = new THREE.BoxGeometry(SIDEWALK + 0.7, 0.2, SIDEWALK + 0.7); g.translate(x - sx * 0.35, 0.05, z - sz * 0.35);
+      walkGeo.push(g);
+    }
+  }
+  add(deckGeo, M.deck); add(barrierGeo, M.conc); add(curbGeo, M.curb, false); add(walkGeo, M.plaza, false); add(crossGeo, M.cross, false);
 
   /* pillars */
   if (pillars.length) {
