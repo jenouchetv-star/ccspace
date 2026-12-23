@@ -551,10 +551,11 @@ export function buildScene(renderer, graph, town, opts = {}) {
     school: { w: 40, d: 24, h: 10, color: "#b25a42", kind: "civic", flag: true }, "fire-station": { w: 26, d: 20, h: 9, color: "#b8322a", kind: "fire" },
     grocery: { w: 36, d: 26, h: 7.5, color: "#e3e8ea", kind: "shop", awning: "#1273B0" }, bakery: { w: 18, d: 14, h: 7, color: "#f1e2c2", kind: "shop", awning: "#F2B705" },
     harbor: { w: 20, d: 14, h: 6.5, color: "#dfe9f1", kind: "shop", awning: "#1273B0", lighthouse: true }, park: { w: 20, d: 4, h: 6, kind: "gate" },
+    station: { w: 26, d: 22, h: 5.6, kind: "station" },
   };
   const blockers = [], landmarkLots = [];
-  for (const lm of town.landmarks || []) {
-    const spec = LM[lm.id] || { w: 24, d: 18, h: 9, color: "#cfc8bb", kind: "civic" }, n = graph.nodes.get(lm.node), gap = HALF.street + SIDEWALK + 1.5;
+  for (const lm of [...(town.landmarks || []), ...(town.stations || []).map((st) => ({ ...st, station: true }))]) {
+    const spec = LM[lm.station ? "station" : lm.id] || { w: 24, d: 18, h: 9, color: "#cfc8bb", kind: "civic" }, n = graph.nodes.get(lm.node), gap = HALF.street + SIDEWALK + 1.5;
     for (const [sx, sz] of [[1, 1], [-1, 1], [1, -1], [-1, -1]]) {
       const b = { x: n.x + sx * (gap + spec.w / 2), z: n.z + sz * (gap + spec.d / 2), w: spec.w, d: spec.d, rot: 0, sx, sz, lm, spec };
       if (!clearOfRoads(b) || inWater(town, b.x, b.z, spec.w / 2 + 2) || blockers.some((p) => overlaps(p, b))) continue;
@@ -717,6 +718,25 @@ export function buildScene(renderer, graph, town, opts = {}) {
   let lighthouseAt = null;
   for (const b of landmarkLots) {
     const S = b.spec, f = -b.sz, fb = { ...b, front: f, rot: 0 }, sign = signMat(b.lm.name);
+    if (S.kind === "station") {
+      /* Gas & Charge: a canopy on posts over two fuel pumps and two blue chargers, a small shop at the back */
+      const cy = S.h, fz = b.z + f * (S.d / 2), cz = b.z + f * 2;
+      stoneGeo.push(box(S.w, 0.9, 12, b.x, cy, cz, 0, 4));
+      for (const ux of [-S.w * 0.35, S.w * 0.35]) for (const uz of [-4, 4]) stoneGeo.push(new THREE.CylinderGeometry(0.28, 0.28, cy, 10).translate(b.x + ux, cy / 2, cz + uz));
+      const pumps = [], chargers = [];
+      for (const [ux, list] of [[-S.w * 0.3, pumps], [-S.w * 0.1, pumps], [S.w * 0.1, chargers], [S.w * 0.3, chargers]]) {
+        list.push(box(1.1, 1.9, 0.7, b.x + ux, 0.15, cz, 0, 2));
+        stoneGeo.push(box(2.2, 0.15, 3.2, b.x + ux, 0, cz, 0, 2));
+      }
+      add(pumps, new THREE.MeshStandardMaterial({ color: "#F2B705", roughness: 0.5 }));
+      add(chargers, new THREE.MeshStandardMaterial({ color: "#1273B0", roughness: 0.5 }));
+      const shopZ = b.z - f * (S.d / 2 - 4);
+      add([box(S.w * 0.55, 4.2, 6, b.x, 0, shopZ, 0, 4)], new THREE.MeshStandardMaterial({ color: "#e3e8ea", map: T2.civic, roughness: 0.8 }));
+      lmDoors.push(facePlane(2.4, 2.6, 0, 1.3, { ...fb, x: b.x, z: shopZ, d: 6 }));
+      const sw = Math.min(S.w * 0.7, 0.75 * sign.aspect), sg = new THREE.PlaneGeometry(sw, sw / sign.aspect);
+      if (f < 0) sg.rotateY(Math.PI); sg.translate(b.x, cy + 0.45, cz + f * 6.05); add([sg], sign.mat, false);
+      continue;
+    }
     if (S.kind === "gate") {
       for (const u of [-S.w / 2, S.w / 2]) stoneGeo.push(box(1.8, S.h, 1.8, b.x + u, 0, b.z, 0, 4));
       stoneGeo.push(box(S.w + 1.8, 1.4, 1.4, b.x, S.h - 1.2, b.z, 0, 4));

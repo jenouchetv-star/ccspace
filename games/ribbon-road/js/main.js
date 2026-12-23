@@ -1,13 +1,14 @@
 // Ribbon Road: wires the town, the car, the camera and the controls together and runs the frame loop.
 import * as THREE from "three";
 import { buildGraph, headingOf, districtAt } from "./town.js";
-import { makeCar, step, backOnRoad, mph } from "./drive.js";
+import { makeCar, step, backOnRoad, mph, MPS } from "./drive.js";
+import { makeTank, drain, fill, isLow, isEmpty, nearestStation, EMPTY_MPH, STATION_NEAR } from "./energy.js";
 import { buildScene } from "./scene.js";
 import { makeModelCar, CARS, PAINTS, RIMS, RIM_STYLES, CALIPERS, LIGHTS, TINTS } from "./cars.js";
 import { makeInput, NONE } from "./input.js";
 import { routeFromCar, shortestPath, turnList, sayTurn, milesText, compassOf } from "./route.js";
-import { drawSpeedo, drawGps, drawCompass, markerLabel } from "./hud.js";
-import { startErrand, tick, useHint, starsFor, recordStars, totalStars, nextErrand } from "./errands.js";
+import { drawSpeedo, drawGps, drawCompass, drawTank, markerLabel } from "./hud.js";
+import { startErrand, tick, useHint, starsFor, recordStars, totalStars, nextErrand, planFuelStop } from "./errands.js";
 
 const $ = (id) => document.getElementById(id);
 /* Saves on this device. A family-account game runs in the site's sealed frame, which has no storage of its own, so
@@ -71,6 +72,47 @@ function dressCar() {
   player.setCaliper(pick("caliper")); player.setLight(pick("light")); player.setTint(pick("tint"));
 }
 let modelLoading = player.setModel(pick("car")).then(dressCar).catch((e) => console.warn("car model", e));
+/* fuel (a battery in the electric car): one level per car, kept in the save */
+const tanks = save.tanks && typeof save.tanks === "object" ? { ...save.tanks } : {};
+let tank = makeTank(carLook.car, tanks[carLook.car]);
+function keepTank() { tanks[carLook.car] = Math.round(tank.level * 1000) / 1000; keep({ tanks: { ...tanks } }); }
+let fuelStop = null, lowWarned = false, filling = false;
+const STATION_DEST = (st) => { const n = graph.nodes.get(st.node); return { node: st.node, name: st.name, x: n.x, y: n.y, z: n.z, station: true }; };
+const nearNode = () => {
+  let best = null, bd = Infinity;
+  for (const [id, n] of graph.nodes) { const d = Math.hypot(car.x - n.x, car.z - n.z) + Math.abs(car.y - n.y) * 10; if (d < bd) { bd = d; best = id; } }
+  return best;
+};
+/* low: plan a stop at the closest Gas & Charge; in steps 1 and 2 (or after a hint) the GPS leads there first */
+function goFuel() {
+  const from = nearNode(), st = nearestStation(graph, town, from);
+  if (!st) return;
+  lowWarned = true;
+  planFuelStop(run, graph, from, st.node);
+  const words = tank.kind === "battery" ? "Low battery." : "Low fuel.";
+  if (run.help === "line" || run.help === "turns" || run.help === "compass") { fuelStop = STATION_DEST(st); dest = fuelStop; routeAge = 1; toast(words + " The GPS is taking you to Gas & Charge first."); }
+  else toast(words + " Plan a stop at Gas & Charge on the way. Look for the blue pump on the map.");
+}
+function atStation() {
+  for (const st of town.stations || []) { const n = graph.nodes.get(st.node); if (Math.hypot(car.x - n.x, car.z - n.z) < STATION_NEAR && Math.abs(car.y - n.y) < 3) return st; }
+  return null;
+}
+function fuelTick(dt, metersDriven) {
+  drain(tank, metersDriven);
+  if (isEmpty(tank) && car.speed > EMPTY_MPH * MPS) car.speed = EMPTY_MPH * MPS;
+  if (isEmpty(tank) && !lowWarned) goFuel();
+  const st = atStation(), still = Math.abs(car.speed) < 1.5;
+  if (st && still && tank.level < 1) {
+    if (!filling) { filling = true; toast(tank.kind === "battery" ? "Charging. Wait here until the battery is full." : "Filling up. Wait here until the tank is full."); }
+    fill(tank, dt);
+    if (tank.level >= 1) {
+      filling = false; lowWarned = false; keepTank();
+      toast(tank.kind === "battery" ? "Battery full." : "Tank full.");
+      if (fuelStop) { fuelStop = null; dest = destFor(errand.stops[run.stopIndex]); routeAge = 1; }
+    }
+  } else if (filling) { filling = false; if (tank.level >= 0.25) { lowWarned = false; if (fuelStop) { fuelStop = null; dest = destFor(errand.stops[run.stopIndex]); routeAge = 1; } } keepTank(); }
+  if (!lowWarned && isLow(tank)) goFuel();
+}
 const input = makeInput();
 
 /* the errand being driven, and where the GPS points */
@@ -153,6 +195,7 @@ $("garBody").addEventListener("click", (e) => {
   const k = b.dataset.k, id = b.dataset.id;
   if (k === "car") { const c = CARS.find((o) => o.id === id); if (!c || c.stars > stars || carLook.car === id) return; }
   carLook[k] = id;
+  if (k === "car") tank = makeTank(id, tanks[id]);
   keep({ car: { ...carLook } });
   if (k === "car") modelLoading = modelLoading.then(() => player.setModel(pick("car"))).then(dressCar).catch((err) => console.warn("car model", err));
   else dressCar();
@@ -170,12 +213,13 @@ $("bHowClose").addEventListener("click", closeHow);
 $("howOver").addEventListener("click", (e) => { if (e.target === $("howOver")) closeHow(); });
 addEventListener("keydown", (e) => { if (e.key === "Escape") { if (mode === "how") closeHow(); else if (mode === "garage") closeGarage(); } });
 function startDriving() {
-  mode = "drive"; $("menu").classList.add("off"); show("hud", true); show("pauseOver", false); show("doneOver", false);
+  mode = "drive"; $("menu").classList.add("off"); show("hud", true); show("pauseOver", false); show("doneOver", false); show("howOver", false);
   /* start facing down the way to go, so the first GPS line never begins with a U-turn */
   const first = shortestPath(graph, errand.start, destFor(errand.stops[0]).node), e0 = first && first.edges[0];
   const heading = e0 ? headingOf(e0.pts[1][0] - e0.pts[0][0], e0.pts[1][2] - e0.pts[0][2]) : 0;
   car = makeCar(graph, errand.start, heading); camHeading = car.heading;
   run = startErrand(graph, town, errand); dest = destFor(errand.stops[0]); route = null; routeAge = 1; areaAge = 1;
+  fuelStop = null; lowWarned = false; filling = false;
   world.setTime(errand.time === "night" ? "night" : "day");
   $("turnBar").classList.remove("on");
   fullMap = false; gpsEl.classList.remove("full");
@@ -196,8 +240,8 @@ const CHECK = (on) => '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="1
 function finish(got) {
   const before = stars;
   progress = recordStars(progress, errand.id, got); stars = totalStars(progress);
-  keep({ progress });
-  const clean = errand.step === 7 ? !run.hinted : run.wrongTurns === 0, short = run.meters <= run.shortestMeters * 1.15;
+  keep({ progress }); keepTank();
+  const clean = errand.step === 7 ? !run.hinted : run.wrongTurns === 0, short = run.meters <= run.shortestMeters * 1.15 + (run.allowance || 0);
   $("doneStars").innerHTML = [1, 2, 3].map((i) => STAR(i <= got)).join("");
   $("doneStars").setAttribute("aria-label", got + " of 3 stars");
   $("doneChecks").innerHTML = '<li>' + CHECK(true) + "<b>You got there</b></li>"
@@ -221,7 +265,7 @@ $("bNext").addEventListener("click", nextOne);
 $("bRedo").addEventListener("click", redo);
 $("bMenu2").addEventListener("click", () => { show("doneOver", false); errand = nextErrand(progress, ERRANDS); toMenu(); });
 $("bHint").addEventListener("click", () => { if (!run || run.hinted) return; useHint(run); $("bHint").hidden = true; $("turnBar").classList.remove("on"); toast("The yellow line shows the way. This errand can earn 2 stars."); });
-function pause() { if (mode !== "drive") return; mode = "pause"; show("pauseOver", true); input.clear(); }
+function pause() { if (mode !== "drive") return; mode = "pause"; show("pauseOver", true); input.clear(); keepTank(); }
 function resume() { if (mode !== "pause") return; mode = "drive"; show("pauseOver", false); input.clear(); }
 function toMenu() {
   mode = "menu"; show("pauseOver", false); show("doneOver", false); show("hud", false); $("menu").classList.remove("off");
@@ -297,7 +341,7 @@ function placePin(meters) {
 }
 
 let last = performance.now();
-const speedoEl = $("speedo"), gpsEl = $("gps"), compassEl = $("compass");
+const speedoEl = $("speedo"), gpsEl = $("gps"), compassEl = $("compass"), tankEl = $("tank");
 let mapClick = false;
 gpsEl.addEventListener("click", () => { mapClick = true; });
 function frame(now) {
@@ -313,14 +357,17 @@ function frame(now) {
       chase(dt, false);
       if ((routeAge += dt) > 0.25) { route = routeFromCar(graph, car, dest.node); routeAge = 0; drawTurnBar(); }
       if ((areaAge += dt) > 0.5) { areaAge = 0; areaName = DISTRICT[districtAt(town, graph, car.x, car.z)] || ""; }
-      for (const ev of tick(run, car, graph)) {
+      const m0 = run.meters, ev0 = tick(run, car, graph);
+      fuelTick(dt, run.meters - m0);
+      for (const ev of ev0) {
         if (ev.type === "wrong-turn") toast(run.step <= 2 ? "That road is not on the way. The GPS found a new way." : "That road is not on the way. Turn around when it is safe.");
-        else if (ev.type === "stop-reached" && run.stopIndex < run.stopNodes.length) { dest = destFor(errand.stops[run.stopIndex]); routeAge = 1; drawCard(); toast(destFor(ev.stop).name + " done. Next: " + dest.name + "."); }
+        else if (ev.type === "stop-reached" && run.stopIndex < run.stopNodes.length) { if (!fuelStop) dest = destFor(errand.stops[run.stopIndex]); routeAge = 1; drawCard(); toast(destFor(ev.stop).name + " done. Next: " + dest.name + "."); }
         else if (ev.type === "done") { finish(ev.stars); break; }
       }
       /* the yellow line: always in step 1 (or after a hint); only on the full map in the map-only steps; never otherwise */
       const showLine = run.help === "line" || ((run.help === "map" || run.help === "overpass") && fullMap);
       drawSpeedo(speedoEl, mph(car), car.level === 1);
+      drawTank(tankEl, tank, filling);
       drawCompass(compassEl, car.heading);
       drawGps(gpsEl, { graph, town, car, route: showLine ? route : null, dest, meters: route ? route.meters : null, full: fullMap, area: areaName });
       placePin(route ? route.meters : null);
@@ -337,4 +384,4 @@ $("bPlay").disabled = false;
 nextText();
 
 /* for checking in the browser */
-window.RR = { get run() { return run; }, get errand() { return errand; }, get progress() { return progress; }, finish, player, carLook, CARS, PAINTS, RIMS, RIM_STYLES, CALIPERS, LIGHTS, TINTS, get car() { return car; }, graph, world, renderer, camera, teleport(node, heading = 0) { car = makeCar(graph, node, heading); camHeading = heading; chase(0, true); } };
+window.RR = { get tank() { return tank; }, get dest() { return dest; }, get run() { return run; }, get errand() { return errand; }, get progress() { return progress; }, finish, player, carLook, CARS, PAINTS, RIMS, RIM_STYLES, CALIPERS, LIGHTS, TINTS, get car() { return car; }, graph, world, renderer, camera, teleport(node, heading = 0) { car = makeCar(graph, node, heading); camHeading = heading; chase(0, true); } };

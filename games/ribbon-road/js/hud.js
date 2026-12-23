@@ -74,6 +74,41 @@ export function drawSpeedo(cv, mphNow, highway) {
   g.fillText(highway ? "MPH  HIGHWAY" : "MPH", c, c + S * 0.22);
 }
 
+/** The fuel gauge (a battery for the electric car): a tall stack of lit bars, yellow when low, with F/E or a percent. */
+export function drawTank(cv, tank, filling) {
+  const dpr = Math.min(2, window.devicePixelRatio || 1), W = cv.clientWidth, H = cv.clientHeight;
+  if (cv.width !== Math.round(W * dpr) || cv.height !== Math.round(H * dpr)) { cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr); }
+  const g = cv.getContext("2d"); g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, W, H);
+  g.beginPath(); g.roundRect(0, 0, W, H, 14); g.fillStyle = "rgba(9,18,32,.72)"; g.fill();
+  const low = tank.level < 0.25, col = low ? YELLOW : GLOW, blink = low && !filling && Math.floor(performance.now() / 500) % 2 === 0;
+  /* the icon: a pump, or a plug for the battery */
+  const ix = W / 2, iy = H * 0.12, s = H * 0.07;
+  g.strokeStyle = g.fillStyle = col; g.lineWidth = 2; g.lineJoin = g.lineCap = "round";
+  if (tank.kind === "battery") {
+    g.beginPath(); g.roundRect(ix - s * 0.8, iy - s * 0.4, s * 1.6, s * 1.3, 3); g.stroke();
+    g.beginPath(); g.moveTo(ix - s * 0.4, iy - s * 0.4); g.lineTo(ix - s * 0.4, iy - s); g.moveTo(ix + s * 0.4, iy - s * 0.4); g.lineTo(ix + s * 0.4, iy - s);
+    g.moveTo(ix, iy + s * 0.9); g.lineTo(ix, iy + s * 1.3); g.stroke();
+  } else {
+    g.beginPath(); g.roundRect(ix - s * 0.75, iy - s, s * 1.1, s * 2.1, 2); g.stroke();
+    g.fillRect(ix - s * 0.55, iy - s * 0.75, s * 0.7, s * 0.6);
+    g.beginPath(); g.moveTo(ix + s * 0.35, iy - s * 0.3); g.lineTo(ix + s * 0.8, iy - s * 0.3); g.lineTo(ix + s * 0.8, iy + s * 0.6); g.lineTo(ix + s * 1.05, iy + s * 0.6); g.lineTo(ix + s * 1.05, iy - s * 0.6); g.stroke();
+  }
+  /* the bars, bottom up */
+  const bars = 10, top = H * 0.25, bot = H * 0.78, bh = (bot - top) / bars, lit = Math.ceil(tank.level * bars - 0.001);
+  for (let i = 0; i < bars; i++) {
+    const on = i < lit && !(blink && i === lit - 1), y = bot - (i + 1) * bh + 2;
+    g.fillStyle = on ? col : DIM; g.shadowColor = col; g.shadowBlur = on ? 8 : 0;
+    g.beginPath(); g.roundRect(W * 0.24, y, W * 0.52, bh - 4, 3); g.fill();
+  }
+  g.shadowBlur = 0;
+  g.font = `800 ${Math.round(H * 0.085)}px system-ui, sans-serif`; g.textAlign = "center"; g.textBaseline = "middle";
+  g.fillStyle = "rgba(214,224,238,.85)";
+  const pct = Math.round(tank.level * 100);
+  g.fillText(filling ? (tank.kind === "battery" ? "Charging" : "Filling") : tank.kind === "battery" ? pct + "%" : (tank.level >= 0.95 ? "F" : tank.level <= 0 ? "E" : ["1/4", "1/4", "1/2", "3/4", "3/4"][Math.round(tank.level * 4)]), W / 2, H * 0.875);
+  g.font = `700 ${Math.round(H * 0.06)}px system-ui, sans-serif`; g.fillStyle = "rgba(214,224,238,.55)";
+  g.fillText(tank.kind === "battery" ? "BATTERY" : "FUEL", W / 2, H * 0.95);
+}
+
 /** The GPS screen: glowing streets on deep blue, the route in yellow, the car arrow, an N badge, miles left. */
 /** The whole town in view: its middle and how many meters fit across a w x h map. */
 export function townView(graph, w, h) {
@@ -122,6 +157,20 @@ export function drawGps(cv, { graph, town, car, route, dest, meters, full, area 
     line(e.pts, Math.max(1.6, w * 0.34), "rgba(170,224,252,.95)", 10);
   }
   if (route && route.points.length > 1) { line(route.points, Math.max(5, 7 * k), YELLOW, 14); line(route.points, Math.max(2, 2.5 * k), "#fff3c4", 0); }
+  /* Gas & Charge on every map: a blue square with a white pump */
+  if (town && town.stations) for (const st of town.stations) {
+    const n = graph.nodes.get(st.node); if (!n) continue;
+    const [x, y] = P([n.x, 0, n.z]); if (x < -10 || x > W + 10 || y < -10 || y > H + 10) continue;
+    const r = full ? 9 : 7;
+    g.beginPath(); g.roundRect(x - r, y - r, r * 2, r * 2, 4); g.fillStyle = "#1273B0"; g.fill(); g.lineWidth = 1.5; g.strokeStyle = "#fff"; g.stroke();
+    g.fillStyle = "#fff"; g.fillRect(x - r * 0.45, y - r * 0.55, r * 0.6, r * 1.1); g.fillStyle = "#1273B0"; g.fillRect(x - r * 0.33, y - r * 0.42, r * 0.36, r * 0.3);
+    g.fillStyle = "#fff"; g.fillRect(x + r * 0.2, y - r * 0.2, r * 0.25, r * 0.12); g.fillRect(x + r * 0.35, y - r * 0.2, r * 0.12, r * 0.65);
+    if (full) {
+      g.font = "800 13px system-ui, sans-serif"; const tw = g.measureText(st.name).width + 14;
+      g.beginPath(); g.roundRect(x + 12, y - 11, tw, 22, 11); g.fillStyle = "rgba(255,255,255,.95)"; g.fill();
+      g.fillStyle = "#0c2a4e"; g.textAlign = "left"; g.textBaseline = "middle"; g.fillText(st.name, x + 19, y + 0.5); g.textAlign = "center";
+    }
+  }
   if (full && town) {
     /* every street's name along it (once per stretch), and every landmark */
     g.font = "700 12px system-ui, sans-serif"; g.textAlign = "center"; g.textBaseline = "middle";

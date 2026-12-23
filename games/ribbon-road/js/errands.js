@@ -75,13 +75,24 @@ export function tick(run, car, graph) {
   return out;
 }
 
+/** A stop for fuel on the way: the roads to the station and on to the next stop join the plan (so they are never
+    wrong turns), and the extra distance is allowed for the short-way star. Returns the extra meters. */
+export function planFuelStop(run, graph, fromNode, stationNode) {
+  const to = run.stopNodes[run.stopIndex];
+  const a = shortestPath(graph, fromNode, stationNode), b = shortestPath(graph, stationNode, to), direct = shortestPath(graph, fromNode, to);
+  for (const p of [a, b]) if (p) for (const e of p.edges) run.plan.add(e.road);
+  const extra = Math.max(0, (a ? a.meters : 0) + (b ? b.meters : 0) - (direct ? direct.meters : 0));
+  run.allowance = (run.allowance || 0) + extra;
+  return extra;
+}
+
 /** The hint: the yellow line comes on for this errand, and it can earn 2 stars at most. */
 export function useHint(run) { run.hinted = true; run.help = "line"; }
 
 /** 1 to 3 stars for a run (counted at the end). */
 export function starsFor(run) {
   const clean = run.step === 7 ? !run.hinted : run.wrongTurns === 0;
-  const short = run.meters <= run.shortestMeters * 1.15;
+  const short = run.meters <= run.shortestMeters * 1.15 + (run.allowance || 0);
   const s = 1 + (clean ? 1 : 0) + (short ? 1 : 0);
   return run.hinted ? Math.min(2, s) : s;
 }
