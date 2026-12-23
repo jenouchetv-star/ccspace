@@ -334,11 +334,11 @@ export function buildScene(renderer, graph, town, opts = {}) {
   const raisedRoads = town.roads.map((rd) => graph.edges.get(rd.id + ":f")).filter((e) => e.pts.some((p) => p[1] > 0.05));
   const groundStreets = town.roads.map((rd) => graph.edges.get(rd.id + ":f")).filter((e) => !e.pts.some((p) => p[1] > 0.05));
   /* true where (x, y, z) lies on another road at about the same height: a joining deck, or a street a ramp starts from */
-  const onOtherDeck = (x, y, z, id) => [...raisedRoads, ...groundStreets].some((e) => {
+  const onOtherDeck = (x, y, z, id, pad = 0.2) => [...raisedRoads, ...groundStreets].some((e) => {
     if (e.road === id) return false;
     for (let i = 1; i < e.pts.length; i++) {
       const a = e.pts[i - 1], b = e.pts[i], dx = b[0] - a[0], dz = b[2] - a[2], k = Math.max(0, Math.min(1, ((x - a[0]) * dx + (z - a[2]) * dz) / (dx * dx + dz * dz || 1)));
-      if (Math.hypot(x - a[0] - dx * k, z - a[2] - dz * k) < halfOf(e) + 0.2 && Math.abs(a[1] + (b[1] - a[1]) * k - y) < 1.5) return true;
+      if (Math.hypot(x - a[0] - dx * k, z - a[2] - dz * k) < halfOf(e) + pad && Math.abs(a[1] + (b[1] - a[1]) * k - y) < 1.5) return true;
     }
     return false;
   });
@@ -374,6 +374,7 @@ export function buildScene(renderer, graph, town, opts = {}) {
       /* highway lights on the barriers */
       for (let s = 20; s < total - 10; s += 46) {
         const f = atS(fr, s), side = (Math.round(s / 46) % 2) ? 1 : -1;
+        if (onOtherDeck(f.p[0] + f.nx * side * (hw + 0.5), f.p[1], f.p[2] + f.nz * side * (hw + 0.5), rd.id, 1.5)) continue;   /* never in a joining road */
         lamps.push({ x: f.p[0] + f.nx * side * (hw + 0.5), y: f.p[1], z: f.p[2] + f.nz * side * (hw + 0.5), ax: -f.nx * side, az: -f.nz * side, reach: 3.2 });
       }
     } else {
@@ -407,9 +408,9 @@ export function buildScene(renderer, graph, town, opts = {}) {
       const total = fr[fr.length - 1].s;
       for (let s = 14, k = 0; s < total - 14; s += 30, k++) {
         const f = atS(fr, s), side = k % 2 ? 1 : -1, o = side * (hw + 1.1);
-        lamps.push({ x: f.p[0] + f.nx * o, y: 0, z: f.p[2] + f.nz * o, ax: -f.nx * side, az: -f.nz * side, reach: 2.4 });
+        if (!onOtherDeck(f.p[0] + f.nx * o, 0, f.p[2] + f.nz * o, rd.id, 1.5)) lamps.push({ x: f.p[0] + f.nx * o, y: 0, z: f.p[2] + f.nz * o, ax: -f.nx * side, az: -f.nz * side, reach: 2.4 });
         const t = side * -1 * (hw + 2.6);
-        if (s + 15 < total - 12) { const g = atS(fr, s + 15); trees.push({ x: g.p[0] + g.nx * t, z: g.p[2] + g.nz * t, s: 0.8 + r() * 0.4 }); }
+        if (s + 15 < total - 12) { const g = atS(fr, s + 15); if (!onOtherDeck(g.p[0] + g.nx * t, 0, g.p[2] + g.nz * t, rd.id, 2)) trees.push({ x: g.p[0] + g.nx * t, z: g.p[2] + g.nz * t, s: 0.8 + r() * 0.4 }); }
       }
     }
   }
