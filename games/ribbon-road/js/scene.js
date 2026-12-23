@@ -345,6 +345,15 @@ export function buildScene(renderer, graph, town, opts = {}) {
     return false;
   });
 
+  /* true where (x, z) is under a raised deck: a street light or tree there would poke up through the overpass */
+  const underDeck = (x, z, pad = 2) => raisedRoads.some((e) => {
+    for (let i = 1; i < e.pts.length; i++) {
+      const a = e.pts[i - 1], b = e.pts[i], dx = b[0] - a[0], dz = b[2] - a[2], k = Math.max(0, Math.min(1, ((x - a[0]) * dx + (z - a[2]) * dz) / (dx * dx + dz * dz || 1)));
+      if (a[1] + (b[1] - a[1]) * k > 0.8 && Math.hypot(x - a[0] - dx * k, z - a[2] - dz * k) < halfOf(e) + pad) return true;
+    }
+    return false;
+  });
+
   for (const rd of town.roads) {
     const e = graph.edges.get(rd.id + ":f"), hw = halfOf(e), fr = frames(e.pts);
     const raised = e.pts.some((p) => p[1] > 0.05);
@@ -410,9 +419,9 @@ export function buildScene(renderer, graph, town, opts = {}) {
       const total = fr[fr.length - 1].s;
       for (let s = 14, k = 0; s < total - 14; s += 30, k++) {
         const f = atS(fr, s), side = k % 2 ? 1 : -1, o = side * (hw + 1.1);
-        if (!onOtherDeck(f.p[0] + f.nx * o, 0, f.p[2] + f.nz * o, rd.id, 1.5)) lamps.push({ x: f.p[0] + f.nx * o, y: 0, z: f.p[2] + f.nz * o, ax: -f.nx * side, az: -f.nz * side, reach: 2.4 });
+        if (!onOtherDeck(f.p[0] + f.nx * o, 0, f.p[2] + f.nz * o, rd.id, 1.5) && !underDeck(f.p[0] + f.nx * o, f.p[2] + f.nz * o, 3.5)) lamps.push({ x: f.p[0] + f.nx * o, y: 0, z: f.p[2] + f.nz * o, ax: -f.nx * side, az: -f.nz * side, reach: 2.4 });
         const t = side * -1 * (hw + 2.6);
-        if (s + 15 < total - 12) { const g = atS(fr, s + 15); if (!onOtherDeck(g.p[0] + g.nx * t, 0, g.p[2] + g.nz * t, rd.id, 2)) trees.push({ x: g.p[0] + g.nx * t, z: g.p[2] + g.nz * t, s: 0.8 + r() * 0.4 }); }
+        if (s + 15 < total - 12) { const g = atS(fr, s + 15); if (!onOtherDeck(g.p[0] + g.nx * t, 0, g.p[2] + g.nz * t, rd.id, 2) && !underDeck(g.p[0] + g.nx * t, g.p[2] + g.nz * t, 3)) trees.push({ x: g.p[0] + g.nx * t, z: g.p[2] + g.nz * t, s: 0.8 + r() * 0.4 }); }
       }
     }
   }

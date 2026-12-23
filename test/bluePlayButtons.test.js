@@ -11,7 +11,7 @@ const GAMES = {
   "games/sky-catch.html": ["bPlay", "bAgain", "bResume"],
   "games/dodge-storm.html": ["bPlay", "bAgain", "bResume"],
   "games/bounce-up.html": ["bPlay", "bAgain", "bResume"],
-  "games/ribbon-road.html": ["bPlay", "bAgain", "bResume"],
+  "supabase/private-games/ribbon-road.html": ["bPlay", "bAgain", "bResume"],
   "supabase/private-games/block-smash.html": ["bPlay", "bAgain", "bResume"],
   "games/marble-maze.html": ["bPlay", "bAgain", "bResume"],
   "supabase/private-games/golden-door-dash.html": ["bPlay", "bAgain", "bResume"],

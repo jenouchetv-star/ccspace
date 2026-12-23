@@ -9,8 +9,32 @@ import { routeFromCar } from "./route.js";
 import { drawSpeedo, drawGps, drawCompass } from "./hud.js";
 
 const $ = (id) => document.getElementById(id);
-const QKEY = "ccs-ribbon-road-quality";
-const savedQuality = (() => { try { return localStorage.getItem(QKEY) || "medium"; } catch (e) { return "medium"; } })();
+/* Saves on this device. A family-account game runs in the site's sealed frame, which has no storage of its own, so
+   there it asks the site to keep one small save for it ({ ccsSave } messages, index.html); on its own it uses storage. */
+const SAVE_GAME = "ribbon-road";
+const hasStorage = (() => { try { localStorage.setItem("ccs-rr-probe", "1"); localStorage.removeItem("ccs-rr-probe"); return true; } catch (e) { return false; } })();
+const save = await (async () => {
+  if (hasStorage) {
+    try { return JSON.parse(localStorage.getItem("ccs-game-save:" + SAVE_GAME) || "{}") || {}; } catch (e) { return {}; }
+  }
+  if (!window.parent || window.parent === window) return {};
+  return new Promise((done) => {
+    const t = setTimeout(() => { removeEventListener("message", on); done({}); }, 800);
+    function on(ev) {
+      const d = ev.data;
+      if (!d || d.ccsSave !== "data" || d.game !== SAVE_GAME) return;
+      clearTimeout(t); removeEventListener("message", on); done(d.data && typeof d.data === "object" ? d.data : {});
+    }
+    addEventListener("message", on);
+    window.parent.postMessage({ ccsSave: "get", game: SAVE_GAME }, "*");
+  });
+})();
+function keep(patch) {
+  Object.assign(save, patch);
+  if (hasStorage) { try { localStorage.setItem("ccs-game-save:" + SAVE_GAME, JSON.stringify(save)); } catch (e) { /* full: this visit only */ } }
+  else if (window.parent && window.parent !== window) window.parent.postMessage({ ccsSave: "set", game: SAVE_GAME, data: save }, "*");
+}
+const savedQuality = ["low", "medium", "high"].includes(save.quality) ? save.quality : "medium";
 
 const town = await (await fetch("/games/ribbon-road/data/town.json")).json();
 const graph = buildGraph(town);
@@ -26,11 +50,10 @@ const camera = new THREE.PerspectiveCamera(62, 1, 0.3, 4500);
 const START = { node: "main-1st", heading: Math.PI / 2 };
 let car = makeCar(graph, START.node, START.heading);
 /* the garage: the car and its look, remembered on this device; cars unlock with stars (errands, Task 6) */
-const LOOK_KEY = "ccs-ribbon-road-car", STARS_KEY = "ccs-ribbon-road-stars";
-const stars = (() => { try { return Math.max(0, parseInt(localStorage.getItem(STARS_KEY), 10) || 0); } catch (e) { return 0; } })();
+const stars = Math.max(0, parseInt(save.stars, 10) || 0);
 const OPTS = { car: CARS, paint: PAINTS, rim: RIMS, rimStyle: RIM_STYLES, caliper: CALIPERS, light: LIGHTS, tint: TINTS };
 const carLook = (() => {
-  let saved = {}; try { saved = JSON.parse(localStorage.getItem(LOOK_KEY) || "{}") || {}; } catch (e) { saved = {}; }
+  const saved = save.car && typeof save.car === "object" ? save.car : {};
   const out = {};
   for (const k in OPTS) out[k] = (OPTS[k].find((o) => o.id === saved[k]) || OPTS[k][0]).id;
   const c = CARS.find((o) => o.id === out.car);
@@ -121,7 +144,7 @@ $("garBody").addEventListener("click", (e) => {
   const k = b.dataset.k, id = b.dataset.id;
   if (k === "car") { const c = CARS.find((o) => o.id === id); if (!c || c.stars > stars || carLook.car === id) return; }
   carLook[k] = id;
-  try { localStorage.setItem(LOOK_KEY, JSON.stringify(carLook)); } catch (err) { /* private mode: this visit only */ }
+  keep({ car: { ...carLook } });
   if (k === "car") modelLoading = modelLoading.then(() => player.setModel(pick("car"))).then(dressCar).catch((err) => console.warn("car model", err));
   else dressCar();
   const padAt = b.classList.contains("ccs-pad-at");
