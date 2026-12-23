@@ -328,6 +328,7 @@
 </section>
 
 <script src="/assets/vendor/three.min.js"></script>
+<script src="/games/pad-kit.js"></script>
 <script>
 (function(){
   "use strict";
@@ -1197,6 +1198,7 @@
   function defaultHint(){
     const W = G.W; if (!W) return "";
     if (!soundOn) return "Look at the word, then climb it from memory.";
+    if (padOn && G.wi === 0) return "Listen to the word. Stick or d-pad picks a hold, bottom button grabs it, left button says the word again, Start pauses.";
     if (W.mode === "syll") return "Clap the word into parts. Then climb the parts in order.";
     if (G.band === 0 && G.world === 0 && G.level === 0 && G.wi === 0) return TOUCH ? "Listen to the word. Tap the letters in order to climb!" : "Listen to the word. Click the letters in order to climb!";
     return "Listen, then climb the letters in spelling order.";
@@ -1457,17 +1459,54 @@
     if (e.key === "h" || e.key === "H"){ $("#hearBtn").click(); e.preventDefault(); return; }
     const list = activeHolds(); if (!list.length) return;
     if (e.key === "ArrowLeft" || e.key === "ArrowRight" || e.key === "ArrowUp" || e.key === "ArrowDown"){
-      e.preventDefault(); G.kbd = true;
-      if (G.sel == null || G.sel >= list.length){ G.sel = Math.floor((list.length - 1) / 2); return; }
-      G.sel = clamp(G.sel + (e.key === "ArrowLeft" || e.key === "ArrowDown" ? -1 : 1), 0, list.length - 1);
-      say(list[G.sel].text.split("").join(" "));
+      e.preventDefault(); moveSel(e.key === "ArrowLeft" || e.key === "ArrowDown" ? -1 : 1);
     } else if ((e.key === "Enter" || e.key === " ") && !(document.activeElement && document.activeElement.tagName === "BUTTON")){
-      e.preventDefault();
-      if (G.sel == null || !G.kbd){ G.kbd = true; G.sel = Math.floor((list.length - 1) / 2); return; }
-      const keep = G.sel, h = list[clamp(G.sel, 0, list.length - 1)];
-      if (pick(h) && !h.right){ G.sel = clamp(keep, 0, activeHolds().length - 1); }
+      e.preventDefault(); grabSel();
     }
   });
+  /* the hold ring, moved and grabbed by the keyboard or a controller */
+  function moveSel(step){
+    const list = activeHolds(); if (!list.length) return;
+    G.kbd = true;
+    if (G.sel == null || G.sel >= list.length){ G.sel = Math.floor((list.length - 1) / 2); return; }
+    G.sel = clamp(G.sel + step, 0, list.length - 1);
+    say(list[G.sel].text.split("").join(" "));
+  }
+  function grabSel(){
+    const list = activeHolds(); if (!list.length) return;
+    if (G.sel == null || !G.kbd){ G.kbd = true; G.sel = Math.floor((list.length - 1) / 2); return; }
+    const keep = G.sel, h = list[clamp(G.sel, 0, list.length - 1)];
+    if (pick(h) && !h.right){ G.sel = clamp(keep, 0, activeHolds().length - 1); }
+  }
+
+  /* a game controller (games/pad-kit.js; owner, 2026-12-23): on the title and the cards the d-pad or stick moves a
+     highlight between the buttons and the bottom button presses it (the right button keeps playing from pause). On the
+     wall the d-pad or stick picks a hold, the bottom button grabs it, the left or top button says the word again and
+     Start pauses or keeps playing. */
+  var padOn = false;
+  if (window.CCSPad){
+    const openScreen = () => document.querySelector(".screen.on");
+    let padPick = null;   /* the grade or world just picked: the title rebuilds its buttons, so the highlight goes back to it */
+    document.addEventListener("click", (e) => { const b = e.target.closest && e.target.closest(".pick, .wcard"); if (b) padPick = b.dataset.band != null ? '[data-band="' + b.dataset.band + '"]' : '[data-world="' + b.dataset.world + '"]'; });
+    CCSPad.nav({
+      active: () => !!openScreen(),
+      items: () => Array.from(openScreen().querySelectorAll("button")),
+      first: () => { const o = openScreen(); return (padPick && o.querySelector(padPick)) || o.querySelector(".btn.play"); },
+      back: () => { if (G.paused) setPause(false); },
+    });
+    document.addEventListener("focusin", (e) => { if (document.body.classList.contains("ccs-pad") && e.target.scrollIntoView) e.target.scrollIntoView({ block:"nearest", inline:"nearest" }); });
+    let was = 0;
+    CCSPad.onFrame((s) => {
+      if (s.connected) padOn = true;
+      const a = s.arrows, dir = (a.r || a.u ? 1 : 0) - (a.l || a.d ? 1 : 0), moved = dir !== was;
+      was = dir;
+      if (s.hit(9)){ if (G.mode === "play") setPause(true); else if (G.paused) setPause(false); return; }
+      if (s.menu || G.mode !== "play") return;
+      if (dir && moved) moveSel(dir);
+      if (s.hit(0)) grabSel();
+      if (s.hit(2) || s.hit(3)) $("#hearBtn").click();
+    });
+  }
 
   /* ================= layout and camera ================= */
   let lastW = 0, lastH = 0;

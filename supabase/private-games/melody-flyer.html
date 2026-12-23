@@ -271,7 +271,7 @@
     <h2 id="introGoal">High or low?</h2>
     <div class="goal" id="introChips"></div>
     <p class="tip" id="introTip"></p>
-    <p class="tip small" id="introCtl">Steer up and down with the arrow keys, your mouse, or the big arrow buttons.</p>
+    <p class="tip small" id="introCtl">Steer up and down with the arrow keys, your mouse, or the big arrow buttons. With a game controller, use the stick or d-pad; the bottom button plays the song again and Start pauses.</p>
     <div class="tap"><button class="btn play" id="goBtn">Start</button></div>
   </div>
 </section>
@@ -315,6 +315,7 @@
 </section>
 
 <script src="/assets/vendor/three.min.js"></script>
+<script src="/games/pad-kit.js"></script>
 <script>
 (function(){
   "use strict";
@@ -1373,6 +1374,37 @@
     freeze(f){ G.frozen = f !== false; },
     hearAgain, setSound, unlockAudio, staffSVG,
   };
+
+  /* a game controller (games/pad-kit.js; owner, 2026-12-23): on every card the d-pad or stick moves a highlight and the
+     bottom button presses it; the right button keeps playing from the pause card, or goes back to the world picker from
+     the level intro and the end card. Flying: the stick or d-pad holds the same up and down keys as the keyboard, the
+     bottom button plays the song again, and Start pauses and unpauses (or starts the level from its intro). */
+  if (window.CCSPad){
+    const card = () => document.querySelector(".screen.on");
+    CCSPad.nav({
+      active: () => !!card(),
+      items: () => Array.from(document.querySelectorAll(".screen.on button")),
+      first: () => { const c = card(); if (!c) return null; return c.id === "title" ? $("#playBtn") : c.id === "intro" ? $("#goBtn") : c.id === "clear" ? $("#nextBtn") : c.id === "pause" ? $("#resumeBtn") : $("#endNext").classList.contains("hide") ? $("#endAgain") : $("#endNext"); },
+      back: () => { const c = card(); if (!c) return; if (c.id === "pause") setPause(false); else if (c.id === "intro" || c.id === "end") goTitle(); },
+    });
+    /* picking a grade or a world redraws the buttons: keep the highlight on the one picked */
+    $("#title").addEventListener("click", (e) => {
+      const b = e.target.closest && e.target.closest("[data-band],[data-world]");
+      if (!b || !document.body.classList.contains("ccs-pad")) return;
+      const again = document.querySelector("#title " + (b.dataset.band != null ? '[data-band="' + b.dataset.band + '"]' : '[data-world="' + b.dataset.world + '"]'));
+      if (again) again.focus({ preventScroll:true });
+    });
+    const held = { u:false, d:false };
+    CCSPad.onFrame((s) => {
+      const flying = !s.menu && G.mode === "play";
+      for (const k of ["u", "d"]){   /* only on a change, so a held keyboard key is never overwritten */
+        const want = flying && s.arrows[k];
+        if (want !== held[k]){ held[k] = want; keys[k] = want; if (want) ptr.on = false; }
+      }
+      if (s.hit(9)){ if (G.mode === "play") setPause(true); else if (G.paused) setPause(false); else if (G.mode === "intro") startPlay(); }
+      else if (flying && s.hit(0)){ unlockAudio(); hearAgain(); }
+    });
+  }
 
   /* ---- go ---- */
   function boot(){ prefetch(); refreshSoundBtn(); buildTitle(); goTitle(); requestAnimationFrame(frame); }

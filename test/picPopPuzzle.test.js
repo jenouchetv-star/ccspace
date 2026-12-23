@@ -13,7 +13,8 @@ describe("Pic-a-Puzzle", () => {
   it("needs nothing from the site: its three pictures are inside the file", () => {
     expect((page.match(/src: 'data:image\/jpeg;base64,/g) || []).length).toBe(3);
     for (const name of ["Toy city", "Bike ride", "Basketball"]) expect(page).toContain("name: '" + name + "'");
-    expect(page).not.toMatch(/(src|href)=["']\/?(assets|games)\//);
+    /* the one shared file it may load is the game controller kit (owner, 2026-12-23); the puzzle works without it */
+    expect(page.replace('<script src="/games/pad-kit.js"></script>', "")).not.toMatch(/(src|href)=["']\/?(assets|games)\//);
     expect(page).not.toContain("drawHills");
   });
 

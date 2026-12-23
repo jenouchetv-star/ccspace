@@ -15,7 +15,8 @@ describe("Hands-Free Reader", () => {
     expect(page).toContain('var MP = "https://cdn.jsdelivr.net/npm/@mediapipe/hands@0.4.1675469240/";');
     expect(page).not.toContain("three.min.js");
     expect(page).not.toContain("cannon");
-    expect(page).not.toMatch(/(src|href)=["']\/?(assets|games)\//);
+    /* the one shared file it may load is the game controller kit (owner, 2026-12-23); the book works without it */
+    expect(page.replace('<script src="/games/pad-kit.js"></script>', "")).not.toMatch(/(src|href)=["']\/?(assets|games)\//);
   });
 
   it("asks before using the camera, and never shows the video: only the digital hand", () => {

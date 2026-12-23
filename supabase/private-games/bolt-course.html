@@ -349,6 +349,7 @@ body .ccs-mix{ border-radius:12px; }   /* the shared sound panel, kept within th
       <li>Press Play and watch Bolt try it. Step goes one block at a time.</li>
       <li>Save battery and use fewer blocks to earn all 3 stars.</li>
       <li>Stuck? The light bulb gives a hint. Hints never cost stars.</li>
+      <li>Game controller: move with the stick or d-pad and press the bottom button to pick. The right button takes out the last block, Start opens the menu, and the shoulder buttons change the speed.</li>
     </ol>
     <div class="row"><button class="btn go" id="gotItBtn">Got it</button></div>
   </div>
@@ -388,6 +389,7 @@ body .ccs-mix{ border-radius:12px; }   /* the shared sound panel, kept within th
   </div>
 </div>
 
+<script src="/games/pad-kit.js"></script>
 <script id="boltLogic">
 /*BOLT-LOGIC-START*/
 /* Chike's Creative Space - Bolt's Obstacle Course: the logic (owner spec 2026-11-28,
@@ -1638,6 +1640,7 @@ function showDone(n){
   $("doneStars").innerHTML = [0, 1, 2].map(() => STAR(false)).join("");
   $("doneStars").style.color = "#CBD5E1";
   show("doneVeil");
+  if (nextOpen && window.CCSPad && document.body.classList.contains("ccs-pad")) $("nextBtn").focus({ preventScroll: true });   /* a controller starts on Next level */
   /* stars fill one at a time with chimes */
   [...$("doneStars").children].slice(0, n).forEach((s, i) => setTimeout(() => {
     s.outerHTML = STAR(true).replace("<svg", '<svg class="lit"'); sfx("coin", { pitch: 1 + i * 0.12 });
@@ -1690,6 +1693,46 @@ $("startBtn").onclick = startGame;
 $("howBtn").onclick = () => { sfx("click"); show("howVeil"); };
 $("gotItBtn").onclick = () => { hide("howVeil"); $("startBtn").focus({ preventScroll: true }); };
 if (window.CCSSound){ try { $("landSound").appendChild(CCSSound.button({ background: "rgba(255,255,255,.94)" })); } catch (_e) {} }
+
+/* a game controller (games/pad-kit.js; owner, 2026-12-23): Bolt runs a plan of blocks, so the whole game is buttons. The
+   d-pad or stick moves a highlight over whatever is in front (start screen, How to play, levels, menu, end card, or the
+   blocks and Play, Step, Stop, Reset and hint) and the bottom button presses it. The right button closes a card, stops a
+   run, or takes out the last block; Start opens and closes the menu; the shoulder buttons move the speed slider. */
+if (window.CCSPad){
+  const open = (id) => $(id).classList.contains("show");
+  const front = () => open("howVeil") ? $("howVeil") : !$("landing").classList.contains("gone") ? $("landing") : ["menuVeil", "doneVeil", "homeVeil"].filter(open).map($)[0] || null;
+  CCSPad.nav({
+    active: () => !!man,
+    items: () => { const f = front(); return Array.from(f ? f.querySelectorAll("button") : document.querySelectorAll("#menuBtn, #hintBtn, .tray button, .palette button")); },
+    first: () => {
+      const f = front(), id = f && f.id;
+      if (id === "howVeil") return $("gotItBtn");
+      if (id === "landing") return $("startBtn");
+      if (id === "menuVeil") return $("resumeBtn");
+      if (id === "doneVeil") return $("nextBtn").style.display === "none" ? $("levelsBtn") : $("nextBtn");
+      if (id === "homeVeil") return $("levels").querySelector('.lvl[data-id="' + nextLevelId() + '"]');
+      return running ? $("stopBtn") : document.querySelector(".nudge") || $("playBtn");
+    },
+    back: () => {
+      const f = front();
+      if (f){ if (f.id === "howVeil") $("gotItBtn").click(); else if (f.id === "menuVeil") hide("menuVeil"); return; }
+      if (demo) return;
+      if (running) $("stopBtn").click(); else if (program.length) removeBlock(program.length - 1);
+    },
+  });
+  /* the menu card's first button is the sound button: a controller starts on Back to the course */
+  $("menuBtn").addEventListener("click", () => { if (document.body.classList.contains("ccs-pad") && open("menuVeil")) $("resumeBtn").focus({ preventScroll: true }); });
+  CCSPad.onFrame((s) => {
+    if (!man) return;
+    if (s.hit(9)){
+      const f = front();
+      if (!f) $("menuBtn").click(); else if (f.id === "menuVeil") hide("menuVeil"); else if (f.id === "howVeil") $("gotItBtn").click(); else if (f.id === "landing") startGame();
+      return;
+    }
+    const d = s.hit(5) ? 1 : s.hit(4) ? -1 : 0;
+    if (d && !front()) speedEl.value = String(Math.round(((parseFloat(speedEl.value) || 1) + d * 0.2) * 10) / 10);   /* the slider keeps it inside its ends */
+  });
+}
 
 fetch(ART + "manifest.json").then(r => r.json()).then(m => {
   man = m; level = LEVELS[0]; fit(); drawPalette(); drawTray(); drawStars(0); drawBattery(10); resetRun();

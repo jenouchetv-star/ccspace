@@ -345,6 +345,7 @@
 </section>
 
 <script src="/assets/vendor/three.min.js"></script>
+<script src="/games/pad-kit.js"></script>
 <script>
 (function(){
   "use strict";
@@ -1002,7 +1003,8 @@
   let P = null;          // the purchase being paid
   const air = [];        // coins and bills in the air, rolling, flying
   let uid = 0, jarX = 0, jarV = 0, wob = 0, dragX = null;
-  const ctl = { l:false, r:false, pl:false, pr:false };
+  const ctl = { l:false, r:false, pl:false, pr:false, gl:false, gr:false };   /* gl, gr: held on a controller */
+  var padOn = false;
 
   /* ---- input ---- */
   const KEYMAP = { ArrowLeft:"l", a:"l", A:"l", ArrowRight:"r", d:"r", D:"r" };
@@ -1041,6 +1043,32 @@
     const off = () => { ctl[k] = false; b.classList.remove("down"); };
     b.addEventListener("pointerdown", on); ["pointerup", "pointercancel", "lostpointercapture"].forEach((t) => b.addEventListener(t, off));
   });
+
+  /* a game controller (games/pad-kit.js; owner, 2026-12-23): on the title and the cards the d-pad or stick moves a
+     highlight between the buttons and the bottom button presses it (the right button keeps playing from pause). In the
+     game the stick or d-pad slides the jar, the right button takes a coin back (the one the hint says to take out, else
+     the last one caught, like Backspace) and Start pauses or keeps playing. */
+  if (window.CCSPad){
+    const openScreen = () => document.querySelector(".screen.on");
+    let padPick = null;   /* the grade or world just picked: the title rebuilds its buttons, so the highlight goes back to it */
+    document.addEventListener("click", (e) => { const b = e.target.closest && e.target.closest(".pick, .wcard"); if (b) padPick = b.dataset.band != null ? '[data-band="' + b.dataset.band + '"]' : '[data-world="' + b.dataset.world + '"]'; });
+    CCSPad.nav({
+      active: () => !!openScreen(),
+      items: () => Array.from(openScreen().querySelectorAll("button")),
+      first: () => { const o = openScreen(); return (padPick && o.querySelector(padPick)) || o.querySelector(".btn.play"); },
+      back: () => { if (G.paused) setPause(false); },
+    });
+    document.addEventListener("focusin", (e) => { if (document.body.classList.contains("ccs-pad") && e.target.scrollIntoView) e.target.scrollIntoView({ block:"nearest", inline:"nearest" }); });
+    CCSPad.onFrame((s) => {
+      if (s.connected) padOn = true;
+      ctl.gl = ctl.gr = false;
+      if (s.hit(9)){ if (G.mode === "play") setPause(true); else if (G.paused) setPause(false); return; }
+      if (s.menu || G.mode !== "play") return;
+      ctl.gl = s.arrows.l; ctl.gr = s.arrows.r;
+      if (ctl.gl || ctl.gr) dragX = null;
+      if (s.hit(1) && P && P.jar.length) removeCoin((P.jar.find((j) => P.fixIds && P.fixIds.has(j.id)) || P.jar[P.jar.length - 1]).id);
+    });
+  }
 
   /* ---- HUD ---- */
   const hudEl = $("#hud"), tagEl = $("#jarTag");
@@ -1188,6 +1216,7 @@
     $("#introGoal").textContent = spec.ch ? "Make change for " + G.buys.length + " friends" : "Help " + G.buys.length + " friends pay";
     $("#introChips").innerHTML = set.map((t) => '<span class="chip">' + coinSVG(t, 40) + '<span class="cn">' + (COIN[t].bill ? (t === "b5" ? "$5 bill" : "$1 bill") : COIN[t].name.charAt(0).toUpperCase() + COIN[t].name.slice(1)) + "<small>" + (COIN[t].bill ? fmt(val(t), 2) : COIN[t].v + "¢") + "</small></span></span>").join("");
     $("#introTip").textContent = TIPS[spec.tip] || (spec.ch ? TIPS.changehidden : G.band === 0 ? "Count the biggest coins first, then count on." : G.band === 1 ? "Watch the jar's total. Catch only what you need." : "Dollars first, then the cents.");
+    if (padOn && l === 0) $("#introTip").textContent += " With a controller: stick or d-pad moves the jar, the right button takes a coin back, Start pauses.";
     refreshJar(); show("intro"); setTimeout(() => $("#goBtn").focus({ preventScroll:true }), 60);
   }
   const TIPS = {
@@ -1537,7 +1566,7 @@
     G.simT += dt; const t = G.simT;
     if (G.wb) G.wb.anim.forEach((f) => f(t, dt));
     if (G.mode === "play"){
-      const dir = ((ctl.r || ctl.pr) ? 1 : 0) - ((ctl.l || ctl.pl) ? 1 : 0), lim = FW - JR;
+      const dir = ((ctl.r || ctl.pr || ctl.gr) ? 1 : 0) - ((ctl.l || ctl.pl || ctl.gl) ? 1 : 0), lim = FW - JR;
       if (dir){ jarV += (dir * 8.5 - jarV) * (1 - Math.exp(-dt * 10)); jarX += jarV * dt; }
       else if (dragX != null){ const nx = jarX + (clamp(dragX, -lim, lim) - jarX) * (1 - Math.exp(-dt * 14)); jarV = (nx - jarX) / Math.max(dt, 1e-4); jarX = nx; }
       else { jarV *= Math.exp(-dt * 10); jarX += jarV * dt; }

@@ -30,7 +30,7 @@ describe("Color Mix Maze: tilt to roll", () => {
     expect(game).toContain('store.get("tilt") === true');
   });
   it("the site's sealed game frames let a game read the phone's tilt", () => {
-    expect(site).toContain('sandbox="allow-scripts allow-popups allow-forms" allow="fullscreen; camera; clipboard-write; autoplay; accelerometer; gyroscope"');
+    expect(site).toContain('sandbox="allow-scripts allow-popups allow-forms" allow="fullscreen; camera; clipboard-write; autoplay; accelerometer; gyroscope; gamepad"');
     expect(site).not.toMatch(/srcdoc="[^>]*allow-same-origin/);
   });
 });

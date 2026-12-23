@@ -362,6 +362,7 @@
     <details><summary>Is this real AI?</summary><p>It’s a practice AI that shows how real AI game makers work. It builds games from CCS game pieces.</p></details>
     <details><summary>Where do my words go?</summary><p>Nowhere. They stay on this device and are cleared when you leave.</p></details>
     <details><summary>Can I change my game?</summary><p>Yes. After you play, tell Yuna what to change. Every version is kept until you leave, so you can play an earlier one again.</p></details>
+      <details><summary>Can I play with a game controller?</summary><p>Yes. Move with the stick or d-pad, press the bottom button, and press Start to pause. Typing uses the keyboard.</p></details>
   </div></section>
 
   <footer><div class="shell">
@@ -395,6 +396,7 @@
 
 
 <script src="/assets/vendor/three.min.js"></script>
+<script src="/games/pad-kit.js"></script>
 <script src="/games/ai-game-lab/arcade-kit.js"></script>
 <script>
   /* all 10 games load from their own files (the classic code in this page is only a fallback) */
@@ -1432,6 +1434,55 @@ async function refine(text){
 /* Yuna now talks inside the chat; the corner Yuna was removed (owner, 2026-12-15). These stay as no-ops for the callers. */
 function yuna(){}
 function placeYuna(){}
+
+/* a game controller (games/pad-kit.js; owner, 2026-12-23): the arcade kit already plays the games with it, so this only
+   moves a highlight between the page's buttons and cards (the bottom button presses, the right stick scrolls) and lets
+   Start pause and go on. It never types: the chat box stays with the keyboard. */
+if (window.CCSPad){
+  const gameEl = () => log.querySelector(".gamewrap");
+  const ended = () => log.querySelector(".gamewrap .over.on");
+  const paused = () => !!(gameEl() && RUN && RUN.st && RUN.st.paused);
+  const playing = () => chat.classList.contains("on") && !!gameEl() && !ended() && !paused();
+  const pauseBtn = () => log.querySelector('.gamewrap [data-act="pause"]');
+  CCSPad.nav({
+    active: () => !playing(),
+    items: () => {
+      if (chat.classList.contains("on")){
+        const root = ended() || chat;   /* on the end card, only its buttons */
+        return Array.from(root.querySelectorAll('button:not(#send):not([data-act="change"]):not([data-act="full"])'));
+      }
+      const view = document.querySelector(".gal-view").getBoundingClientRect();
+      return Array.from($("top").querySelectorAll("button, summary")).filter((el) => {
+        if (!el.closest(".gal-view")) return true;
+        const r = el.getBoundingClientRect(); return r.left >= view.left - 4 && r.right <= view.right + 4;   /* only the cards on show */
+      });
+    },
+    first: () => {
+      if (!chat.classList.contains("on")) return $("chips").querySelector("button");
+      if (ended()) return ended().querySelector('[data-act="again"]');
+      if (paused()) return pauseBtn();
+      const cards = log.querySelectorAll(".qcard:not([disabled])"); if (cards.length) return cards[0];
+      const plays = log.querySelectorAll(".result .play"); return plays.length ? plays[plays.length - 1] : $("sugg").querySelector("button");
+    },
+    back: () => {
+      if (ended()){ const x = log.querySelector('.gamewrap [data-act="exit"]'); if (x) x.click(); }
+      else if (paused()) pauseBtn().click();
+    },
+    start: () => { if (paused() && !ended()) pauseBtn().click(); },
+  });
+  let seen = null, last = 0;
+  CCSPad.onFrame((s) => {
+    const t = performance.now(), dt = Math.min(.05, (t - last) / 1000); last = t;
+    if (!s.connected) return;
+    if (!s.menu && s.hit(9) && playing()){ pauseBtn().click(); return; }
+    if (s.menu){   /* keep the highlighted button on screen */
+      const el = document.querySelector(".ccs-pad-at");
+      if (el && el !== seen) el.scrollIntoView({ block:"nearest" });
+      seen = el;
+    }
+    if (s.ry && !playing()) (chat.classList.contains("on") ? $("chatScroll") : window).scrollBy({ top:s.ry * 900 * dt, behavior:"instant" });
+  });
+}
 
 /* nothing typed is kept: clear the boxes when the page is left */
 addEventListener("pagehide", () => { idea.value = ""; box.value = ""; log.innerHTML = ""; });

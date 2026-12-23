@@ -315,6 +315,7 @@
 </section>
 
 <script src="/assets/vendor/three.min.js"></script>
+<script src="/games/pad-kit.js"></script>
 <script>
 (function(){
   "use strict";
@@ -1214,7 +1215,7 @@
     return "Find the numbers in both counts, smallest first. Count by " + s.a + "s and by " + s.b + "s in your head.";
   }
   function startPlay(){ if (G.mode !== "intro") return; G.mode = "play"; show(null); canvas.focus({ preventScroll:true }); st.spawnT = REDUCE ? .2 : .5;
-    if (G.level === 0 && G.world === 0) hint((TOUCH ? "Drag or use the arrow buttons to slide the trampoline." : "Use the arrow keys or the mouse to slide the trampoline.") + " Catch the ball in the middle to send it up into a bubble.", 5200); }
+    if (G.level === 0 && G.world === 0) hint((TOUCH ? "Drag or use the arrow buttons to slide the trampoline." : "Use the arrow keys or the mouse to slide the trampoline.") + " Catch the ball in the middle to send it up into a bubble." + (document.body.classList.contains("ccs-pad") ? " With a game controller, slide with the stick or d-pad. Start pauses." : ""), 5200); }
   $("#goBtn").addEventListener("click", startPlay);
 
   function setPause(p){ if (p && G.mode !== "play") return; G.paused = p; G.mode = p ? "paused" : "play"; show(p ? "pause" : null); keys.l = keys.r = false; ptr.on = false; pad.l = pad.r = false; if (p) setTimeout(() => $("#resumeBtn").focus({ preventScroll:true }), 60); else canvas.focus({ preventScroll:true }); }
@@ -1283,6 +1284,7 @@
 
   /* ================= input: arrow keys / A-D, mouse or touch drag, big buttons on touch screens ================= */
   const keys = { l:false, r:false }, pad = { l:false, r:false }, ptr = { on:false, id:null };
+  const stick = { l:false, r:false };   /* the game controller's directions (see below) */
   const KEYMAP = { ArrowLeft:"l", a:"l", A:"l", ArrowRight:"r", d:"r", D:"r" };
   addEventListener("keydown", (e) => {
     if (e.ctrlKey || e.metaKey || e.altKey) return;
@@ -1304,9 +1306,35 @@
     const off = () => { pad[k] = false; b.classList.remove("down"); };
     b.addEventListener("pointerdown", on); ["pointerup", "pointercancel", "lostpointercapture"].forEach((t) => b.addEventListener(t, off)); b.addEventListener("contextmenu", (e) => e.preventDefault()); });
 
+  /* a game controller (games/pad-kit.js; owner, 2026-12-23): on the start screen and every card the stick or d-pad moves
+     a highlight and the bottom button presses it; in the show the stick or d-pad slides the trampoline and Start pauses */
+  if (window.CCSPad){
+    const openScreen = () => document.querySelector(".screen.on");
+    let picked = "", seen = null, ready = false;   /* picked: the grade or world just chosen (the start screen redraws) */
+    $("#title").addEventListener("click", (e) => { const b = e.target.closest(".pick, .wcard"); picked = !b ? "" : b.dataset.band != null ? '#gradePicks [data-band="' + b.dataset.band + '"]' : '#worldPicks [data-world="' + b.dataset.world + '"]'; }, true);
+    CCSPad.nav({
+      active: () => !!openScreen(),
+      items: () => Array.from(openScreen().querySelectorAll("button")),
+      first: () => { const id = openScreen().id;
+        if (id === "title") return (picked && $(picked)) || $("#playBtn");
+        if (id === "end") return $("#endNext").classList.contains("hide") ? $("#endAgain") : $("#endNext");
+        return $(id === "intro" ? "#goBtn" : id === "clear" ? "#nextBtn" : "#resumeBtn"); },
+      back: () => { if (G.paused) setPause(false); },
+    });
+    CCSPad.onFrame((s) => {
+      const at = document.querySelector(".ccs-pad-at");   /* keep the highlighted button on screen */
+      if (at !== seen){ seen = at; if (at) at.scrollIntoView({ block:"nearest", inline:"nearest" }); }
+      if (s.hit(9)){ ready = false; if (G.paused) setPause(false); else if (G.mode === "play") setPause(true); return; }   /* Start pauses and keeps playing */
+      stick.l = stick.r = false;
+      if (s.menu || openScreen() || G.mode !== "play"){ ready = false; return; }
+      if (!ready){ ready = !(s.arrows.l || s.arrows.r || s.down(0)); return; }   /* let go of the press that started the level first */
+      stick.l = s.arrows.l; stick.r = s.arrows.r;
+    });
+  }
+
   /* ================= physics ================= */
   function paddleStep(dt){
-    const ph = PHYS[G.band], lim = HW - ph.pw / 2 + 1.6, dir = ((keys.r || pad.r) ? 1 : 0) - ((keys.l || pad.l) ? 1 : 0), old = st.px;
+    const ph = PHYS[G.band], lim = HW - ph.pw / 2 + 1.6, dir = ((keys.r || pad.r || stick.r) ? 1 : 0) - ((keys.l || pad.l || stick.l) ? 1 : 0), old = st.px;
     if (dir){ st.kv = clamp((st.kv || 0) + dir * 60 * dt, -13, 13); if (Math.sign(st.kv) !== dir) st.kv = dir * 4; st.px += st.kv * dt; st.tx = st.px; st.mouse = false; }
     else { st.kv = 0; st.px += (st.tx - st.px) * (1 - Math.exp(-dt * 16)); }
     st.px = clamp(st.px, -lim, lim); st.tx = clamp(st.tx, -lim - 1, lim + 1);

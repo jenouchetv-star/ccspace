@@ -315,6 +315,7 @@
         <div><dt><kbd>F</kbd></dt><dd>Focus mode</dd></div>
         <div><dt><kbd>X</kbd></dt><dd>X-ray</dd></div>
       </dl>
+      <p class="note">Game controller: stick or d-pad to turn and scroll, bottom button to like, shoulder buttons for text size, Start for the buttons.</p>
     </section>
   </aside>
 </div>
@@ -351,6 +352,7 @@
   </div>
 </div>
 
+<script src="/games/pad-kit.js"></script>
 <script>
 (function(){
   "use strict";
@@ -1002,6 +1004,42 @@
     else if (k === "f" || k === "F") setFocus(!focus); else if (k === "x" || k === "X") setXray(!xray);
     else if (k === "+" || k === "=") setTextSize(textSize + 0.1); else if (k === "-") setTextSize(textSize - 0.1);
   });
+
+  /* a game controller (games/pad-kit.js; owner, 2026-12-23): left and right turn pages, up and down scroll, the bottom
+     button opens the cover or likes the chapter, the shoulder buttons change the text size, the left button switches light
+     and dark, the top button is focus mode. Start moves a highlight over the buttons and the gesture list (the bottom
+     button picks; Start or the right button goes back to the book). The camera is never turned on from the controller. */
+  if (window.CCSPad){
+    var padMenu = false, padSide = 0, padT = 0;
+    var padShown = function(id){ return !$(id).classList.contains("hidden"); };
+    var padMenuOff = function(){ padMenu = false; var el = document.querySelector(".ccs-pad-at"); if (el){ el.classList.remove("ccs-pad-at"); el.blur(); } };
+    CCSPad.nav({
+      active: function(){ return padShown("start") || padShown("preview") || padMenu; },
+      items: function(){
+        if (padShown("preview")) return [$("preview")];
+        if (padShown("start")) return [$("start-mouse")];   /* never the camera button */
+        var list = [$("btn-theme"), $("btn-focus"), $("btn-xray")].concat(Array.from(document.querySelectorAll("#glist li")), [$("prev"), $("next")]);
+        if (state.mode === "camera") list.push($("btn-camera"));   /* turning it off is fine */
+        return list;
+      },
+      first: function(){ return padMenu ? $("next") : null; },
+      back: padMenuOff,
+      start: padMenuOff
+    });
+    CCSPad.onFrame(function(s){
+      var now = performance.now(), dt = Math.min(0.05, (now - padT) / 1000); padT = now;
+      var side = s.arrows.l ? -1 : s.arrows.r ? 1 : 0, was = padSide; padSide = side;
+      if (!s.connected || s.menu || padShown("start") || padShown("preview")) return;
+      if (s.hit(9)){ padMenu = true; return; }
+      if (side && side !== was && Math.abs(s.x) >= Math.abs(s.y)) turn(side);
+      else if (Math.abs(s.y) > Math.abs(s.x) && Math.abs(s.y) > 0.4) scrollPage(Math.sign(s.y) * Math.max(2, Math.round(420 * dt)));
+      if (s.hit(0)){ if (chapterNow()) like(); else turn(1); }
+      else if (s.hit(4)) setTextSize(textSize - 0.1);
+      else if (s.hit(5)) setTextSize(textSize + 0.1);
+      else if (s.hit(2)) setTheme(!dark);
+      else if (s.hit(3)) setFocus(!focus);
+    });
+  }
 
   /* In a lesson's example box (a frame the lesson page did not open full screen), the book is a preview of the
      design: tapping it opens the full-screen player. The player tells the book it is full screen as it loads,

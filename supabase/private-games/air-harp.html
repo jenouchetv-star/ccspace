@@ -93,7 +93,8 @@
   .k-play{ background:var(--good-soft); color:var(--good); } .k-gone{ background:var(--rose-soft); color:var(--rose); }
   .glist .d{ display:block; color:var(--muted); font-size:12.5px; line-height:1.4; }
   .guide{ flex:1; display:flex; flex-direction:column; min-height:0; }
-  .guide .note{ margin-top:auto; display:block; }
+  .guide .note{ display:block; }
+  .guide .note:first-of-type{ margin-top:auto; }
   kbd{ font-family:var(--mono); font-size:11px; padding:1px 5px; border:1px solid var(--border-2); border-bottom-width:2px; border-radius:5px; background:var(--surface); }
 
   .start{ position:fixed; inset:0; z-index:50; display:grid; place-items:center; padding:16px; background:rgba(8,9,11,.55); backdrop-filter:blur(3px); }
@@ -192,6 +193,7 @@
       <div class="head">Hand gestures</div>
       <ul class="glist" id="glist"></ul>
       <p class="note">No camera? Press on the stage and drag to make a string, drag a ball to resize it or off the stage to remove it, and drag across strings to play. Keys <kbd>1</kbd> to <kbd>8</kbd> play the strings too.</p>
+      <p class="note">Game controller: stick or d-pad to move the ring, bottom button to pluck or (held) stretch a string, shoulder buttons to hop between strings, triggers to sweep them all, left button to remove one, Start for the top buttons.</p>
     </div>
   </div>
 </div>
@@ -210,6 +212,7 @@
   </div>
 </div>
 
+<script src="/games/pad-kit.js"></script>
 <script>
 (function(){
   "use strict";
@@ -526,33 +529,43 @@
     }
     return null;
   }
+  /* press, drag and lift on the stage; holder is the pointer's (or the controller's) own { mode, last, t } */
+  function pressAt(h, who, p){
+    audio(); if (state.mode === "off") useMouse();
+    h.last = p; h.t = performance.now();
+    if (grabAt(who, p)) h.mode = "grab";
+    else { var s = nearString(p); if (s){ h.mode = "strum"; pluck(s, 0.35, who); } else { h.mode = "draft"; if (strings.length >= MAX_STRINGS){ fullHint(); h.mode = "none"; } else draft = { a:p, b:p, who:who }; } }
+  }
+  function dragTo(h, who, p){
+    var now = performance.now();
+    if (h.mode === "grab") moveGrab(who, p);
+    else if (h.mode === "draft" && draft) { draft.b = p; showGesture("make", 300); }
+    else if (h.mode === "strum") strum(h.last, p, now - h.t, who);
+    h.last = p; h.t = now;
+  }
+  function liftAt(h, who, p){
+    /* the spot where the button or finger lifted counts, even if no move was reported just before it */
+    if (h.mode === "grab") moveGrab(who, p);
+    else if (h.mode === "draft" && draft) draft.b = p;
+    else if (h.mode === "strum") strum(h.last, p, performance.now() - h.t, who);
+    if (h.mode === "grab") releaseGrab(who, false);
+    if (h.mode === "draft" && draft){ if (Math.hypot(draft.b.x - draft.a.x, draft.b.y - draft.a.y) >= minLen(DIAG)) addString(draft.a, draft.b); draft = null; }
+  }
   stage.addEventListener("pointerdown", function(e){
     if (ptr) return;
-    audio(); if (state.mode === "off") useMouse();
-    var p = at(e); stage.setPointerCapture(e.pointerId);
-    ptr = { id:e.pointerId, last:p, t:performance.now() };
-    if (grabAt("ptr", p)) ptr.mode = "grab";
-    else { var s = nearString(p); if (s){ ptr.mode = "strum"; pluck(s, 0.35, "ptr"); } else { ptr.mode = "draft"; if (strings.length >= MAX_STRINGS){ fullHint(); ptr.mode = "none"; } else draft = { a:p, b:p, who:"ptr" }; } }
+    stage.setPointerCapture(e.pointerId);
+    ptr = { id:e.pointerId };
+    pressAt(ptr, "ptr", at(e));
     e.preventDefault();
   });
   stage.addEventListener("pointermove", function(e){
     var p = at(e);
     if (!ptr || e.pointerId !== ptr.id){ stage.style.cursor = nearestBall(strings, p.x, p.y, 22) ? "grab" : nearString(p) ? "pointer" : "crosshair"; return; }
-    var now = performance.now();
-    if (ptr.mode === "grab") moveGrab("ptr", p);
-    else if (ptr.mode === "draft" && draft) { draft.b = p; showGesture("make", 300); }
-    else if (ptr.mode === "strum") strum(ptr.last, p, now - ptr.t, "ptr");
-    ptr.last = p; ptr.t = now;
+    dragTo(ptr, "ptr", p);
   });
   function pointerEnd(e){
     if (!ptr || e.pointerId !== ptr.id) return;
-    /* the spot where the button or finger lifted counts, even if no move was reported just before it */
-    var p = at(e);
-    if (ptr.mode === "grab") moveGrab("ptr", p);
-    else if (ptr.mode === "draft" && draft) draft.b = p;
-    else if (ptr.mode === "strum") strum(ptr.last, p, performance.now() - ptr.t, "ptr");
-    if (ptr.mode === "grab") releaseGrab("ptr", false);
-    if (ptr.mode === "draft" && draft){ if (Math.hypot(draft.b.x - draft.a.x, draft.b.y - draft.a.y) >= minLen(DIAG)) addString(draft.a, draft.b); draft = null; }
+    liftAt(ptr, "ptr", at(e));
     ptr = null;
   }
   stage.addEventListener("pointerup", pointerEnd);
@@ -872,7 +885,7 @@
       drawString(d.s, now, 1 - t);
       return true;
     });
-    drawDraft(); drawHands(); paintGesture(now);
+    drawDraft(); drawHands(); drawPadCursor(); paintGesture(now);
   }
 
   /* ---------------- buttons ---------------- */
@@ -884,6 +897,78 @@
   $("start-camera").addEventListener("click", startCamera);
   $("start-mouse").addEventListener("click", function(){ audio(); useMouse(); });
   if (window.CCSSound && CCSSound.mixer){ var vb = CCSSound.mixer({ className:"btn btn--icon" }); vb.style.background = ""; vb.style.marginRight = "0"; $("btn-theme").after(vb); }
+
+  /* a game controller (games/pad-kit.js; owner, 2026-12-23): the stick or d-pad moves a yellow ring on the stage and the
+     bottom button works like pressing the mouse there (pluck, or hold and move to stretch, resize or strum). The shoulder
+     buttons hop the ring to the next lower or higher string, the triggers sweep the whole harp down or up, the left button
+     takes away the string under the ring. Start moves to the top buttons (Start or the right button comes back). The
+     camera is never turned on from the controller. */
+  var padCur = null, padHold = null, padMenu = false, padT = 0;
+  function padRingOn(){ return !!padCur && document.body.classList.contains("ccs-pad"); }
+  function drawPadCursor(){
+    if (!padRingOn() || padMenu) return;
+    sx.save(); sx.lineWidth = 4; sx.strokeStyle = "#F2B705";
+    sx.beginPath(); sx.arc(padCur.x, padCur.y, padHold ? 11 : 17, 0, Math.PI * 2); sx.stroke();
+    sx.fillStyle = "#F2B705"; sx.beginPath(); sx.arc(padCur.x, padCur.y, 3, 0, Math.PI * 2); sx.fill();
+    sx.restore();
+  }
+  function byPitch(){ return strings.slice().sort(function(a, b){ return a.midi - b.midi || a.id - b.id; }); }
+  function padHop(dir){
+    var list = byPitch(); if (!list.length) return;
+    var i = list.indexOf(nearString(padCur));
+    i = i < 0 ? (dir > 0 ? 0 : list.length - 1) : (i + dir + list.length) % list.length;
+    var s = list[i];
+    padCur = { x:(s.a.x + s.b.x) / 2, y:(s.a.y + s.b.y) / 2 };
+  }
+  function padSweep(dir){
+    var list = byPitch(); if (dir < 0) list.reverse();
+    audio();
+    list.forEach(function(s, i){ setTimeout(function(){ if (strings.indexOf(s) >= 0) pluck(s, 0.55); }, i * 90); });
+  }
+  if (window.CCSPad){
+    var padStartOpen = function(){ return !$("start").classList.contains("hidden"); };
+    var padMenuOff = function(){ padMenu = false; var el = document.querySelector(".ccs-pad-at"); if (el){ el.classList.remove("ccs-pad-at"); el.blur(); } };
+    CCSPad.nav({
+      active: function(){ return padStartOpen() || padMenu; },
+      items: function(){
+        if (padStartOpen()) return [$("start-mouse")];   /* never the camera button */
+        var list = [$("snd-harp"), $("snd-guitar"), $("btn-clear"), $("btn-theme")];
+        if (state.mode === "camera") list.push($("btn-camera"));   /* turning it off is fine */
+        return list;
+      },
+      back: padMenuOff,
+      start: padMenuOff
+    });
+    CCSPad.onFrame(function(s){
+      var now = performance.now(), dt = Math.min(0.05, (now - padT) / 1000); padT = now;
+      if (padHold && (!s.connected || s.menu || padStartOpen() || !document.body.classList.contains("ccs-pad"))){ liftAt(padHold, "pad", padCur); padHold = null; }
+      if (!s.connected || s.menu || padStartOpen()) return;
+      if (s.hit(9)){ if (padHold){ liftAt(padHold, "pad", padCur); padHold = null; } padMenu = true; return; }
+      var moving = !!(s.x || s.y);
+      if (!padCur){ if (!moving && !s.buttons.some(Boolean)) return; padCur = { x:W / 2, y:H / 2 }; }
+      if (moving){
+        /* while a ball is held the ring may leave the stage, so a string can be dragged off it */
+        var out = padHold && padHold.mode === "grab" ? 24 : 0, v = DIAG * 0.6 * dt;
+        padCur = { x:Math.max(-out, Math.min(W + out, padCur.x + s.x * v)), y:Math.max(-out, Math.min(H + out, padCur.y + s.y * v)) };
+      }
+      if (padHold){
+        if (!s.down(0)){ liftAt(padHold, "pad", padCur); padHold = null; }
+        else if (moving) dragTo(padHold, "pad", padCur);
+        else padHold.t = now;
+        return;
+      }
+      padCur.x = Math.max(0, Math.min(W, padCur.x)); padCur.y = Math.max(0, Math.min(H, padCur.y));
+      if (s.hit(0)){ padHold = {}; pressAt(padHold, "pad", padCur); }
+      else if (s.hit(4)) padHop(-1);
+      else if (s.hit(5)) padHop(1);
+      else if (s.hit(6)) padSweep(-1);
+      else if (s.hit(7)) padSweep(1);
+      else if (s.hit(2)){
+        var ball = nearestBall(strings, padCur.x, padCur.y, 26), i = ball ? ball.i : strings.indexOf(nearString(padCur));
+        if (i >= 0) removeString(i);
+      }
+    });
+  }
 
   setTheme(true); camButton(); camNote("off"); countChanged(); layout();
   chike("wave", "Hi! Let's build a harp. Turn on the camera, or use the mouse.", null, true);

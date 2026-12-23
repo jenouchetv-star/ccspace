@@ -27,6 +27,7 @@
 { "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js" } }
 </script>
 <script src="/games/game-sound.js"></script>
+<script src="/games/pad-kit.js"></script>
 <!--
   Matching Suits: the shared table screen (owner's PRD and drafts, 2026-11-17; docs/superpowers/specs/2026-11-17-matching-suits-design.md).
   This screen is the referee: it deals, keeps every hand, checks every move and sends each player their own cards.
@@ -1290,6 +1291,41 @@ $("bNewRoom").onclick = () => {
   $("lobby").hidden = false; lobbyChanged(); tellAll();
 };
 /*HOST-ONLY-END*/
+
+/* a game controller (games/pad-kit.js; owner, 2026-12-23): phones still join as before. On this screen one controller
+   works the lobby, the Play again card and Chike's close button, and it plays the hand of whoever plays on this screen:
+   the d-pad or stick moves a highlight over the cards and buttons and the bottom button presses it (after picking a card
+   the highlight moves to Drop or Put down, so a second press confirms). The right button puts the picked card back, or
+   closes the name box; Start starts the game, or plays again. There is no pause at this table. */
+if (window.CCSPad){
+  const shows = (el) => !!el && !el.disabled && el.getClientRects().length > 0;
+  CCSPad.nav({
+    active: () => true,
+    items: () => Array.from(document.querySelectorAll("#lobby button, #tray button, #again button, #chikeClose, #chikeBack")).filter((b) => b.getAttribute("aria-disabled") !== "true"),
+    first: () => [$("bAgain"), $("bHereGo"), $("bHere"), $("bStart"), $("bBot"), $("tCover"), $("tReveal"), $("tDrop"),
+      document.querySelector("#trayHand .tc:not([aria-disabled])"), $("tShuffle")].find(shows) || null,
+    back: () => {
+      if (shows($("bHereGo"))){ $("hereForm").hidden = true; return; }
+      if (HERE.sel || HERE.heart){ HERE.sel = null; HERE.heart = null; paintTray(); }
+    },
+  });
+  /* a controller can't type: after "Play on this screen" it moves on to Sit down (an empty name gives "Player 1") */
+  $("bHere").addEventListener("click", () => {
+    if (!document.body.classList.contains("ccs-pad") || !shows($("bHereGo"))) return;
+    $("bHere").classList.remove("ccs-pad-at"); $("bHereGo").focus({ preventScroll: true });
+  });
+  /* runs after the table's own card click, which has redrawn the tray */
+  $("trayHand").addEventListener("click", () => {
+    if (!document.body.classList.contains("ccs-pad")) return;
+    const go = G.phase === "race" ? (HERE.heart && $("tReveal")) : (HERE.sel && $("tDrop"));
+    if (go && shows(go)) go.focus({ preventScroll: true });
+  });
+  CCSPad.onFrame((s) => {
+    if (!s.hit(9)) return;
+    const go = [$("bAgain"), $("bStart")].find(shows);
+    if (go) go.click();
+  });
+}
 
 /* ===================== each frame ===================== */
 const clock = new THREE.Clock();

@@ -359,6 +359,7 @@
 </section>
 
 <script src="/assets/vendor/three.min.js"></script>
+<script src="/games/pad-kit.js"></script>
 <script>
 (function(){
   "use strict";
@@ -1271,6 +1272,8 @@
 
   /* ---- input: keyboard and the three big pedals ---- */
   const keys = { gas:false, rev:false, brake:false }, ped = { gas:false, rev:false, brake:false };
+  const padKeys = { gas:false, rev:false, brake:false };   /* what a controller holds down */
+  var padOn = false;
   const KEYMAP = { ArrowUp:"gas", ArrowRight:"gas", w:"gas", W:"gas", d:"gas", D:"gas", ArrowDown:"rev", ArrowLeft:"rev", s:"rev", S:"rev", a:"rev", A:"rev", " ":"brake", Spacebar:"brake" };
   addEventListener("keydown", (e) => {
     if (e.ctrlKey || e.metaKey || e.altKey) return;
@@ -1282,7 +1285,7 @@
     if (k && (G.mode === "play" || G.mode === "done")){ keys[k] = true; e.preventDefault(); }
   });
   addEventListener("keyup", (e) => { const k = KEYMAP[e.key]; if (k) keys[k] = false; });
-  const releaseAll = () => { keys.gas = keys.rev = keys.brake = false; ped.gas = ped.rev = ped.brake = false; document.querySelectorAll(".pedal.down").forEach((b) => b.classList.remove("down")); };
+  const releaseAll = () => { padKeys.gas = padKeys.rev = padKeys.brake = false; keys.gas = keys.rev = keys.brake = false; ped.gas = ped.rev = ped.brake = false; document.querySelectorAll(".pedal.down").forEach((b) => b.classList.remove("down")); };
   addEventListener("blur", releaseAll);
   [["pedGas", "gas"], ["pedRev", "rev"], ["pedBrake", "brake"]].forEach(([id, k]) => {
     const b = document.getElementById(id);
@@ -1294,6 +1297,35 @@
     b.addEventListener("keyup", (e) => { if (e.key === "Enter" || e.key === " "){ off(); } });
   });
   $("#parkBtn").addEventListener("click", () => { if (canPark()) park(); });
+
+  /* a game controller (games/pad-kit.js; owner, 2026-12-23): on the title and the cards the d-pad or stick moves a
+     highlight between the buttons and the bottom button presses it (the right button keeps driving from pause). On the
+     road, stick or d-pad right or up (or the right trigger) is gas, left or down (or the left trigger) is reverse, the
+     bottom button parks when the kart can park and brakes otherwise, and Start pauses or keeps driving. */
+  if (window.CCSPad){
+    const openScreen = () => document.querySelector(".screen.on");
+    let padPick = null;   /* the grade or world just picked: the title rebuilds its buttons, so the highlight goes back to it */
+    document.addEventListener("click", (e) => { const b = e.target.closest && e.target.closest(".pick, .wcard"); if (b) padPick = b.dataset.band != null ? '[data-band="' + b.dataset.band + '"]' : '[data-world="' + b.dataset.world + '"]'; });
+    CCSPad.nav({
+      active: () => !!openScreen(),
+      items: () => Array.from(openScreen().querySelectorAll("button")),
+      first: () => { const o = openScreen(); return (padPick && o.querySelector(padPick)) || o.querySelector(".btn.play"); },
+      back: () => { if (G.paused) setPause(false); },
+    });
+    document.addEventListener("focusin", (e) => { if (document.body.classList.contains("ccs-pad") && e.target.scrollIntoView) e.target.scrollIntoView({ block:"nearest", inline:"nearest" }); });
+    let spent = false;   /* a bottom press already used (on a card, or to park) does not brake until let go */
+    CCSPad.onFrame((s) => {
+      if (s.connected) padOn = true;
+      padKeys.gas = padKeys.rev = padKeys.brake = false;
+      if (s.hit(9)){ if (G.mode === "play") setPause(true); else if (G.paused) setPause(false); return; }
+      if (!s.down(0)) spent = false;
+      else if (s.menu) spent = true;
+      if (s.menu || (G.mode !== "play" && G.mode !== "done")) return;
+      if (s.hit(0) && canPark()){ spent = true; park(); return; }
+      const a = s.arrows;
+      padKeys.gas = a.r || a.u || s.rt > .3; padKeys.rev = a.l || a.d || s.lt > .3; padKeys.brake = s.down(0) && !spent;
+    });
+  }
 
   /* ---- HUD ---- */
   const hudEl = $("#hud"), parkEl = $("#parkBtn"), clockEl = $("#clock"), clockSpan = $("#clock span");
@@ -1402,6 +1434,7 @@
     const skills = []; G.probs.forEach((p) => { if (!skills.includes(p.skill)) skills.push(p.skill); });
     $("#introChips").innerHTML = skills.map((s) => '<span class="chip">' + s.charAt(0).toUpperCase() + s.slice(1) + "</span>").join("");
     $("#introTip").textContent = introTip();
+    if (padOn && l === 0) $("#introTip").textContent += " With a controller: stick or d-pad drives, bottom button brakes and parks, Start pauses.";
     show("intro"); setTimeout(() => $("#goBtn").focus({ preventScroll:true }), 60);
     requestAnimationFrame(() => { measureUI(); fit(true); });
   }
@@ -1528,7 +1561,7 @@
   /* ================= driving ================= */
   function drive(dt){
     const p = cur(), sv = G.sv;
-    const gas = keys.gas || ped.gas, rev = keys.rev || ped.rev, brake = keys.brake || ped.brake, dir = brake ? 0 : (gas ? 1 : 0) - (rev ? 1 : 0), v0 = st.v;
+    const gas = keys.gas || ped.gas || padKeys.gas, rev = keys.rev || ped.rev || padKeys.rev, brake = keys.brake || ped.brake || padKeys.brake, dir = brake ? 0 : (gas ? 1 : 0) - (rev ? 1 : 0), v0 = st.v;
     if (brake){ st.v *= Math.exp(-7 * dt); st.v -= Math.sign(st.v) * Math.min(Math.abs(st.v), 3 * dt); }
     else if (dir){ if (st.v * dir < -.05){ st.v *= Math.exp(-6 * dt); st.v += dir * 8 * dt; } else st.v += (dir * p.vmax - st.v) * (1 - Math.exp(-1.6 * dt)); }
     else { st.v *= Math.exp(-1.6 * dt); st.v -= Math.sign(st.v) * Math.min(Math.abs(st.v), .8 * dt); }

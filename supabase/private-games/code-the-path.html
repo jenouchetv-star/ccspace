@@ -422,6 +422,7 @@
 </section>
 
 <script src="/assets/vendor/three.min.js"></script>
+<script src="/games/pad-kit.js"></script>
 <script>
 (function(){
   "use strict";
@@ -1474,7 +1475,7 @@
   function startPlan(){
     if (G.mode !== "intro") return; G.mode = "plan"; show(null); renderProg(); setRunButtons();
     const lv = G.lv;
-    if (G.world === 0 && G.level === 0) hint(lv.debug ? "Press Run to see what this program does." : G.band === 2 ? "Tap Repeat, then If. Tap the If's label to change what it checks." : G.band === 1 ? "Tap Repeat, then tap Forward to put it inside. Tap the number to change it." : "Tap the cards to build your program. Then press Run!", 6000);
+    if (G.world === 0 && G.level === 0) hint((lv.debug ? "Press Run to see what this program does." : G.band === 2 ? "Tap Repeat, then If. Tap the If's label to change what it checks." : G.band === 1 ? "Tap Repeat, then tap Forward to put it inside. Tap the number to change it." : "Tap the cards to build your program. Then press Run!") + (document.body.classList.contains("ccs-pad") ? " With a game controller, choose with the stick or d-pad and press the bottom button. Start pauses." : ""), 6000);
     else if (lv.debug) hint("This program has a bug. Press Run to find it.", 4500);
     layoutHUD();
   }
@@ -1744,6 +1745,40 @@
     if (e.key === "Enter"){ const t = document.activeElement; if (t && t !== document.body && t.tagName === "BUTTON" && !t.closest("#panel .acts")) return; beginRun(false); e.preventDefault(); return; }
     if (e.key === "s" || e.key === "S"){ beginRun(true); e.preventDefault(); }
   });
+
+  /* a game controller (games/pad-kit.js; owner, 2026-12-23): on the start screen, every card and the program panel the
+     stick or d-pad moves a highlight and the bottom button presses it; while planning the right button removes a card
+     (like Backspace); Start pauses and keeps playing */
+  if (window.CCSPad){
+    const openScreen = () => document.querySelector(".screen.on");
+    let picked = "", spot = "", seen = null;   /* the screens and the program redraw, so remember what was pressed */
+    $("#title").addEventListener("click", (e) => { const b = e.target.closest(".pick, .wcard"); picked = !b ? "" : b.dataset.band != null ? '#gradePicks [data-band="' + b.dataset.band + '"]' : '#worldPicks [data-world="' + b.dataset.world + '"]'; }, true);
+    progEl.addEventListener("click", (e) => {
+      const el = e.target.closest("[data-del],[data-num],[data-cond],[data-slot],[data-id]");
+      const k = el && ["del", "num", "cond", "slot", "id"].find((n) => el.dataset[n] != null);
+      spot = k ? "#prog [data-" + k + '="' + el.dataset[k] + '"]' : "";
+    }, true);
+    CCSPad.nav({
+      active: () => !!openScreen() || G.mode === "plan" || G.mode === "run",
+      items: () => { const o = openScreen(); return Array.from(o ? o.querySelectorAll("button") :
+        document.querySelectorAll("#pal [data-add], #prog [data-del], #prog [data-num], #prog [data-cond], #prog [data-slot], #prog [data-id], #runBtn, #stepBtn, #backBtn, #clearBtn"))
+        .filter((el) => o || G.mode === "plan" || el === runBtn || el === stepBtn); },
+      first: () => { const o = openScreen();
+        if (o){
+          if (o.id === "title") return (picked && $(picked)) || $("#playBtn");
+          if (o.id === "end") return $("#endNext").classList.contains("hide") ? $("#endAgain") : $("#endNext");
+          return $(o.id === "intro" ? "#goBtn" : o.id === "clear" ? "#nextBtn" : "#resumeBtn");
+        }
+        if (G.mode === "run") return RUN.step ? stepBtn : runBtn;
+        return (spot && ($(spot) || $("#prog .slot.on"))) || (E.prog.length ? runBtn : $("#pal [data-add]")); },
+      back: () => { if (G.paused) setPause(false); else if (G.mode === "plan") backspace(); },
+    });
+    CCSPad.onFrame((s) => {
+      const at = document.querySelector(".ccs-pad-at");   /* keep the highlighted button on screen */
+      if (at !== seen){ seen = at; if (at) at.scrollIntoView({ block:"nearest", inline:"nearest" }); }
+      if (s.hit(9)){ if (G.paused) setPause(false); else setPause(true); }   /* only while planning or running */
+    });
+  }
 
   /* ================= camera ================= */
   const camPos = new THREE.Vector3(), camTgt = new THREE.Vector3(), wantPos = new THREE.Vector3(), wantTgt = new THREE.Vector3();

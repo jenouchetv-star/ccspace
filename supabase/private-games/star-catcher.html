@@ -231,7 +231,7 @@
 <div class="overlay" id="start" role="dialog" aria-modal="true" aria-labelledby="start-title">
   <div class="box">
     <div class="boxhead"><span class="mark" id="mark2" aria-hidden="true"></span><h2 id="start-title">Star Catcher</h2></div>
-    <p class="lede">Catch the star with the right answer. Slide the rocket cart with your finger or your mouse, or use the arrow keys. A friend from the neighborhood cheers you on.</p>
+    <p class="lede">Catch the star with the right answer. Slide the rocket cart with your finger or your mouse, or use the arrow keys. With a game controller, steer with the stick or d-pad, and press the bottom button to hear the question. A friend from the neighborhood cheers you on.</p>
     <fieldset class="field-set" id="gradeSet"><legend>Your grade</legend><div class="pills" id="grades"></div></fieldset>
     <fieldset class="field-set"><legend>Subject</legend><div class="pills" id="subjects"></div></fieldset>
     <p class="bestline" id="bestline"></p>
@@ -259,6 +259,7 @@
   </div>
 </div>
 
+<script src="/games/pad-kit.js"></script>
 <script>
 (function(){
   "use strict";
@@ -1375,6 +1376,36 @@ Why do we see different stars in winter and summer?|Earth orbits the sun|stars m
     cartEl.style.transform = "translate(" + (cart.x - cart.w / 2).toFixed(1) + "px," + cart.top.toFixed(1) + "px)";
     if (G.playing) updateStars(now, dt);
     drawSky(now); drawFx(now);
+  }
+
+  /* a game controller (games/pad-kit.js; owner, 2026-12-23): on the start and results cards the d-pad or stick moves a
+     highlight and the bottom button presses it (the right button on the results goes back to the subjects). In the round
+     the stick or d-pad moves the cart lane by lane, like the arrow keys (held: it keeps stepping), and the bottom button
+     reads the question (the Listen button). There is no pause in this game. */
+  if (window.CCSPad){
+    var openCard = function(){ return !$("start").classList.contains("hidden") ? $("start") : !$("done").classList.contains("hidden") ? $("done") : null; };
+    window.CCSPad.nav({
+      active: function(){ return !!openCard(); },
+      items: function(){ var o = openCard(); return o ? Array.prototype.slice.call(o.querySelectorAll("button")) : []; },
+      first: function(){
+        if (openCard() === $("done")) return $("again");
+        var only = GRADE_LOCKED ? "#subjects " : "";
+        return $("go").disabled ? $("start").querySelector(only + '.pill-btn[aria-pressed="true"]') || $("start").querySelector(only + ".pill-btn") : $("go");
+      },
+      back: function(){ if (openCard() === $("done")) toStart(); }
+    });
+    var padDir = 0, padNext = 0;
+    window.CCSPad.onFrame(function(s){
+      var dir = s.arrows.l ? -1 : s.arrows.r ? 1 : 0;
+      if (s.menu || !G.playing || openCard()){ padDir = dir; padNext = Infinity; return; }   /* a stick already held when the round starts must be let go first */
+      var now = performance.now();
+      if (dir && (dir !== padDir || now >= padNext)){
+        padNext = now + (dir !== padDir ? 350 : 180);
+        steer(laneX(clamp(laneOf(cart.tx) + dir, 0, nLanes - 1)));
+      }
+      padDir = dir;
+      if (s.hit(0)) speakQuestion();
+    });
   }
 
   /* ---------------- the first paint ---------------- */

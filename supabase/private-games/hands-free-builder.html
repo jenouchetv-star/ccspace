@@ -347,6 +347,7 @@
         <div><dt><kbd>D</kbd></dt><dd>Dark mode</dd></div>
         <div><dt><kbd>X</kbd></dt><dd>X-ray</dd></div>
       </dl>
+      <p class="note">Game controller: stick or d-pad to move, bottom button to pick up and put down, right button to undo, shoulder buttons to change challenge, Start for the buttons.</p>
     </section>
   </aside>
 </div>
@@ -378,6 +379,7 @@
   </div>
 </div>
 
+<script src="/games/pad-kit.js"></script>
 <script>
 (function(){
   "use strict";
@@ -913,7 +915,7 @@
     drawOrder().forEach(function(b){ paintBlock(b, blockFrame(b, t), t); });
     drawGhost();
     if (held) paintBlock(held, blockFrame(held, t), t);
-    drawCursor();
+    drawCursor(); drawPadCursor();
     if (winHop && t - winHop > 1600) winHop = 0;
   }
 
@@ -1270,6 +1272,60 @@
   cv.addEventListener("pointerup", pointerUp);
   cv.addEventListener("pointercancel", pointerUp);
   cv.addEventListener("pointerleave", function(){ if (!held && !(state.mode === "camera" && hand.on)) hover = null; });
+
+  /* ---------------- a game controller (games/pad-kit.js; owner, 2026-12-23): the stick or d-pad moves a yellow ring on
+     the table, the bottom button picks up the block under it and puts it down again, the right button puts a carried block
+     back (or undoes the last one), the shoulder buttons change challenge between builds. Start moves a highlight over the
+     buttons (Start or the right button goes back); the win card's buttons move the same way. Never turns the camera on. */
+  var padAt = null, padMenu = false, padT = 0;
+  function padRingOn(){ return !!padAt && !padMenu && $("win").classList.contains("hidden") && document.body.classList.contains("ccs-pad"); }
+  function drawPadCursor(){
+    if (!padRingOn()) return;
+    ctx.save(); ctx.lineWidth = 4; ctx.strokeStyle = "#F2B705";
+    ctx.beginPath(); ctx.arc(padAt.x, padAt.y, held ? 10 : 15, 0, Math.PI * 2); ctx.stroke();
+    ctx.fillStyle = "#F2B705"; ctx.beginPath(); ctx.arc(padAt.x, padAt.y, 3, 0, Math.PI * 2); ctx.fill();
+    ctx.restore();
+  }
+  if (window.CCSPad){
+    var padOpen = function(id){ return !$(id).classList.contains("hidden"); };
+    var padMenuOff = function(){ padMenu = false; var el = document.querySelector(".ccs-pad-at"); if (el){ el.classList.remove("ccs-pad-at"); el.blur(); } };
+    CCSPad.nav({
+      active: function(){ return padOpen("start") || padOpen("preview") || padOpen("win") || padMenu; },
+      items: function(){
+        if (padOpen("preview")) return [$("preview")];
+        if (padOpen("start")) return [$("start-mouse")];   /* never the camera button */
+        if (padOpen("win")) return [$("win-again"), $("win-next")];
+        var list = [$("btn-undo"), $("btn-restart"), $("btn-theme"), $("btn-xray"), $("prev")].concat(Array.from(document.querySelectorAll("#dots button")), [$("next")]);
+        if (state.mode === "camera") list.push($("btn-camera"));   /* turning it off is fine */
+        return list;
+      },
+      first: function(){ return padOpen("win") ? $("win-next") : padMenu ? $("btn-undo") : null; },
+      back: padMenuOff,
+      start: padMenuOff
+    });
+    CCSPad.onFrame(function(s){
+      var t = now(), dt = Math.min(0.05, (t - padT) / 1000); padT = t;
+      if (!s.connected || s.menu || padOpen("start") || padOpen("preview") || padOpen("win")) return;
+      if (s.hit(9)){ padMenu = true; return; }
+      var box = cv.getBoundingClientRect(), moving = !!(s.x || s.y);
+      if (!padAt){ if (!moving && !s.buttons.some(Boolean)) return; padAt = { x:box.width / 2, y:box.height / 2 }; }
+      if (moving){
+        var v = Math.hypot(box.width, box.height) * 0.45 * dt;
+        padAt.x += s.x * v; padAt.y += s.y * v;
+      }
+      padAt.x = Math.max(0, Math.min(box.width, padAt.x)); padAt.y = Math.max(0, Math.min(box.height, padAt.y));
+      if (held){ if (moving) moveHeld(padAt.x, padAt.y); }
+      else if (moving){ hover = pick(padAt.x, padAt.y, 0.05); if (hover && !grabbable(hover)) hover = null; }
+      if (s.hit(0)){
+        if (held) release();
+        else { grabAt(padAt.x, padAt.y, 0.05); if (held) hover = null; }
+      } else if (s.hit(1)){
+        if (held){ var b = held; held = null; sendHome(b, { x:heldPos.x, y:heldPos.y }); } else undo();
+      } else if ((s.hit(4) || s.hit(5)) && !held){
+        if (inPlay()) toast("Finish this build first, or start over"); else loadChallenge(ci + (s.hit(5) ? 1 : -1));
+      }
+    });
+  }
 
   /* ---------------- every frame ---------------- */
   (function loop(){

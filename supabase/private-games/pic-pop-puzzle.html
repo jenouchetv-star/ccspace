@@ -293,6 +293,12 @@ body {
 }
 </style>
 
+<style>
+  /* a controller's highlight sits inside a puzzle piece, so the board's edge never cuts it off */
+  body.ccs-pad .tile.ccs-pad-at { outline-offset: -4px; z-index: 3; }
+  body.ccs-pad .kbd-tip { display: none !important; }
+</style>
+
 <div class="app">
   <header class="top">
     <svg class="logo" viewBox="0 0 48 48" aria-hidden="true">
@@ -324,7 +330,7 @@ body {
         <div class="peek" id="peek" aria-hidden="true"></div>
       </div>
 
-      <p class="hint" id="hint">Drag a piece onto another piece to swap them. On a phone you can also tap one piece, then tap another. Pieces in the right spot turn green and lock. With a keyboard: use the arrow keys to move around the board, press Enter to pick up a piece, the arrow keys to slide it into place, and Enter to put it down.</p>
+      <p class="hint" id="hint">Drag a piece onto another piece to swap them. On a phone you can also tap one piece, then tap another. Pieces in the right spot turn green and lock. With a keyboard: use the arrow keys to move around the board, press Enter to pick up a piece, the arrow keys to slide it into place, and Enter to put it down. With a controller: move with the stick or d-pad, press the bottom button on one piece and then on another to swap them.</p>
       <p class="sr-only" id="announce" aria-live="polite"></p>
 
       <div class="win" id="win" hidden role="status">
@@ -371,6 +377,7 @@ body {
 </div>
 <canvas id="confetti" aria-hidden="true"></canvas>
 
+<script src="/games/pad-kit.js"></script>
 <script>
 (function () {
   'use strict';
@@ -721,6 +728,31 @@ body {
     peekEl.classList.add('on'); clearTimeout(peekTimer);
     peekTimer = setTimeout(function () { peekEl.classList.remove('on'); }, 2500);
   });
+
+  /* a game controller (games/pad-kit.js; owner, 2026-12-23): the d-pad or stick moves a highlight over the pieces and
+     buttons and the bottom button presses it: press one piece, then another, to swap them. The right button puts a picked
+     piece down. Upload is left out: a controller cannot open the file chooser. */
+  if (window.CCSPad) {
+    /* a piece has no click of its own (it listens for the pointer): the controller's press arrives as a scripted click */
+    board.addEventListener('click', function (e) {
+      var el = e.target.closest && e.target.closest('.tile');
+      if (!e.isTrusted && el && !st.busy && !st.solved) tap(+el.dataset.p);
+    });
+    CCSPad.nav({
+      active: function () { return true; },
+      items: function () {
+        return Array.prototype.filter.call(document.querySelectorAll('#board .tile, #win button, .panel .thumb, .panel .size, .actions button'), function (el) {
+          return el.id !== 'newPic' && !(st.solved && el.classList.contains('tile'));
+        });
+      },
+      first: function () {
+        if (!winEl.hidden) return $('#again');
+        for (var i = 0; i < order.length; i++) if (order[i] !== i) return tiles[order[i]];
+      },
+      back: function () { if (sel !== null) clearSel(); }
+    });
+    document.addEventListener('focusin', function (e) { if (document.body.classList.contains('ccs-pad') && e.target.scrollIntoView) e.target.scrollIntoView({ block: 'nearest', inline: 'nearest' }); });
+  }
 
   /* ---------- Start with a ready-to-play puzzle ---------- */
   whenReady(SAMPLES[0], function () { usePicture(SAMPLES[0].img, SAMPLES[0].img.naturalWidth, SAMPLES[0].img.naturalHeight); });

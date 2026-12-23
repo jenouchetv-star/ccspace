@@ -298,6 +298,7 @@
 </section>
 
 <script src="/assets/vendor/three.min.js"></script>
+<script src="/games/pad-kit.js"></script>
 <script>
 (function(){
   "use strict";
@@ -1170,6 +1171,7 @@
 
   /* ---- input: keyboard, on-screen pad, press-and-hold steering ---- */
   const keys = { l:false, r:false, u:false, d:false }, pad = { l:false, r:false, u:false, d:false }, ptr = { on:false, id:null, nx:0, ny:0 };
+  const stick = { l:false, r:false, u:false, d:false };   /* the game controller's directions (see below) */
   const KEYMAP = { ArrowLeft:"l", a:"l", A:"l", ArrowRight:"r", d:"r", D:"r", ArrowUp:"u", w:"u", W:"u", ArrowDown:"d", s:"d", S:"d" };
   addEventListener("keydown", (e) => {
     if (e.ctrlKey || e.metaKey || e.altKey) return;
@@ -1352,7 +1354,7 @@
     tilt.zero = true;   // the way the phone is held now counts as flat
     if (TILT_OK && !tilt.on && store.get("tilt") === true) tiltOn(true);   // remembered: an iPhone asks again on this tap
     const lv = G.lv, t0 = lv.gates[0].t;
-    if (G.level === 0 || lv.spec.mixIntro) hint(t0.kind === "opp" ? "Read the gate's sign, then find its opposite on the color wheel." : "Find the paint for the " + t0.name.toLowerCase() + " gate.", 3800); }
+    if (G.level === 0 || lv.spec.mixIntro) hint((t0.kind === "opp" ? "Read the gate's sign, then find its opposite on the color wheel." : "Find the paint for the " + t0.name.toLowerCase() + " gate.") + (document.body.classList.contains("ccs-pad") ? " Roll with the stick or d-pad. Start pauses." : ""), 3800); }
   $("#goBtn").addEventListener("click", startPlay);
   canvas.addEventListener("pointerdown", () => { if (G.mode === "intro") startPlay(); });
 
@@ -1475,6 +1477,33 @@
   $("#endAgain").addEventListener("click", () => { G.learned = new Map(); G.stars = []; startLevel(0); });
   $("#endMenu").addEventListener("click", goTitle);
 
+  /* a game controller (games/pad-kit.js; owner, 2026-12-23): on the start screen and every card the stick or d-pad moves
+     a highlight and the bottom button presses it; in the maze the stick or d-pad rolls the marble and Start pauses */
+  if (window.CCSPad){
+    const openScreen = () => document.querySelector(".screen.on");
+    let picked = "", seen = null, ready = false;   /* picked: the grade or world just chosen (the start screen redraws) */
+    $("#title").addEventListener("click", (e) => { const b = e.target.closest(".pick, .wcard"); picked = !b ? "" : b.dataset.band != null ? '#gradePicks [data-band="' + b.dataset.band + '"]' : '#worldPicks [data-world="' + b.dataset.world + '"]'; }, true);
+    CCSPad.nav({
+      active: () => !!openScreen(),
+      items: () => Array.from(openScreen().querySelectorAll("button")),
+      first: () => { const id = openScreen().id;
+        if (id === "title") return (picked && $(picked)) || $("#playBtn");
+        if (id === "end") return $("#endNext").classList.contains("hide") ? $("#endAgain") : $("#endNext");
+        return $(id === "intro" ? "#goBtn" : id === "clear" ? "#nextBtn" : "#resumeBtn"); },
+      back: () => { if (G.paused) setPause(false); },
+    });
+    CCSPad.onFrame((s) => {
+      const at = document.querySelector(".ccs-pad-at");   /* keep the highlighted button on screen */
+      if (at !== seen){ seen = at; if (at) at.scrollIntoView({ block:"nearest", inline:"nearest" }); }
+      if (s.hit(9)){ ready = false; if (G.paused) setPause(false); else if (G.mode === "play") setPause(true); return; }   /* Start pauses and keeps playing */
+      stick.l = stick.r = stick.u = stick.d = false;
+      if (s.menu || openScreen() || G.mode !== "play"){ ready = false; return; }
+      const a = s.arrows;
+      if (!ready){ ready = !(a.l || a.r || a.u || a.d || s.down(0)); return; }   /* let go of the press that started the level first */
+      Object.assign(stick, a);
+    });
+  }
+
   /* ================= physics ================= */
   function collide(b){
     let impact = 0;
@@ -1506,7 +1535,7 @@
     mark.visible = false;
     if (st.lock > 0) st.lock -= dt;
     else {
-      const kx = ((keys.r || pad.r) ? 1 : 0) - ((keys.l || pad.l) ? 1 : 0), ky = ((keys.u || pad.u) ? 1 : 0) - ((keys.d || pad.d) ? 1 : 0);
+      const kx = ((keys.r || pad.r || stick.r) ? 1 : 0) - ((keys.l || pad.l || stick.l) ? 1 : 0), ky = ((keys.u || pad.u || stick.u) ? 1 : 0) - ((keys.d || pad.d || stick.d) ? 1 : 0);
       if (kx || ky){ ix = RIGHT.x * kx + FWD.x * ky; iz = RIGHT.z * kx + FWD.z * ky; const l = Math.hypot(ix, iz); ix /= l; iz /= l; mag = 1; }
       else if (ptr.on){ ndc.set(ptr.nx, ptr.ny); ray.setFromCamera(ndc, camera); if (ray.ray.intersectPlane(plane, hit)){ const dx = hit.x - b.x, dz = hit.z - b.z, d = Math.hypot(dx, dz); if (d > .2){ ix = dx / d; iz = dz / d; mag = Math.min(1, d / 1.6); } mark.visible = true; mark.position.set(hit.x, .05, hit.z); } }
       else if (tilt.on && tilt.have){ const t = tiltScreen(), l = Math.hypot(t.x, t.y);

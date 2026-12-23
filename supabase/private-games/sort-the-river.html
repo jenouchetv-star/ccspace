@@ -317,6 +317,7 @@
 </section>
 
 <script src="/assets/vendor/three.min.js"></script>
+<script src="/games/pad-kit.js"></script>
 <script>
 (function(){
   "use strict";
@@ -1248,6 +1249,7 @@
 
   /* ---- input: keyboard, the big steer buttons, drag to steer, tap a sign ---- */
   const keys = { l:false, r:false }, padB = { l:false, r:false }, ptr = { on:false, id:null, nx:0, ny:0 };
+  const stick = { l:false, r:false };   /* the game controller's directions (see below) */
   const KEYMAP = { ArrowLeft:"l", a:"l", A:"l", ArrowRight:"r", d:"r", D:"r" };
   const GOKEYS = { ArrowUp:1, w:1, W:1, " ":1, Enter:1 };
   addEventListener("keydown", (e) => {
@@ -1359,9 +1361,10 @@
   function introTip(lv){
     const sorts = lv.plan.spec.sorts, first = G.level === 0 || isNewSort(sorts[0]);
     const ctl = TOUCH ? "Steer with the big arrow buttons, or tap a channel." : "Steer with the arrow keys or the mouse, or click a channel's sign.";
+    const padCtl = document.body.classList.contains("ccs-pad") ? " With a game controller, steer with the stick or d-pad, and press the bottom button to go." : "";
     if (sorts.length > 1) return "This river mixes two kinds of sorting. Each fork has its own signs, so read them before you steer.";
     const t = SORTS[sorts[0]].tip;
-    return first ? t + " " + ctl : t;
+    return first ? t + " " + ctl + padCtl : t;
   }
   function isNewSort(sid){ const b = BANDS[G.band].id, arr = LEVELS[b].flat(); const i = G.world * 3 + G.level; return i === 0 || !arr.slice(0, i).some((s) => s.sorts.includes(sid)); }
   function startPlay(){ if (G.mode !== "intro") return; G.mode = "play"; show(null); canvas.focus({ preventScroll:true }); }
@@ -1470,6 +1473,37 @@
   $("#endAgain").addEventListener("click", () => { G.learned = new Map(); G.stars = []; startLevel(0); });
   $("#endMenu").addEventListener("click", goTitle);
 
+  /* a game controller (games/pad-kit.js; owner, 2026-12-23): on the start screen and every card the stick or d-pad moves
+     a highlight and the bottom button presses it; on the river the stick or d-pad steers, the bottom button or a push
+     straight up goes (like Space and the up arrow) and Start pauses */
+  if (window.CCSPad){
+    let wasUp = false;
+    const openScreen = () => document.querySelector(".screen.on");
+    let picked = "", seen = null, ready = false;   /* picked: the grade or world just chosen (the start screen redraws) */
+    $("#title").addEventListener("click", (e) => { const b = e.target.closest(".pick, .wcard"); picked = !b ? "" : b.dataset.band != null ? '#gradePicks [data-band="' + b.dataset.band + '"]' : '#worldPicks [data-world="' + b.dataset.world + '"]'; }, true);
+    CCSPad.nav({
+      active: () => !!openScreen(),
+      items: () => Array.from(openScreen().querySelectorAll("button")),
+      first: () => { const id = openScreen().id;
+        if (id === "title") return (picked && $(picked)) || $("#playBtn");
+        if (id === "end") return $("#endNext").classList.contains("hide") ? $("#endAgain") : $("#endNext");
+        return $(id === "intro" ? "#goBtn" : id === "clear" ? "#nextBtn" : "#resumeBtn"); },
+      back: () => { if (G.paused) setPause(false); },
+    });
+    CCSPad.onFrame((s) => {
+      const at = document.querySelector(".ccs-pad-at");   /* keep the highlighted button on screen */
+      if (at !== seen){ seen = at; if (at) at.scrollIntoView({ block:"nearest", inline:"nearest" }); }
+      if (s.hit(9)){ ready = false; if (G.paused) setPause(false); else if (G.mode === "play") setPause(true); return; }   /* Start pauses and keeps playing */
+      stick.l = stick.r = false;
+      if (s.menu || openScreen() || G.mode !== "play"){ ready = false; return; }
+      const up = s.y < -.8 && Math.abs(s.x) < .4;   /* a slanted push only steers */
+      if (!ready){ ready = !(s.arrows.l || s.arrows.r || up || s.down(0)); wasUp = up; return; }   /* let go of the press that started the level first */
+      stick.l = s.arrows.l; stick.r = s.arrows.r;
+      if (s.hit(0) || (up && !wasUp)) goNow();
+      wasUp = up;
+    });
+  }
+
   /* ================= steering and the river's flow ================= */
   const SPEED = [4.4, 5.2, 5.8], CRAWL = [1.9, 2.6, 3.0], LAT = [4.4, 5.2, 5.6];
   function play(dt){
@@ -1482,7 +1516,7 @@
       return;
     }
     // steering
-    const ix = ((keys.r || padB.r) ? 1 : 0) - ((keys.l || padB.l) ? 1 : 0), lat = LAT[band];
+    const ix = ((keys.r || padB.r || stick.r) ? 1 : 0) - ((keys.l || padB.l || stick.l) ? 1 : 0), lat = LAT[band];
     let tv = 0;
     if (ix){ st.auto = null; tv = ix * lat; st.steered = true; }
     else if (ptr.on){ ndc.set(ptr.nx, ptr.ny); ray.setFromCamera(ndc, camera); waterPlane.constant = -lv.ry(st.s); if (ray.ray.intersectPlane(waterPlane, hitV)){ const tu = hitV.x - lv.cx(-hitV.z); st.auto = null; if (Math.abs(tu - st.u) > .25) st.steered = true; tv = clamp((tu - st.u) * 3.2, -lat, lat); } }
