@@ -814,8 +814,8 @@
     function roll(dt){
       const b = st.ball;
       let ix = 0, iz = 0, mag = 0;
-      const kx = ((keys.r || pad.r) ? 1 : 0) - ((keys.l || pad.l) ? 1 : 0), ky = ((keys.u || pad.u) ? 1 : 0) - ((keys.d || pad.d) ? 1 : 0);
-      if (kx || ky){ ix = RIGHT.x * kx + FWD.x * ky; iz = RIGHT.z * kx + FWD.z * ky; const l = Math.hypot(ix, iz); ix /= l; iz /= l; mag = 1; }
+      const kx = keys.ax ? keys.ax : ((keys.r || pad.r) ? 1 : 0) - ((keys.l || pad.l) ? 1 : 0), ky = keys.ay ? -keys.ay : ((keys.u || pad.u) ? 1 : 0) - ((keys.d || pad.d) ? 1 : 0);
+      if (kx || ky){ ix = RIGHT.x * kx + FWD.x * ky; iz = RIGHT.z * kx + FWD.z * ky; const l = Math.hypot(ix, iz); ix /= l; iz /= l; mag = Math.min(1, Math.hypot(kx, ky)); }   /* a controller's stick tilts as far as it is pushed */
       else if (ptr.on){
         ndc.set(ptr.nx, ptr.ny); ray.setFromCamera(ndc, camera);
         if (ray.ray.intersectPlane(plane, hit)){

@@ -612,7 +612,7 @@
       const onUp = () => { ptr.down = false; };
       canvas.addEventListener("pointerdown", onDown); canvas.addEventListener("pointermove", onMove); canvas.addEventListener("pointerup", onUp); canvas.addEventListener("pointercancel", onUp);
       function steer(dt){
-        const C = L.C, kx = (keys.r ? 1 : 0) - (keys.l ? 1 : 0), ky = (keys.u ? 1 : 0) - (keys.d ? 1 : 0);
+        const C = L.C, kx = keys.ax ? keys.ax : (keys.r ? 1 : 0) - (keys.l ? 1 : 0), ky = keys.ay ? -keys.ay : (keys.u ? 1 : 0) - (keys.d ? 1 : 0);   /* a controller's stick: how far it is pushed */
         if (kx || ky) ptr.on = false;
         const LAT = 15 * Math.max(.85, sm); let tx, ty, rate;
         if (ptr.on){ tx = clamp((ptr.x - off.x) * 3.4, -LAT * 1.3, LAT * 1.3); ty = clamp((ptr.y - off.y) * 3.4, -LAT, LAT); rate = 9; }

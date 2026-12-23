@@ -43,8 +43,26 @@
   /** Arrows / WASD / Space / Enter. keys.l .r .u .d .act .enter
       The keyboard drives the game whenever the child isn't typing in a text box, so tapping an on-screen
       button (Jump, Pause) or clicking the page never "turns off" the keys. Only the game on screen listens. */
+  /* BEGIN padInto */
+  /** One frame of a game controller (CCSPad's state) into a keys object: the directions it holds, the bottom button
+      as the action key, the left button as Enter, and how far the stick and triggers are pushed (ax, ay, lt, rt).
+      held remembers what the controller itself set, so letting go never lets go of a key the keyboard holds. */
+  function padInto(k, s, held){
+    const set = (m, on) => {
+      if (on){ if (!k[m]){ k.pressed[m] = true; k[m] = true; held[m] = true; } }   /* a key the keyboard already holds stays the keyboard's */
+      else if (held[m]){ k[m] = false; held[m] = false; }
+    };
+    const live = !!(s && s.connected);
+    ["l", "r", "u", "d"].forEach((m) => set(m, live && !!s.arrows[m]));
+    set("act", live && s.down(0));
+    set("enter", live && s.down(2));
+    k.ax = live ? s.x : 0; k.ay = live ? s.y : 0;
+    k.lt = live ? s.lt : 0; k.rt = live ? s.rt : 0;
+  }
+  /* END padInto */
+
   function keys(canvas){
-    const k = { l:false, r:false, u:false, d:false, act:false, enter:false, pressed:{} };
+    const k = { l:false, r:false, u:false, d:false, act:false, enter:false, ax:0, ay:0, lt:0, rt:0, pressed:{} };
     const map = { ArrowLeft:"l", a:"l", A:"l", ArrowRight:"r", d:"r", D:"r", ArrowUp:"u", w:"u", W:"u", ArrowDown:"d", s:"d", S:"d", " ":"act", Enter:"enter" };
     const typing = () => { const a = document.activeElement; return !!a && (a.tagName === "TEXTAREA" || a.tagName === "SELECT" || a.isContentEditable || (a.tagName === "INPUT" && !/^(button|checkbox|radio|range|submit|reset)$/i.test(a.type))); };
     const live = () => canvas.isConnected && canvas.getClientRects().length > 0;
@@ -63,7 +81,10 @@
     canvas.tabIndex = 0; canvas.focus({ preventScroll:true });
     /** true once per key press */
     k.take = (m) => { const v = !!k.pressed[m]; k.pressed[m] = false; return v; };
-    k.dispose = () => { removeEventListener("keydown", dn); removeEventListener("keyup", up); removeEventListener("blur", blur); canvas.removeEventListener("pointerdown", refocus); };
+    /* a game controller, when the page loaded games/pad-kit.js (the AI Game Lab doesn't, so it is unchanged) */
+    const padHeld = {};
+    const offPad = window.CCSPad && window.CCSPad.onFrame ? window.CCSPad.onFrame((s) => { if (live() && !typing()) padInto(k, s, padHeld); else padInto(k, { connected:false }, padHeld); }) : null;
+    k.dispose = () => { removeEventListener("keydown", dn); removeEventListener("keyup", up); removeEventListener("blur", blur); canvas.removeEventListener("pointerdown", refocus); if (offPad) offPad(); };
     return k;
   }
 
@@ -166,7 +187,7 @@
   }
   const col = (hex) => window.THREE ? new THREE.Color(hex) : null;
 
-  AGM.kit = { FONT, THEMES, theme, speedMult, fx, fitCanvas, keys, particles, popups, banner, countdown, best, hudSet, clock, paintSky, finish, neon, hexA, snap3D, snapRenderer, col };
+  AGM.kit = { FONT, THEMES, theme, speedMult, fx, fitCanvas, keys, padInto, particles, popups, banner, countdown, best, hudSet, clock, paintSky, finish, neon, hexA, snap3D, snapRenderer, col };
 
   /* the overlay styles, added once */
   if (!document.getElementById("agm-kit-css")){

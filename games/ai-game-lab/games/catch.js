@@ -718,7 +718,7 @@
       if (fade){ fade.t += dt; if (fade.t >= FADE){ fade = null; off = null; } }
       const v = view();
       // hero: keys nudge the target, pointer sets it; the hero glides toward it and tilts
-      const dir = (keys.r ? 1 : 0) - (keys.l ? 1 : 0);
+      const dir = keys.ax ? keys.ax : (keys.r ? 1 : 0) - (keys.l ? 1 : 0);   /* a controller's stick: how far it is pushed */
       if (dir){ if (!usingKeys){ st.tx = st.hx; usingKeys = true; } st.tx = clamp(st.tx + dir * 1.2 * dt * Math.max(1, SM), 0, 1); }
       const hn = v.heroH * .5 / v.W, tx = clamp(st.tx, hn, 1 - hn), ox = st.hx;
       if (st.phase !== "out" && st.phase !== "done") st.hx += (tx - st.hx) * (1 - Math.exp(-dt * 13));

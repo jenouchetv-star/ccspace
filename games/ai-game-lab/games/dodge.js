@@ -609,7 +609,7 @@
     }
 
     /* ----- hero movement and dash ----- */
-    function keyDir(){ return [(keys.r ? 1 : 0) - (keys.l ? 1 : 0), (keys.d ? 1 : 0) - (keys.u ? 1 : 0)]; }
+    function keyDir(){ return [keys.ax ? keys.ax : (keys.r ? 1 : 0) - (keys.l ? 1 : 0), keys.ay ? keys.ay : (keys.d ? 1 : 0) - (keys.u ? 1 : 0)]; }   /* a controller's stick: how far it is pushed */
     function tryDash(){
       if (hero.dashCd > 0 || hero.dashT > 0 || st.phase === "over" || ended) return;
       const [kx, ky] = keyDir(); let dx = 1, dy = 0, len = 240, tdist = Math.hypot(hero.tx - hero.x, hero.ty - hero.y);

@@ -1019,8 +1019,8 @@
       if (k.finished || st.state !== "race"){ const want = hT + clamp(k.off, -4, 4) * .05; steerIn = -clamp(wrapA(want - k.heading) * 2, -1, 1); gas = k.speed < tops * .5; }
       else {
         let ptr = 0; if (input.ptr != null){ const r = canvas.getBoundingClientRect(); ptr = clamp((input.ptr - (r.left + r.width / 2)) / (r.width * .22), -1, 1); if (Math.abs(ptr) < .08) ptr = 0; }
-        steerIn = clamp((keys.r ? 1 : 0) - (keys.l ? 1 : 0) + (input.r ? 1 : 0) - (input.l ? 1 : 0) + ptr, -1, 1);
-        brake = keys.d; gas = keys.u || (input.touch && !brake);
+        steerIn = clamp((keys.ax ? keys.ax : (keys.r ? 1 : 0) - (keys.l ? 1 : 0)) + (input.r ? 1 : 0) - (input.l ? 1 : 0) + ptr, -1, 1);
+        brake = keys.d || keys.lt > .3; gas = keys.u || keys.rt > .3 || (input.touch && !brake);   /* a controller: right trigger drives, left brakes */
       }
       const offRoad = Math.abs(k.off) > HALF + .4 && !k.air;
       const top = tops * (offRoad ? .55 : 1) * (k.bumpy ? .72 : 1) * (k.boostT > 0 ? 1.45 : 1);
