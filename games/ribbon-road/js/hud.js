@@ -75,7 +75,14 @@ export function drawSpeedo(cv, mphNow, highway) {
 }
 
 /** The GPS screen: glowing streets on deep blue, the route in yellow, the car arrow, an N badge, miles left. */
-export function drawGps(cv, { graph, car, route, dest, meters, full }) {
+/** The whole town in view: its middle and how many meters fit across a w x h map. */
+export function townView(graph, w, h) {
+  const ns = [...graph.nodes.values()], xs = ns.map((n) => n.x), zs = ns.map((n) => n.z);
+  const x0 = Math.min(...xs), x1 = Math.max(...xs), z0 = Math.min(...zs), z1 = Math.max(...zs);
+  return { x: (x0 + x1) / 2, z: (z0 + z1) / 2, span: Math.max(x1 - x0 + 140, ((z1 - z0 + 140) * Math.max(w, h)) / Math.min(w, h)) };
+}
+
+export function drawGps(cv, { graph, town, car, route, dest, meters, full, area }) {
   const dpr = Math.min(2, window.devicePixelRatio || 1), W = cv.clientWidth, H = cv.clientHeight;
   if (cv.width !== W * dpr || cv.height !== H * dpr) { cv.width = W * dpr; cv.height = H * dpr; }
   const g = cv.getContext("2d"); g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, W, H);
@@ -87,7 +94,8 @@ export function drawGps(cv, { graph, car, route, dest, meters, full }) {
   for (let x = 0; x < W; x += 22) { g.beginPath(); g.moveTo(x, 0); g.lineTo(x, H); g.stroke(); }
   for (let y = 0; y < H; y += 22) { g.beginPath(); g.moveTo(0, y); g.lineTo(W, y); g.stroke(); }
   /* car-up when driving; north-up and whole town on the full map */
-  const span = full ? 1100 : 340, view = full ? { x: 160, z: 0, heading: 0 } : car;
+  const tv = full ? townView(graph, W, H) : null;
+  const span = full ? tv.span : 340, view = full ? { x: tv.x, z: tv.z, heading: 0 } : car;
   const T = minimapTransform(view, Math.max(W, H), span), ox = (W - Math.max(W, H)) / 2, oy = (H - Math.max(W, H)) / 2 + (full ? 0 : H * 0.2);
   const P = (p) => { const [x, y] = T(p[0], p[2]); return [x + ox, y + oy]; };
   const line = (pts, width, color, blur) => {
@@ -95,6 +103,16 @@ export function drawGps(cv, { graph, car, route, dest, meters, full }) {
     g.lineWidth = width; g.strokeStyle = color; g.shadowColor = color; g.shadowBlur = blur; g.lineCap = g.lineJoin = "round"; g.stroke(); g.shadowBlur = 0;
   };
   const k = Math.max(W, H) / span;
+  /* water first, under the streets */
+  if (town && town.water) {
+    g.fillStyle = "rgba(20,70,120,.85)";
+    for (const w of town.water) {
+      g.beginPath();
+      if (w.kind === "rect") { const c = [[w.x1, w.z1], [w.x2, w.z1], [w.x2, w.z2], [w.x1, w.z2]].map(([x, z]) => P([x, 0, z])); c.forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y))); g.closePath(); }
+      else { const [x, y] = P([w.x, 0, w.z]); g.arc(x, y, w.r * k, 0, Math.PI * 2); }
+      g.fill();
+    }
+  }
   const roads = [...graph.edges.values()].filter((e) => !e.id.endsWith(":b"));
   for (const lvl of [0, 1]) for (const e of roads) {
     if ((e.level || 0) !== lvl) continue;
@@ -104,6 +122,37 @@ export function drawGps(cv, { graph, car, route, dest, meters, full }) {
     line(e.pts, Math.max(1.6, w * 0.34), "rgba(170,224,252,.95)", 10);
   }
   if (route && route.points.length > 1) { line(route.points, Math.max(5, 7 * k), YELLOW, 14); line(route.points, Math.max(2, 2.5 * k), "#fff3c4", 0); }
+  if (full && town) {
+    /* every street's name along it (once per stretch), and every landmark */
+    g.font = "700 12px system-ui, sans-serif"; g.textAlign = "center"; g.textBaseline = "middle";
+    const done = [];
+    for (const e of roads) {
+      if (e.kind === "ramp" || e.length < 120) continue;
+      const mid = e.pts[Math.floor(e.pts.length / 2)], [x, y] = P(mid);
+      if (done.some((d) => d.name === e.name && Math.hypot(d.x - x, d.y - y) < 160) || x < 30 || x > W - 30 || y < 20 || y > H - 20) continue;
+      done.push({ name: e.name, x, y });
+      const a = e.pts[Math.max(0, Math.floor(e.pts.length / 2) - 1)], b = e.pts[Math.min(e.pts.length - 1, Math.floor(e.pts.length / 2) + 1)];
+      let ang = Math.atan2(P(b)[1] - P(a)[1], P(b)[0] - P(a)[0]); if (ang > Math.PI / 2) ang -= Math.PI; if (ang < -Math.PI / 2) ang += Math.PI;
+      g.save(); g.translate(x, y); g.rotate(ang); g.lineWidth = 4; g.strokeStyle = "rgba(7,26,51,.9)"; g.strokeText(e.name, 0, -12); g.fillStyle = "rgba(214,236,250,.95)"; g.fillText(e.name, 0, -12); g.restore();
+    }
+    g.font = "800 13px system-ui, sans-serif";
+    for (const lm of town.landmarks || []) {
+      const n = graph.nodes.get(lm.node); if (!n) continue;
+      const [x, y] = P([n.x, 0, n.z]);
+      g.beginPath(); g.arc(x, y, 6, 0, Math.PI * 2); g.fillStyle = "#fff"; g.fill(); g.lineWidth = 2; g.strokeStyle = BLUE; g.stroke();
+      const tw = g.measureText(lm.name).width + 14;
+      g.beginPath(); g.roundRect(x + 9, y - 11, tw, 22, 11); g.fillStyle = "rgba(255,255,255,.95)"; g.fill();
+      g.fillStyle = "#0c2a4e"; g.textAlign = "left"; g.fillText(lm.name, x + 16, y + 0.5); g.textAlign = "center";
+    }
+    /* the district names, big and faint */
+    g.font = "800 20px system-ui, sans-serif"; g.fillStyle = "rgba(170,224,252,.35)";
+    for (const d of town.districts || []) {
+      const ns = town.roads.filter((r) => r.district === d.id).flatMap((r) => [graph.nodes.get(r.from), graph.nodes.get(r.to)]);
+      if (!ns.length) continue;
+      const [x, y] = P([ns.reduce((a, n) => a + n.x, 0) / ns.length, 0, ns.reduce((a, n) => a + n.z, 0) / ns.length]);
+      g.fillText(d.name, x, y + 34);
+    }
+  }
   if (dest) {
     const [x, y] = P([dest.x, 0, dest.z]);
     g.beginPath(); g.arc(x, y, 9, 0, Math.PI * 2); g.fillStyle = YELLOW; g.shadowColor = YELLOW; g.shadowBlur = 14; g.fill(); g.shadowBlur = 0;
@@ -124,6 +173,11 @@ export function drawGps(cv, { graph, car, route, dest, meters, full }) {
     g.font = "800 20px system-ui, sans-serif"; g.textAlign = "left"; g.textBaseline = "top"; g.fillStyle = "#fff";
     g.shadowColor = "rgba(0,0,0,.6)"; g.shadowBlur = 6; g.fillText(milesText(meters), 14, 12); g.shadowBlur = 0;
     if (dest) { g.font = "700 13px system-ui, sans-serif"; g.fillStyle = "rgba(214,224,238,.85)"; g.fillText(dest.name, 14, 36); }
+  }
+  /* the district you are in, bottom left */
+  if (area && !full) {
+    g.font = "800 12px system-ui, sans-serif"; g.textAlign = "left"; g.textBaseline = "bottom"; g.fillStyle = "rgba(214,224,238,.9)";
+    g.shadowColor = "rgba(0,0,0,.6)"; g.shadowBlur = 4; g.fillText(area, 14, H - 12); g.shadowBlur = 0;
   }
   /* N badge on the rim, pointing north */
   const na = full ? 0 : northArrowAngle(car.heading), bx = W / 2 + Math.sin(na) * (W / 2 - 16), by = H / 2 - Math.cos(na) * (H / 2 - 16);

@@ -1,11 +1,11 @@
 // Ribbon Road: wires the town, the car, the camera and the controls together and runs the frame loop.
 import * as THREE from "three";
-import { buildGraph, headingOf } from "./town.js";
+import { buildGraph, headingOf, districtAt } from "./town.js";
 import { makeCar, step, backOnRoad, mph } from "./drive.js";
 import { buildScene } from "./scene.js";
 import { makeModelCar, CARS, PAINTS, RIMS, RIM_STYLES, CALIPERS, LIGHTS, TINTS } from "./cars.js";
 import { makeInput, NONE } from "./input.js";
-import { routeFromCar, shortestPath } from "./route.js";
+import { routeFromCar, shortestPath, turnList, sayTurn, milesText, compassOf } from "./route.js";
 import { drawSpeedo, drawGps, drawCompass, markerLabel } from "./hud.js";
 import { startErrand, tick, useHint, starsFor, recordStars, totalStars, nextErrand } from "./errands.js";
 
@@ -175,7 +175,9 @@ function startDriving() {
   const first = shortestPath(graph, errand.start, destFor(errand.stops[0]).node), e0 = first && first.edges[0];
   const heading = e0 ? headingOf(e0.pts[1][0] - e0.pts[0][0], e0.pts[1][2] - e0.pts[0][2]) : 0;
   car = makeCar(graph, errand.start, heading); camHeading = car.heading;
-  run = startErrand(graph, town, errand); dest = destFor(errand.stops[0]); route = null; routeAge = 1;
+  run = startErrand(graph, town, errand); dest = destFor(errand.stops[0]); route = null; routeAge = 1; areaAge = 1;
+  world.setTime(errand.time === "night" ? "night" : "day");
+  $("turnBar").classList.remove("on");
   fullMap = false; gpsEl.classList.remove("full");
   drawCard(); input.clear(); chase(0, true);
 }
@@ -218,12 +220,13 @@ function redo() { startDriving(); }
 $("bNext").addEventListener("click", nextOne);
 $("bRedo").addEventListener("click", redo);
 $("bMenu2").addEventListener("click", () => { show("doneOver", false); errand = nextErrand(progress, ERRANDS); toMenu(); });
-$("bHint").addEventListener("click", () => { if (!run || run.hinted) return; useHint(run); $("bHint").hidden = true; toast("The yellow line shows the way. This errand can earn 2 stars."); });
+$("bHint").addEventListener("click", () => { if (!run || run.hinted) return; useHint(run); $("bHint").hidden = true; $("turnBar").classList.remove("on"); toast("The yellow line shows the way. This errand can earn 2 stars."); });
 function pause() { if (mode !== "drive") return; mode = "pause"; show("pauseOver", true); input.clear(); }
 function resume() { if (mode !== "pause") return; mode = "drive"; show("pauseOver", false); input.clear(); }
 function toMenu() {
   mode = "menu"; show("pauseOver", false); show("doneOver", false); show("hud", false); $("menu").classList.remove("off");
   car = makeCar(graph, START.node, START.heading); camHeading = car.heading; nextText();
+  world.setTime("day"); $("turnBar").classList.remove("on");
 }
 $("bPlay").addEventListener("click", startDriving);
 $("bResume").addEventListener("click", resume);
@@ -238,6 +241,43 @@ if (window.CCSPad) {
   window.CCSPad.nav({ active: () => mode === "done", items: () => [$("bNext"), $("bRedo"), $("bMenu2")], first: () => $("bNext"), start: nextOne });
   window.CCSPad.nav({ active: () => mode === "pause", items: () => [$("bResume"), $("bMenu")], first: () => $("bResume"), back: resume, start: resume });
 }
+
+/* turn directions at the top (steps 2 and 4): the next turn and how far to it, in GPS words or compass words */
+const ARROW = {
+  left: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M16 20v-7a3 3 0 0 0-3-3H6"/><path d="M10 6l-4 4 4 4"/></svg>',
+  right: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M8 20v-7a3 3 0 0 1 3-3h7"/><path d="M14 6l4 4-4 4"/></svg>',
+  straight: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20V5"/><path d="M7 10l5-5 5 5"/></svg>',
+  uturn: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M8 20V9a4 4 0 0 1 8 0v4"/><path d="M12 10l4 4 4-4"/></svg>',
+};
+ARROW.start = ARROW.straight; ARROW["ramp-on"] = ARROW.straight; ARROW["ramp-off"] = ARROW.right;
+const COMPASS_LETTER = { north: "N", east: "E", south: "S", west: "W" };
+function nextTurn() {
+  if (!route) return null;
+  const words = run.help === "compass" ? "compass" : "gps";
+  if (route.uTurn) return { icon: "uturn", dist: "Now", text: "Turn around when it is safe" };
+  /* the car can sit right on a corner, which leaves a first piece with no length: skip it */
+  const edges = route.edges.filter((e) => e.pts.length > 1);
+  if (!edges.length) return null;
+  const steps = turnList({ edges }), next = steps.find((st) => st.edge >= 1);
+  if (!next) {
+    const last = edges[edges.length - 1];
+    return { icon: words === "compass" ? COMPASS_LETTER[compassOf(car.heading)] : "straight", dist: milesText(route.meters), text: dest.name + " is ahead on " + last.name };
+  }
+  let m = 0; for (let i = 0; i < next.edge; i++) m += edges[i].length;
+  return { icon: words === "compass" ? COMPASS_LETTER[next.compass] : next.turn, dist: m < 60 ? "Now" : "In " + milesText(Math.max(161, m)), text: sayTurn(next, words) };
+}
+function drawTurnBar() {
+  const on = run && (run.help === "turns" || run.help === "compass") && !run.hinted;
+  $("turnBar").classList.toggle("on", !!on);
+  if (!on) return;
+  const t = nextTurn(); if (!t) return;
+  const icon = ARROW[t.icon] || t.icon;
+  if ($("tArrow").innerHTML !== icon) $("tArrow").innerHTML = icon;
+  if ($("tDist").textContent !== t.dist) $("tDist").textContent = t.dist;
+  if ($("tText").textContent !== t.text) $("tText").textContent = t.text;
+}
+let areaAge = 1, areaName = "";
+const DISTRICT = Object.fromEntries((town.districts || []).map((d) => [d.id, d.name]));
 
 /* the pin over the place you are going; kept on the edge of the screen when it is out of sight */
 const pinV = new THREE.Vector3();
@@ -271,16 +311,18 @@ function frame(now) {
       step(car, fullMap ? { ...NONE, brake: 1 } : inp, graph, dt);
       player.sync(car, inp, dt);
       chase(dt, false);
-      if ((routeAge += dt) > 0.25) { route = routeFromCar(graph, car, dest.node); routeAge = 0; }
+      if ((routeAge += dt) > 0.25) { route = routeFromCar(graph, car, dest.node); routeAge = 0; drawTurnBar(); }
+      if ((areaAge += dt) > 0.5) { areaAge = 0; areaName = DISTRICT[districtAt(town, graph, car.x, car.z)] || ""; }
       for (const ev of tick(run, car, graph)) {
         if (ev.type === "wrong-turn") toast(run.step <= 2 ? "That road is not on the way. The GPS found a new way." : "That road is not on the way. Turn around when it is safe.");
         else if (ev.type === "stop-reached" && run.stopIndex < run.stopNodes.length) { dest = destFor(errand.stops[run.stopIndex]); routeAge = 1; drawCard(); toast(destFor(ev.stop).name + " done. Next: " + dest.name + "."); }
         else if (ev.type === "done") { finish(ev.stars); break; }
       }
-      const showLine = run.help === "line" || (run.help === "map" && fullMap);
+      /* the yellow line: always in step 1 (or after a hint); only on the full map in the map-only steps; never otherwise */
+      const showLine = run.help === "line" || ((run.help === "map" || run.help === "overpass") && fullMap);
       drawSpeedo(speedoEl, mph(car), car.level === 1);
       drawCompass(compassEl, car.heading);
-      drawGps(gpsEl, { graph, car, route: showLine ? route : null, dest, meters: route ? route.meters : null, full: fullMap });
+      drawGps(gpsEl, { graph, town, car, route: showLine ? route : null, dest, meters: route ? route.meters : null, full: fullMap, area: areaName });
       placePin(route ? route.meters : null);
     }
   } else if (mode === "garage") { player.sync(car, NONE, dt); garageCamera(dt); }

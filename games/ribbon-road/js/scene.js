@@ -4,7 +4,7 @@
 // the fog. Everything is drawn from code (canvas textures), so nothing here is a picture used elsewhere on the site.
 import * as THREE from "three";
 import { mergeGeometries, mergeVertices } from "/assets/vendor/three/0.160.0/addons/utils/BufferGeometryUtils.js";
-import { nearestEdge } from "./town.js";
+import { nearestEdge, inWater, signsFor } from "./town.js";
 
 export const HALF = { street: 5.5, highway: 8, ramp: 4.2 };
 const DECK = 1.3;          /* bridge deck thickness */
@@ -198,6 +198,74 @@ function glowSprite(inner = "rgba(255,226,170,1)", mid = "rgba(255,190,110,.35)"
   const c = canvas(128, 128), g = c.getContext("2d"), gr = g.createRadialGradient(64, 64, 0, 64, 64, 64);
   gr.addColorStop(0, inner); gr.addColorStop(0.25, mid); gr.addColorStop(1, "rgba(255,170,80,0)");
   g.fillStyle = gr; g.fillRect(0, 0, 128, 128); const t = tex(c); t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping; return t;
+}
+
+/* ---------- the other districts (plan Task 7): houses, warehouses, civic buildings, signs, water ---------- */
+/* house siding, one floor (3.8 m) by 12 m per tile: two windows with white frames and shutters; the emissive map lights them at night */
+function houseTex(seed) {
+  const W = 384, H = 122, c = canvas(W, H), g = c.getContext("2d"), e = canvas(W, H), ge = e.getContext("2d"), r = rng(seed);
+  g.fillStyle = "#f4f1ea"; g.fillRect(0, 0, W, H);
+  for (let y = 0; y < H; y += 6) { g.fillStyle = "rgba(0,0,0,.07)"; g.fillRect(0, y, W, 1.5); g.fillStyle = "rgba(255,255,255,.35)"; g.fillRect(0, y + 1.5, W, 1); }
+  ge.fillStyle = "#000"; ge.fillRect(0, 0, W, H);
+  for (const u of [0.25, 0.75]) {
+    const ww = 46, wh = 54, x = u * W - ww / 2, y = 30;
+    g.fillStyle = "#56606b"; g.fillRect(x - 15, y - 2, 11, wh + 4); g.fillRect(x + ww + 4, y - 2, 11, wh + 4);   /* shutters */
+    g.fillStyle = "#ffffff"; g.fillRect(x - 4, y - 4, ww + 8, wh + 8);
+    const gl = g.createLinearGradient(0, y, 0, y + wh); gl.addColorStop(0, "#5d7a93"); gl.addColorStop(1, "#2c3d4f"); g.fillStyle = gl; g.fillRect(x, y, ww, wh);
+    g.fillStyle = "#ffffff"; g.fillRect(x + ww / 2 - 1.5, y, 3, wh); g.fillRect(x, y + wh / 2 - 1.5, ww, 3);
+    g.fillStyle = "#e9e4da"; g.fillRect(x - 6, y + wh + 3, ww + 12, 5);   /* sill */
+    if (r() < 0.6) { ge.fillStyle = r() < 0.5 ? "#ffcf8a" : "#ffe2b0"; ge.fillRect(x, y, ww, wh); ge.fillStyle = "#000"; ge.fillRect(x + ww / 2 - 1.5, y, 3, wh); ge.fillRect(x, y + wh / 2 - 1.5, ww, 3); }
+  }
+  return { map: tex(c), emissive: tex(e) };
+}
+/* ribbed metal for warehouses: 4 m by 8 m per tile */
+function ribTex() {
+  const c = canvas(128, 256), g = c.getContext("2d"), r = rng(31);
+  g.fillStyle = "#e6e6e2"; g.fillRect(0, 0, 128, 256);
+  for (let x = 0; x < 128; x += 8) { g.fillStyle = "rgba(0,0,0,.16)"; g.fillRect(x, 0, 2, 256); g.fillStyle = "rgba(255,255,255,.4)"; g.fillRect(x + 3, 0, 2, 256); }
+  speckle(g, 128, 256, 500, ["#b9b4aa", "#cfcac0"], r, 2);
+  g.fillStyle = "rgba(0,0,0,.12)"; g.fillRect(0, 250, 128, 6);
+  return tex(c);
+}
+/* a roll-up door */
+function doorTex() {
+  const c = canvas(128, 128), g = c.getContext("2d");
+  g.fillStyle = "#c9ccd0"; g.fillRect(0, 0, 128, 128);
+  for (let y = 0; y < 128; y += 8) { g.fillStyle = "rgba(0,0,0,.18)"; g.fillRect(0, y, 128, 2); }
+  g.strokeStyle = "#7b8088"; g.lineWidth = 6; g.strokeRect(0, 0, 128, 128);
+  return tex(c);
+}
+/* civic walls: 8 m by one 5 m floor per tile, a tall window with a stone surround */
+function civicTex() {
+  const c = canvas(160, 100), g = c.getContext("2d"), r = rng(41);
+  g.fillStyle = "#f2efe8"; g.fillRect(0, 0, 160, 100); speckle(g, 160, 100, 700, ["#e3ded3", "#faf7f1"], r, 2);
+  g.fillStyle = "#d9d3c6"; g.fillRect(50, 14, 60, 74);
+  const gl = g.createLinearGradient(0, 18, 0, 84); gl.addColorStop(0, "#58718a"); gl.addColorStop(1, "#273647"); g.fillStyle = gl; g.fillRect(56, 18, 48, 66);
+  g.fillStyle = "#efe9dd"; g.fillRect(78, 18, 4, 66); g.fillRect(56, 44, 48, 3);
+  g.fillStyle = "rgba(0,0,0,.08)"; g.fillRect(0, 96, 160, 4);
+  return tex(c);
+}
+/* a name sign: white letters on deep blue (or given colors); returns the texture and its width/height ratio */
+function signTex(text, bg = "#0c2a4e", fg = "#ffffff", h = 96) {
+  const probe = canvas(8, 8).getContext("2d"); probe.font = `800 ${h * 0.62}px system-ui, sans-serif`;
+  const w = Math.ceil(probe.measureText(text).width + h * 0.9), c = canvas(w, h), g = c.getContext("2d");
+  g.fillStyle = bg; g.fillRect(0, 0, w, h);
+  g.strokeStyle = "rgba(255,255,255,.85)"; g.lineWidth = h * 0.05; g.strokeRect(h * 0.08, h * 0.08, w - h * 0.16, h - h * 0.16);
+  g.font = `800 ${h * 0.62}px system-ui, sans-serif`; g.fillStyle = fg; g.textAlign = "center"; g.textBaseline = "middle"; g.fillText(text, w / 2, h * 0.54);
+  const t = tex(c); t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping;
+  return { tex: t, aspect: w / h };
+}
+/* small waves for the water's normal map */
+function waveNormals() {
+  const S = 256, c = canvas(S, S), g = c.getContext("2d"), img = g.createImageData(S, S), r = rng(55);
+  const waves = Array.from({ length: 6 }, () => ({ kx: (1 + ((r() * 4) | 0)) * (r() < 0.5 ? -1 : 1), ky: 1 + ((r() * 5) | 0), ph: r() * 6.28, a: 0.25 + r() * 0.35 }));
+  for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) {
+    let dx = 0, dy = 0;
+    for (const w of waves) { const t = ((w.kx * x + w.ky * y) / S) * Math.PI * 2 + w.ph, k = Math.cos(t) * w.a; dx += k * w.kx * 0.12; dy += k * w.ky * 0.12; }
+    const i = (y * S + x) * 4; img.data[i] = 128 + Math.max(-127, Math.min(127, dx * 60)); img.data[i + 1] = 128 + Math.max(-127, Math.min(127, dy * 60)); img.data[i + 2] = 255; img.data[i + 3] = 255;
+  }
+  g.putImageData(img, 0, 0);
+  return tex(c, 1, 1, false);
 }
 
 /* ---------- geometry along a polyline ---------- */
@@ -473,8 +541,28 @@ export function buildScene(renderer, graph, town, opts = {}) {
   const cx = (bx[0] + bx[1]) / 2, cz = (bz[0] + bz[1]) / 2, span = Math.max(bx[1] - bx[0], bz[1] - bz[0]) / 2;
   const facadeTex = FACADES.map((f, i) => facade(f, 100 + i));
   const bGeos = FACADES.map(() => []), roofs = [];
+  /* towers rise toward the middle of Downtown (not of the whole town) */
+  const dn = town.roads.filter((rd) => (rd.district || "downtown") === "downtown" && rd.kind === "street").flatMap((rd) => [graph.nodes.get(rd.from), graph.nodes.get(rd.to)]);
+  const dx0 = Math.min(...dn.map((n) => n.x)), dx1 = Math.max(...dn.map((n) => n.x)), dz0 = Math.min(...dn.map((n) => n.z)), dz1 = Math.max(...dn.map((n) => n.z));
+  const dcx = (dx0 + dx1) / 2, dcz = (dz0 + dz1) / 2, dspan = Math.max(dx1 - dx0, dz1 - dz0) / 2 + 70;
+  /* landmark buildings first, each on a corner lot of its own corner, so the street buildings leave them room */
+  const LM = {
+    library: { w: 30, d: 24, h: 13, color: "#d9cdb2", kind: "civic", cols: true }, museum: { w: 38, d: 26, h: 15, color: "#e8e1d0", kind: "civic", cols: true },
+    school: { w: 40, d: 24, h: 10, color: "#b25a42", kind: "civic", flag: true }, "fire-station": { w: 26, d: 20, h: 9, color: "#b8322a", kind: "fire" },
+    grocery: { w: 36, d: 26, h: 7.5, color: "#e3e8ea", kind: "shop", awning: "#1273B0" }, bakery: { w: 18, d: 14, h: 7, color: "#f1e2c2", kind: "shop", awning: "#F2B705" },
+    harbor: { w: 20, d: 14, h: 6.5, color: "#dfe9f1", kind: "shop", awning: "#1273B0", lighthouse: true }, park: { w: 20, d: 4, h: 6, kind: "gate" },
+  };
+  const blockers = [], landmarkLots = [];
+  for (const lm of town.landmarks || []) {
+    const spec = LM[lm.id] || { w: 24, d: 18, h: 9, color: "#cfc8bb", kind: "civic" }, n = graph.nodes.get(lm.node), gap = HALF.street + SIDEWALK + 1.5;
+    for (const [sx, sz] of [[1, 1], [-1, 1], [1, -1], [-1, -1]]) {
+      const b = { x: n.x + sx * (gap + spec.w / 2), z: n.z + sz * (gap + spec.d / 2), w: spec.w, d: spec.d, rot: 0, sx, sz, lm, spec };
+      if (!clearOfRoads(b) || inWater(town, b.x, b.z, spec.w / 2 + 2) || blockers.some((p) => overlaps(p, b))) continue;
+      blockers.push(b); landmarkLots.push(b); break;
+    }
+  }
   for (const rd of town.roads) {
-    if (rd.kind !== "street") continue;
+    if (rd.kind !== "street" || (rd.district || "downtown") !== "downtown") continue;
     const e = graph.edges.get(rd.id + ":f"), fr = frames(e.pts), total = fr[fr.length - 1].s;
     for (const side of [1, -1]) {
       for (let s = 15; s < total - 15;) {
@@ -483,17 +571,37 @@ export function buildScene(renderer, graph, town, opts = {}) {
         const b = { x: f.p[0] + f.nx * off, z: f.p[2] + f.nz * off, w, d, rot: Math.atan2(-f.tz, f.tx), front: side };
         s += w + 1 + r() * 3;
         if (!clearOfRoads(b)) { stats.road++; continue; }
-        if (placed.some((p) => overlaps(p, b))) { stats.overlap++; continue; }
-        const center = 1 - Math.min(1, Math.hypot(b.x - cx, b.z - cz) / span);
+        if (placed.some((p) => overlaps(p, b)) || blockers.some((p) => overlaps(p, b))) { stats.overlap++; continue; }
+        const center = 1 - Math.min(1, Math.hypot(b.x - dcx, b.z - dcz) / dspan);
         b.h = 10 + r() * r() * 46 + center * center * 70 * r();
         b.style = b.h > 48 ? (r() < 0.6 ? 1 : 3) : (r() * 4) | 0;
         placed.push(b);
       }
     }
   }
-  /* every building stands on a paved lot that meets the sidewalk, never on grass */
+  /* Maple Neighborhood: houses behind front lawns. The Harbor: warehouses on the land side of the streets */
+  const houses = [], sheds = [];
+  const taken = (b) => [placed, blockers, houses, sheds].some((list) => list.some((p) => overlaps(p, b)));
+  for (const rd of town.roads) {
+    const dist = rd.district || "downtown";
+    if (rd.kind !== "street" || (dist !== "maple" && dist !== "harbor")) continue;
+    const e = graph.edges.get(rd.id + ":f"), fr = frames(e.pts), total = fr[fr.length - 1].s, home = dist === "maple";
+    for (const side of [1, -1]) {
+      for (let s = 14; s < total - 14;) {
+        const w = home ? 11 + r() * 4 : 24 + r() * 16, d = home ? 9 + r() * 3 : 18 + r() * 8, set = home ? 8 + r() * 3 : 1.5;
+        const f = atS(fr, s + w / 2), off = side * (HALF.street + SIDEWALK + set + d / 2);
+        const b = { x: f.p[0] + f.nx * off, z: f.p[2] + f.nz * off, w, d, rot: Math.atan2(-f.tz, f.tx), front: side, set };
+        s += w + (home ? 7 + r() * 6 : 3 + r() * 6);
+        if (!clearOfRoads(b) || inWater(town, b.x, b.z, Math.max(w, d) / 2 + 6) || taken(b)) continue;
+        b.h = home ? (r() < 0.45 ? 7.6 : 3.8) : 8 + r() * 5;
+        b.tint = (r() * 5) | 0;
+        (home ? houses : sheds).push(b);
+      }
+    }
+  }
+  /* every building stands on a paved lot that meets the sidewalk, never on grass (houses have lawns) */
   const lotGeo = [];
-  for (const b of placed) {
+  for (const b of [...placed, ...sheds, ...landmarkLots.filter((x) => x.spec.kind !== "gate")]) {
     const g = new THREE.PlaneGeometry(b.w + 5, b.d + 5).rotateX(-Math.PI / 2).rotateY(b.rot).translate(b.x, 0.13, b.z);
     const ps = g.attributes.position, uv = g.attributes.uv;
     for (let i = 0; i < ps.count; i++) uv.setXY(i, ps.getX(i) / 9, ps.getZ(i) / 9);
@@ -501,9 +609,9 @@ export function buildScene(renderer, graph, town, opts = {}) {
   }
   add(lotGeo, M.plaza, false);
   /* a box whose side faces show whole bays and floors (uv: 32 m and `vSpan` m per texture tile), walls or tops only */
-  const box = (w, h, d, x, y0, z, rot, vSpan, part) => {
+  const box = (w, h, d, x, y0, z, rot, vSpan, part, uSpan = 32) => {
     const g = new THREE.BoxGeometry(w, h, d), uv = g.attributes.uv, nn = g.attributes.normal;
-    for (let i = 0; i < uv.count; i++) { if (Math.abs(nn.getY(i)) > 0.5) continue; const fw = Math.abs(nn.getX(i)) > 0.5 ? d : w; uv.setXY(i, (uv.getX(i) * fw) / 32, (uv.getY(i) * h) / vSpan); }
+    for (let i = 0; i < uv.count; i++) { if (Math.abs(nn.getY(i)) > 0.5) continue; const fw = Math.abs(nn.getX(i)) > 0.5 ? d : w; uv.setXY(i, (uv.getX(i) * fw) / uSpan, (uv.getY(i) * h) / vSpan); }
     g.rotateY(rot); g.translate(x, y0 + h / 2, z);
     if (part) { const idx = [], ix = g.index; for (let i = 0; i < ix.count; i += 3) { const up = Math.abs(g.attributes.normal.getY(ix.getX(i))) > 0.5; if (up === (part === "top")) idx.push(ix.getX(i), ix.getX(i + 1), ix.getX(i + 2)); } g.setIndex(idx); }
     return g;
@@ -557,6 +665,187 @@ export function buildScene(renderer, graph, town, opts = {}) {
   add(roofs, M.roof);
   add(gear, new THREE.MeshStandardMaterial({ color: "#8c8f94", roughness: 0.55, metalness: 0.5 }));
 
+  /* ---------- the other districts (plan Task 7) ---------- */
+  /* a building's front (local +z times b.front) as world placement helpers */
+  const facePlane = (w, h, u, y, b, out = 0.04) => { const g = new THREE.PlaneGeometry(w, h); if (b.front < 0) g.rotateY(Math.PI); g.translate(u, y, b.front * (b.d / 2 + out)); g.rotateY(b.rot); g.translate(b.x, 0, b.z); return g; };
+  const flatRect = (x, z, ux, uz, len, wid, y) => { const g = new THREE.PlaneGeometry(wid, len); g.rotateX(-Math.PI / 2); g.rotateY(Math.atan2(ux, uz)); g.translate(x, y, z); return g; };
+  const localAt = (b) => { const c = Math.cos(b.rot), sn = Math.sin(b.rot); return (u, v) => [b.x + c * u + sn * v, b.z - sn * u + c * v]; };
+  const gable = (w, d, rh) => {
+    const ox = w / 2 + 0.4, oz = d / 2 + 0.7, P = [[-ox, 0, -oz], [ox, 0, -oz], [ox, 0, oz], [-ox, 0, oz], [-ox, rh, 0], [ox, rh, 0]];
+    const pos = [], uv = [];
+    for (const t of [[0, 4, 5], [0, 5, 1], [3, 2, 5], [3, 5, 4], [0, 3, 4], [1, 5, 2]]) for (const k of t) { pos.push(...P[k]); uv.push(P[k][0] / 3, (Math.abs(P[k][2]) + P[k][1]) / 3); }
+    const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2)); g.computeVertexNormals(); return g;
+  };
+
+  /* houses: siding in five soft colors, a gable roof, a front door, some garages and chimneys, a path to the sidewalk, a yard tree */
+  const HOUSE = ["#f1ece1", "#c9d8e2", "#ecd9ae", "#cfdec6", "#e3cbc6"], hTex = houseTex(61);
+  const houseWall = HOUSE.map(() => []), houseRoof = [[], []], doorGeo = [], garageGeo = [], pathGeo = [], chimneyGeo = [];
+  for (const b of houses) {
+    const at = localAt(b), c = Math.cos(b.rot), sn = Math.sin(b.rot);
+    houseWall[b.tint].push(box(b.w, b.h, b.d, b.x, 0, b.z, b.rot, 3.8, "walls", 12));
+    houseRoof[b.tint % 2].push(gable(b.w, b.d, 2.2 + b.d * 0.09).rotateY(b.rot).translate(b.x, b.h, b.z));
+    doorGeo.push(facePlane(1.1, 2.2, -b.w * 0.12, 1.1, b));
+    if (r() < 0.55) garageGeo.push(facePlane(3, 2.4, b.w * 0.3, 1.2, b));
+    const len = b.set + 0.6, [px, pz] = at(-b.w * 0.12, b.front * (b.d / 2 + len / 2));
+    pathGeo.push(flatRect(px, pz, sn * b.front, c * b.front, len, 1.6, 0.1));
+    if (r() < 0.6) { const [tx, tz] = at(b.w * 0.36 * (r() < 0.5 ? 1 : -1), b.front * (b.d / 2 + b.set * 0.55)); trees.push({ x: tx, z: tz, s: 0.75 + r() * 0.4 }); }
+    if (r() < 0.5) { const [hx, hz] = at(b.w * 0.25, -b.front * b.d * 0.12); chimneyGeo.push(box(0.9, 3, 0.9, hx, b.h + 0.8, hz, b.rot, 4)); }
+  }
+  HOUSE.forEach((col, i) => { const m = new THREE.MeshStandardMaterial({ color: col, map: hTex.map, emissiveMap: hTex.emissive, emissive: new THREE.Color("#ffffff"), emissiveIntensity: 0.4, roughness: 0.85 }); windowMats.push(m); add(houseWall[i], m); });
+  ["#4b525c", "#6e4a3e"].forEach((col, i) => add(houseRoof[i], new THREE.MeshStandardMaterial({ color: col, map: T.roof, roughness: 0.9, side: THREE.DoubleSide })));
+  const T2 = { rib: ribTex(), door: doorTex(), civic: civicTex() };
+  add(doorGeo, new THREE.MeshStandardMaterial({ color: "#2f4a66", roughness: 0.6 }), false);
+  add(garageGeo, new THREE.MeshStandardMaterial({ map: T2.door, roughness: 0.6 }), false);
+  add(pathGeo, M.plaza, false);
+  add(chimneyGeo, new THREE.MeshStandardMaterial({ color: "#8a4a36", roughness: 0.9 }));
+
+  /* warehouses: ribbed metal in harbor colors, roll-up doors on the street side */
+  const SHED = ["#9fb0c0", "#c2b49c", "#a9bca5", "#d0cbc2", "#8d9db2"], shedWall = SHED.map(() => []), rollGeo = [], shedTrim = [];
+  for (const b of sheds) {
+    shedWall[b.tint].push(box(b.w, b.h, b.d, b.x, 0, b.z, b.rot, 8, "walls", 4));
+    roofs.push(box(b.w, b.h, b.d, b.x, 0, b.z, b.rot, 8, "top"));
+    shedTrim.push(box(b.w + 0.4, 0.5, b.d + 0.4, b.x, b.h - 0.3, b.z, b.rot, 4));
+    for (let u = -b.w / 2 + 6; u < b.w / 2 - 4; u += 11) rollGeo.push(facePlane(5, 5, u, 2.5, b));
+  }
+  SHED.forEach((col, i) => add(shedWall[i], new THREE.MeshStandardMaterial({ color: col, map: T2.rib, roughness: 0.55, metalness: 0.35 })));
+  add(rollGeo, new THREE.MeshStandardMaterial({ map: T2.door, roughness: 0.6 }), false);
+  add(shedTrim, new THREE.MeshStandardMaterial({ color: "#6d7680", roughness: 0.6 }));
+
+  /* landmark buildings, each with its name in big letters over the door */
+  const signMat = (text, bg, fg) => { const st = signTex(text, bg, fg); return { mat: new THREE.MeshBasicMaterial({ map: st.tex, toneMapped: false }), aspect: st.aspect }; };
+  const stoneMat = new THREE.MeshStandardMaterial({ color: "#d8d2c4", roughness: 0.8 }), stoneGeo = [], lmRoof = [], darkGeo = [], flagGeo = [], poleGeo = [], lmDoors = [];
+  let lighthouseAt = null;
+  for (const b of landmarkLots) {
+    const S = b.spec, f = -b.sz, fb = { ...b, front: f, rot: 0 }, sign = signMat(b.lm.name);
+    if (S.kind === "gate") {
+      for (const u of [-S.w / 2, S.w / 2]) stoneGeo.push(box(1.8, S.h, 1.8, b.x + u, 0, b.z, 0, 4));
+      stoneGeo.push(box(S.w + 1.8, 1.4, 1.4, b.x, S.h - 1.2, b.z, 0, 4));
+      const sw = Math.min(S.w - 2, 1.1 * sign.aspect), g1 = new THREE.PlaneGeometry(sw, sw / sign.aspect), g2 = g1.clone().rotateY(Math.PI);
+      add([g1.translate(b.x, S.h - 0.5, b.z + 0.72), g2.translate(b.x, S.h - 0.5, b.z - 0.72)], sign.mat, false);
+      continue;
+    }
+    const wallMat = new THREE.MeshStandardMaterial({ color: S.color, map: T2.civic, roughness: 0.8 });
+    add([box(S.w, S.h, S.d, b.x, 0, b.z, 0, 5, "walls", 8)], wallMat);
+    lmRoof.push(box(S.w, S.h, S.d, b.x, 0, b.z, 0, 5, "top"));
+    stoneGeo.push(box(S.w + 0.8, 0.8, S.d + 0.8, b.x, S.h - 0.4, b.z, 0, 4));
+    const fz = b.z + f * (S.d / 2);
+    let signY = S.h - 1.4, signZ = fz + f * 0.08, signW = Math.min(S.w * 0.8, 1.6 * sign.aspect);
+    if (S.cols) {
+      /* a porch with columns and a roof over it; the name goes on the porch roof */
+      stoneGeo.push(box(S.w * 0.72, 0.6, 5, b.x, 0, fz + f * 2.5, 0, 4));
+      stoneGeo.push(box(S.w * 0.74, 1.6, 5.4, b.x, S.h - 2.2, fz + f * 2.7, 0, 4));
+      for (let i = 0; i < 6; i++) { const cg = new THREE.CylinderGeometry(0.45, 0.55, S.h - 2.8, 12); cg.translate(b.x - S.w * 0.33 + (i * S.w * 0.66) / 5, (S.h - 2.8) / 2 + 0.6, fz + f * 4.6); stoneGeo.push(cg); }
+      signY = S.h - 1.4; signZ = fz + f * 5.45; signW = Math.min(S.w * 0.66, 1.3 * sign.aspect);
+      lmDoors.push(facePlane(3, 4, 0, 2.6, { ...fb, x: b.x, z: b.z }));
+    } else if (S.kind === "fire") {
+      for (const u of [-S.w * 0.22, S.w * 0.22]) lmDoors.push(facePlane(5.5, 5.5, u, 2.75, fb, 0.05));
+      signY = S.h - 1.3;
+    } else {
+      lmDoors.push(facePlane(2.6, 3, -S.w * 0.2, 1.5, fb));
+      /* the shop awning */
+      const ag = new THREE.PlaneGeometry(S.w * 0.92, 2.4); ag.rotateX(-Math.PI / 2); ag.rotateX(0.36); if (f < 0) ag.rotateY(Math.PI);
+      ag.translate(b.x, 4.2, fz + f * 1.1);
+      add([ag], new THREE.MeshStandardMaterial({ map: awningTex(S.awning), roughness: 0.85, side: THREE.DoubleSide }));
+      signY = S.h - 1.1; signW = Math.min(S.w * 0.85, 1.3 * sign.aspect);
+    }
+    const sg = new THREE.PlaneGeometry(signW, signW / sign.aspect); if (f < 0) sg.rotateY(Math.PI); sg.translate(b.x, signY, signZ);
+    add([sg], sign.mat, false);
+    if (S.flag) {
+      const px = b.x + S.w / 2 + 3, pz = fz + f * 4;
+      const pg = new THREE.CylinderGeometry(0.1, 0.13, 12, 8); pg.translate(px, 6, pz); poleGeo.push(pg);
+      const fl = new THREE.PlaneGeometry(3, 1.8); fl.translate(px + 1.6, 10.9, pz); flagGeo.push(fl);
+    }
+    if (S.lighthouse) lighthouseAt = { x: b.x + 24, z: 485 };
+  }
+  add(stoneGeo, stoneMat); add(lmRoof, M.roof);
+  add(lmDoors, new THREE.MeshStandardMaterial({ map: T2.door, color: "#9aa6b2", roughness: 0.6 }), false);
+  add(poleGeo, M.pole); add(flagGeo, new THREE.MeshStandardMaterial({ color: "#1273B0", roughness: 0.8, side: THREE.DoubleSide }), false);
+
+  /* street-name signs on a post at busy corners, one blade per street, readable from both sides */
+  const bladeGeo = new Map(), postGeo = [];
+  for (const sg of signsFor(town, graph)) {
+    const n = graph.nodes.get(sg.node);
+    let spot = null;
+    for (const [sx, sz] of [[1, 1], [-1, -1], [1, -1], [-1, 1]]) {
+      const x = n.x + sx * (HALF.street + 1.8), z = n.z + sz * (HALF.street + 1.8), near = nearestEdge(graph, x, z, 0, 0);
+      if (near && near.dist > HALF.street + 0.8 && !underDeck(x, z, 2)) { spot = [x, z]; break; }
+    }
+    if (!spot) continue;
+    const pg = new THREE.CylinderGeometry(0.07, 0.09, 4.1, 8); pg.translate(spot[0], 2.05, spot[1]); postGeo.push(pg);
+    sg.names.slice(0, 2).forEach((name, i) => {
+      const e = (graph.out.get(sg.node) || []).find((x) => x.name === name); if (!e) return;
+      const dx = e.pts[1][0] - e.pts[0][0], dz = e.pts[1][2] - e.pts[0][2], l = Math.hypot(dx, dz) || 1, th = Math.atan2(-dz / l, dx / l);
+      if (!bladeGeo.has(name)) bladeGeo.set(name, []);
+      for (const flip of [0, Math.PI]) { const g = new THREE.PlaneGeometry(2.7, 0.48); g.rotateY(th + flip); g.translate(spot[0], 3.35 + i * 0.52, spot[1]); bladeGeo.get(name).push(g); }
+    });
+  }
+  add(postGeo, M.pole);
+  for (const [name, geos] of bladeGeo) { const st = signTex(name, "#1d6b45", "#ffffff", 64); add(geos, new THREE.MeshBasicMaterial({ map: st.tex, toneMapped: false, side: THREE.FrontSide }), false); }
+
+  /* the bay, the river and the pond, with concrete edges; the harbor quay with containers, a pier, a lighthouse and boats */
+  const waterMat = new THREE.MeshStandardMaterial({ color: "#2a6a8c", roughness: 0.12, metalness: 0.5, normalMap: waveNormals(), normalScale: new THREE.Vector2(0.5, 0.5) });
+  const waterGeo = [], edgeGeo = [];
+  const tileUv = (g, sx, sz) => { const uv = g.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * sx / 30, uv.getY(i) * sz / 30); return g; };
+  for (const w of town.water || []) {
+    if (w.kind === "rect") {
+      const W = w.x2 - w.x1, D = w.z2 - w.z1;
+      waterGeo.push(tileUv(new THREE.PlaneGeometry(W, D).rotateX(-Math.PI / 2), W, D).translate((w.x1 + w.x2) / 2, 0.03, (w.z1 + w.z2) / 2));
+    } else waterGeo.push(tileUv(new THREE.CircleGeometry(w.r, 48).rotateX(-Math.PI / 2), w.r * 2, w.r * 2).translate(w.x, 0.04, w.z));
+  }
+  add(waterGeo, waterMat, false);
+  const bay = (town.water || []).find((w) => w.id === "bay"), river = (town.water || []).find((w) => w.id === "river"), pond = (town.water || []).find((w) => w.id === "pond");
+  if (bay) {
+    const segs = river ? [[-1500, river.x1], [river.x2, 1800]] : [[-1500, 1800]];
+    for (const [a, b2] of segs) edgeGeo.push(box(b2 - a, 0.75, 1.4, (a + b2) / 2, -0.25, bay.z1 - 0.5, 0, 4));
+    /* the quay: paving between Dock Road and the water, from the Bakery to the Lighthouse Road end */
+    const qx0 = -240, qx1 = 560, qz0 = HALF.street + SIDEWALK + 430 - 0.5, qz1 = bay.z1 - 1.1;
+    const q = new THREE.PlaneGeometry(qx1 - qx0, qz1 - qz0).rotateX(-Math.PI / 2); tileUv(q, (qx1 - qx0) / 9 * 30 / 30, (qz1 - qz0) / 9);
+    q.translate((qx0 + qx1) / 2, 0.12, (qz0 + qz1) / 2); add([q], M.plaza, false);
+    /* shipping containers in rows */
+    const BOX = ["#1273B0", "#F2B705", "#b8322a", "#2f5d50", "#8a8f96"], boxGeo = BOX.map(() => []);
+    for (let x = qx0 + 20; x < qx1 - 20; x += 14) {
+      if (r() < 0.35 || landmarkLots.some((l) => Math.abs(x - l.x) < l.w / 2 + 9) || (lighthouseAt && Math.abs(x - lighthouseAt.x) < 14)) continue;
+      for (const zz of [qz0 + 13, qz0 + 26]) { if (zz > qz1 - 3 || r() < 0.3) continue; const k = (r() * BOX.length) | 0; boxGeo[k].push(box(12.2, 2.6, 2.44, x, 0.12, zz, 0, 2.6, null, 4)); if (r() < 0.35) boxGeo[(k + 2) % BOX.length].push(box(12.2, 2.6, 2.44, x, 2.72, zz, 0, 2.6, null, 4)); }
+    }
+    BOX.forEach((col, i) => add(boxGeo[i], new THREE.MeshStandardMaterial({ color: col, map: T2.rib, roughness: 0.6, metalness: 0.3 })));
+    if (lighthouseAt) {
+      const lx = lighthouseAt.x, lz = bay.z1 + 95;
+      edgeGeo.push(box(7, 1.3, 98, lx, -0.6, bay.z1 + 47, 0, 4));   /* the pier */
+      const white = [], red = [];
+      const cyl = (rt, rb, h, y, list, seg = 24) => { const g = new THREE.CylinderGeometry(rt, rb, h, seg); g.translate(lx, y + h / 2, lz); list.push(g); };
+      cyl(6, 6.5, 1.6, -0.6, white); cyl(2.4, 3.4, 20, 1, white);
+      cyl(3.15, 3.2, 2.4, 7, red); cyl(2.85, 2.9, 2.4, 13, red);
+      cyl(3.4, 3.4, 0.4, 21, red); cyl(2.6, 2.6, 0.5, 25.6, red); const cone = new THREE.ConeGeometry(2.4, 1.8, 24); cone.translate(lx, 27, lz); red.push(cone);
+      add(white, new THREE.MeshStandardMaterial({ color: "#f4f3ef", roughness: 0.6 })); add(red, new THREE.MeshStandardMaterial({ color: "#b8322a", roughness: 0.6 }));
+      const lampRoom = new THREE.CylinderGeometry(1.8, 1.8, 2.6, 16); lampRoom.translate(lx, 22.7, lz);
+      const lampMat = new THREE.MeshStandardMaterial({ color: "#2b3644", emissive: new THREE.Color("#ffe08a"), emissiveIntensity: 0.4, roughness: 0.2, metalness: 0.3 });
+      windowMats.push(lampMat); add([lampRoom], lampMat);
+      /* boats tied up beside the pier */
+      const hull = [], cabin = [];
+      for (const [bx2, bz2, rot] of [[lx - 14, bay.z1 + 30, 0.1], [lx + 14, bay.z1 + 42, -0.05], [lx - 15, bay.z1 + 62, 0.02], [lx + 16, bay.z1 + 76, 0.12], [lx - 60, bay.z1 + 55, 1.2]]) {
+        hull.push(box(3.4, 1.7, 10, bx2, -0.6, bz2, rot, 4)); cabin.push(box(2.6, 1.6, 3.4, bx2, 1.1, bz2 + 1.8, rot, 4));
+      }
+      add(hull, new THREE.MeshStandardMaterial({ color: "#f2f2ee", roughness: 0.5 })); add(cabin, new THREE.MeshStandardMaterial({ color: "#1273B0", roughness: 0.5 }));
+    }
+  }
+  if (river) for (const x of [river.x1 - 0.5, river.x2 + 0.5]) edgeGeo.push(box(1.4, 0.75, 1400 + (bay ? bay.z1 : 0) - 1.4, x, -0.25, (-1400 + (bay ? bay.z1 : 0)) / 2, 0, 4));
+  add(edgeGeo, M.conc);
+  if (pond) { const ring = new THREE.RingGeometry(pond.r, pond.r + 2.2, 48).rotateX(-Math.PI / 2); ring.translate(pond.x, 0.09, pond.z); add([ring], M.plaza, false); }
+
+  /* Riverside Park: trees all over the grass, never on a road, a lot or in the water */
+  {
+    const P0 = town.roads.filter((rd) => rd.district === "riverside").flatMap((rd) => [graph.nodes.get(rd.from), graph.nodes.get(rd.to)]);
+    if (P0.length) {
+      const x0 = Math.min(...P0.map((n) => n.x)) - 60, x1 = (river ? river.x1 - 8 : Math.max(...P0.map((n) => n.x)) + 60), z0 = Math.min(...P0.map((n) => n.z)) - 80, z1 = Math.max(...P0.map((n) => n.z)) + 80;
+      for (let i = 0; i < 380; i++) {
+        const x = x0 + r() * (x1 - x0), z = z0 + r() * (z1 - z0), near = nearestEdge(graph, x, z);
+        if ((near && near.dist < HALF.street + SIDEWALK + 2.5) || inWater(town, x, z, 5) || underDeck(x, z, 4) || blockers.some((b) => Math.abs(x - b.x) < b.w / 2 + 4 && Math.abs(z - b.z) < b.d / 2 + 6)) continue;
+        if (x < dx1 + 40) continue;   /* the park starts past Downtown's last avenue */
+        trees.push({ x, z, s: 0.9 + r() * 0.9 });
+      }
+    }
+  }
+
   /* street lights (instanced), their glow and the light they pool on the road */
   const lampGlow = [];
   if (lamps.length) {
@@ -590,6 +879,7 @@ export function buildScene(renderer, graph, town, opts = {}) {
   for (let i = 0; i < 260; i++) {
     const a = r() * Math.PI * 2, d = span + 120 + r() * 600, x = cx + Math.cos(a) * d, z = cz + Math.sin(a) * d;
     const n = nearestEdge(graph, x, z); if (n && n.dist < 20) continue;
+    if (inWater(town, x, z, 6)) continue;
     trees.push({ x, z, s: 1 + r() * 0.9 });
   }
   if (trees.length) {
@@ -607,6 +897,7 @@ export function buildScene(renderer, graph, town, opts = {}) {
   const far = [];
   for (let i = 0; i < 140; i++) {
     const a = r() * Math.PI * 2, d = 780 + r() * 420, w = 18 + r() * 30, h = 20 + r() * r() * 170;
+    if (inWater(town, cx + Math.cos(a) * d, cz + Math.sin(a) * d, 45)) continue;
     const g = new THREE.BoxGeometry(w, h, w * (0.6 + r() * 0.8)); const uv = g.attributes.uv; for (let k = 0; k < uv.count; k++) uv.setXY(k, (uv.getX(k) * w) / 32, (uv.getY(k) * h) / 28.8);
     g.rotateY(r() * 3); g.translate(cx + Math.cos(a) * d, h / 2, cz + Math.sin(a) * d); far.push(g);
   }
@@ -683,6 +974,7 @@ export function buildScene(renderer, graph, town, opts = {}) {
       sunOffset.set(...TIMES[time].sunDir).normalize().multiplyScalar(250);
       sun.position.set(car.x + sunOffset.x, car.y + sunOffset.y + 20, car.z + sunOffset.z); sun.target.position.set(car.x, car.y, car.z); sun.target.updateMatrixWorld();
       sky.position.set(car.x, 0, car.z);
+      const t = performance.now() / 1000; waterMat.normalMap.offset.set(t * 0.012, t * 0.007);
     },
     setTime, setQuality,
   };

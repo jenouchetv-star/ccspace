@@ -128,3 +128,36 @@ describe("errands", () => {
     }
   });
 });
+
+describe("all the errands (plan Task 7)", () => {
+  const data = JSON.parse(readFileSync(new URL("../games/ribbon-road/data/errands.json", import.meta.url), "utf8"));
+  it("14 errands, 2 per step, each with its step's help", () => {
+    expect(data.errands.length).toBe(14);
+    const HELP = { 1: "line", 2: "turns", 3: "map", 4: "compass", 5: "landmarks", 6: "overpass", 7: "none" };
+    for (let st = 1; st <= 7; st++) {
+      const list = data.errands.filter((e) => e.step === st);
+      expect(list.length, "step " + st).toBe(2);
+      for (const e of list) expect(e.help).toBe(HELP[st]);
+    }
+    expect(new Set(data.errands.map((e) => e.id)).size).toBe(14);
+  });
+  it("every errand stop is reachable and its shortest route is 0.2 to 1.5 mi", () => {
+    for (const e of data.errands) {
+      const run = startErrand(graph, town, e);
+      expect(run.shortestMeters, e.id).toBeGreaterThan(0.2 * 1609.34);
+      expect(run.shortestMeters, e.id).toBeLessThan(1.5 * 1609.34);
+    }
+  });
+  it("step 6 errands cross a bridge", () => {
+    for (const e of data.errands.filter((x) => x.step === 6)) {
+      const p = shortestPath(graph, e.start, nodeOf(e.stops[0]));
+      expect(p.edges.some((x) => x.level === 1), e.id).toBe(true);
+    }
+  });
+  it("multi-stop errands in steps 5 to 7, and a few at night", () => {
+    for (const e of data.errands) if (e.stops.length > 1) expect(e.step).toBeGreaterThanOrEqual(5);
+    expect(data.errands.filter((e) => e.stops.length > 1).length).toBeGreaterThanOrEqual(3);
+    const night = data.errands.filter((e) => e.time === "night").length;
+    expect(night).toBeGreaterThanOrEqual(2); expect(night).toBeLessThanOrEqual(4);
+  });
+});

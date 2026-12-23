@@ -96,3 +96,38 @@ export function nearestEdge(graph, x, z, level, y) {
   }
   return best;
 }
+
+/** Street-name signs: one per ground corner where three or more streets meet, with the different street names there.
+    [{ node, x, z, names: [..] }]. */
+export function signsFor(town, graph) {
+  const at = new Map();
+  for (const r of town.roads) {
+    if (r.kind !== "street") continue;
+    for (const n of [r.from, r.to]) { if (!at.has(n)) at.set(n, []); at.get(n).push(r.name); }
+  }
+  const out = [];
+  for (const [id, list] of at) {
+    if (list.length < 3) continue;
+    const n = graph.nodes.get(id);
+    if (!n || n.y > 0.05) continue;
+    out.push({ node: id, x: n.x, z: n.z, names: [...new Set(list)] });
+  }
+  return out;
+}
+
+/** The district id of the road nearest to (x, z), for the name under the GPS. */
+export function districtAt(town, graph, x, z) {
+  const n = nearestEdge(graph, x, z);
+  if (!n) return null;
+  const r = town.roads.find((rd) => rd.id === n.edge.road);
+  return (r && r.district) || null;
+}
+
+/** Is (x, z) in the bay, the river or the pond (with `pad` meters to spare)? */
+export function inWater(town, x, z, pad = 0) {
+  for (const w of town.water || []) {
+    if (w.kind === "rect" && x > w.x1 - pad && x < w.x2 + pad && z > w.z1 - pad && z < w.z2 + pad) return true;
+    if (w.kind === "circle" && Math.hypot(x - w.x, z - w.z) < w.r + pad) return true;
+  }
+  return false;
+}

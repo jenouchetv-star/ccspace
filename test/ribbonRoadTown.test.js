@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { readFileSync } from "node:fs";
-import { buildGraph, nearestEdge, pointAt } from "../games/ribbon-road/js/town.js";
+import { buildGraph, nearestEdge, pointAt, signsFor, districtAt, inWater } from "../games/ribbon-road/js/town.js";
 
 const town = JSON.parse(readFileSync(new URL("../games/ribbon-road/data/town.json", import.meta.url), "utf8"));
 const g = buildGraph(town);
@@ -69,5 +69,49 @@ describe("Ribbon Road town", () => {
     const p = pointAt(e, 0.5);
     expect(p.z).toBeCloseTo((e.pts[0][2] + e.pts[1][2]) / 2, 5);
     expect(p.heading).toBeCloseTo(0, 5); /* driving toward -Z is north */
+  });
+});
+
+describe("Ribbon Road whole town (plan Task 7)", () => {
+  it("whole town: every node reachable from every other", () => {
+    const reach = (from) => { const seen = new Set([from]), todo = [from]; while (todo.length) for (const e of g.out.get(todo.pop())) if (!seen.has(e.to)) { seen.add(e.to); todo.push(e.to); } return seen; };
+    for (const id of g.nodes.keys()) expect(reach(id).size, "from " + id).toBe(g.nodes.size);
+  });
+  it("four districts, every road in one of them", () => {
+    expect(town.districts.map((d) => d.id)).toEqual(["downtown", "maple", "harbor", "riverside"]);
+    for (const r of town.roads) expect(town.districts.some((d) => d.id === r.district), r.id).toBe(true);
+    for (const d of town.districts) expect(town.roads.some((r) => r.district === d.id), d.id).toBe(true);
+  });
+  it("12 to 20 named streets (four districts; plan said 16)", () => {
+    const names = new Set(town.roads.filter((r) => r.kind === "street").map((r) => r.name));
+    expect(names.size).toBeGreaterThanOrEqual(12); expect(names.size).toBeLessThanOrEqual(20);
+  });
+  it("at least 2 bridge crossings", () => { expect(crossings().length).toBeGreaterThanOrEqual(2); });
+  it("every street has a name and every intersection has a sign entry", () => {
+    for (const r of town.roads) expect(r.name, r.id).toBeTruthy();
+    const signs = signsFor(town, g);
+    const degree = new Map(); for (const r of town.roads) if (r.kind === "street") for (const n of [r.from, r.to]) degree.set(n, (degree.get(n) || 0) + 1);
+    for (const [id, d] of degree) if (d >= 3) {
+      const s = signs.find((x) => x.node === id);
+      expect(s, id).toBeTruthy();
+      expect(s.names.length).toBeGreaterThanOrEqual(2);
+    }
+  });
+  it("landmarks: the six the plan names plus up to 2 more, each on a different corner", () => {
+    const ids = town.landmarks.map((l) => l.id);
+    for (const need of ["library", "school", "fire-station", "park", "harbor", "grocery"]) expect(ids).toContain(need);
+    expect(ids.length).toBeLessThanOrEqual(8);
+    expect(new Set(town.landmarks.map((l) => l.node)).size).toBe(ids.length);
+  });
+  it("districtAt names the district of the nearest road", () => {
+    expect(districtAt(town, g, 200, 0)).toBe("downtown");
+    expect(districtAt(town, g, -400, 0)).toBe("maple");
+    expect(districtAt(town, g, 100, 440)).toBe("harbor");
+    expect(districtAt(town, g, 800, 0)).toBe("riverside");
+  });
+  it("no road runs through the water", () => {
+    for (const e of g.edges.values()) for (const p of e.pts) expect(inWater(town, p[0], p[2], 6), e.id).toBe(false);
+    expect(inWater(town, 0, 900)).toBe(true);
+    expect(inWater(town, 722, -82)).toBe(true);
   });
 });
