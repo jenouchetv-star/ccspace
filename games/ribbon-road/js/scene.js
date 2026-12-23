@@ -312,6 +312,16 @@ export function buildScene(renderer, graph, town, opts = {}) {
   const pillars = [], lamps = [], trees = [];
   const nearStreet = (x, z, gap) => { const n = nearestEdge(graph, x, z, 0, 0); return n && n.edge.kind === "street" && n.dist < HALF.street + gap; };
 
+  const raisedRoads = town.roads.map((rd) => graph.edges.get(rd.id + ":f")).filter((e) => e.pts.some((p) => p[1] > 0.05));
+  const onOtherDeck = (x, y, z, id) => raisedRoads.some((e) => {
+    if (e.road === id) return false;
+    for (let i = 1; i < e.pts.length; i++) {
+      const a = e.pts[i - 1], b = e.pts[i], dx = b[0] - a[0], dz = b[2] - a[2], k = Math.max(0, Math.min(1, ((x - a[0]) * dx + (z - a[2]) * dz) / (dx * dx + dz * dz || 1)));
+      if (Math.hypot(x - a[0] - dx * k, z - a[2] - dz * k) < halfOf(e) + 0.2 && Math.abs(a[1] + (b[1] - a[1]) * k - y) < 1.5) return true;
+    }
+    return false;
+  });
+
   for (const rd of town.roads) {
     const e = graph.edges.get(rd.id + ":f"), hw = halfOf(e), fr = frames(e.pts);
     const raised = e.pts.some((p) => p[1] > 0.05);
@@ -319,9 +329,15 @@ export function buildScene(renderer, graph, town, opts = {}) {
     if (raised) {
       /* deck sides and underside, barriers on both edges */
       deckGeo.push(wall(fr, hw + 0.6, -DECK, 0.02, 1), wall(fr, -hw - 0.6, -DECK, 0.02, -1), strip(fr, hw + 0.6, -hw - 0.6, -DECK, 8, true));
+      /* barriers on both edges, opened where another raised road's deck joins (ramp splits), so the car never meets a wall it may drive through */
       for (const side of [1, -1]) {
-        const o = side * (hw + 0.3);
-        barrierGeo.push(wall(fr, o + side * 0.3, 0, 0.95, side), wall(fr, o - side * 0.3, 0, 0.95, -side), strip(fr, o + 0.3, o - 0.3, 0.95, 4));
+        const o = side * (hw + 0.3), runs = [[]];
+        for (const f of fr) {
+          if (onOtherDeck(f.p[0] + f.nx * o, f.p[1], f.p[2] + f.nz * o, rd.id)) { if (runs[runs.length - 1].length) runs.push([]); }
+          else runs[runs.length - 1].push(f);
+        }
+        for (const run of runs) if (run.length > 1)
+          barrierGeo.push(wall(run, o + side * 0.3, 0, 0.95, side), wall(run, o - side * 0.3, 0, 0.95, -side), strip(run, o + 0.3, o - 0.3, 0.95, 4));
       }
       /* pillars every 30 m where the deck is high enough, never standing in a street */
       const total = fr[fr.length - 1].s;

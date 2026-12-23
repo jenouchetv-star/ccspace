@@ -94,4 +94,20 @@ describe("Ribbon Road driving", () => {
     expect(c.speed).toBeLessThan(0);
     expect(mph(c)).toBeLessThanOrEqual(TUNE.reverseMph + 0.01);
   });
+
+  it("the whole car stays inside the barriers on a ramp and the highway", () => {
+    for (const [node, kind] of [["ramp-n-entry", "ramp"], ["hw-s", "highway"]]) {
+      const c = makeCar(g, node, 0);
+      const e0 = g.edges.get(c.edge);
+      c.heading = Math.atan2(e0.pts[1][0] - e0.pts[0][0], -(e0.pts[1][2] - e0.pts[0][2]));
+      let worst = 0;
+      for (let i = 0; i < 300; i++) {
+        step(c, { steer: 1, gas: 1 }, g, 1 / 60);
+        const n = nearestEdge(g, c.x, c.z, c.level, c.y);
+        if (n.edge.kind === kind) worst = Math.max(worst, n.dist);
+      }
+      const half = { ramp: 4.2, highway: 8 }[kind];
+      expect(worst).toBeLessThanOrEqual(half - 0.9);
+    }
+  });
 });

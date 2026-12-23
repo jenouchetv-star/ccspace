@@ -6,12 +6,13 @@ import { nearestEdge } from "./town.js";
 
 export const MPS = 0.44704;   /* 1 mph in m/s */
 export const TUNE = { maxMph: 45, highwayMph: 70, accel: 7, brake: 14, reverseMph: 12, steerRate: 2.4, grip: 0.92,
-  handbrakeGrip: 0.6, curb: 5.5, highwayCurb: 8, bump: 0.4 };
+  handbrakeGrip: 0.6, curb: 4.5, highwayCurb: 7, rampCurb: 3.2, bump: 0.4 };
+/* curb = how far the car's middle may go from the road's middle: the road's half width less half the car (about 1 m) */
 const H = 1 / 120;      /* physics step */
 const MAX_DT = 0.1;     /* a long frame (hidden tab, slow machine) is cut to this */
 
 const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
-const curbOf = (e) => (e.kind === "highway" ? TUNE.highwayCurb : TUNE.curb);
+const curbOf = (e) => (e.kind === "highway" ? TUNE.highwayCurb : e.kind === "ramp" ? TUNE.rampCurb : TUNE.curb);
 const topOf = (e) => (e.kind === "street" ? TUNE.maxMph : TUNE.highwayMph) * MPS;
 
 export function makeCar(graph, nodeId, heading) {
