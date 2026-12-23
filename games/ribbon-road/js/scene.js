@@ -3,7 +3,7 @@
 // with window textures that light up at night; streetlights pool warm light on the road; a skyline and hills fade into
 // the fog. Everything is drawn from code (canvas textures), so nothing here is a picture used elsewhere on the site.
 import * as THREE from "three";
-import { mergeGeometries } from "/assets/vendor/three/0.160.0/addons/utils/BufferGeometryUtils.js";
+import { mergeGeometries, mergeVertices } from "/assets/vendor/three/0.160.0/addons/utils/BufferGeometryUtils.js";
 import { nearestEdge } from "./town.js";
 
 export const HALF = { street: 5.5, highway: 8, ramp: 4.2 };
@@ -517,9 +517,9 @@ export function buildScene(renderer, graph, town, opts = {}) {
   }
   if (trees.length) {
     const trunk = new THREE.CylinderGeometry(0.18, 0.26, 3, 6); trunk.translate(0, 1.5, 0);
-    const blob = (rad, x, y, z, seed) => { const gg = new THREE.IcosahedronGeometry(rad, 2), p = gg.attributes.position, rr = rng(seed);
+    const blob = (rad, x, y, z, seed) => { const g0 = new THREE.IcosahedronGeometry(rad, 3); g0.deleteAttribute("uv"); g0.deleteAttribute("normal"); const gg = mergeVertices(g0), p = gg.attributes.position, rr = rng(seed);
       for (let i = 0; i < p.count; i++) { const k = 1 + (rr() - 0.5) * 0.22; p.setXYZ(i, p.getX(i) * k, p.getY(i) * k * 0.9, p.getZ(i) * k); }
-      gg.deleteAttribute("uv"); gg.computeVertexNormals(); gg.translate(x, y, z); return gg; };
+      gg.computeVertexNormals(); gg.translate(x, y, z); return gg; };
     const crown = mergeGeometries([blob(2.1, 0, 4.3, 0, 1), blob(1.6, 0.9, 5.4, 0.4, 2), blob(1.5, -0.8, 5.1, -0.5, 3), blob(1.3, 0.2, 6.3, -0.2, 4)]);
     const TI = new THREE.InstancedMesh(trunk, M.trunk, trees.length), CI = new THREE.InstancedMesh(crown, M.leaves, trees.length), o = new THREE.Object3D(), col = new THREE.Color();
     trees.forEach((t, i) => { o.position.set(t.x, 0, t.z); o.rotation.set(0, r() * 6.28, 0); o.scale.setScalar(t.s); o.updateMatrix(); TI.setMatrixAt(i, o.matrix); CI.setMatrixAt(i, o.matrix); CI.setColorAt(i, col.setHSL(0.24 + r() * 0.07, 0.35 + r() * 0.2, 0.22 + r() * 0.1)); });

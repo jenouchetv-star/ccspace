@@ -1,6 +1,7 @@
 // Ribbon Road: the cars, built in code (a sporty little coupe: glossy paint, dark glass, lit tail lights).
 // Model space: +X is the front, +Y up, the car 4.4 m long and 1.9 m wide, wheels on y = 0.
 import * as THREE from "three";
+import { GLTFLoader } from "/assets/vendor/three/0.160.0/addons/loaders/GLTFLoader.js";
 
 export const CAR_COLORS = [
   { id: "blue", name: "Blue", paint: "#1273B0" },
@@ -23,29 +24,79 @@ function contactShadow() {
 function loft(sections, n = 3.2, ring = 28) {
   const pos = [], idx = [];
   const sgn = (v) => (v < 0 ? -1 : 1), pw = (v) => sgn(v) * Math.pow(Math.abs(v), 2 / n);
+  const uv = [], x0 = sections[0][0], x1 = sections[sections.length - 1][0];
   for (const [x, hw, y0, y1] of sections) {
     const yc = (y0 + y1) / 2, hy = (y1 - y0) / 2;
-    for (let i = 0; i < ring; i++) { const a = (i / ring) * Math.PI * 2; pos.push(x, yc + hy * pw(Math.sin(a)), hw * pw(Math.cos(a))); }
+    for (let i = 0; i < ring; i++) { const a = (i / ring) * Math.PI * 2; pos.push(x, yc + hy * pw(Math.sin(a)), hw * pw(Math.cos(a))); uv.push((x - x0) / (x1 - x0), i / ring); }
   }
   for (let s = 1; s < sections.length; s++) for (let i = 0; i < ring; i++) {
     const a = (s - 1) * ring + i, b = (s - 1) * ring + ((i + 1) % ring), c = s * ring + i, d = s * ring + ((i + 1) % ring);
     idx.push(a, c, b, b, c, d);
   }
   for (const [end, flip] of [[0, true], [sections.length - 1, false]]) {
-    const [x, , y0, y1] = sections[end], ci = pos.length / 3; pos.push(x, (y0 + y1) / 2, 0);
+    const [x, , y0, y1] = sections[end], ci = pos.length / 3; pos.push(x, (y0 + y1) / 2, 0); uv.push(end ? 1 : 0, 0.25);
     for (let i = 0; i < ring; i++) { const a = end * ring + i, b = end * ring + ((i + 1) % ring); flip ? idx.push(ci, a, b) : idx.push(ci, b, a); }
   }
-  const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals();
+  const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2));
+  g.setIndex(idx); g.computeVertexNormals();
   return g;
+}
+
+/* ---- car textures, drawn in code ---- */
+const cv2 = (w, h) => { const c = document.createElement("canvas"); c.width = w; c.height = h; return c; };
+/* the body's detail map (white = paint shows through): u runs rear to front, v round the body
+   (0 right side, 0.25 top, 0.5 left side, 0.75 underneath). Door and panel seams, a dark lower trim, a fuel cap, a side vent. */
+function bodyDetail() {
+  const W = 1024, H = 512, c = cv2(W, H), g = c.getContext("2d");
+  g.fillStyle = "#fff"; g.fillRect(0, 0, W, H);
+  const X = (x) => ((x + 2.32) / 4.64) * W, V = (v) => v * H;
+  const sides = [0, 0.5];
+  /* darker rocker panel along the bottom of each side */
+  g.fillStyle = "#3a3d44";
+  g.fillRect(0, V(0.62), W, V(0.26)); g.fillRect(0, V(0.12), W, V(0.02)); g.fillRect(0, V(0.86), W, V(0.02));
+  g.strokeStyle = "rgba(20,22,26,.85)"; g.lineWidth = 2.2;
+  const seam = (x, va, vb) => { g.beginPath(); g.moveTo(X(x), V(va)); g.lineTo(X(x), V(vb)); g.stroke(); };
+  for (const sv of sides) {
+    const a = sv - 0.1, b = sv + 0.1;
+    seam(-0.42, sv === 0 ? 0 : a, sv === 0 ? 0.1 : b); seam(1.05, sv === 0 ? 0 : a, sv === 0 ? 0.1 : b);
+    if (sv === 0) { seam(-0.42, 0.9, 1); seam(1.05, 0.9, 1); }
+    /* door handle */
+    g.fillStyle = "rgba(30,32,36,.75)"; g.fillRect(X(-0.2), V(sv === 0 ? 0.03 : 0.47), X(0.05) - X(-0.2), 6);
+    /* side vent behind the front wheel */
+    g.fillStyle = "rgba(15,16,18,.85)"; for (let k = 0; k < 3; k++) g.fillRect(X(0.75 + k * 0.06), V(sv === 0 ? 0.02 : 0.46), 5, V(0.05));
+  }
+  /* hood and trunk shut lines */
+  g.beginPath(); g.moveTo(X(1.0), V(0.12)); g.lineTo(X(1.0), V(0.38)); g.moveTo(X(-1.72), V(0.12)); g.lineTo(X(-1.72), V(0.38)); g.stroke();
+  /* fuel cap on the right rear */
+  g.beginPath(); g.arc(X(-1.45), V(0.07), 11, 0, Math.PI * 2); g.stroke();
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t;
+}
+/* metallic flake: a fine bumpy normal map under the clear coat */
+function flakes() {
+  const N = 256, c = cv2(N, N), g = c.getContext("2d"), img = g.createImageData(N, N);
+  for (let i = 0; i < N * N; i++) { const a = Math.random() * Math.PI * 2, k = Math.random() * 40; img.data[i * 4] = 128 + Math.cos(a) * k; img.data[i * 4 + 1] = 128 + Math.sin(a) * k; img.data[i * 4 + 2] = 255; img.data[i * 4 + 3] = 255; }
+  g.putImageData(img, 0, 0);
+  const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(10, 5); return t;
+}
+/* tyre tread round the outside, lettering-free sidewall rings */
+function treadTex() {
+  const c = cv2(256, 64), g = c.getContext("2d");
+  g.fillStyle = "#1b1c1f"; g.fillRect(0, 0, 256, 64);
+  g.fillStyle = "#0d0e10"; for (let x = 0; x < 256; x += 10) { g.fillRect(x, 8, 4, 20); g.fillRect(x + 5, 36, 4, 20); }
+  g.fillRect(0, 30, 256, 4);
+  const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(3, 1); return t;
 }
 
 /** A coupe in the given paint colour. Returns { group, wheels: [fl, fr, rl, rr], tail, body }. */
 export function buildCoupe(paint) {
   const group = new THREE.Group(), body = new THREE.Group(); group.add(body);
-  const paintMat = new THREE.MeshPhysicalMaterial({ color: paint, metalness: 0.6, roughness: 0.28, clearcoat: 1, clearcoatRoughness: 0.05 });
+  const paintMat = new THREE.MeshPhysicalMaterial({ color: paint, map: bodyDetail(), normalMap: flakes(), normalScale: new THREE.Vector2(0.18, 0.18),
+    metalness: 0.65, roughness: 0.34, clearcoat: 1, clearcoatRoughness: 0.04 });
+  const plainPaint = new THREE.MeshPhysicalMaterial({ color: paint, normalMap: paintMat.normalMap, normalScale: new THREE.Vector2(0.18, 0.18), metalness: 0.65, roughness: 0.34, clearcoat: 1, clearcoatRoughness: 0.04 });
   const glass = new THREE.MeshPhysicalMaterial({ color: "#0b1118", metalness: 0.3, roughness: 0.04, clearcoat: 1 });
   const dark = new THREE.MeshStandardMaterial({ color: "#141518", roughness: 0.6 });
-  const chrome = new THREE.MeshStandardMaterial({ color: "#c9ccd2", metalness: 1, roughness: 0.22 });
+  const chrome = new THREE.MeshStandardMaterial({ color: "#8d9198", metalness: 0.9, roughness: 0.3 });
+  const rimMat = new THREE.MeshStandardMaterial({ color: "#2a2d33", metalness: 0.8, roughness: 0.35 });
   /* the lower body: a long low wedge, wide hips at the back wheels, a pinched nose */
   const lower = loft([[-2.3, 0.74, 0.36, 0.78], [-2.2, 0.88, 0.3, 0.88], [-1.75, 0.97, 0.28, 0.94], [-1.2, 0.98, 0.28, 0.95], [-0.4, 0.93, 0.28, 0.93],
     [0.5, 0.93, 0.28, 0.9], [1.2, 0.95, 0.28, 0.83], [1.7, 0.92, 0.3, 0.74], [2.12, 0.84, 0.32, 0.62], [2.32, 0.66, 0.36, 0.52]], 3.6);
@@ -54,10 +105,10 @@ export function buildCoupe(paint) {
   const cabin = loft([[-1.75, 0.66, 0.86, 0.9], [-1.4, 0.72, 0.86, 1.08], [-0.9, 0.76, 0.86, 1.28], [-0.3, 0.77, 0.86, 1.36], [0.2, 0.76, 0.86, 1.34],
     [0.6, 0.74, 0.86, 1.2], [1.0, 0.71, 0.86, 0.98], [1.18, 0.68, 0.86, 0.88]], 2.8);
   const cb = new THREE.Mesh(cabin, glass); cb.castShadow = true; body.add(cb);
-  const roof = loft([[-1.0, 0.6, 1.2, 1.3], [-0.6, 0.66, 1.28, 1.37], [-0.1, 0.68, 1.32, 1.385], [0.3, 0.66, 1.29, 1.36], [0.55, 0.6, 1.2, 1.27]], 2.6);
-  body.add(new THREE.Mesh(roof, paintMat));
+  const roof = loft([[-0.9, 0.5, 1.25, 1.31], [-0.6, 0.56, 1.3, 1.372], [-0.1, 0.58, 1.33, 1.388], [0.25, 0.56, 1.3, 1.362], [0.45, 0.5, 1.24, 1.3]], 2.6);
+  body.add(new THREE.Mesh(roof, plainPaint));
   /* spoiler, side skirts, bumpers */
-  const sp = new THREE.Mesh(loft([[-2.24, 0.82, 0.93, 0.97], [-1.98, 0.84, 0.95, 1.02]], 4), paintMat); body.add(sp);
+  const sp = new THREE.Mesh(loft([[-2.24, 0.82, 0.93, 0.97], [-1.98, 0.84, 0.95, 1.02]], 4), plainPaint); body.add(sp);
   const rb = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.16, 1.3), dark); rb.position.set(-2.27, 0.4, 0); body.add(rb);
   for (const z of [-0.45, 0.45]) { const ex = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 0.12, 12), chrome); ex.rotation.z = Math.PI / 2; ex.position.set(-2.32, 0.38, z); body.add(ex); }
   const grille = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.12, 0.9), dark); grille.position.set(2.31, 0.42, 0); body.add(grille);
@@ -68,24 +119,29 @@ export function buildCoupe(paint) {
   const bar = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.03, 0.74), tailMat); bar.position.set(-2.3, 0.73, 0); tail.add(bar);
   body.add(tail);
   const headMat = new THREE.MeshStandardMaterial({ color: "#ddd", emissive: new THREE.Color("#fff4dc"), emissiveIntensity: 1.6 });
-  for (const z of [-0.6, 0.6]) { const h = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.06, 0.34), headMat); h.position.set(2.12, 0.6, z); h.rotation.z = -0.35; body.add(h); }
+  for (const z of [-0.58, 0.58]) {
+    const housing = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.07, 0.36), glass); housing.position.set(2.1, 0.61, z); housing.rotation.z = -0.4; body.add(housing);
+    const strip = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.012, 0.3), headMat); strip.position.set(2.11, 0.635, z); strip.rotation.z = -0.4; body.add(strip);
+  }
   const plate = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.13, 0.44), new THREE.MeshStandardMaterial({ color: "#f3f1ea", roughness: 0.6 })); plate.position.set(-2.3, 0.52, 0); body.add(plate);
   /* wheels: tyre, rim, spokes */
   const wheels = [];
   const tyre = new THREE.CylinderGeometry(0.36, 0.36, 0.28, 24); tyre.rotateX(Math.PI / 2);
   const rim = new THREE.CylinderGeometry(0.24, 0.24, 0.29, 16); rim.rotateX(Math.PI / 2);
-  for (const [x, z] of [[1.36, 0.86], [1.36, -0.86], [-1.36, 0.86], [-1.36, -0.86]]) {
+  const tyreMat = new THREE.MeshStandardMaterial({ map: treadTex(), roughness: 0.9 });
+  const tyreMats = [tyreMat, dark, dark];   /* cylinder groups: side round, top cap, bottom cap */
+  for (const [x, z] of [[1.36, 0.8], [1.36, -0.8], [-1.36, 0.8], [-1.36, -0.8]]) {
     const pivot = new THREE.Group(); pivot.position.set(x, 0.36, z);
     const spin = new THREE.Group(); pivot.add(spin);
-    const t = new THREE.Mesh(tyre, dark); t.castShadow = true; spin.add(t);
-    spin.add(new THREE.Mesh(rim, chrome));
+    const t = new THREE.Mesh(tyre, tyreMats); t.castShadow = true; spin.add(t);
+    spin.add(new THREE.Mesh(rim, rimMat));
     for (let k = 0; k < 5; k++) { const sp2 = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.05, 0.3), chrome); sp2.rotation.z = (k / 5) * Math.PI; spin.add(sp2); }
     group.add(pivot); wheels.push({ pivot, spin });
   }
   /* a soft dark shadow under the car keeps it sitting on the road */
   const sh = new THREE.Mesh(new THREE.PlaneGeometry(5.4, 2.8), new THREE.MeshBasicMaterial({ map: contactShadow(), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -6 }));
   sh.rotation.x = -Math.PI / 2; sh.position.y = 0.03; group.add(sh);
-  return { group, body, wheels, tail, tailMat, paintMat };
+  return { group, body, wheels, tail, tailMat, paintMat, plainPaint };
 }
 
 /** The player's car in the scene, following the physics car. */
@@ -95,7 +151,7 @@ export function makePlayerCar(scene, color = CAR_COLORS[0]) {
   let pitch = 0, roll = 0, lastY = null, steerVis = 0;
   return {
     mesh: m.group,
-    setColor(c) { m.paintMat.color.set(c.paint); },
+    setColor(c) { m.paintMat.color.set(c.paint); m.plainPaint.color.set(c.paint); },
     sync(car, input, dt) {
       m.group.position.set(car.x, car.y, car.z);
       m.group.rotation.set(0, Math.PI / 2 - car.heading, 0);
@@ -110,4 +166,115 @@ export function makePlayerCar(scene, color = CAR_COLORS[0]) {
       m.tailMat.emissiveIntensity = input.brake > 0.1 ? 5 : 2.2;
     },
   };
+}
+
+/* ---------- real car models (owner, 2026-12-23): vinish.dev, CC BY 4.0, recoloured ---------- */
+
+/** The cars a kid can drive. More unlock with stars earned on errands (owner: "reach a certain score to unlock"). */
+export const CARS = [
+  { id: "coupe", name: "Sports Coupe", file: "rear-engine-sports-coupe.glb", stars: 0, credit: "\"Rear-Engine Sports Coupe\" by vinish.dev, CC BY 4.0, recolored" },
+  { id: "hatch", name: "Hot Hatchback", file: "hot-hatchback.glb", stars: 10, credit: "\"Hot Hatchback\" by vinish.dev, CC BY 4.0, recolored" },
+  { id: "fastback", name: "Electric Fastback", file: "electric-fastback.glb", stars: 20, credit: "\"Electric Fastback\" by vinish.dev, CC BY 4.0, recolored" },
+  { id: "suv", name: "Luxury SUV", file: "luxury-suv.glb", stars: 30, credit: "\"Luxury SUV\" by vinish.dev, CC BY 4.0, recolored" },
+];
+export const PAINTS = [
+  { id: "blue", name: "Blue", hex: "#1273B0" }, { id: "yellow", name: "Yellow", hex: "#F2B705" }, { id: "red", name: "Red", hex: "#C8323C" },
+  { id: "green", name: "Green", hex: "#2E8B57" }, { id: "orange", name: "Orange", hex: "#E8742A" }, { id: "purple", name: "Purple", hex: "#6B4BA8" },
+  { id: "white", name: "White", hex: "#EDEDED" }, { id: "black", name: "Black", hex: "#1B1C20" },
+];
+export const RIMS = [
+  { id: "silver", name: "Silver", hex: "#C9CDD3", metal: 1, rough: 0.25 }, { id: "gunmetal", name: "Gunmetal", hex: "#4A4F57", metal: 1, rough: 0.35 },
+  { id: "black", name: "Black", hex: "#16171A", metal: 0.6, rough: 0.45 }, { id: "gold", name: "Gold", hex: "#C9A23F", metal: 1, rough: 0.3 },
+];
+
+const loader = new GLTFLoader();
+const cache = new Map();
+
+/** Loads a car model and turns it so it fits the game: front toward +X, wheels on y = 0, 4.4 m long.
+    Returns { group, wheels: [{node, q0, front}], paint: Material[], rims: Material[], axes }. */
+export async function loadCarModel(car) {
+  if (!cache.has(car.id)) cache.set(car.id, loader.loadAsync("/assets/games/ribbon-road/cars/" + car.file));
+  const gltf = await cache.get(car.id);
+  const model = gltf.scene.clone(true);
+  const paint = [], rims = [];
+  model.traverse((o) => {
+    if (!o.isMesh) return;
+    o.castShadow = true; o.receiveShadow = false;
+    const mats = Array.isArray(o.material) ? o.material : [o.material];
+    const own = mats.map((m) => {
+      const c = m.clone();
+      if (/^Paint_/.test(m.name)) paint.push(c);
+      if (/^Alloy/.test(m.name)) rims.push(c);
+      return c;
+    });
+    o.material = Array.isArray(o.material) ? own : own[0];
+  });
+  const W = (n) => model.getObjectByName(n);
+  const fl = W("Wheel_FL"), fr = W("Wheel_FR"), rl = W("Wheel_RL"), rr = W("Wheel_RR");
+  const p = (o) => o.getWorldPosition(new THREE.Vector3());
+  model.updateMatrixWorld(true);
+  const front = p(fl).add(p(fr)).multiplyScalar(0.5), back = p(rl).add(p(rr)).multiplyScalar(0.5);
+  const fwd = front.clone().sub(back).setY(0).normalize();
+  const lateral = p(fl).sub(p(fr)).setY(0).normalize();
+  /* turn the model so its front faces +X */
+  const align = new THREE.Group(); align.add(model);
+  align.rotation.y = -Math.atan2(-fwd.z, fwd.x);
+  align.updateMatrixWorld(true);
+  const box = new THREE.Box3().setFromObject(align), size = box.getSize(new THREE.Vector3());
+  const k = 4.4 / Math.max(size.x, 0.01);
+  align.scale.setScalar(k);
+  align.updateMatrixWorld(true);
+  const box2 = new THREE.Box3().setFromObject(align), mid = box2.getCenter(new THREE.Vector3());
+  align.position.set(-mid.x, -box2.min.y, -mid.z);
+  const group = new THREE.Group(), tilt = new THREE.Group(); tilt.add(align); group.add(tilt);
+  /* each wheel spins on its axle (the line between left and right wheels) and the front ones steer about up */
+  const wheels = [fl, fr, rl, rr].map((node, i) => {
+    const parentInv = new THREE.Quaternion(); node.parent.getWorldQuaternion(parentInv); parentInv.invert();
+    const axle = lateral.clone().applyQuaternion(parentInv).normalize();
+    const up = new THREE.Vector3(0, 1, 0).applyQuaternion(parentInv).normalize();
+    return { node, q0: node.quaternion.clone(), axle, up, front: i < 2 };
+  });
+  return { group, tilt, wheels, paint, rims, credit: car.credit };
+}
+
+const qa = new THREE.Quaternion(), qb = new THREE.Quaternion();
+/** The player's car from a real model. Until it loads, the code-built coupe stands in. */
+export function makeModelCar(scene, opts = {}) {
+  const stand = buildCoupe((opts.paint || PAINTS[0]).hex);
+  scene.add(stand.group);
+  let live = null, spin = 0, steerVis = 0, pitch = 0, roll = 0, lastY = null, paintHex = (opts.paint || PAINTS[0]).hex, rim = opts.rim || RIMS[0];
+  const apply = () => {
+    if (!live) return;
+    for (const m of live.paint) { m.color.set(paintHex); }
+    for (const m of live.rims) { m.color.set(rim.hex); m.metalness = rim.metal; m.roughness = rim.rough; }
+  };
+  const api = {
+    get mesh() { return live ? live.group : stand.group; },
+    async setModel(car) {
+      const next = await loadCarModel(car);
+      if (live) scene.remove(live.group); else scene.remove(stand.group);
+      live = next; scene.add(live.group); apply();
+    },
+    setPaint(p) { paintHex = p.hex; stand.paintMat.color.set(p.hex); apply(); },
+    setRim(r) { rim = r; apply(); },
+    sync(car, input, dt) {
+      const g = api.mesh, body = live ? live.tilt : stand.body;
+      g.position.set(car.x, car.y, car.z);
+      g.rotation.set(0, Math.PI / 2 - car.heading, 0);
+      const moved = Math.abs(car.speed) * dt;
+      if (lastY !== null && moved > 0.02) pitch += (Math.atan2(car.y - lastY, moved) * Math.sign(car.speed) - pitch) * Math.min(1, dt * 8);
+      lastY = car.y;
+      roll += ((input.steer || 0) * Math.min(1, Math.abs(car.speed) / 20) * 0.05 - roll) * Math.min(1, dt * 6);
+      body.rotation.x = -roll; body.rotation.z = pitch;
+      if (!live) { body.rotation.y = 0; return; }
+      steerVis += ((input.steer || 0) * 0.42 - steerVis) * Math.min(1, dt * 10);
+      spin += (car.speed * dt) / 0.34;
+      for (const w of live.wheels) {
+        qa.setFromAxisAngle(w.axle, spin);
+        if (w.front) { qb.setFromAxisAngle(w.up, -steerVis); w.node.quaternion.copy(qb).multiply(qa).multiply(w.q0); }
+        else w.node.quaternion.copy(qa).multiply(w.q0);
+      }
+    },
+  };
+  return api;
 }

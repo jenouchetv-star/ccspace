@@ -3,7 +3,7 @@ import * as THREE from "three";
 import { buildGraph } from "./town.js";
 import { makeCar, step, backOnRoad, mph } from "./drive.js";
 import { buildScene } from "./scene.js";
-import { makePlayerCar, CAR_COLORS } from "./cars.js";
+import { makeModelCar, CARS, PAINTS, RIMS } from "./cars.js";
 import { makeInput, NONE } from "./input.js";
 
 const $ = (id) => document.getElementById(id);
@@ -23,7 +23,8 @@ const camera = new THREE.PerspectiveCamera(62, 1, 0.3, 4500);
 
 const START = { node: "main-1st", heading: Math.PI / 2 };
 let car = makeCar(graph, START.node, START.heading);
-const player = makePlayerCar(world.scene, CAR_COLORS[0]);
+const player = makeModelCar(world.scene, { paint: PAINTS[0], rim: RIMS[0] });
+player.setModel(CARS[0]).catch((e) => console.warn("car model", e));
 const input = makeInput();
 
 let mode = "menu";   /* menu | drive | pause */
@@ -103,4 +104,4 @@ requestAnimationFrame(frame);
 $("bPlay").disabled = false;
 
 /* for checking in the browser */
-window.RR = { get car() { return car; }, graph, world, renderer, camera, teleport(node, heading = 0) { car = makeCar(graph, node, heading); camHeading = heading; chase(0, true); } };
+window.RR = { player, CARS, PAINTS, RIMS, get car() { return car; }, graph, world, renderer, camera, teleport(node, heading = 0) { car = makeCar(graph, node, heading); camHeading = heading; chase(0, true); } };
