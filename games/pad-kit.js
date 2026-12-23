@@ -4,8 +4,9 @@
    their place. Any controller the browser gives the "standard" layout works: Xbox, PlayStation, Switch Pro, Logitech.
    window.CCSPad:
      onFrame(fn)  every animation frame, fn(state) with the first player's controller (see padState)
-     nav({ active, items, back, start })  a menu the controller can move through: the d-pad or stick moves a visible
-                  highlight between items(), the bottom button presses it, the right button is back, Start is start.
+     nav({ active, items, first, back, start })  a menu the controller can move through: the d-pad or stick moves a
+                  visible highlight between items() (starting on first(), else the first item), the bottom button
+                  presses it, the right button is back, Start is start.
    No sounds of its own (house rule). */
 (function(){
   "use strict";
@@ -90,7 +91,7 @@
   function style(){
     if (document.getElementById("ccsPadStyle") || !document.head) return;
     const s = document.createElement("style"); s.id = "ccsPadStyle";
-    s.textContent = "body.ccs-pad :focus{outline:4px solid #F5C33B!important;outline-offset:3px}"
+    s.textContent = "body.ccs-pad .ccs-pad-at{outline:4px solid #F5C33B!important;outline-offset:3px}"
       + ".ccs-pad-note{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);z-index:2147483000;background:#1E2226;color:#FAF4E6;"
       + "font:700 14px/1.2 'Plus Jakarta Sans',system-ui,sans-serif;padding:10px 18px;border-radius:999px;opacity:0;transition:opacity .35s ease-out;pointer-events:none}"
       + ".ccs-pad-note.on{opacity:1}";
@@ -105,7 +106,7 @@
     setTimeout(() => { n.classList.remove("on"); setTimeout(() => n.remove(), 400); }, 2200);
   }
   addEventListener("gamepadconnected", () => note("Controller connected"));
-  addEventListener("pointerdown", (e) => { if (e.isTrusted && document.body) document.body.classList.remove("ccs-pad"); }, true);
+  addEventListener("pointerdown", (e) => { if (e.isTrusted && document.body){ document.body.classList.remove("ccs-pad"); mark(null); } }, true);
   function wake(){
     style();
     if (document.body) document.body.classList.add("ccs-pad");
@@ -114,13 +115,20 @@
     window.dispatchEvent(new Event("pointerdown"));   /* the sound kits wait for a first press */
   }
 
+  /* the highlighted item carries .ccs-pad-at (focus alone is not enough: a page without keyboard focus never shows
+     :focus), and also gets focus, so Enter and screen readers follow it */
+  function mark(el){
+    document.querySelectorAll(".ccs-pad-at").forEach((x) => { if (x !== el) x.classList.remove("ccs-pad-at"); });
+    if (el){ el.classList.add("ccs-pad-at"); el.focus({ preventScroll: true }); }
+  }
   function visible(el){ return !!el && !el.disabled && el.getClientRects().length > 0; }
   function runNav(n, s, dt){
     const list = (n.items() || []).filter(visible);
-    const at = list.indexOf(document.activeElement);
+    const cur = document.querySelector(".ccs-pad-at");
+    const at = list.indexOf(cur && list.indexOf(cur) >= 0 ? cur : document.activeElement);
     const any = s.buttons.some(Boolean) || Math.abs(s.x) > PAD.ARROW || Math.abs(s.y) > PAD.ARROW;
     if (at < 0){
-      if (any && list[0] && (s.hit(BTN.A) || s.hit(BTN.UP) || s.hit(BTN.DOWN) || s.hit(BTN.LEFT) || s.hit(BTN.RIGHT) || !navHeld)){ list[0].focus({ preventScroll: true }); navHeld = true; navT = PAD.REPEAT; }
+      if (any && list[0] && (s.hit(BTN.A) || s.hit(BTN.UP) || s.hit(BTN.DOWN) || s.hit(BTN.LEFT) || s.hit(BTN.RIGHT) || !navHeld)){ const f = n.first && n.first(); mark(list.indexOf(f) >= 0 ? f : list[0]); navHeld = true; navT = PAD.REPEAT; }
       else if (!any) navHeld = false;
       if (s.hit(BTN.B) && n.back) n.back();
       if (s.hit(BTN.START) && n.start) n.start();
@@ -132,11 +140,12 @@
       if (!navHeld || navT <= 0){
         const dx = Math.abs(s.x) >= Math.abs(s.y) ? Math.sign(s.x) : 0, dy = dx ? 0 : Math.sign(s.y);
         const j = padNearest(list.map((el) => el.getBoundingClientRect()), at, dx, dy);
-        if (j >= 0) list[j].focus({ preventScroll: true });
+        if (j >= 0) mark(list[j]);
         navT = navHeld ? PAD.REPEAT : PAD.REPEAT * 2;
         navHeld = true;
       }
     } else { navHeld = false; navT = 0; }
+    if (list[at] !== cur) mark(list[at]);
     if (s.hit(BTN.A)) list[at].click();
     if (s.hit(BTN.B) && n.back) n.back();
     if (s.hit(BTN.START) && n.start) n.start();
