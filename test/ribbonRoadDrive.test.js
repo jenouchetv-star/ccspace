@@ -1,0 +1,97 @@
+import { describe, it, expect } from "vitest";
+import { readFileSync } from "node:fs";
+import { buildGraph, nearestEdge } from "../games/ribbon-road/js/town.js";
+import { TUNE, makeCar, step, backOnRoad, mph } from "../games/ribbon-road/js/drive.js";
+
+const town = JSON.parse(readFileSync(new URL("../games/ribbon-road/data/town.json", import.meta.url), "utf8"));
+const g = buildGraph(town);
+const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
+const GAS = { steer: 0, gas: 1, brake: 0, handbrake: false };
+
+/* keeps the car pointed along whatever road it is on (the test's own driver) */
+function autopilot(car) {
+  const n = nearestEdge(g, car.x, car.z, car.level, car.y);
+  let h = n.heading;
+  if (Math.abs(wrap(h - car.heading)) > Math.PI / 2) h = wrap(h + Math.PI);
+  const ahead = { x: n.point[0] + Math.sin(h) * 25, z: n.point[2] - Math.cos(h) * 25 };
+  const want = Math.atan2(ahead.x - car.x, -(ahead.z - car.z));
+  return Math.max(-1, Math.min(1, wrap(want - car.heading) * 3));
+}
+
+describe("Ribbon Road driving", () => {
+  it("gas reaches 45 mph on a street and 70 on the highway", () => {
+    const c = makeCar(g, "main-1st", Math.PI / 2);
+    let top = 0;
+    for (let i = 0; i < 300; i++) { step(c, { ...GAS, steer: autopilot(c) }, g, 1 / 60); top = Math.max(top, mph(c)); }
+    expect(top).toBeGreaterThan(44.9);
+    expect(top).toBeLessThan(45.01);
+    const h = makeCar(g, "hw-s", 0);
+    top = 0;
+    for (let i = 0; i < 420; i++) { step(h, { ...GAS, steer: autopilot(h) }, g, 1 / 60); top = Math.max(top, mph(h)); }
+    expect(top).toBeGreaterThan(69.9);
+    expect(top).toBeLessThan(70.01);
+  });
+
+  it("step clamps a 2 second frame", () => {
+    const c = makeCar(g, "main-1st", Math.PI / 2);
+    c.speed = 20;
+    const x0 = c.x, z0 = c.z;
+    step(c, GAS, g, 2);
+    expect(Math.hypot(c.x - x0, c.z - z0)).toBeLessThan(2.2);
+  });
+
+  it("car on the bridge stays on the bridge over the crossing", () => {
+    const c = makeCar(g, "hw-s", 0);
+    let minY = Infinity, crossed = 0, lastZ = c.z;
+    for (let i = 0; i < 900; i++) {
+      step(c, { ...GAS, steer: autopilot(c) }, g, 1 / 60);
+      expect(c.level).toBe(1);
+      minY = Math.min(minY, c.y);
+      if ((lastZ > 200 && c.z <= 200) || (lastZ > 0 && c.z <= 0)) crossed++;
+      lastZ = c.z;
+    }
+    expect(crossed).toBe(2);   /* over Elm Street, then over Main Street */
+    expect(minY).toBeGreaterThanOrEqual(6.9);
+  });
+
+  it("the street under the bridge stays on the street", () => {
+    const c = makeCar(g, "main-2nd", Math.PI / 2);
+    for (let i = 0; i < 480; i++) { step(c, { ...GAS, steer: autopilot(c) }, g, 1 / 60); expect(c.level).toBe(0); expect(c.y).toBeLessThan(0.1); }
+    expect(c.x).toBeGreaterThan(300);
+  });
+
+  it("curb bump slows but never stops", () => {
+    const c = makeCar(g, "main-1st", Math.PI / 2);
+    c.x = 100; c.speed = 30 * 0.44704;
+    for (let i = 0; i < 60; i++) step(c, { steer: 1, gas: 0.5, brake: 0, handbrake: false }, g, 1 / 60);
+    expect(mph(c)).toBeGreaterThan(10);
+    expect(nearestEdge(g, c.x, c.z, 0).dist).toBeLessThanOrEqual(TUNE.curb + 0.5);
+  });
+
+  it("the ramp takes the car up to the highway and level follows", () => {
+    const c = makeCar(g, "ramp-n-entry", Math.atan2(60, -50));   /* along the North Entrance, toward the highway */
+    c.x = 235; c.z = -407.5; c.y = 1;
+    for (let i = 0; i < 700; i++) step(c, { ...GAS, gas: 0.6, steer: autopilot(c) }, g, 1 / 60);
+    expect(c.level).toBe(1);
+    expect(c.y).toBeGreaterThan(6.9);
+  });
+
+  it("backOnRoad faces along the road", () => {
+    const c = makeCar(g, "main-1st", 0.3);
+    c.x = 100; c.z = 40; c.offRoad = true; c.speed = 9;
+    backOnRoad(c, g);
+    const n = nearestEdge(g, c.x, c.z, c.level, c.y);
+    expect(c.offRoad).toBe(false);
+    expect(n.dist).toBeLessThan(0.01);
+    const d = Math.min(Math.abs(wrap(c.heading - n.heading)), Math.abs(wrap(c.heading - n.heading - Math.PI)));
+    expect(d).toBeLessThan(Math.PI / 180);
+    expect(c.speed).toBe(0);
+  });
+
+  it("reverse is slow", () => {
+    const c = makeCar(g, "main-2nd", Math.PI / 2);
+    for (let i = 0; i < 300; i++) step(c, { steer: 0, gas: 0, brake: 1, handbrake: false }, g, 1 / 60);
+    expect(c.speed).toBeLessThan(0);
+    expect(mph(c)).toBeLessThanOrEqual(TUNE.reverseMph + 0.01);
+  });
+});

@@ -1,0 +1,83 @@
+// Ribbon Road: the car. Arcade handling on the road graph: easy steering, no spin-outs, soft bumps off the curb,
+// no damage. Pure (no DOM, no three.js). Meters and seconds; speed in m/s (negative is reverse).
+// The car always stays on a road: past the curb it is pushed back. Its level (0 street, 1 bridge) follows the road it
+// is on and only changes on a ramp, so a car on the bridge never drops to the street below and the other way round.
+import { nearestEdge } from "./town.js";
+
+export const MPS = 0.44704;   /* 1 mph in m/s */
+export const TUNE = { maxMph: 45, highwayMph: 70, accel: 7, brake: 14, reverseMph: 12, steerRate: 2.4, grip: 0.92,
+  handbrakeGrip: 0.6, curb: 5.5, highwayCurb: 8, bump: 0.4 };
+const H = 1 / 120;      /* physics step */
+const MAX_DT = 0.1;     /* a long frame (hidden tab, slow machine) is cut to this */
+
+const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
+const curbOf = (e) => (e.kind === "highway" ? TUNE.highwayCurb : TUNE.curb);
+const topOf = (e) => (e.kind === "street" ? TUNE.maxMph : TUNE.highwayMph) * MPS;
+
+export function makeCar(graph, nodeId, heading) {
+  const n = graph.nodes.get(nodeId);
+  const car = { x: n.x, y: n.y, z: n.z, heading, speed: 0, level: n.y > 3.5 ? 1 : 0, edge: null, t: 0, offRoad: false, touching: false };
+  settle(car, graph);
+  return car;
+}
+
+export const mph = (car) => Math.abs(car.speed) / MPS;
+
+/* puts the car on its road: height, level, the curb push. Returns the road point it is on. */
+function settle(car, graph) {
+  const n = nearestEdge(graph, car.x, car.z, car.level, car.y);
+  if (!n) return null;
+  const e = n.edge;
+  car.edge = e.id; car.t = n.t; car.y = n.point[1];
+  car.level = e.kind === "ramp" ? (n.point[1] > 3.5 ? 1 : 0) : e.level;
+  const curb = curbOf(e);
+  if (n.dist > curb) {
+    const k = curb / n.dist;
+    car.x = n.point[0] + (car.x - n.point[0]) * k;
+    car.z = n.point[2] + (car.z - n.point[2]) * k;
+    if (!car.touching) car.speed *= 1 - TUNE.bump;   /* a soft bump the moment it touches */
+    car.touching = true;
+    /* slide along the curb: turn a little toward the road's direction */
+    let h = n.heading;
+    if (Math.abs(wrap(h - car.heading)) > Math.PI / 2) h = wrap(h + Math.PI);
+    car.heading = wrap(car.heading + wrap(h - car.heading) * 0.08);
+    car.speed *= 1 - 0.5 * H;
+  } else car.touching = false;
+  car.offRoad = false;
+  return n;
+}
+
+/** Moves the car by dt seconds. input = { steer: -1..1, gas: 0..1, brake: 0..1, handbrake: bool }. */
+export function step(car, input, graph, dt) {
+  let left = Math.min(Math.max(0, dt || 0), MAX_DT);
+  const steer = Math.max(-1, Math.min(1, input.steer || 0)), gas = Math.max(0, Math.min(1, input.gas || 0)), brake = Math.max(0, Math.min(1, input.brake || 0));
+  while (left > 1e-9) {
+    const h = Math.min(H, left); left -= h;
+    const e = graph.edges.get(car.edge);
+    const top = e ? topOf(e) : TUNE.maxMph * MPS;
+    if (gas > 0 && car.speed >= -0.5) car.speed = Math.min(top, car.speed + TUNE.accel * gas * h);
+    if (brake > 0) {
+      if (car.speed > 0.5) car.speed = Math.max(0, car.speed - TUNE.brake * brake * h);
+      else car.speed = Math.max(-TUNE.reverseMph * MPS, car.speed - TUNE.accel * 0.6 * brake * h);
+    }
+    if (!gas && !brake) car.speed *= 1 - 0.4 * h;
+    if (car.speed > top) car.speed = Math.max(top, car.speed - TUNE.brake * h);   /* coming off the highway */
+    if (input.handbrake) car.speed *= 1 - 0.8 * h;
+    const s = Math.abs(car.speed), grip = input.handbrake ? 1.6 : 1;
+    car.heading = wrap(car.heading + TUNE.steerRate * steer * Math.min(1, s / 6) * Math.sign(car.speed) * grip / (1 + s / 40) * h);
+    car.x += Math.sin(car.heading) * car.speed * h;
+    car.z -= Math.cos(car.heading) * car.speed * h;
+    settle(car, graph);
+  }
+}
+
+/** "Back on the road": onto the closest road, facing along it, stopped. */
+export function backOnRoad(car, graph) {
+  const n = nearestEdge(graph, car.x, car.z, car.level, car.y) || nearestEdge(graph, car.x, car.z);
+  if (!n) return;
+  car.x = n.point[0]; car.y = n.point[1]; car.z = n.point[2];
+  let h = n.heading;
+  if (Math.abs(wrap(h - car.heading)) > Math.PI / 2) h = wrap(h + Math.PI);
+  car.heading = h; car.speed = 0; car.touching = false;
+  settle(car, graph);
+}

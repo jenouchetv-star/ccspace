@@ -54,9 +54,9 @@ export function pointAt(edge, t) {
 /** Is this edge at the asked level? Ramps join both levels. */
 const onLevel = (e, level) => level === undefined || level === null || e.kind === "ramp" || e.level === level;
 
-/** The closest point on any road (only roads at `level` when given; ramps count for both).
-    Returns { edge, t, dist, point:[x,y,z], heading } or null when the town has no roads. */
-export function nearestEdge(graph, x, z, level) {
+/** The closest point on any road (only roads at `level` when given; ramps count for both, but when the car's height `y`
+    is given only the part of a ramp within 3.5 m of it). Returns { edge, t, dist, point:[x,y,z], heading } or null. */
+export function nearestEdge(graph, x, z, level, y) {
   let best = null;
   for (const e of graph.edges.values()) {
     if (!onLevel(e, level)) continue;
@@ -65,6 +65,7 @@ export function nearestEdge(graph, x, z, level) {
       const a = pts[i - 1], b = pts[i], dx = b[0] - a[0], dz = b[2] - a[2], len2 = dx * dx + dz * dz || 1;
       const k = Math.max(0, Math.min(1, ((x - a[0]) * dx + (z - a[2]) * dz) / len2));
       const px = a[0] + dx * k, pz = a[2] + dz * k, d = Math.hypot(x - px, z - pz);
+      if (e.kind === "ramp" && typeof y === "number" && Math.abs(a[1] + (b[1] - a[1]) * k - y) > 3.5) continue;
       if (!best || d < best.dist - 1e-9) {
         const s = along[i - 1] + (along[i] - along[i - 1]) * k;
         best = { edge: e, t: e.length ? s / e.length : 0, dist: d, point: [px, a[1] + (b[1] - a[1]) * k, pz], heading: headingOf(dx, dz) };
