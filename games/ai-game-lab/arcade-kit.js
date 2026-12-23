@@ -61,6 +61,21 @@
   }
   /* END padInto */
 
+  /* BEGIN padGate */
+  /* A press that started the game or worked a menu (pause card, end card) stays the menu's: the game takes the
+     controller only once everything held then is let go. g = { wait }; true means feed this frame to the game. */
+  function padGate(g, s){
+    if (!s || !s.connected){ g.wait = false; return true; }
+    if (s.menu){ g.wait = true; return false; }   /* a menu has the controller this frame */
+    if (g.wait){
+      const a = s.arrows || {};
+      if ((s.buttons || []).some(Boolean) || a.l || a.r || a.u || a.d) return false;
+      g.wait = false;
+    }
+    return true;
+  }
+  /* END padGate */
+
   function keys(canvas){
     const k = { l:false, r:false, u:false, d:false, act:false, enter:false, ax:0, ay:0, lt:0, rt:0, pressed:{} };
     const map = { ArrowLeft:"l", a:"l", A:"l", ArrowRight:"r", d:"r", D:"r", ArrowUp:"u", w:"u", W:"u", ArrowDown:"d", s:"d", S:"d", " ":"act", Enter:"enter" };
@@ -82,8 +97,8 @@
     /** true once per key press */
     k.take = (m) => { const v = !!k.pressed[m]; k.pressed[m] = false; return v; };
     /* a game controller, when the page loaded games/pad-kit.js (the AI Game Lab doesn't, so it is unchanged) */
-    const padHeld = {};
-    const offPad = window.CCSPad && window.CCSPad.onFrame ? window.CCSPad.onFrame((s) => { if (live() && !typing()) padInto(k, s, padHeld); else padInto(k, { connected:false }, padHeld); }) : null;
+    const padHeld = {}, gate = { wait: true };   /* the press that started this game is not its first move */
+    const offPad = window.CCSPad && window.CCSPad.onFrame ? window.CCSPad.onFrame((s) => { if (live() && !typing() && padGate(gate, s)) padInto(k, s, padHeld); else padInto(k, { connected:false }, padHeld); }) : null;
     k.dispose = () => { removeEventListener("keydown", dn); removeEventListener("keyup", up); removeEventListener("blur", blur); canvas.removeEventListener("pointerdown", refocus); if (offPad) offPad(); };
     return k;
   }
@@ -187,7 +202,7 @@
   }
   const col = (hex) => window.THREE ? new THREE.Color(hex) : null;
 
-  AGM.kit = { FONT, THEMES, theme, speedMult, fx, fitCanvas, keys, padInto, particles, popups, banner, countdown, best, hudSet, clock, paintSky, finish, neon, hexA, snap3D, snapRenderer, col };
+  AGM.kit = { FONT, THEMES, theme, speedMult, fx, fitCanvas, keys, padInto, padGate, particles, popups, banner, countdown, best, hudSet, clock, paintSky, finish, neon, hexA, snap3D, snapRenderer, col };
 
   /* the overlay styles, added once */
   if (!document.getElementById("agm-kit-css")){

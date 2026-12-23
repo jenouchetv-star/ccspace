@@ -162,7 +162,7 @@
     const s = padState(gp, prev);
     prev = s.buttons;
     if (gp && (s.buttons.some(Boolean) || Math.abs(s.x) > PAD.ARROW || Math.abs(s.y) > PAD.ARROW)) wake();
-    if (gp){ const n = navs.find((x) => { try { return x.active(); } catch (e) { return false; } }); if (n) runNav(n, s, dt); }
+    if (gp){ const n = navs.find((x) => { try { return x.active(); } catch (e) { return false; } }); if (n){ runNav(n, s, dt); s.menu = true; } }
     subs.slice().forEach((fn) => { try { fn(s); } catch (e) { /* one game's mistake never stops the others */ } });
   }
   requestAnimationFrame(frame);

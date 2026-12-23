@@ -73,3 +73,33 @@ describe("steering games read how far the stick is pushed", () => {
     expect(race).toContain("keys.lt");
   });
 });
+
+// Review finding (2026-12-22): A on Start game / Keep playing also jumped, zoomed or dashed in the game the same frame.
+describe("a press that worked a menu never reaches the game", () => {
+  const gateBlock = kit.split("/* BEGIN padGate */")[1].split("/* END padGate */")[0];
+  const padGate = new Function(gateBlock + "; return padGate;")();
+
+  it("waits until everything held at the start (or during a menu) is let go", () => {
+    const g = { wait: true };
+    expect(padGate(g, state({ buttons: [true] }))).toBe(false);   /* A still down from pressing Start game */
+    expect(padGate(g, state({ arrows: { l: false, r: false, u: false, d: true } }))).toBe(false);
+    expect(padGate(g, state())).toBe(true);                       /* all let go: the game has the controller */
+    expect(padGate(g, state({ buttons: [true] }))).toBe(true);    /* a fresh A press counts */
+  });
+
+  it("starts waiting again while a menu (pause card) is working the controller", () => {
+    const g = { wait: false };
+    expect(padGate(g, state({ menu: true }))).toBe(false);
+    expect(padGate(g, state({ buttons: [true] }))).toBe(false);   /* A on Keep playing, still held */
+    expect(padGate(g, state())).toBe(true);
+  });
+
+  it("lets go of the game's keys while it waits, and is open when no controller is plugged in", () => {
+    expect(padGate({ wait: true }, { connected: false })).toBe(true);
+  });
+
+  it("is wired into keys(), and pad-kit marks the frames a menu used", () => {
+    expect(kit).toMatch(/padGate\(gate, s\)/);
+    expect(read("games/pad-kit.js")).toMatch(/s\.menu = true/);
+  });
+});
