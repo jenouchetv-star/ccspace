@@ -5,7 +5,7 @@ import { describe, it, expect } from "vitest";
 import { readFileSync } from "node:fs";
 
 const read = (p) => readFileSync(new URL("../" + p, import.meta.url), "utf8").replace(/\r\n/g, "\n");
-const PAGES = ["games/sky-catch.html", "games/dodge-storm.html", "games/bounce-up.html", "games/ribbon-road.html",
+const PAGES = ["games/sky-catch.html", "games/dodge-storm.html", "games/bounce-up.html", /* Ribbon Road left arcade-kit for its own 3D build (2026-12-23) */
   "supabase/private-games/block-smash.html", "games/marble-maze.html", "supabase/private-games/golden-door-dash.html",
   "games/sky-hoops.html", "games/kart-rally.html", "games/summit-climb.html"];
 const LEVEL_AT_END = {
