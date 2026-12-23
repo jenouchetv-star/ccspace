@@ -168,14 +168,12 @@ export function makePlayerCar(scene, color = CAR_COLORS[0]) {
   };
 }
 
-/* ---------- real car models (owner, 2026-12-23): vinish.dev, CC BY 4.0, recoloured ---------- */
+/* ---------- the cars: CCS's own designs (owner, 2026-12-23). Approved sheet on Higgsfield (Seedream), shape from
+   Hunyuan3D, cleaned and coloured by scripts/ribbon-road-car.py. No outside credit needed. ---------- */
 
 /** The cars a kid can drive. More unlock with stars earned on errands (owner: "reach a certain score to unlock"). */
 export const CARS = [
-  { id: "coupe", name: "Sports Coupe", file: "rear-engine-sports-coupe.glb", stars: 0, credit: "\"Rear-Engine Sports Coupe\" by vinish.dev, CC BY 4.0, recolored" },
-  { id: "hatch", name: "Hot Hatchback", file: "hot-hatchback.glb", stars: 10, credit: "\"Hot Hatchback\" by vinish.dev, CC BY 4.0, recolored" },
-  { id: "fastback", name: "Electric Fastback", file: "electric-fastback.glb", stars: 20, credit: "\"Electric Fastback\" by vinish.dev, CC BY 4.0, recolored" },
-  { id: "suv", name: "Luxury SUV", file: "luxury-suv.glb", stars: 30, credit: "\"Luxury SUV\" by vinish.dev, CC BY 4.0, recolored" },
+  { id: "fastback", name: "CCS Fastback", file: "ccs-fastback.glb", stars: 0 },
 ];
 export const PAINTS = [
   { id: "blue", name: "Blue", hex: "#1273B0" }, { id: "yellow", name: "Yellow", hex: "#F2B705" }, { id: "red", name: "Red", hex: "#C8323C" },
@@ -186,6 +184,52 @@ export const RIMS = [
   { id: "silver", name: "Silver", hex: "#C9CDD3", metal: 1, rough: 0.25 }, { id: "gunmetal", name: "Gunmetal", hex: "#4A4F57", metal: 1, rough: 0.35 },
   { id: "black", name: "Black", hex: "#16171A", metal: 0.6, rough: 0.45 }, { id: "gold", name: "Gold", hex: "#C9A23F", metal: 1, rough: 0.3 },
 ];
+export const RIM_STYLES = [{ id: "aero", name: "Aero" }, { id: "five", name: "Five spoke" }, { id: "ten", name: "Ten spoke" }];
+
+/* a wheel built in code: tyre with tread, a rim in one of the styles, a brake disc behind it.
+   The wheel's axle is local x; +x faces out on the left side (the right-side wheels are turned round). */
+function buildWheel(style, rimMat, R) {
+  const g = new THREE.Group(), W = R * 0.66, rr = R * 0.7;
+  const tyre = new THREE.Mesh(new THREE.CylinderGeometry(R, R, W, 40, 1, true).rotateZ(Math.PI / 2), new THREE.MeshStandardMaterial({ map: treadTex(), roughness: 0.9, side: THREE.DoubleSide }));
+  const wall = new THREE.MeshStandardMaterial({ color: "#1a1b1e", roughness: 0.85 });
+  for (const sx of [1, -1]) { const ring = new THREE.Mesh(new THREE.RingGeometry(rr, R, 40), wall); ring.rotation.y = sx * Math.PI / 2; ring.position.x = sx * W / 2; g.add(ring); }
+  const disc = new THREE.Mesh(new THREE.CylinderGeometry(rr * 0.8, rr * 0.8, 0.03, 32).rotateZ(Math.PI / 2), new THREE.MeshStandardMaterial({ color: "#8b8e93", metalness: 0.9, roughness: 0.4 }));
+  disc.position.x = -0.02; g.add(tyre, disc);
+  const face = new THREE.Group(); face.position.x = W / 2 - 0.03; g.add(face);
+  const hub = new THREE.Mesh(new THREE.CylinderGeometry(rr * 0.2, rr * 0.22, 0.05, 20).rotateZ(Math.PI / 2), rimMat); face.add(hub);
+  const lip = new THREE.Mesh(new THREE.TorusGeometry(rr * 0.97, 0.018, 8, 40).rotateY(Math.PI / 2), rimMat); face.add(lip);
+  const spokes = style === "ten" ? 10 : 5;
+  if (style === "aero") {
+    const plate = new THREE.Mesh(new THREE.CircleGeometry(rr * 0.96, 40).rotateY(Math.PI / 2), rimMat); plate.position.x = -0.005; face.add(plate);
+    const slotMat = new THREE.MeshStandardMaterial({ color: "#0e0f11", roughness: 0.8 });
+    for (let i = 0; i < 5; i++) { const sl = new THREE.Mesh(new THREE.BoxGeometry(0.004, rr * 0.42, rr * 0.16), slotMat); const a = (i / 5) * Math.PI * 2;
+      sl.position.set(0.001, Math.cos(a) * rr * 0.6, Math.sin(a) * rr * 0.6); sl.rotation.x = -a + 0.5; face.add(sl); }
+  } else {
+    const bar = new THREE.BoxGeometry(0.035, rr * 0.8, style === "ten" ? rr * 0.07 : rr * 0.16);
+    for (let i = 0; i < spokes; i++) { const sp = new THREE.Mesh(bar, rimMat); const a = (i / spokes) * Math.PI * 2;
+      sp.position.set(0, Math.cos(a) * rr * 0.55, Math.sin(a) * rr * 0.55); sp.rotation.x = -a; face.add(sp); }
+  }
+  g.traverse((o) => { if (o.isMesh) o.castShadow = true; });
+  return g;
+}
+
+/* repaints a CCS model: its colour attribute's alpha marks where the body paint is */
+function vertexPaint(geo) {
+  const c = geo.attributes.color, orig = Float32Array.from(c.array), n = c.count, base = [0, 0, 0];
+  let k = 0;
+  for (let i = 0; i < n; i++) if (orig[i * 4 + 3] > 0.5) { base[0] += orig[i * 4]; base[1] += orig[i * 4 + 1]; base[2] += orig[i * 4 + 2]; k++; }
+  const lum = (r, g, b) => 0.2126 * r + 0.7152 * g + 0.0722 * b, bl = lum(base[0] / k, base[1] / k, base[2] / k) || 1;
+  const tmp = new THREE.Color();
+  return { color: { set(hex) {
+    tmp.set(hex);
+    for (let i = 0; i < n; i++) {
+      const a = orig[i * 4 + 3]; if (a < 0.5) continue;
+      const sh = Math.min(2.2, lum(orig[i * 4], orig[i * 4 + 1], orig[i * 4 + 2]) / bl);
+      c.array[i * 4] = tmp.r * sh; c.array[i * 4 + 1] = tmp.g * sh; c.array[i * 4 + 2] = tmp.b * sh;
+    }
+    c.needsUpdate = true;
+  } } };
+}
 
 const loader = new GLTFLoader();
 const cache = new Map();
@@ -209,6 +253,22 @@ export async function loadCarModel(car) {
     });
     o.material = Array.isArray(o.material) ? own : own[0];
   });
+  /* a CCS model: one body with coloured vertices and wheel spots; the wheels are built here */
+  const bodyNode = model.getObjectByName("Body");
+  if (bodyNode && bodyNode.userData.wheels) {
+    const R = bodyNode.userData.wheelRadius || 0.36, rimMat = new THREE.MeshStandardMaterial({ color: "#c9cdd3", metalness: 1, roughness: 0.25 });
+    rims.push(rimMat);
+    model.traverse((o) => { if (o.isMesh && o.geometry.attributes.color) {
+      o.material = new THREE.MeshPhysicalMaterial({ vertexColors: true, metalness: 0.35, roughness: 0.32, clearcoat: 1, clearcoatRoughness: 0.06 });
+      paint.push(vertexPaint(o.geometry));
+    } });
+    ["Wheel_FL", "Wheel_FR", "Wheel_RL", "Wheel_RR"].forEach((name, i) => {
+      const [x, y, z] = bodyNode.userData.wheels[i], hold = new THREE.Group();
+      hold.name = name; hold.position.set(x, y, z); bodyNode.add(hold);
+      const w = buildWheel(car.rimStyle || "aero", rimMat, R); if (i % 2) w.rotation.y = Math.PI; hold.add(w);
+      hold.userData.rebuild = (style) => { hold.clear(); const nw = buildWheel(style, rimMat, R); if (i % 2) nw.rotation.y = Math.PI; hold.add(nw); };
+    });
+  }
   const W = (n) => model.getObjectByName(n);
   const fl = W("Wheel_FL"), fr = W("Wheel_FR"), rl = W("Wheel_RL"), rr = W("Wheel_RR");
   const p = (o) => o.getWorldPosition(new THREE.Vector3());
@@ -236,7 +296,7 @@ export async function loadCarModel(car) {
     const up = new THREE.Vector3(0, 1, 0).applyQuaternion(parentInv).normalize();
     return { node, q0: node.quaternion.clone(), axle, up, front: i < 2 };
   });
-  return { group, tilt, wheels, paint, rims, credit: car.credit };
+  return { group, tilt, wheels, paint, rims };
 }
 
 const qa = new THREE.Quaternion(), qb = new THREE.Quaternion();
@@ -254,11 +314,14 @@ export function makeModelCar(scene, opts = {}) {
     get mesh() { return live ? live.group : stand.group; },
     async setModel(car) {
       const next = await loadCarModel(car);
-      if (live) scene.remove(live.group); else scene.remove(stand.group);
+      const prev = api.mesh;
+      next.group.position.copy(prev.position); next.group.rotation.copy(prev.rotation);   /* take the old car's place, even while paused */
+      scene.remove(prev);
       live = next; scene.add(live.group); apply();
     },
     setPaint(p) { paintHex = p.hex; stand.paintMat.color.set(p.hex); apply(); },
     setRim(r) { rim = r; apply(); },
+    setRimStyle(style) { if (live) for (const w of live.wheels) if (w.node.userData.rebuild) w.node.userData.rebuild(style); },
     sync(car, input, dt) {
       const g = api.mesh, body = live ? live.tilt : stand.body;
       g.position.set(car.x, car.y, car.z);
