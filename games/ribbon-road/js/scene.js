@@ -256,7 +256,7 @@ const trimmed = (pts, a, b) => {
 /* ---------- sky ---------- */
 const TIMES = {
   day: { pano: true, top: "#2e6fc6", mid: "#6fa6e0", horizon: "#c9def0", ground: "#8d9aa3", sun: "#fff4dc", sunDir: [0, 0.72, -0.69], sunInt: 3.1, sunColor: "#fff1da",
-    hemiSky: "#c4dcf4", hemiGround: "#6e6a55", hemiInt: 0.95, fog: "#a9bcbf", fogNear: 260, fogFar: 3800, windows: 0, lamps: 0, exposure: 0.92, glow: 0, clouds: 0.55, hills: "#6f8a6a" },
+    hemiSky: "#c4dcf4", hemiGround: "#6e6a55", hemiInt: 0.95, fog: "#93a5a6", fogNear: 260, fogFar: 3800, windows: 0, lamps: 0, exposure: 0.92, glow: 0, clouds: 0.55, hills: "#6f8a6a" },
   sunset: { top: "#22305e", mid: "#7c5a8c", horizon: "#ffb072", ground: "#3a2c34", sun: "#ffd59a", sunDir: [-0.82, 0.1, -0.56], sunInt: 3.4, sunColor: "#ffb47a",
     hemiSky: "#a9b8d6", hemiGround: "#4b3c36", hemiInt: 0.62, fog: "#d79a7c", fogNear: 140, fogFar: 1500, windows: 0.2, lamps: 0.35, exposure: 1.0, glow: 0.18 },
   night: { top: "#03060f", mid: "#0b1430", horizon: "#24284a", ground: "#07080e", sun: "#c7d6ff", sunDir: [0.4, 0.55, -0.7], sunInt: 0.35, sunColor: "#9db2ff",
@@ -276,10 +276,12 @@ function skyMaterial() {
       void main(){ vec3 dir = normalize(vDir); float h = dir.y; vec3 c = h > 0.0 ? mix(horizon, mix(mid, top, smoothstep(0.18, 0.75, h)), smoothstep(0.0, 0.22, h)) : mix(horizon, ground, smoothstep(0.0, 0.08, -h));
         float d = max(dot(dir, normalize(sunDir)), 0.0);
         if (panoOn > 0.5) {
-          /* the painted 360 panorama (Higgsfield): longitude across, the horizon in the middle, 153 degrees tall */
+          /* the Higgsfield (Seedream) landscape photo as the sky and horizon */
           float lon = atan(dir.x, -dir.z), lat = asin(clamp(h, -1.0, 1.0));
-          vec2 puv = vec2(fract(0.5 + lon / 6.2831853), clamp(0.425 + lat / 2.0, 0.004, 0.996));
-          gl_FragColor = vec4(texture2D(pano, puv).rgb, 1.0); return;
+          /* the photo wraps twice round the horizon, the second copy mirrored (each half the circle) so hills keep a natural size; high up it fades into its own sky blue */
+          float pv = 0.28 + lat / 1.34;
+          vec3 pc = texture2D(pano, vec2(abs(fract(0.25 + lon / 6.2831853) * 2.0 - 1.0), clamp(pv, 0.004, 0.996))).rgb;   /* mirrored at east and west: the edges always meet */
+          gl_FragColor = vec4(mix(pc, vec3(0.435, 0.58, 0.741), smoothstep(0.9, 1.0, pv)), 1.0); return;
         }
         if (clouds > 0.0 && h > 0.0) {
           vec2 uv = dir.xz / (h + 0.25) * 2.2;
