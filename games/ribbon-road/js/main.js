@@ -1,12 +1,13 @@
 // Ribbon Road: wires the town, the car, the camera and the controls together and runs the frame loop.
 import * as THREE from "three";
-import { buildGraph } from "./town.js";
+import { buildGraph, headingOf } from "./town.js";
 import { makeCar, step, backOnRoad, mph } from "./drive.js";
 import { buildScene } from "./scene.js";
 import { makeModelCar, CARS, PAINTS, RIMS, RIM_STYLES, CALIPERS, LIGHTS, TINTS } from "./cars.js";
 import { makeInput, NONE } from "./input.js";
-import { routeFromCar } from "./route.js";
-import { drawSpeedo, drawGps, drawCompass } from "./hud.js";
+import { routeFromCar, shortestPath } from "./route.js";
+import { drawSpeedo, drawGps, drawCompass, markerLabel } from "./hud.js";
+import { startErrand, tick, useHint, starsFor, recordStars, totalStars, nextErrand } from "./errands.js";
 
 const $ = (id) => document.getElementById(id);
 /* Saves on this device. A family-account game runs in the site's sealed frame, which has no storage of its own, so
@@ -38,6 +39,7 @@ const savedQuality = ["low", "medium", "high"].includes(save.quality) ? save.qua
 
 const town = await (await fetch("/games/ribbon-road/data/town.json")).json();
 const graph = buildGraph(town);
+const ERRANDS = (await (await fetch("/games/ribbon-road/data/errands.json")).json()).errands;
 
 const cv = $("cv");
 const renderer = new THREE.WebGLRenderer({ canvas: cv, antialias: savedQuality !== "low", powerPreference: "high-performance" });
@@ -49,8 +51,10 @@ const camera = new THREE.PerspectiveCamera(62, 1, 0.3, 4500);
 
 const START = { node: "main-1st", heading: Math.PI / 2 };
 let car = makeCar(graph, START.node, START.heading);
-/* the garage: the car and its look, remembered on this device; cars unlock with stars (errands, Task 6) */
-const stars = Math.max(0, parseInt(save.stars, 10) || 0);
+/* errands: the best stars for each one, kept on this device (in the site's save inside a family account) */
+let progress = save.progress && typeof save.progress === "object" ? save.progress : {};
+let stars = totalStars(progress);
+/* the garage: the car and its look, remembered on this device; cars unlock with stars */
 const OPTS = { car: CARS, paint: PAINTS, rim: RIMS, rimStyle: RIM_STYLES, caliper: CALIPERS, light: LIGHTS, tint: TINTS };
 const carLook = (() => {
   const saved = save.car && typeof save.car === "object" ? save.car : {};
@@ -69,9 +73,14 @@ function dressCar() {
 let modelLoading = player.setModel(pick("car")).then(dressCar).catch((e) => console.warn("car model", e));
 const input = makeInput();
 
-/* GPS destination: the library until errands arrive (Task 6) */
-const lm = town.landmarks[0], ln = graph.nodes.get(lm.node);
-let dest = { name: lm.name, node: lm.node, x: ln.x, z: ln.z }, route = null, routeAge = 1, fullMap = false;
+/* the errand being driven, and where the GPS points */
+let errand = nextErrand(progress, ERRANDS), run = null, dest = null, route = null, routeAge = 1, fullMap = false;
+function destFor(stopId) {
+  const lm = town.landmarks.find((l) => l.id === stopId), n = graph.nodes.get(lm.node);
+  return { id: lm.id, name: lm.name, node: lm.node, x: n.x, y: n.y, z: n.z };
+}
+const STEP_NAMES = { 1: "Follow the GPS", 2: "Turn by turn", 3: "Map only", 4: "Compass directions", 5: "Landmarks", 6: "Overpasses", 7: "Find your own way" };
+function nextText() { $("nextErr").innerHTML = "Next errand: <b>" + errand.title + "</b>" + (stars ? " &middot; " + stars + (stars === 1 ? " star" : " stars") : ""); }
 
 let mode = "menu";   /* menu | how | garage | drive | pause */
 function resize() {
@@ -161,14 +170,60 @@ $("bHowClose").addEventListener("click", closeHow);
 $("howOver").addEventListener("click", (e) => { if (e.target === $("howOver")) closeHow(); });
 addEventListener("keydown", (e) => { if (e.key === "Escape") { if (mode === "how") closeHow(); else if (mode === "garage") closeGarage(); } });
 function startDriving() {
-  mode = "drive"; $("menu").classList.add("off"); show("hud", true); show("pauseOver", false);
-  input.clear(); chase(0, true);
+  mode = "drive"; $("menu").classList.add("off"); show("hud", true); show("pauseOver", false); show("doneOver", false);
+  /* start facing down the way to go, so the first GPS line never begins with a U-turn */
+  const first = shortestPath(graph, errand.start, destFor(errand.stops[0]).node), e0 = first && first.edges[0];
+  const heading = e0 ? headingOf(e0.pts[1][0] - e0.pts[0][0], e0.pts[1][2] - e0.pts[0][2]) : 0;
+  car = makeCar(graph, errand.start, heading); camHeading = car.heading;
+  run = startErrand(graph, town, errand); dest = destFor(errand.stops[0]); route = null; routeAge = 1;
+  fullMap = false; gpsEl.classList.remove("full");
+  drawCard(); input.clear(); chase(0, true);
 }
+function drawCard() {
+  $("eStep").textContent = "Step " + errand.step + ": " + STEP_NAMES[errand.step];
+  $("eTitle").textContent = errand.title;
+  $("eSay").textContent = errand.say;
+  $("eStops").innerHTML = errand.stops.length > 1 ? errand.stops.map((id, i) => '<span class="stop' + (i < run.stopIndex ? " done" : i === run.stopIndex ? " on" : "") + '">'
+    + (i + 1) + ". " + destFor(id).name + "</span>").join("") : "";
+  $("bHint").hidden = run.help === "line";
+}
+let toastTimer = 0;
+function toast(text) { $("toast").textContent = text; $("toast").classList.add("on"); clearTimeout(toastTimer); toastTimer = setTimeout(() => $("toast").classList.remove("on"), 3200); }
+const STAR = (on) => '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.6l2.9 6 6.5.9-4.7 4.6 1.1 6.5L12 17.5l-5.8 3.1 1.1-6.5L2.6 9.5l6.5-.9z" fill="' + (on ? "#F2B705" : "rgba(255,255,255,.14)") + '" stroke="' + (on ? "#F2B705" : "rgba(255,255,255,.35)") + '" stroke-width="1.2" stroke-linejoin="round"/></svg>';
+const CHECK = (on) => '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10" fill="' + (on ? "#1273B0" : "rgba(255,255,255,.12)") + '"/>' + (on ? '<path d="M7.5 12.5l3 3 6-6.5" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>' : '<path d="M8.5 8.5l7 7M15.5 8.5l-7 7" stroke="rgba(255,255,255,.6)" stroke-width="2" stroke-linecap="round"/>') + "</svg>";
+function finish(got) {
+  const before = stars;
+  progress = recordStars(progress, errand.id, got); stars = totalStars(progress);
+  keep({ progress });
+  const clean = errand.step === 7 ? !run.hinted : run.wrongTurns === 0, short = run.meters <= run.shortestMeters * 1.15;
+  $("doneStars").innerHTML = [1, 2, 3].map((i) => STAR(i <= got)).join("");
+  $("doneStars").setAttribute("aria-label", got + " of 3 stars");
+  $("doneChecks").innerHTML = '<li>' + CHECK(true) + "<b>You got there</b></li>"
+    + "<li>" + CHECK(clean) + (errand.step === 7 ? "<b>No hint</b>" : clean ? "<b>No wrong turns</b>" : "<b>" + run.wrongTurns + " wrong " + (run.wrongTurns === 1 ? "turn" : "turns") + "</b>") + "</li>"
+    + "<li>" + CHECK(short) + "<b>" + (short ? "A short way" : "A long way round") + "</b>&nbsp;(" + (run.meters / 1609.34).toFixed(1) + " of " + (run.shortestMeters / 1609.34).toFixed(1) + " mi)</li>"
+    + (run.hinted ? "<li>" + CHECK(false) + "<b>Used the hint</b>, so 2 stars at most</li>" : "");
+  const CARS_OPEN = CARS.filter((c) => c.stars > before && c.stars <= stars);
+  $("doneTitle").textContent = CARS_OPEN.length ? "Errand done! New car: " + CARS_OPEN[0].name : "Errand done!";
+  /* the parent report (family accounts): one answer per finished errand */
+  if (window.parent && window.parent !== window) {
+    window.parent.postMessage({ ccsAnswer: { game: "ribbon-road", qid: errand.id, subject: "math", level: errand.step <= 3 ? "g23" : "g45",
+      correct: got >= 2, question: "Map skill: " + STEP_NAMES[errand.step] + ". " + errand.title, answer: got + " of 3 stars",
+      skill: "Map reading: " + STEP_NAMES[errand.step], hints: run.hinted ? 1 : 0,
+      why: clean ? "Found the way with no wrong turns." : "Took " + run.wrongTurns + " wrong " + (run.wrongTurns === 1 ? "turn" : "turns") + " before finding the way." } }, "*");
+  }
+  mode = "done"; input.clear(); show("doneOver", true); $("bNext").focus();
+}
+function nextOne() { const i = ERRANDS.indexOf(errand); errand = ERRANDS[(i + 1) % ERRANDS.length]; startDriving(); }
+function redo() { startDriving(); }
+$("bNext").addEventListener("click", nextOne);
+$("bRedo").addEventListener("click", redo);
+$("bMenu2").addEventListener("click", () => { show("doneOver", false); errand = nextErrand(progress, ERRANDS); toMenu(); });
+$("bHint").addEventListener("click", () => { if (!run || run.hinted) return; useHint(run); $("bHint").hidden = true; toast("The yellow line shows the way. This errand can earn 2 stars."); });
 function pause() { if (mode !== "drive") return; mode = "pause"; show("pauseOver", true); input.clear(); }
 function resume() { if (mode !== "pause") return; mode = "drive"; show("pauseOver", false); input.clear(); }
 function toMenu() {
-  mode = "menu"; show("pauseOver", false); show("hud", false); $("menu").classList.remove("off");
-  car = makeCar(graph, START.node, START.heading); camHeading = car.heading;
+  mode = "menu"; show("pauseOver", false); show("doneOver", false); show("hud", false); $("menu").classList.remove("off");
+  car = makeCar(graph, START.node, START.heading); camHeading = car.heading; nextText();
 }
 $("bPlay").addEventListener("click", startDriving);
 $("bResume").addEventListener("click", resume);
@@ -180,7 +235,25 @@ if (window.CCSPad) {
   window.CCSPad.nav({ active: () => mode === "how", items: () => [$("bHowClose")], first: () => $("bHowClose"), back: closeHow, start: closeHow });
   window.CCSPad.nav({ active: () => mode === "garage", items: () => [...$("garBody").querySelectorAll("button:not(.locked)"), $("bGarDone")],
     first: () => $("garBody").querySelector(".gcar.sel") || $("bGarDone"), back: closeGarage, start: closeGarage });
+  window.CCSPad.nav({ active: () => mode === "done", items: () => [$("bNext"), $("bRedo"), $("bMenu2")], first: () => $("bNext"), start: nextOne });
   window.CCSPad.nav({ active: () => mode === "pause", items: () => [$("bResume"), $("bMenu")], first: () => $("bResume"), back: resume, start: resume });
+}
+
+/* the pin over the place you are going; kept on the edge of the screen when it is out of sight */
+const pinV = new THREE.Vector3();
+function placePin(meters) {
+  const pin = $("pin");
+  if (!dest || meters == null || fullMap) { pin.classList.remove("on"); return; }
+  pinV.set(dest.x, dest.y + 9, dest.z).project(camera);
+  const behind = pinV.z > 1, W = innerWidth, H = innerHeight;
+  let x = (pinV.x * 0.5 + 0.5) * W, y = (-pinV.y * 0.5 + 0.5) * H;
+  if (behind) { x = W - x; y = H; }
+  const m = 70, edge = behind || x < m || x > W - m || y < m + 60 || y > H - m;
+  x = Math.max(m, Math.min(W - m, x)); y = Math.max(m + 60, Math.min(H - m, y));
+  pin.style.transform = "translate(" + x + "px," + y + "px) translate(-50%,-100%)";
+  pin.classList.toggle("edge", edge); pin.classList.add("on");
+  const label = markerLabel(dest, meters);
+  if ($("pinLabel").textContent !== label) $("pinLabel").textContent = label;
 }
 
 let last = performance.now();
@@ -199,9 +272,16 @@ function frame(now) {
       player.sync(car, inp, dt);
       chase(dt, false);
       if ((routeAge += dt) > 0.25) { route = routeFromCar(graph, car, dest.node); routeAge = 0; }
+      for (const ev of tick(run, car, graph)) {
+        if (ev.type === "wrong-turn") toast(run.step <= 2 ? "That road is not on the way. The GPS found a new way." : "That road is not on the way. Turn around when it is safe.");
+        else if (ev.type === "stop-reached" && run.stopIndex < run.stopNodes.length) { dest = destFor(errand.stops[run.stopIndex]); routeAge = 1; drawCard(); toast(destFor(ev.stop).name + " done. Next: " + dest.name + "."); }
+        else if (ev.type === "done") { finish(ev.stars); break; }
+      }
+      const showLine = run.help === "line" || (run.help === "map" && fullMap);
       drawSpeedo(speedoEl, mph(car), car.level === 1);
       drawCompass(compassEl, car.heading);
-      drawGps(gpsEl, { graph, car, route, dest, meters: route ? route.meters : null, full: fullMap });
+      drawGps(gpsEl, { graph, car, route: showLine ? route : null, dest, meters: route ? route.meters : null, full: fullMap });
+      placePin(route ? route.meters : null);
     }
   } else if (mode === "garage") { player.sync(car, NONE, dt); garageCamera(dt); }
   else if (mode === "menu" || mode === "how") { player.sync(car, NONE, dt); menuCamera(dt); }
@@ -212,6 +292,7 @@ function frame(now) {
 player.sync(car, NONE, 0);
 requestAnimationFrame(frame);
 $("bPlay").disabled = false;
+nextText();
 
 /* for checking in the browser */
-window.RR = { player, carLook, CARS, PAINTS, RIMS, RIM_STYLES, CALIPERS, LIGHTS, TINTS, get car() { return car; }, graph, world, renderer, camera, teleport(node, heading = 0) { car = makeCar(graph, node, heading); camHeading = heading; chase(0, true); } };
+window.RR = { get run() { return run; }, get errand() { return errand; }, get progress() { return progress; }, finish, player, carLook, CARS, PAINTS, RIMS, RIM_STYLES, CALIPERS, LIGHTS, TINTS, get car() { return car; }, graph, world, renderer, camera, teleport(node, heading = 0) { car = makeCar(graph, node, heading); camHeading = heading; chase(0, true); } };

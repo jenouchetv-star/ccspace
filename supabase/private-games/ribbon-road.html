@@ -82,6 +82,35 @@
   .pill{ border:1px solid var(--line); border-radius:999px; padding:7px 13px; font-weight:700; font-size:13px; background:rgba(255,255,255,.06); color:var(--text); }
   .pill.sel{ border-color:var(--sun); background:rgba(242,183,5,.16); }
   @media (max-width:700px){ #garage{ top:auto; height:58vh; width:100%; border-left:0; border-top:1px solid var(--line); } }
+
+  /* errands: the card at the top left, the pin over where you are going, a short message, the finish card */
+  #ecard{ position:absolute; left:clamp(10px,2.4vw,28px); top:12px; width:min(330px,40vw); box-sizing:border-box; padding:12px 14px 12px;
+    background:rgba(9,18,32,.74); border:1px solid rgba(79,184,240,.45); border-radius:14px; backdrop-filter:blur(6px); pointer-events:auto; }
+  #ecard .estep{ font-size:12px; font-weight:800; color:#9fc7e6; }
+  #ecard h2{ margin:2px 0 4px; font-size:19px; font-weight:800; }
+  #ecard p{ margin:0; font-size:13.5px; line-height:1.45; color:var(--muted); }
+  #ecard .stops{ display:flex; flex-wrap:wrap; gap:6px; margin-top:8px; }
+  #ecard .stop{ font-size:12px; font-weight:700; padding:3px 9px; border-radius:999px; border:1px solid var(--line); color:var(--muted); }
+  #ecard .stop.on{ border-color:var(--sun); color:var(--text); }
+  #ecard .stop.done{ background:rgba(242,183,5,.18); border-color:transparent; color:var(--text); text-decoration:line-through; }
+  #ecard .cbtn{ margin-top:10px; padding:7px 14px; font-size:13px; }
+  #pin{ position:absolute; left:0; top:0; transform:translate(-50%,-100%); display:none; flex-direction:column; align-items:center; gap:4px; pointer-events:none; }
+  #pin.on{ display:flex; }
+  #pin .pl{ background:rgba(9,18,32,.82); border:1px solid var(--sun); color:#fff; font-weight:800; font-size:13px; padding:4px 10px; border-radius:999px; white-space:nowrap; }
+  #pin svg{ width:30px; height:38px; filter:drop-shadow(0 2px 6px rgba(0,0,0,.5)); }
+  #pin.edge svg{ display:none; }
+  #toast{ position:absolute; left:50%; top:clamp(100px,12vw,130px); transform:translateX(-50%); padding:9px 16px; border-radius:999px; background:rgba(9,18,32,.85);
+    border:1px solid var(--sun); color:#fff; font-weight:700; font-size:15px; opacity:0; transition:opacity .3s ease-out; white-space:nowrap; }
+  #toast.on{ opacity:1; }
+  .stars{ display:flex; gap:10px; justify-content:center; margin:8px 0 12px; }
+  .stars svg{ width:46px; height:46px; }
+  .checks{ list-style:none; margin:0 0 18px; padding:0; text-align:left; display:inline-block; }
+  .checks li{ display:flex; gap:8px; align-items:center; margin:5px 0; color:var(--muted); font-size:15px; }
+  .checks li b{ color:var(--text); }
+  .checks svg{ width:18px; height:18px; flex:none; }
+  .mcard .next{ margin:-8px 0 18px; font-size:14px; color:var(--muted); }
+  .mcard .next b{ color:var(--text); }
+  @media (max-width:700px){ #ecard{ width:min(260px,60vw); } #ecard p{ display:none; } }
   .credit{ margin:22px 0 0; font-size:12px; color:#8592a8; }
   .credit a{ color:#a9b6cc; }
 
@@ -136,6 +165,7 @@
   <div class="mcard">
     <h1>Ribbon Road</h1>
     <p class="pitch">Drive a real-looking town. Learn to read the map, follow a GPS, and find your own way.</p>
+    <p class="next" id="nextErr"></p>
     <button type="button" class="play" id="bPlay" disabled>Start driving</button>
     <div class="mrow">
       <button type="button" class="cbtn" id="bGarage"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 17h14M6 17l1.5-5h9L18 17M8 12l1.2-3.5h5.6L16 12"/><circle cx="8" cy="17.5" r="1.6"/><circle cx="16" cy="17.5" r="1.6"/></svg>Choose your car</button>
@@ -149,6 +179,10 @@
   <canvas id="speedo" aria-label="Speed in miles per hour"></canvas>
   <canvas id="gps" aria-label="GPS map. Click to open the full map"></canvas>
   <canvas id="compass" aria-label="Compass"></canvas>
+  <section id="ecard" aria-live="polite"><div class="estep" id="eStep"></div><h2 id="eTitle"></h2><p id="eSay"></p><div class="stops" id="eStops"></div>
+    <button type="button" class="cbtn" id="bHint" hidden>Hint: show the way</button></section>
+  <div id="pin" aria-hidden="true"><span class="pl" id="pinLabel"></span><svg viewBox="0 0 30 38"><path d="M15 37C15 37 2 22 2 13.5A13 13 0 0 1 28 13.5C28 22 15 37 15 37Z" fill="#F2B705" stroke="#0c1220" stroke-width="2"/><circle cx="15" cy="13.5" r="5" fill="#0c1220"/></svg></div>
+  <div id="toast" role="status"></div>
   <div class="topbtns">
     <button type="button" class="ib" id="hPause" aria-label="Pause"><svg viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/></svg></button>
   </div>
@@ -167,10 +201,20 @@
   </div>
 </div>
 
+<div class="over" id="doneOver" role="dialog" aria-modal="true" aria-labelledby="doneTitle">
+  <div class="ocard">
+    <h2 id="doneTitle">Errand done!</h2>
+    <div class="stars" id="doneStars"></div>
+    <ul class="checks" id="doneChecks"></ul>
+    <div class="row"><button type="button" class="cbtn go" id="bNext">Next errand</button><button type="button" class="cbtn" id="bRedo">Try again</button><button type="button" class="cbtn" id="bMenu2">Start page</button></div>
+  </div>
+</div>
+
 <div class="over" id="howOver" role="dialog" aria-modal="true" aria-labelledby="howTitle">
   <div class="ocard howcard">
     <h2 id="howTitle">How to play</h2>
     <p class="lead">Drive around town and find your way. The <b>yellow line</b> on the GPS map shows the way to go. The compass at the top shows which way you are facing. Open the <b>full map</b> to see the whole town.</p>
+    <p class="lead">Each errand earns up to <b>3 stars</b>: one for getting there, one for no wrong turns, and one for taking a short way. Stars unlock new cars.</p>
     <h3>Keyboard</h3>
     <ul class="how">
       <li><span class="keys"><span class="k">&uarr;</span><span class="k">W</span></span></li><li><b>Gas</b></li>
