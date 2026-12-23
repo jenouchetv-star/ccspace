@@ -6,7 +6,7 @@
 <title>Ribbon Road</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Bungee&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet">
 <style id="ccsLoadCss">
   /* the Chike's Creative Space loading screen (draft: docs/mockups/game-loader-draft.html) */
   #ccsLoad{position:fixed;inset:0;z-index:2147483000;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:22px;padding:24px;box-sizing:border-box;margin:0;
@@ -24,75 +24,60 @@
   @media (prefers-reduced-motion: reduce){ #ccsLoad .ccsl-lg,#ccsLoad .ccsl-gn{animation:none;opacity:1;transform:none} #ccsLoad .ccsl-bar i{animation:none;width:60%} #ccsLoad{transition:none} }
 </style>
 <!--
-  Ribbon Road: one of the AI Game Lab's ten arcade games, as a free game of its own (owner, 2026-12-15: "Place all of the
-  AI Game Lab games as Free individual games on Games page"). The game code is shared with the Lab:
-  /games/ai-game-lab/games/path.js on the arcade kit /games/ai-game-lab/arcade-kit.js. Six levels, a new world each level; pick a speed, then Start game.
-  Silent (no synthesized sounds); built by scratchpad arcade_build.py, so edit that and re-run rather than editing by hand.
+  Ribbon Road (owner, 2026-12-23): a 3D driving game in a real-looking town that teaches map reading and using a GPS.
+  Design: docs/superpowers/specs/2026-12-23-ribbon-road-3d-design.md. Code: /games/ribbon-road/js (pure logic in town,
+  route, drive, input; three.js in scene and cars; main wires it up). No sound effects (house rule).
 -->
 <style>
-  :root{ --ink:#0B0920; --panel:#1B1542; --line:rgba(169,139,250,.35); --soft:#CFC6F2; --blue:#1273B0; --sun:#FFE45C; --cyan:#5CF2FF; --purple:#7B4DFF; }
-  *{ box-sizing:border-box; }
-  [hidden]{ display:none !important; }
-  html,body{ margin:0; height:100%; background:var(--ink); color:#F4F1FF; font-family:"Plus Jakarta Sans",system-ui,sans-serif; overflow:hidden; }
-  button{ font:inherit; }
-  .arc{ font-family:"Bungee","Plus Jakarta Sans",sans-serif; font-weight:400; }
+  :root{ --blue:#1273B0; --ink:#0c1220; --card:rgba(12,18,32,.78); --line:rgba(255,255,255,.14); --text:#f3f5fa; --muted:#b9c3d6; --sun:#F2B705; }
+  html,body{ margin:0; height:100%; background:var(--ink); color:var(--text); font-family:"Plus Jakarta Sans",system-ui,sans-serif; overflow:hidden; }
+  button{ font:inherit; cursor:pointer; }
+  #cv{ position:fixed; inset:0; width:100%; height:100%; display:block; touch-action:none; }
 
-  /* start page, like Pathbuilder: the game scene behind a How to play card, speed, and Start game */
-  #menu{ position:fixed; inset:0; overflow:auto; background:#0B0920; }
-  #menuBg{ position:fixed; inset:-24px; width:calc(100% + 48px); height:calc(100% + 48px); display:block; object-fit:cover; filter:blur(7px) brightness(.72) saturate(1.05); }
-  .mwrap{ position:relative; min-height:100%; display:grid; place-items:center; padding:22px 14px; }
-  .lcard{ width:100%; max-width:760px; background:#FFF9EF; color:#1E1A3A; border-radius:18px; padding:22px 24px 20px; border:1px solid rgba(30,26,58,.12); }
-  .lcard h1{ margin:0; font-size:clamp(26px,4.6vw,36px); line-height:1.05; color:#1E1A3A; letter-spacing:.01em; }
-  .lpitch{ margin:6px 0 0; font-size:15.5px; line-height:1.45; color:#4A4566; }
-  .lh2{ margin:16px 0 9px; font-size:17px; font-weight:800; color:#1E1A3A; }
-  .steps{ list-style:none; margin:0; padding:0; display:grid; grid-template-columns:1fr 1fr; gap:12px 18px; }
-  @media (max-width:620px){ .steps{ grid-template-columns:1fr; } }
-  .steps li{ display:grid; grid-template-columns:44px 1fr; gap:11px; align-items:start; }
-  .steps .sic{ width:44px; height:44px; margin:0; border-radius:12px; display:grid; place-items:center; background:var(--p1); color:var(--p2); }
-  .sic svg{ display:block; width:24px; height:24px; fill:none; stroke:currentColor; stroke-width:2; stroke-linecap:round; stroke-linejoin:round; }
-  .steps b{ display:block; font-size:15px; font-weight:800; color:#1E1A3A; }
-  .steps .stx{ display:block; font-size:14px; line-height:1.38; color:#4A4566; margin-top:2px; }
-  .levels{ display:grid; grid-template-columns:repeat(6,1fr); gap:8px; }
-  @media (max-width:560px){ .levels{ grid-template-columns:repeat(3,1fr); } }
-  .lv{ margin:0; }
-  .lv canvas{ display:block; width:100%; aspect-ratio:16/10; border-radius:10px; background:#1B1542; }
-  .lv figcaption{ margin-top:5px; font-size:12.5px; line-height:1.25; color:#4A4566; }
-  .lv figcaption b{ display:block; color:#1E1A3A; font-weight:800; }
-  .lrow{ display:flex; align-items:center; gap:14px; flex-wrap:wrap; margin-top:16px; }
-  .lrow .lh2{ margin:0; }
-  .lfresh{ margin:10px 0 0; text-align:right; }
-  .linkbtn{ border:0; background:none; padding:6px 2px; color:#1273B0; font-weight:700; font-size:14.5px; text-decoration:underline; text-underline-offset:3px; cursor:pointer; }
-  .speeds{ display:inline-flex; gap:4px; padding:4px; border-radius:14px; background:#EFE7D8; }
-  .sbtn{ min-height:40px; padding:0 16px; border-radius:10px; border:0; background:transparent; color:#4A4566; font-weight:800; cursor:pointer; }
-  .sbtn[aria-pressed="true"]{ background:#FFC93C; color:#1E1A3A; }
-  .play{ flex:1 1 220px; min-height:54px; margin:0; border:0; border-radius:14px; color:#FFF6EE; font-size:20px; cursor:pointer; box-shadow:0 6px 16px rgba(18,115,176,.35); }
+  /* start page: the town at sunset behind a card */
+  #menu{ position:fixed; inset:0; display:flex; align-items:center; padding:clamp(16px,5vw,64px); box-sizing:border-box;
+    background:linear-gradient(90deg, rgba(8,12,24,.86) 0%, rgba(8,12,24,.55) 42%, rgba(8,12,24,0) 70%); }
+  #menu.off{ display:none; }
+  .mcard{ width:min(440px,100%); }
+  .mcard h1{ margin:0; font-size:clamp(40px,6vw,64px); line-height:1; font-weight:800; letter-spacing:-.02em; }
+  .mcard .pitch{ margin:12px 0 22px; font-size:17px; line-height:1.5; color:var(--muted); max-width:36ch; }
+  .play{ display:inline-flex; align-items:center; gap:10px; border:0; border-radius:999px; padding:15px 30px; font-size:18px; font-weight:800;
+    background:#1273B0 !important; color:#fff !important; box-shadow:0 8px 24px rgba(18,115,176,.45); }
+  .play:hover{ background:#0F659C !important; }
+  .play:disabled{ opacity:.55; cursor:default; }
+  .how{ margin:26px 0 0; padding:0; list-style:none; display:grid; grid-template-columns:auto 1fr; gap:8px 14px; font-size:14.5px; color:var(--muted); }
+  .how b{ color:var(--text); font-weight:700; }
+  .keys{ display:inline-flex; gap:4px; }
+  .k{ display:inline-block; min-width:22px; padding:2px 7px; border:1px solid var(--line); border-bottom-width:2px; border-radius:6px; font-size:12.5px; font-weight:700; color:var(--text); text-align:center; }
 
-  /* the game box fills the window: an arcade screen with a Bungee scoreboard */
-  #game{ position:fixed; inset:0; background:#000; }
-  #box{ position:absolute; inset:0; overflow:hidden; }
-  #box canvas{ position:absolute; inset:0; width:100%; height:100%; display:block; outline:none; touch-action:none; }
-  .hud{ position:absolute; top:10px; left:10px; right:10px; display:flex; justify-content:space-between; gap:10px; pointer-events:none; z-index:2; }
-  .hud .tags{ display:flex; gap:8px; flex-wrap:wrap; align-items:flex-start; }
-  .tag{ background:rgba(11,9,32,.78); border:1px solid rgba(92,242,255,.35); border-radius:9px; padding:7px 10px 6px; font:400 13.5px/1.1 "Bungee","Plus Jakarta Sans",sans-serif; letter-spacing:.02em; color:var(--sun); text-shadow:0 0 8px rgba(255,228,92,.45); }
-  .tag:empty{ display:none; }
-  .tag:first-child{ color:#fff; text-shadow:0 0 8px rgba(92,242,255,.6); }
-  @media (max-width:560px){ .tag{ font-size:11.5px; padding:6px 8px 5px; } .tag:first-child{ display:none; } }
-  .hud .btns{ display:flex; gap:8px; pointer-events:auto; flex:none; }
-  .hbtn{ width:46px; height:46px; border-radius:12px; border:1px solid var(--line); background:rgba(11,9,32,.72); display:grid; place-items:center; cursor:pointer; transition:background .2s; }
-  .hbtn:hover{ background:rgba(123,77,255,.45); }
-  .hbtn svg{ width:22px; height:22px; }
-  .over{ position:absolute; inset:0; display:none; place-items:center; background:rgba(11,9,32,.62); padding:16px; z-index:5; }
+  /* driving */
+  #hud{ position:fixed; inset:0; pointer-events:none; display:none; }
+  #hud.on{ display:block; }
+  .speed{ position:absolute; right:clamp(14px,3vw,34px); bottom:clamp(14px,3vw,30px); text-align:right; text-shadow:0 2px 12px rgba(0,0,0,.6); }
+  .speed b{ display:block; font-size:clamp(40px,6vw,64px); font-weight:800; line-height:1; font-variant-numeric:tabular-nums; }
+  .speed small{ font-size:13px; font-weight:700; color:var(--muted); letter-spacing:.08em; }
+  .topbtns{ position:absolute; top:12px; right:12px; display:flex; gap:8px; pointer-events:auto; }
+  .ib{ width:42px; height:42px; border-radius:999px; border:1px solid var(--line); background:rgba(12,18,32,.6); color:var(--text); display:grid; place-items:center; backdrop-filter:blur(6px); }
+  .ib svg{ width:20px; height:20px; }
+
+  .over{ position:fixed; inset:0; display:none; place-items:center; background:rgba(6,10,20,.55); backdrop-filter:blur(4px); }
   .over.on{ display:grid; }
-  .card{ background:var(--panel); border:1px solid rgba(169,139,250,.5); border-radius:18px; padding:22px; text-align:center; max-width:440px; width:100%; }
-  .card h2{ margin:0 0 6px; font:400 30px/1.1 "Bungee","Plus Jakarta Sans",sans-serif; color:var(--sun); text-shadow:0 0 14px rgba(255,228,92,.5); }
-  .card p{ margin:0 0 16px; color:var(--soft); }
+  .ocard{ background:var(--card); border:1px solid var(--line); border-radius:14px; padding:24px 26px; text-align:center; min-width:min(320px,86vw); }
+  .ocard h2{ margin:0 0 6px; font-size:26px; font-weight:800; }
+  .ocard p{ margin:0 0 18px; color:var(--muted); }
   .row{ display:flex; gap:10px; justify-content:center; flex-wrap:wrap; }
-  .cbtn{ min-height:48px; padding:0 20px; border-radius:12px; border:1px solid var(--line); background:rgba(255,255,255,.08); color:#fff; font-weight:800; cursor:pointer; }
-  .cbtn.go{ border:0; }
-  :focus-visible{ outline:3px solid var(--cyan); outline-offset:2px; }
-  </style>
-<style id="ccs-blue-play">/* Play buttons are always blue (owner, 2026-11-30: "make the play buttons Blue always") */
-#bPlay,#bAgain,#bResume{background:#1273B0 !important;color:#FFF6EE !important}#bPlay:hover,#bAgain:hover,#bResume:hover{background:#0F659C !important}
+  .cbtn{ border:1px solid var(--line); border-radius:999px; padding:11px 20px; font-weight:700; background:rgba(255,255,255,.08); color:var(--text); }
+  .cbtn.go{ background:#1273B0 !important; border-color:#1273B0; color:#fff !important; }
+  .ccs-pad-at{ outline:3px solid var(--sun) !important; outline-offset:3px; }
+
+  /* touch: steer on the left, gas and brake on the right */
+  .touchpad{ position:fixed; inset:auto 0 0 0; display:none; justify-content:space-between; padding:0 14px 16px; pointer-events:none; }
+  @media (pointer:coarse){ #hud.on ~ .touchpad{ display:flex; } }
+  .tp{ display:flex; gap:12px; pointer-events:auto; }
+  .tb{ width:74px; height:74px; border-radius:999px; border:1px solid rgba(255,255,255,.3); background:rgba(12,18,32,.45); color:#fff; font-weight:800; font-size:13px;
+    display:grid; place-items:center; user-select:none; -webkit-user-select:none; touch-action:none; }
+  .tb.gas{ background:rgba(18,115,176,.7); }
+  @media (pointer:coarse){ .speed{ bottom:110px; } }
 </style>
 </head>
 <body>
@@ -107,161 +92,47 @@
   if (document.readyState === "complete") done(); else window.addEventListener("load", done);
   setTimeout(function(){ hide(); }, 9000); })();</script>
 
+<canvas id="cv"></canvas>
+
 <main id="menu">
-  <canvas id="menuBg" width="960" height="600" aria-hidden="true"></canvas>
-  <div class="mwrap">
-    <section class="lcard" aria-labelledby="lTitle" style="--p1:#FFE3F1;--p2:#C2357A">
-      <h1 class="arc" id="lTitle">Ribbon Road</h1>
-      <p class="lpitch">Race down a glowing road, switch lanes, jump the gaps and reach the finish arch.</p>
-      <h2 class="lh2">How to play</h2>
-      <ul class="steps"><li><span class="sic" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 3v18M3 12h18"/><path d="M9 6l3-3 3 3M9 18l3 3 3-3M6 9l-3 3 3 3M18 9l3 3-3 3"/></svg></span><div><b>Change lanes</b><span class="stx">Use the left and right arrows, or swipe.</span></div></li><li><span class="sic" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 19h5M15 19h5"/><path d="M6 15c2-7 10-7 12 0"/><path d="M15 12l3 3 2-4"/></svg></span><div><b>Jump the gaps</b><span class="stx">Press Up or Space, or the Jump button, to jump gaps and bumps.</span></div></li><li><span class="sic" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M13 2.5L5 13.5h6l-1 8 8-11h-6z"/></svg></span><div><b>Boost and collect</b><span class="stx">Ride the boost arrows and grab stars for a combo. Checkpoints add time.</span></div></li><li><span class="sic" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M5 21V4"/><path d="M5 4h11l-2 4 2 4H5"/></svg></span><div><b>Reach the arch</b><span class="stx">Get to the finish arch before the clock runs out.</span></div></li><li><span class="sic" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M6 11h4M8 9v4"/><path d="M15 12h.01M18 10h.01"/><path d="M17.3 5H6.7a4 4 0 0 0-3.96 3.43l-.81 5.66A2.6 2.6 0 0 0 4.5 17c.9 0 1.7-.45 2.17-1.2L8 14h8l1.33 1.8c.47.75 1.27 1.2 2.17 1.2a2.6 2.6 0 0 0 2.57-2.91l-.81-5.66A4 4 0 0 0 17.3 5z"/></svg></span><div><b>Game controller</b><span class="stx">Change lanes with the stick. The bottom button jumps and Start pauses.</span></div></li></ul>
-      <h2 class="lh2">Six levels, a new world each time</h2>
-      <div class="levels" id="levels"></div>
-      <div class="lrow"><h2 class="lh2" id="speedLbl">Speed</h2><div class="speeds" id="speeds" role="group" aria-labelledby="speedLbl">
-        <button type="button" class="sbtn" data-speed="slow" aria-pressed="false">Slow</button>
-        <button type="button" class="sbtn" data-speed="medium" aria-pressed="true">Medium</button>
-        <button type="button" class="sbtn" data-speed="fast" aria-pressed="false">Fast</button></div>
-        <button type="button" class="play arc" id="bPlay">Start game</button></div>
-      <p class="lfresh" id="freshRow" hidden><button type="button" class="linkbtn" id="bFresh">Start from Level 1 instead</button></p>
-    </section>
+  <div class="mcard">
+    <h1>Ribbon Road</h1>
+    <p class="pitch">Drive a real-looking town. Learn to read the map, follow a GPS, and find your own way.</p>
+    <button type="button" class="play" id="bPlay" disabled>Start driving</button>
+    <ul class="how" aria-label="How to drive">
+      <li><span class="keys"><span class="k">&uarr;</span><span class="k">W</span></span></li><li><b>Gas</b></li>
+      <li><span class="keys"><span class="k">&darr;</span><span class="k">S</span></span></li><li><b>Brake</b>, hold to back up</li>
+      <li><span class="keys"><span class="k">&larr;</span><span class="k">&rarr;</span></span></li><li><b>Steer</b></li>
+      <li><span class="keys"><span class="k">Space</span></span></li><li><b>Handbrake</b> for a tight turn</li>
+      <li><span class="keys"><span class="k">R</span></span></li><li><b>Back on the road</b></li>
+      <li><span class="keys"><span class="k">Esc</span></span></li><li><b>Pause</b></li>
+      <li><span class="keys"><span class="k">Pad</span></span></li><li>Stick steers, <b>RT</b> gas, <b>LT</b> brake, <b>A</b> handbrake, <b>Y</b> back on the road</li>
+    </ul>
   </div>
 </main>
 
-<div id="game" hidden>
-  <div id="box">
-    <canvas id="cv"></canvas>
-    <div class="hud"><div class="tags"><span class="tag" id="tTitle"></span><span class="tag" id="tScore"></span><span class="tag" id="tTime"></span></div>
-      <div class="btns">
-        <button type="button" class="hbtn" id="hPause" aria-label="Pause"><svg viewBox="0 0 24 24" fill="#fff"><rect x="6" y="5" width="4" height="14" rx="1.2"/><rect x="14" y="5" width="4" height="14" rx="1.2"/></svg></button>
-        <button type="button" class="hbtn" id="hRestart" aria-label="Start over"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12a8 8 0 1 0 2.4-5.7"/><path d="M4 4v5h5"/></svg></button>
-        <button type="button" class="hbtn" id="hHome" aria-label="Back to the start page"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M3 11l9-7 9 7"/><path d="M5 10v10h14V10"/></svg></button>
-      </div></div>
-    <div class="over" id="pauseOver"><div class="card"><h2>Paused</h2><p>Take a break. Your game is waiting.</p><div class="row"><button type="button" class="cbtn go" id="bResume">Keep playing</button><button type="button" class="cbtn" id="bMenu2">Menu</button></div></div></div>
-    <div class="over" id="endOver"><div class="card"><h2 id="endH"></h2><p id="endP"></p><div class="row"><button type="button" class="cbtn go" id="bAgain">Play again</button><button type="button" class="cbtn" id="bMenu">Start page</button></div></div></div>
+<div id="hud">
+  <div class="speed" aria-live="off"><b id="mph">0</b><small>MPH</small></div>
+  <div class="topbtns">
+    <button type="button" class="ib" id="hPause" aria-label="Pause"><svg viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/></svg></button>
+  </div>
+</div>
+
+<div class="touchpad" aria-hidden="true">
+  <div class="tp"><div class="tb" id="tLeft">Left</div><div class="tb" id="tRight">Right</div></div>
+  <div class="tp"><div class="tb" id="tBrake">Brake</div><div class="tb gas" id="tGas">Gas</div></div>
+</div>
+
+<div class="over" id="pauseOver">
+  <div class="ocard">
+    <h2>Paused</h2>
+    <p>Your car is waiting.</p>
+    <div class="row"><button type="button" class="cbtn go" id="bResume">Keep driving</button><button type="button" class="cbtn" id="bMenu">Start page</button></div>
   </div>
 </div>
 
 <script src="/games/pad-kit.js"></script>
-<script src="/games/ai-game-lab/arcade-kit.js"></script>
-<script src="/games/ai-game-lab/games/path.js"></script>
-<script>
-"use strict";
-(function(){
-  const TYPE = "path", TITLE = "Ribbon Road", GAME = window.AGM && AGM.games && AGM.games[TYPE];
-  const WORLDS = [["space", "Space"], ["sky", "Cotton Sky"], ["river", "Ribbon River"], ["hills", "Rainbow Hills"], ["treehouse", "Treehouse"], ["pinwheel", "Pinwheel Fields"]];
-  const WORLD_HERO = { space:"rocket", sky:"kite", river:"boat", hills:"explorer", treehouse:"robot", pinwheel:"kite" };   /* the Lab's pick when no hero is named */
-  const UNIT_DEF = { knock:4, maze:5, runner:20, flight:10, race:2, climb:3 };   /* the Lab's defaults for each game's goal */
-  const $ = (id) => document.getElementById(id);
-  /* every level is a new world (owner, 2026-12-16: "Turn these into levels instead of a pick a world. Every time a
-     level changes, the world changes"), starting from this game's own first world */
-  const FIRST = "space", i0 = Math.max(0, WORLDS.findIndex((w) => w[0] === FIRST));
-  const TOUR = WORLDS.slice(i0).concat(WORLDS.slice(0, i0)).map((w) => w[0]);
-  const NAME = Object.fromEntries(WORLDS);
-  let speed = "medium", RUN = null, over = false, from = 0, resumeAt = 0;
-  /* a lost game carries on from the level it ended on, never back to Level 1 (owner, 2026-12-16: "when a player messes up
-     in the new games, do not start them from the beginning, or back to level one, make sure they resume where they left
-     off"). Kept on this device, so the start page offers it next time too; a won game starts fresh. */
-  const AT_KEY = "ccs-arcade-at:" + TYPE + ":" + TITLE;
-  try { const n = parseInt(localStorage.getItem(AT_KEY), 10); if (n > 0 && n < TOUR.length) resumeAt = n; } catch (e) { /* a sealed frame may not keep it */ }
-  /* a family-account game runs in the site's sealed frame, which has no storage of its own: the site keeps it (ccsSave) */
-  const SAVE_NAME = "arcade-" + TITLE.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
-  let sealed = false;
-  try { localStorage.getItem(AT_KEY); } catch (e) { sealed = true; }
-  function keepAt(n){
-    resumeAt = n;
-    try { if (n > 0) localStorage.setItem(AT_KEY, String(n)); else localStorage.removeItem(AT_KEY); } catch (e) {}
-    if (sealed) try { parent.postMessage({ ccsSave:"set", game:SAVE_NAME, data:{ at:n } }, "*"); } catch (e) {}
-  }
-  if (sealed && parent !== window){
-    window.addEventListener("message", (ev) => {
-      const d = ev.data;
-      if (ev.source !== parent || !d || typeof d !== "object" || d.ccsSave !== "data" || d.game !== SAVE_NAME || !d.data) return;
-      const n = parseInt(d.data.at, 10);
-      if (resumeAt === 0 && n > 0 && n < TOUR.length && !$("menu").hidden){ resumeAt = n; showResume(); }
-    });
-    try { parent.postMessage({ ccsSave:"get", game:SAVE_NAME }, "*"); } catch (e) {}
-  }
-  function showResume(){ $("bPlay").textContent = resumeAt > 0 ? "Continue at Level " + (resumeAt + 1) : "Start game"; $("freshRow").hidden = !(resumeAt > 0); }
-  try { const s = localStorage.getItem("ccs-arcade-speed"); if (s === "slow" || s === "medium" || s === "fast") speed = s; } catch (e) { /* a sealed frame may not keep settings */ }
-
-  /* the settings the AI Game Lab gives a game when the child names only the kind of game, here touring all six worlds */
-  function config(world){
-    const w = world || TOUR[0];
-    const c = { type:TYPE, world:w, tour:TOUR.slice(), hero:WORLD_HERO[TOUR[0]] || "explorer", speed, effects:[], item:"star", obstacle:"puff",
-      count:null, seconds:null, levels:TOUR.length, size:1, plain:false, title:TITLE, extras:{ items:true, obstacles:true }, chosen:{} };
-    if (UNIT_DEF[TYPE] != null) c.count = UNIT_DEF[TYPE];
-    else if (TYPE === "dodge") c.seconds = 30;
-    else if (TYPE !== "path") c.count = 10;
-    return c;
-  }
-
-  /* start page: the first world behind the card, and a little live picture of each level's world */
-  const strip = $("levels");
-  TOUR.forEach((k, i) => {
-    const f = document.createElement("figure"); f.className = "lv";
-    f.innerHTML = '<canvas width="320" height="200" aria-hidden="true"></canvas><figcaption><b></b><span></span></figcaption>';
-    f.querySelector("b").textContent = "Level " + (i + 1); f.querySelector("span").textContent = NAME[k];
-    f.dataset.world = k; strip.appendChild(f);
-  });
-  function drawSnaps(){
-    if (!GAME) return;
-    try { const one = config(TOUR[0]); delete one.tour; GAME.snapshot($("menuBg"), one); } catch (e) { /* the backdrop just stays dark */ }
-    strip.querySelectorAll(".lv").forEach((f) => { try { const one = config(f.dataset.world); delete one.tour; GAME.snapshot(f.querySelector("canvas"), one); } catch (e) { /* a picture that can't draw just stays dark */ } });
-  }
-  $("speeds").querySelectorAll(".sbtn").forEach((b) => {
-    b.setAttribute("aria-pressed", String(b.dataset.speed === speed));
-    b.addEventListener("click", () => { speed = b.dataset.speed; $("speeds").querySelectorAll(".sbtn").forEach((x) => x.setAttribute("aria-pressed", String(x === b))); try { localStorage.setItem("ccs-arcade-speed", speed); } catch (e) {} });
-  });
-
-  function fresh(){ const old = $("cv"), n = old.cloneNode(false); old.replaceWith(n); return n; }   /* a new canvas every start, so 3D games get a clean context */
-  function stop(){ if (RUN){ try { RUN.stop(); } catch (e) {} RUN = null; } }
-  function start(at){
-    if (!GAME) return;
-    stop(); over = false; from = Math.max(0, Math.min(TOUR.length - 1, at | 0));
-    $("endOver").classList.remove("on"); $("pauseOver").classList.remove("on");
-    $("menu").hidden = true; $("game").hidden = false;
-    const c = config(); c.startAt = from; $("tTitle").textContent = TITLE; $("tScore").textContent = ""; $("tTime").textContent = "";
-    RUN = GAME.run(c, fresh(), { score:$("tScore"), time:$("tTime"), root:$("box") }, ({ won, text, level }) => {
-      over = true;
-      const lv = won ? 0 : (typeof level === "number" && level > 0 ? Math.min(level, TOUR.length - 1) : from);   /* the level it ended on */
-      keepAt(lv);
-      $("endH").textContent = won ? "You did it!" : "So close!"; $("endP").textContent = text || "";
-      $("bAgain").textContent = won ? "Play again" : lv > 0 ? "Keep going from Level " + (lv + 1) : "Try again";
-      $("endOver").classList.add("on"); $("bAgain").focus();
-    });
-  }
-  function toMenu(){ stop(); $("game").hidden = true; $("menu").hidden = false; showResume(); drawSnaps(); $("bPlay").focus(); }
-  function pause(p){ if (!RUN || over) return; RUN.pause(p); $("pauseOver").classList.toggle("on", p); if (p) $("bResume").focus(); else { const cv = $("cv"); if (cv) cv.focus(); } }
-
-  $("bPlay").addEventListener("click", () => start(resumeAt));
-  $("bFresh").addEventListener("click", () => { keepAt(0); showResume(); start(0); });
-  $("bAgain").addEventListener("click", () => start(resumeAt));
-  $("hRestart").addEventListener("click", () => start(from));   /* starts this go over, from the level it began on */
-  showResume();
-  $("bMenu").addEventListener("click", toMenu); $("bMenu2").addEventListener("click", toMenu); $("hHome").addEventListener("click", toMenu);
-  $("hPause").addEventListener("click", () => pause(!(RUN && RUN.st && RUN.st.paused)));
-  $("bResume").addEventListener("click", () => pause(false));
-  addEventListener("keydown", (e) => { if ((e.key === "Escape" || e.key === "p" || e.key === "P") && !$("game").hidden && !over) pause(!(RUN && RUN.st && RUN.st.paused)); });
-  /* a game controller (games/pad-kit.js; owner, 2026-12-22): on the start page and the pause and end cards the d-pad or
-     stick moves a highlight between the buttons and the bottom button presses it; in the game Start pauses, and on the
-     pause card the right button or Start keeps playing (Start is handled once, in onFrame) */
-  if (window.CCSPad){
-    const openOver = () => document.querySelector(".over.on");
-    CCSPad.nav({
-      active: () => !!openOver() || $("game").hidden,
-      items: () => Array.from((openOver() || $("menu")).querySelectorAll("button")),
-      first: () => { const o = openOver(); return o ? o.querySelector(".go") : $("bPlay"); },   /* Start game, Keep playing, Play again */
-      back: () => { if ($("pauseOver").classList.contains("on")) pause(false); },
-    });
-    CCSPad.onFrame((s) => {   /* Start pauses, and Start again keeps playing */
-      if (!s.hit(9) || $("game").hidden || over) return;
-      if ($("pauseOver").classList.contains("on")) pause(false); else if (!openOver()) pause(true);
-    });
-  }
-  document.addEventListener("visibilitychange", () => { if (document.hidden && RUN && !over && RUN.st && !RUN.st.paused) pause(true); });
-  if (document.readyState === "complete") drawSnaps(); else addEventListener("load", drawSnaps);
-  if (document.fonts && document.fonts.ready) document.fonts.ready.then(drawSnaps);
-})();
-</script>
+<script type="importmap">{ "imports": { "three": "/assets/vendor/three/0.160.0/three.module.min.js" } }</script>
+<script type="module" src="/games/ribbon-road/js/main.js"></script>
 </body>
 </html>

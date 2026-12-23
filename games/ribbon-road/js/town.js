@@ -7,8 +7,30 @@ export const BRIDGE_Y = 7;
 
 export const headingOf = (dx, dz) => Math.atan2(dx, -dz);
 
+/* a road drawn through its bend points as a smooth curve (centripetal Catmull-Rom), a point about every 6 m */
+export function smoothLine(ctrl, spacing = 6) {
+  if (ctrl.length < 3) return ctrl.map((p) => p.slice());
+  const out = [ctrl[0].slice()];
+  const P = [[2 * ctrl[0][0] - ctrl[1][0], 2 * ctrl[0][1] - ctrl[1][1]], ...ctrl,
+    [2 * ctrl[ctrl.length - 1][0] - ctrl[ctrl.length - 2][0], 2 * ctrl[ctrl.length - 1][1] - ctrl[ctrl.length - 2][1]]];
+  for (let i = 1; i < P.length - 2; i++) {
+    const p0 = P[i - 1], p1 = P[i], p2 = P[i + 1], p3 = P[i + 2];
+    const kt = (a, b) => Math.pow(Math.hypot(b[0] - a[0], b[1] - a[1]) || 1e-6, 0.5);
+    const t1 = kt(p0, p1), t2 = t1 + kt(p1, p2), t3 = t2 + kt(p2, p3);
+    const n = Math.max(1, Math.ceil(Math.hypot(p2[0] - p1[0], p2[1] - p1[1]) / spacing));
+    for (let j = 1; j <= n; j++) {
+      const t = t1 + ((t2 - t1) * j) / n;
+      const L = (a, b, ta, tb) => [0, 1].map((c) => ((tb - t) / (tb - ta)) * a[c] + ((t - ta) / (tb - ta)) * b[c]);
+      const A1 = L(p0, p1, 0, t1), A2 = L(p1, p2, t1, t2), A3 = L(p2, p3, t2, t3);
+      const B1 = L(A1, A2, 0, t2), B2 = L(A2, A3, t1, t3);
+      out.push(j === n ? p2.slice() : L(B1, B2, t1, t2));
+    }
+  }
+  return out;
+}
+
 function edgeFrom(road, a, b, mids, id) {
-  const flat = [[a.x, a.z], ...mids, [b.x, b.z]];
+  const flat = smoothLine([[a.x, a.z], ...mids, [b.x, b.z]]);
   let total = 0;
   const cum = [0];
   for (let i = 1; i < flat.length; i++) { total += Math.hypot(flat[i][0] - flat[i - 1][0], flat[i][1] - flat[i - 1][1]); cum.push(total); }
