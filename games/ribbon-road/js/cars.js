@@ -270,7 +270,9 @@ export function makeModelCar(scene, opts = {}) {
       body.rotation.x = -roll; body.rotation.z = pitch;
       if (!live) { body.rotation.y = 0; return; }
       steerVis += ((input.steer || 0) * 0.42 - steerVis) * Math.min(1, dt * 10);
-      spin += (car.speed * dt) / 0.34;
+      /* never turn the rim more than a little per frame, so fast spokes don't strobe backwards (wagon-wheel effect) */
+      const turn = (car.speed * dt) / 0.34;
+      spin += Math.sign(turn) * Math.min(Math.abs(turn), 0.22);
       for (const w of live.wheels) {
         qa.setFromAxisAngle(w.axle, spin);
         if (w.front) { qb.setFromAxisAngle(w.up, -steerVis); w.node.quaternion.copy(qb).multiply(qa).multiply(w.q0); }
