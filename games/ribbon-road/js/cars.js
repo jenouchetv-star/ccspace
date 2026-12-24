@@ -362,7 +362,7 @@ export function makeModelCar(scene, opts = {}) {
   const lamps = (brake, night) => {
     const key = (live ? "m" : "s") + (brake ? 1 : 0) + (night ? 1 : 0);
     if (key === lampKey) return; lampKey = key;
-    beam.intensity = night ? 90 : 0; glow.intensity = night && brake ? 3 : 0;
+    if (opts.beams !== false) { beam.intensity = night ? 90 : 0; glow.intensity = night && brake ? 3 : 0; }
     if (!live) return;
     for (const m of live.tails) { m.emissive.copy(RED); m.emissiveIntensity = brake ? 6 : (night ? 1.6 : 0.9); m.toneMapped = !brake; m.needsUpdate = true; }
     for (const m of live.heads) { m.emissive.copy(WARM); m.emissiveIntensity = night ? 4 : 0.8; }
@@ -375,7 +375,8 @@ export function makeModelCar(scene, opts = {}) {
       next.group.position.copy(prev.position); next.group.rotation.copy(prev.rotation); next.group.visible = prev.visible;   /* take the old car's place, even while paused */
       scene.remove(prev);
       live = next; scene.add(live.group); apply();
-      live.group.add(beam, beam.target, glow); lampKey = "";
+      if (opts.beams !== false) live.group.add(beam, beam.target, glow);   /* computer cars: lit lamps only, no real lights (too slow) */
+      lampKey = "";
     },
     setPaint(p) { paintHex = p.hex; stand.paintMat.color.set(p.hex); apply(); },
     setRim(r) { rim = r; rimFaceMat.color.set(r.hex); rimFaceMat.metalness = r.metal; rimFaceMat.roughness = r.rough; apply(); },
@@ -419,18 +420,22 @@ export const RIVAL_PAINTS = ["#C8323C", "#2E8B57", "#E8742A", "#6B4BA8", "#F2B70
 /** A computer car: a real model in a paint, drawn where its driver says, with the turns and jumps smoothed out.
     { show(on), place(c, dt, snap) } where c has x, y, z, heading, speed. */
 export function makeOtherCar(scene, car, paintHex) {
-  const m = makeModelCar(scene, { paint: { hex: paintHex } });
+  const m = makeModelCar(scene, { paint: { hex: paintHex }, beams: false });
   m.setModel(car).then(() => m.setPaint({ hex: paintHex })).catch((e) => console.warn("car model", e));
-  const at = { x: 0, y: 0, z: 0, heading: 0, speed: 0 }, still = { steer: 0 };
+  const at = { x: 0, y: 0, z: 0, heading: 0, speed: 0 }, still = { steer: 0, brake: 0, handbrake: false };
+  let slow = 0;
   m.mesh.visible = false;
   return {
     show(on) { m.mesh.visible = on; },
-    place(c, dt, snap) {
+    place(c, dt, snap, night = false) {
       const k = snap ? 1 : 1 - Math.exp(-dt * 10);
       at.x += (c.x - at.x) * k; at.y += (c.y - at.y) * k; at.z += (c.z - at.z) * k;
       at.heading += Math.atan2(Math.sin(c.heading - at.heading), Math.cos(c.heading - at.heading)) * (snap ? 1 : 1 - Math.exp(-dt * 8));
-      at.speed = c.speed || 0;
-      m.sync(at, still, dt);
+      const v = c.speed || 0;
+      /* brake lights: on while slowing down, and while stopped (at a light or behind another car) */
+      slow = dt > 0 ? Math.max(0, slow - dt * 2, (at.speed - v) / dt > 1.5 ? 0.4 : 0) : slow;
+      at.speed = v; still.brake = slow > 0 ? 1 : 0; still.handbrake = Math.abs(v) < 0.5;
+      m.sync(at, still, dt, night);
     },
   };
 }

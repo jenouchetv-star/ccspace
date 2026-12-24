@@ -326,7 +326,7 @@ function raceFrame(dt) {
   const evs = raceTick(raceRun, car, dt);
   if (raceRun.countdown <= 0 && !saidGo) { saidGo = true; voice.say(["go"], true); }
   softBump(car, raceRun.rivals);
-  raceRun.rivals.forEach((rv, i) => rivalCars[i].place(rv, dt, false));
+  raceRun.rivals.forEach((rv, i) => rivalCars[i].place(rv, dt, false, world.time === "night"));
   const cnt = $("count");
   if (raceRun.countdown > 0) { const t = String(Math.ceil(raceRun.countdown)); if (cnt.textContent !== t) cnt.textContent = t; cnt.classList.add("on"); goTimer = 0.9; }
   else if (goTimer > 0) { goTimer -= dt; if (cnt.textContent !== "Go!") cnt.textContent = "Go!"; cnt.classList.toggle("on", goTimer > 0); }
@@ -530,7 +530,7 @@ function frame(now) {
       else {
       trafficTick(traffic, graph, car, dt);
       softBump(car, traffic);
-      traffic.forEach((t, i) => trafficCars[i].place(t, dt, false));
+      traffic.forEach((t, i) => trafficCars[i].place(t, dt, false, world.time === "night"));
       const m0 = run.meters, ev0 = tick(run, car, graph);
       fuelTick(dt, run.meters - m0);
       for (const ev of ev0) {
