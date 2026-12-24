@@ -10,7 +10,7 @@ const errands = JSON.parse(readFileSync("games/ribbon-road/data/errands.json", "
 const graph = buildGraph(town);
 
 describe("Ribbon Road fuel and battery", () => {
-  it("the Electric Fastback runs on a battery, the other cars on fuel", () => {
+  it("the electric Turbo AC runs on a battery, the other cars on fuel", () => {
     expect(kindOf("fastback")).toBe("battery");
     for (const id of ["coupe", "hatch", "suv"]) expect(kindOf(id)).toBe("fuel");
   });

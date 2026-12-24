@@ -1,5 +1,5 @@
 // Ribbon Road: fuel and battery. Pure (no DOM, no three.js), so the tests drive it directly.
-// Every car has one tank (a battery in the Electric Fastback). It goes down as you drive and lasts about 3 to 4
+// Every car has one tank (a battery in the electric Turbo AC). It goes down as you drive and lasts about 3 to 4
 // errands. Under a quarter it is low: the game says to plan a stop at Gas & Charge. Stop at a station to fill up;
 // a battery charges slower than a tank fills. Empty never strands a kid: the car crawls at EMPTY_MPH.
 import { shortestPath } from "./route.js";
