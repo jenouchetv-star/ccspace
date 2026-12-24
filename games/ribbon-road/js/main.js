@@ -203,10 +203,23 @@ function menuCamera(dt) {
 
 /* the garage camera: close to the car, slowly going round it */
 let garOrbit = 0.6;
+/* the garage view: turns slowly by itself; drag to turn it (up and down to tilt), the mouse wheel to zoom.
+   After a drag it waits 4 seconds before turning by itself again. */
+let garTilt = 2.3, garR = 7.2, garHold = 0, garDrag = null;
+cv.addEventListener("pointerdown", (e) => { if (mode !== "garage") return; garDrag = { x: e.clientX, y: e.clientY }; cv.setPointerCapture(e.pointerId); garHold = 4; });
+cv.addEventListener("pointermove", (e) => {
+  if (!garDrag || mode !== "garage") return;
+  garOrbit += (e.clientX - garDrag.x) * 0.008;
+  garTilt = Math.max(0.6, Math.min(5.5, garTilt + (e.clientY - garDrag.y) * 0.015));
+  garDrag = { x: e.clientX, y: e.clientY }; garHold = 4;
+});
+const garEnd = () => { garDrag = null; };
+cv.addEventListener("pointerup", garEnd); cv.addEventListener("pointercancel", garEnd);
+cv.addEventListener("wheel", (e) => { if (mode !== "garage") return; e.preventDefault(); garR = Math.max(4.5, Math.min(12, garR + Math.sign(e.deltaY) * 0.6)); garHold = 4; }, { passive: false });
 function garageCamera(dt) {
-  garOrbit += dt * 0.25;
-  const wide = innerWidth > 700, R = 7.2;
-  camera.position.set(car.x + Math.cos(garOrbit) * R, car.y + 2.3, car.z + Math.sin(garOrbit) * R);
+  if (garDrag) garHold = 4; else if (garHold > 0) garHold -= dt; else garOrbit += dt * 0.25;
+  const wide = innerWidth > 700, R = garR;
+  camera.position.set(car.x + Math.cos(garOrbit) * R, car.y + garTilt, car.z + Math.sin(garOrbit) * R);
   camera.lookAt(car.x, car.y + (wide ? 0.7 : 0.2), car.z);
   if (wide) { camera.setViewOffset(innerWidth, innerHeight, innerWidth * 0.14, 0, innerWidth, innerHeight); }
   else { camera.setViewOffset(innerWidth, innerHeight, 0, innerHeight * 0.2, innerWidth, innerHeight); }
@@ -448,6 +461,14 @@ const ARROW = {
 };
 ARROW.start = ARROW.straight; ARROW["ramp-on"] = ARROW.straight; ARROW["ramp-off"] = ARROW.right;
 const COMPASS_LETTER = { north: "N", east: "E", south: "S", west: "W" };
+/* the player's turn signal blinks by itself when the GPS's next turn is a left or right within 50 m */
+function mySignal() {
+  if (!route || route.uTurn) return 0;
+  const edges = route.edges.filter((e) => e.pts.length > 1), next = edges.length ? turnList({ edges }).find((st) => st.edge >= 1) : null;
+  if (!next || (next.turn !== "left" && next.turn !== "right")) return 0;
+  let m = 0; for (let i = 0; i < next.edge; i++) m += edges[i].length;
+  return m < 50 ? (next.turn === "left" ? -1 : 1) : 0;
+}
 function nextTurn() {
   if (!route) return null;
   const words = run.help === "compass" ? "compass" : "gps";
@@ -522,7 +543,7 @@ function frame(now) {
       if (inp.map || mapClick) { mapClick = false; fullMap = !fullMap; gpsEl.classList.toggle("full", fullMap); }
       const held = fullMap || (raceRun && raceRun.countdown > 0);
       step(car, held ? { ...NONE, brake: 1 } : inp, graph, dt);
-      player.sync(car, inp, dt, world.time === "night");
+      player.sync(car, { ...inp, signal: mySignal() }, dt, world.time === "night");
       chase(dt, false);
       if ((routeAge += dt) > 0.25) { route = routeFromCar(graph, car, dest.node); routeAge = 0; drawTurnBar(); speakTurn(now / 1000); }
       if ((areaAge += dt) > 0.5) { areaAge = 0; areaName = DISTRICT[districtAt(town, graph, car.x, car.z)] || ""; }
