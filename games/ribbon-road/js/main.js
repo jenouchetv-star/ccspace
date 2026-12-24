@@ -9,9 +9,9 @@ import { makeInput, NONE } from "./input.js";
 import { routeFromCar, shortestPath, turnList, sayTurn, milesText, compassOf } from "./route.js";
 import { drawSpeedo, drawGps, drawCompass, drawTank, drawPositions, markerLabel } from "./hud.js";
 import { startErrand, tick, useHint, starsFor, recordStars, totalStars, nextErrand, planFuelStop, unlocked } from "./errands.js";
-import { startRace, raceTick, standings, showsLine, placeText } from "./race.js";
+import { startRace, raceTick, standings, placeText } from "./race.js";
 import { makeTraffic, trafficTick, softBump } from "./traffic.js";
-import { clipsFor, errandClip, raceClip, arriveClip, voiceWords } from "./lines.js";
+import { clipsFor, errandClip, raceClip, arriveClip } from "./lines.js";
 import { makeVoice } from "./voice.js";
 import { makeEngine } from "./engine.js";
 
@@ -91,15 +91,14 @@ const nearNode = () => {
   for (const [id, n] of graph.nodes) { const d = Math.hypot(car.x - n.x, car.z - n.z) + Math.abs(car.y - n.y) * 10; if (d < bd) { bd = d; best = id; } }
   return best;
 };
-/* low: plan a stop at the closest Gas & Charge; in steps 1 and 2 (or after a hint) the GPS leads there first */
+/* low: plan a stop at the closest Gas & Charge, and the GPS leads there first (the line is always on) */
 function goFuel() {
   const from = nearNode(), st = nearestStation(graph, town, from);
   if (!st) return;
   lowWarned = true;
   planFuelStop(run, graph, from, st.node);
   const words = tank.kind === "battery" ? "Low battery." : "Low fuel.";
-  if (run.help === "line" || run.help === "turns" || run.help === "compass") { fuelStop = STATION_DEST(st); dest = fuelStop; routeAge = 1; toast(words + " The GPS is taking you to Gas & Charge first."); }
-  else toast(words + " Plan a stop at Gas & Charge on the way. Look for the blue pump on the map.");
+  fuelStop = STATION_DEST(st); dest = fuelStop; routeAge = 1; toast(words + " The GPS is taking you to Gas & Charge first.");
 }
 function atStation() {
   for (const st of town.stations || []) { const n = graph.nodes.get(st.node); if (Math.hypot(car.x - n.x, car.z - n.z) < STATION_NEAR && Math.abs(car.y - n.y) < 3) return st; }
@@ -324,7 +323,7 @@ function openRaces() {
   $("raceBody").innerHTML = RACES.map((r, i) => {
     const open = unlocked(progress, r, ERRANDS);
     return '<button type="button" class="rbtn' + (open ? "" : " locked") + '" data-race="' + i + '"' + (open ? "" : ' aria-disabled="true"') + "><b>Race " + (i + 1) + ": " + r.title + "</b><small>"
-      + (open ? (best[r.id] ? "Your best: " + placeText(best[r.id]) + " place. " : "") + r.rivals + " computer cars" + (r.help === "line" ? "" : ", no yellow line")
+      + (open ? (best[r.id] ? "Your best: " + placeText(best[r.id]) + " place. " : "") + r.rivals + " computer cars"
         : "Finish every errand up to step " + r.unlockAfterStep + " to open this race") + "</small></button>";
   }).join("");
   show("racesOver", true);
@@ -344,7 +343,7 @@ function drawCard() {
   $("eSay").textContent = errand.say;
   $("eStops").innerHTML = errand.stops.length > 1 ? errand.stops.map((id, i) => '<span class="stop' + (i < run.stopIndex ? " done" : i === run.stopIndex ? " on" : "") + '">'
     + (i + 1) + ". " + destFor(id).name + "</span>").join("") : "";
-  $("bHint").hidden = run.help === "line";
+  $("bHint").hidden = true;   /* the yellow line is always on (owner, 2026-12-23), so no hint button */
 }
 let toastTimer = 0;
 function toast(text) { $("toast").textContent = text; $("toast").classList.add("on"); clearTimeout(toastTimer); toastTimer = setTimeout(() => $("toast").classList.remove("on"), 3200); }
@@ -439,7 +438,7 @@ function nextTurn() {
 /* says the next turn once, when it is about 120 m away (a U-turn at most every 8 seconds) */
 function speakTurn(t) {
   if (!route || (raceRun && raceRun.countdown > 0)) return;
-  const words = race ? voiceWords(race.help) : run && (run.hinted ? "gps" : voiceWords(run.help));
+  const words = race ? "gps" : run && (run.help === "compass" ? "compass" : "gps");   /* turns are always spoken (owner, 2026-12-23) */
   if (!words) return;
   if (route.uTurn) { if (t - uturnAt > 8 && voice.say(["uturn"])) uturnAt = t; return; }
   const edges = route.edges.filter((e) => e.pts.length > 1);
@@ -514,7 +513,7 @@ function frame(now) {
       }
       /* the yellow line: always in step 1 (or after a hint); only on the full map in the map-only steps; never otherwise.
          Races: on in races 1 and 2, never in race 3. */
-      const showLine = race ? showsLine(race) : run.help === "line" || ((run.help === "map" || run.help === "overpass") && fullMap);
+      const showLine = true;   /* the yellow GPS line is always on, in every errand and race (owner, 2026-12-23) */
       drawSpeedo(speedoEl, mph(car), car.level === 1, car.boostLeft, car.boosting);
       drawTank(tankEl, tank, filling);
       drawCompass(compassEl, car.heading);

@@ -137,10 +137,8 @@ describe("racing", () => {
     }
     expect(place).toBe(1);
   });
-  it("race 3 hides the GPS line", () => {
-    expect(showsLine(RACES[2], false)).toBe(false);
-    expect(showsLine(RACES[2], true)).toBe(false);
-    expect(showsLine(RACES[0], false)).toBe(true);
+  it("every race shows the GPS line (owner, 2026-12-23: keep it on always)", () => {
+    for (const r of RACES) expect(showsLine(r)).toBe(true);
   });
 });
 
