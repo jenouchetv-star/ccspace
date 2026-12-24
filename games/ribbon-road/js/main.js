@@ -15,6 +15,7 @@ import { clipsFor, errandClip, raceClip, arriveClip } from "./lines.js";
 import { makeVoice } from "./voice.js";
 import { makeEngine } from "./engine.js";
 import { readSave, bestStars, gradeFrom, answerFor } from "./save.js";
+import { qualityGovernor } from "./quality.js";
 
 const $ = (id) => document.getElementById(id);
 /* Saves on this device. A family-account game runs in the site's sealed frame, which has no storage of its own, so
@@ -151,8 +152,22 @@ function destFor(stopId) {
   const lm = town.landmarks.find((l) => l.id === stopId), n = graph.nodes.get(lm.node);
   return { id: lm.id, name: lm.name, node: lm.node, x: n.x, y: n.y, z: n.z };
 }
-const STEP_NAMES = { 1: "Follow the GPS", 2: "Turn by turn", 3: "Map only", 4: "Compass directions", 5: "Landmarks", 6: "Overpasses", 7: "Find your own way" };
-function nextText() { $("nextErr").innerHTML = "Next errand: <b>" + errand.title + "</b>" + (stars ? " &middot; " + stars + (stars === 1 ? " star" : " stars") : ""); }
+const STEP_NAMES = { 1: "Follow the GPS", 2: "Turn by turn", 3: "Read the full map", 4: "Compass directions", 5: "Landmarks", 6: "Overpasses", 7: "Find your own way" };
+function nextText() {
+  $("nextErr").innerHTML = "Next errand: <b>" + errand.title + "</b>" + (stars ? " &middot; " + stars + (stars === 1 ? " star" : " stars") : "");
+  /* the seven map skills, with the stars earned in each (two errands, up to 6 stars); a step starts its next errand */
+  const best = progress.best || {};
+  $("ladder").innerHTML = [1, 2, 3, 4, 5, 6, 7].map((n) => {
+    const list = ERRANDS.filter((e) => e.step === n), got = list.reduce((t, e) => t + (best[e.id] || 0), 0), most = list.length * 3;
+    return '<li><button type="button" data-step="' + n + '"><span>' + n + ". " + STEP_NAMES[n] + '</span><span class="st' + (got === most ? " full" : "") + '">' + got + " of " + most + " stars</span></button></li>";
+  }).join("");
+}
+$("ladder").addEventListener("click", (e) => {
+  const b = e.target.closest("button[data-step]"); if (!b || mode !== "menu") return;
+  const list = ERRANDS.filter((x) => x.step === Number(b.dataset.step)), best = progress.best || {};
+  errand = list.find((x) => !best[x.id]) || list.find((x) => best[x.id] < 3) || list[0];
+  startDriving();
+});
 
 let mode = "menu";   /* menu | how | garage | drive | pause */
 function resize() {
@@ -399,18 +414,29 @@ function toMenu() {
 }
 $("bPlay").addEventListener("click", startDriving);
 $("bResume").addEventListener("click", resume);
+$("bRestart").addEventListener("click", () => { if (mode !== "pause") return; show("pauseOver", false); if (race) startRaceRun(race); else startDriving(); });
+$("bPauseMap").addEventListener("click", () => { if (mode !== "pause") return; fullMap = true; gpsEl.classList.add("full"); resume(); });
+/* picture quality: picked in the pause menu, kept on this device; it also drops by itself when the game runs slowly */
+let governor = qualityGovernor({ startAt: savedQuality });
+function setQ(q, pick) {
+  world.setQuality(q); keep({ quality: q });
+  if (pick) governor = qualityGovernor({ startAt: q });
+  document.querySelectorAll(".qrow .q").forEach((b) => { b.classList.toggle("on", b.dataset.q === q); b.setAttribute("aria-pressed", String(b.dataset.q === q)); });
+}
+document.querySelectorAll(".qrow .q").forEach((b) => b.addEventListener("click", () => setQ(b.dataset.q, true)));
+setQ(savedQuality, false);
 $("bMenu").addEventListener("click", toMenu);
 $("hPause").addEventListener("click", pause);
 document.addEventListener("visibilitychange", () => { if (document.hidden) pause(); });
 if (window.CCSPad) {
-  window.CCSPad.nav({ active: () => mode === "menu", items: () => [$("bPlay"), $("bGarage"), $("bHow"), $("bRaces")], first: () => $("bPlay") });
+  window.CCSPad.nav({ active: () => mode === "menu", items: () => [$("bPlay"), ...$("ladder").querySelectorAll("button"), $("bGarage"), $("bHow"), $("bRaces")], first: () => $("bPlay") });
   window.CCSPad.nav({ active: () => mode === "races", items: () => [...$("raceBody").querySelectorAll(".rbtn:not(.locked)"), $("bRacesClose")],
     first: () => $("raceBody").querySelector(".rbtn:not(.locked)") || $("bRacesClose"), back: closeRaces, start: closeRaces });
   window.CCSPad.nav({ active: () => mode === "how", items: () => [$("bHowClose")], first: () => $("bHowClose"), back: closeHow, start: closeHow });
   window.CCSPad.nav({ active: () => mode === "garage", items: () => [...$("garBody").querySelectorAll("button:not(.locked)"), $("bGarDone")],
     first: () => $("garBody").querySelector(".gcar.sel") || $("bGarDone"), back: closeGarage, start: closeGarage });
   window.CCSPad.nav({ active: () => mode === "done", items: () => [$("bNext"), $("bRedo"), $("bMenu2")], first: () => $("bNext"), start: nextOne });
-  window.CCSPad.nav({ active: () => mode === "pause", items: () => [$("bResume"), $("bMenu")], first: () => $("bResume"), back: resume, start: resume });
+  window.CCSPad.nav({ active: () => mode === "pause", items: () => [$("bResume"), $("bRestart"), $("bPauseMap"), $("bMenu"), ...document.querySelectorAll(".qrow .q")], first: () => $("bResume"), back: resume, start: resume });
 }
 
 /* turn directions at the top (steps 2 and 4): the next turn and how far to it, in GPS words or compass words */
@@ -488,6 +514,7 @@ function frame(now) {
   const dt = Math.min(0.1, (now - last) / 1000); last = now;
   engine.update(car ? car.speed : 0, car && car.boosting, mode === "drive");
   if (mode === "drive") {
+    const q = governor.frame(dt); if (q !== governor.last) { if (governor.last) setQ(q, false); governor.last = q; }
     const inp = input.read();
     if (inp.pause) pause();
     else {
