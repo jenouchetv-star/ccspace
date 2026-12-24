@@ -190,7 +190,7 @@ export function drawGps(cv, { graph, town, car, route, dest, meters, full, area,
       let best = null;
       for (let i = 1; i < e.pts.length - 1; i++) {
         const [x, y] = P(e.pts[i]);
-        if (x < 34 || x > W - 34 || y < 16 || y > H - 16) continue;
+        if (x < 34 || x > W - 34 || y < (W < 300 ? 78 : 60) || y > H - 16) continue;   /* clear of the miles, place and area text at the top */
         const d = Math.hypot(x - cx, y - cy);
         if (d > 22 && (!best || d < best.d)) best = { i, x, y, d };
       }
@@ -271,7 +271,9 @@ export function drawGps(cv, { graph, town, car, route, dest, meters, full, area,
   /* the district you are in, bottom left */
   if (area && !full) {
     g.font = "800 12px system-ui, sans-serif"; g.textAlign = "left"; g.textBaseline = "bottom"; g.fillStyle = "rgba(214,224,238,.9)";
-    g.shadowColor = "rgba(0,0,0,.6)"; g.shadowBlur = 4; g.fillText(area, 14, H - 12); g.shadowBlur = 0;
+    /* on a narrow phone GPS it goes under the place name instead, clear of the N badge that runs round the edge */
+    const top = W < 300 && meters != null; if (top) { g.font = "700 11px system-ui, sans-serif"; g.textBaseline = "top"; }
+    g.shadowColor = "rgba(0,0,0,.6)"; g.shadowBlur = 4; g.fillText(area, 14, top ? 54 : H - 12); g.shadowBlur = 0;
   }
   /* N badge on the rim, pointing north */
   const na = full ? 0 : northArrowAngle(car.heading), bx = W / 2 + Math.sin(na) * (W / 2 - 16), by = H / 2 - Math.cos(na) * (H / 2 - 16);
@@ -279,8 +281,9 @@ export function drawGps(cv, { graph, town, car, route, dest, meters, full, area,
   g.beginPath(); g.arc(nx, ny, 12, 0, Math.PI * 2); g.fillStyle = "#fff"; g.fill();
   g.font = "900 13px system-ui, sans-serif"; g.textAlign = "center"; g.textBaseline = "middle"; g.fillStyle = "#0c2a4e"; g.fillText("N", nx, ny + 0.5);
   /* how to open or close the full map */
-  const hint = full ? "Close map  (M)" : "Full map  (M)";
-  g.font = "800 12px system-ui, sans-serif"; const tw = g.measureText(hint).width + 20, hx = W - tw - 10, hy = H - 32;
+  /* a narrow GPS (phones): no key letter, and the button sits top right so it never covers the neighborhood name */
+  const narrow = !full && W < 300, hint = full ? "Close map  (M)" : narrow ? "Full map" : "Full map  (M)";
+  g.font = "800 12px system-ui, sans-serif"; const tw = g.measureText(hint).width + 20, hx = W - tw - 10, hy = narrow ? 10 : H - 32;
   g.beginPath(); g.roundRect(hx, hy, tw, 24, 12); g.fillStyle = "rgba(18,115,176,.9)"; g.fill();
   g.fillStyle = "#fff"; g.textAlign = "center"; g.textBaseline = "middle"; g.fillText(hint, hx + tw / 2, hy + 12.5);
 }

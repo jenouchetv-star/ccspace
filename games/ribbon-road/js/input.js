@@ -47,8 +47,9 @@ export function makeInput(doc = document) {
   const hold = (id, on, off) => {
     const el = doc.getElementById(id);
     if (!el) return;
-    el.addEventListener("pointerdown", (e) => { e.preventDefault(); el.setPointerCapture?.(e.pointerId); on(); });
-    for (const ev of ["pointerup", "pointercancel", "lostpointercapture"]) el.addEventListener(ev, off);
+    /* "down" lets the page show the pedal or arrow pressed in */
+    el.addEventListener("pointerdown", (e) => { e.preventDefault(); el.setPointerCapture?.(e.pointerId); el.classList.add("down"); on(); });
+    for (const ev of ["pointerup", "pointercancel", "lostpointercapture"]) el.addEventListener(ev, () => { el.classList.remove("down"); off(); });
   };
   hold("tLeft", () => (touch.steer = -1), () => touch.steer < 0 && (touch.steer = 0));
   hold("tRight", () => (touch.steer = 1), () => touch.steer > 0 && (touch.steer = 0));
