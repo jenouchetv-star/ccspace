@@ -253,7 +253,7 @@ export async function loadCarModel(car) {
   if (!cache.has(car.id)) cache.set(car.id, loader.loadAsync("/assets/games/ribbon-road/cars/" + car.file));
   const gltf = await cache.get(car.id);
   const model = gltf.scene.clone(true);
-  const paint = [], rims = [], calipers = [], leds = [], glass = [];
+  const paint = [], rims = [], calipers = [], leds = [], glass = [], tails = [], heads = [];
   model.traverse((o) => {
     if (!o.isMesh) return;
     o.castShadow = true; o.receiveShadow = false;
@@ -265,6 +265,8 @@ export async function loadCarModel(car) {
       if (/^Caliper/.test(m.name)) calipers.push(c);
       if (m.name === "LED") leds.push(c);
       if (/^Glass/.test(m.name)) glass.push(c);
+      if (/^(LED_Red|Lamp_Red|Lens_Red|Lamp_RedDark)$/.test(m.name)) tails.push(c);
+      if (/^(Projector|Reflector)$/.test(m.name)) heads.push(c);
       return c;
     });
     o.material = Array.isArray(o.material) ? own : own[0];
@@ -331,7 +333,7 @@ export async function loadCarModel(car) {
       w.node.add(f); w.face = f;
     };
   }
-  return { group, tilt, wheels, paint, rims, calipers, leds, glass };
+  return { group, tilt, wheels, paint, rims, calipers, leds, glass, tails, heads };
 }
 
 const qa = new THREE.Quaternion(), qb = new THREE.Quaternion();
@@ -351,6 +353,20 @@ export function makeModelCar(scene, opts = {}) {
     for (const m of live.glass) { m.opacity = look.tint.opacity; m.transparent = true; }
     for (const w of live.wheels) if (w.setStyle) w.setStyle(look.rimStyle, rimFaceMat);
   };
+  /* lamps: tail lamps always glow and get much brighter on the brake; headlights glow, and at night throw a beam on the road */
+  const RED = new THREE.Color("#ff1a14"), WARM = new THREE.Color("#fff1d6");
+  const beam = new THREE.SpotLight("#fff1d6", 0, 60, 0.5, 0.55, 1.2);
+  beam.position.set(2.1, 0.75, 0); beam.target.position.set(22, -0.5, 0); beam.castShadow = false;
+  const glow = new THREE.PointLight("#ff2a1e", 0, 7, 1.6); glow.position.set(-2.6, 0.7, 0);
+  let lampKey = "";
+  const lamps = (brake, night) => {
+    const key = (live ? "m" : "s") + (brake ? 1 : 0) + (night ? 1 : 0);
+    if (key === lampKey) return; lampKey = key;
+    beam.intensity = night ? 90 : 0; glow.intensity = night && brake ? 3 : 0;
+    if (!live) return;
+    for (const m of live.tails) { m.emissive.copy(RED); m.emissiveIntensity = brake ? 6 : (night ? 1.6 : 0.9); m.toneMapped = !brake; m.needsUpdate = true; }
+    for (const m of live.heads) { m.emissive.copy(WARM); m.emissiveIntensity = night ? 4 : 0.8; }
+  };
   const api = {
     get mesh() { return live ? live.group : stand.group; },
     async setModel(car) {
@@ -359,6 +375,7 @@ export function makeModelCar(scene, opts = {}) {
       next.group.position.copy(prev.position); next.group.rotation.copy(prev.rotation); next.group.visible = prev.visible;   /* take the old car's place, even while paused */
       scene.remove(prev);
       live = next; scene.add(live.group); apply();
+      live.group.add(beam, beam.target, glow); lampKey = "";
     },
     setPaint(p) { paintHex = p.hex; stand.paintMat.color.set(p.hex); apply(); },
     setRim(r) { rim = r; rimFaceMat.color.set(r.hex); rimFaceMat.metalness = r.metal; rimFaceMat.roughness = r.rough; apply(); },
@@ -366,8 +383,10 @@ export function makeModelCar(scene, opts = {}) {
     setCaliper(c) { look.caliper = c; apply(); },
     setLight(l) { look.light = l; apply(); },
     setTint(t) { look.tint = t; apply(); },
-    sync(car, input, dt) {
+    sync(car, input, dt, night = false) {
       const g = api.mesh, body = live ? live.tilt : stand.body;
+      /* braking = pressing brake while still rolling forward (holding brake to back up is not braking) */
+      lamps((input.brake || 0) > 0.1 && car.speed > 0.3 || !!input.handbrake, night);
       g.position.set(car.x, car.y, car.z);
       g.rotation.set(0, Math.PI / 2 - car.heading, 0);
       const moved = Math.abs(car.speed) * dt;

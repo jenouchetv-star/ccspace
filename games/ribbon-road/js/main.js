@@ -522,7 +522,7 @@ function frame(now) {
       if (inp.map || mapClick) { mapClick = false; fullMap = !fullMap; gpsEl.classList.toggle("full", fullMap); }
       const held = fullMap || (raceRun && raceRun.countdown > 0);
       step(car, held ? { ...NONE, brake: 1 } : inp, graph, dt);
-      player.sync(car, inp, dt);
+      player.sync(car, inp, dt, world.time === "night");
       chase(dt, false);
       if ((routeAge += dt) > 0.25) { route = routeFromCar(graph, car, dest.node); routeAge = 0; drawTurnBar(); speakTurn(now / 1000); }
       if ((areaAge += dt) > 0.5) { areaAge = 0; areaName = DISTRICT[districtAt(town, graph, car.x, car.z)] || ""; }
