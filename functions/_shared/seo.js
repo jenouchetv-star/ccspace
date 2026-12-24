@@ -34,6 +34,7 @@ export const SEO_PAGES = {
   "/about/business": { h1: "Business inquiries", title: "Business Inquiries | Chike's Creative Space", desc: "Partnerships and business inquiries for Chike's Creative Space." },
   "/shop": { h1: "Shop", title: "Children's Books and Learning Supplies | Chike's Creative Space", desc: "Books by Chike's Creative Space, and the supplies our kids activities use." },
   "/donate": { h1: "Support Chike's Creative Space", title: "Support Fun Learning for Kids | Chike's Creative Space", desc: "Help keep Chike's Creative Space growing, with new games, books and activities for kids." },
+  "/tour": { h1: "Take a 2-minute tour", title: "Site Tour: Learning Games, Books and Activities for Kids | Chike's Creative Space", desc: "A 2-minute video tour of Chike's Creative Space: learning games, books, videos, lessons and creative apps for kids, with a free family account." },
   "/support": { h1: "Support Chike's Creative Space", title: "Support Fun Learning for Kids | Chike's Creative Space", desc: "Help keep Chike's Creative Space growing, with new games, books and activities for kids." }
 };
 
