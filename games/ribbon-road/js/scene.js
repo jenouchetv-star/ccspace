@@ -132,6 +132,10 @@ function facade(f, seed) {
     g.fillStyle = f.frame;
     if (f.id === "office") { for (let k = 1; k < 3; k++) g.fillRect(x + (w * k) / 3 - 1, y, 2, h); g.fillRect(x, y + h * 0.7, w, 2); }
     else { g.fillRect(x + w / 2 - 1.5, y, 3, h); g.fillRect(x, y + h * 0.45, w, 3); }
+    /* the window sits back in the wall: the lintel above throws a soft shadow down the glass and one side */
+    const sd = f.id === "office" ? 6 : 14;
+    const top = g.createLinearGradient(0, y, 0, y + sd); top.addColorStop(0, "rgba(0,0,0,.55)"); top.addColorStop(1, "rgba(0,0,0,0)"); g.fillStyle = top; g.fillRect(x, y, w, sd);
+    const side = g.createLinearGradient(x, 0, x + sd * 0.6, 0); side.addColorStop(0, "rgba(0,0,0,.4)"); side.addColorStop(1, "rgba(0,0,0,0)"); g.fillStyle = side; g.fillRect(x, y, sd * 0.6, h);
     if (f.id !== "office") {
       g.fillStyle = f.trim; g.fillRect(x - 5, y + h + 2, w + 10, 5);                      /* sill */
       g.fillRect(x - 3, y - 8, w + 6, 6);                                                  /* lintel */
@@ -168,22 +172,35 @@ function storefront(seed) {
     const pw = Math.min(w * 0.5, 150), px = x + (w - pw) / 2;
     g.fillStyle = "#f1e9d8"; g.fillRect(px, 12, pw, 14); ge.fillStyle = "rgba(255,236,200,.9)"; ge.fillRect(px, 12, pw, 14);
     gn.fillStyle = NRM.down; gn.fillRect(x + 3, 32, w - 6, 3);
-    /* display window and door */
-    const door = r() < 0.6 ? x + w - 46 : -1;
-    const gx = x + 8, gw = (door > 0 ? door - 6 : x + w - 8) - gx, gy = 42, gh = Hh - 50;
-    const inside = g.createLinearGradient(0, gy, 0, gy + gh); inside.addColorStop(0, "#5f5446"); inside.addColorStop(1, "#2e2822");
+    /* display window over a low stone base, split by thin metal mullions, with a glass door at one end:
+       the glass shows the sky and the street by day and a warm shop inside at night (the emissive map) */
+    const door = r() < 0.7 ? x + w - 46 : -1, base = 16;
+    const gx = x + 8, gw = (door > 0 ? door - 6 : x + w - 8) - gx, gy = 40, gh = Hh - 40 - base;
+    g.fillStyle = "#8c867b"; g.fillRect(x + 4, Hh - base, w - 8, base);                       /* the stone base */
+    g.fillStyle = "rgba(0,0,0,.25)"; g.fillRect(x + 4, Hh - base, w - 8, 2);
+    const inside = g.createLinearGradient(0, gy, 0, gy + gh); inside.addColorStop(0, "#6b6253"); inside.addColorStop(1, "#3a332b");
     g.fillStyle = inside; g.fillRect(gx, gy, gw, gh);
-    for (let k = 0; k < 3; k++) { g.fillStyle = "rgba(30,24,20,.7)"; g.fillRect(gx + 4, gy + 22 + k * 22, gw - 8, 4); }   /* shelves */
-    for (let k = 0; k < gw / 9; k++) { g.fillStyle = SIGN[(r() * SIGN.length) | 0]; g.globalAlpha = 0.7; g.fillRect(gx + 6 + r() * (gw - 14), gy + 10 + ((r() * 3) | 0) * 22, 4 + r() * 6, 10); } g.globalAlpha = 1;
-    const ref = g.createLinearGradient(gx, gy, gx + gw, gy + gh); ref.addColorStop(0, "rgba(190,210,230,.35)"); ref.addColorStop(0.4, "rgba(190,210,230,0)"); ref.addColorStop(0.8, "rgba(190,210,230,.12)");
+    for (let k = 0; k < gw / 14; k++) { g.fillStyle = SIGN[(r() * SIGN.length) | 0]; g.globalAlpha = 0.45; const hh = 8 + r() * 22; g.fillRect(gx + 4 + r() * (gw - 12), gy + gh - hh - 4, 5 + r() * 9, hh); } g.globalAlpha = 1;   /* goods on display */
+    /* the sky in the glass, brightest at the top, with a slanted light streak */
+    const ref = g.createLinearGradient(0, gy, 0, gy + gh); ref.addColorStop(0, "rgba(196,218,236,.6)"); ref.addColorStop(0.45, "rgba(120,146,170,.32)"); ref.addColorStop(1, "rgba(40,48,58,.25)");
     g.fillStyle = ref; g.fillRect(gx, gy, gw, gh);
+    g.save(); g.beginPath(); g.rect(gx, gy, gw, gh); g.clip(); g.fillStyle = "rgba(255,255,255,.16)";
+    for (let k = 0; k < 2; k++) { const sx = gx + r() * gw; g.beginPath(); g.moveTo(sx, gy); g.lineTo(sx + 26, gy); g.lineTo(sx - 14, gy + gh); g.lineTo(sx - 40, gy + gh); g.fill(); } g.restore();
     const glow = ge.createLinearGradient(0, gy, 0, gy + gh); glow.addColorStop(0, "rgba(255,214,160,.95)"); glow.addColorStop(1, "rgba(150,100,60,.7)");
     ge.fillStyle = glow; ge.fillRect(gx, gy, gw, gh);
-    g.fillStyle = "#1c1d20"; g.fillRect(gx - 3, gy - 3, gw + 6, 3); g.fillRect(gx - 3, gy + gh, gw + 6, 5);
+    /* frame and mullions in dark metal */
+    g.fillStyle = "#26282c"; g.fillRect(gx - 3, gy - 3, gw + 6, 4); g.fillRect(gx - 3, gy + gh - 1, gw + 6, 4); g.fillRect(gx - 3, gy, 3, gh); g.fillRect(gx + gw, gy, 3, gh);
+    const panes = Math.max(1, Math.round(gw / 60)); for (let k = 1; k < panes; k++) { const mx = gx + (gw * k) / panes; g.fillRect(mx - 1.5, gy, 3, gh); ge.fillStyle = "#000"; ge.fillRect(mx - 1.5, gy, 3, gh); }
     recess(gn, gx, gy, gw, gh, 4);
-    if (door > 0) { g.fillStyle = "#1c1d20"; g.fillRect(door, gy - 4, 38, Hh - gy + 4); g.fillStyle = "#4a4236"; g.fillRect(door + 4, gy, 30, Hh - gy - 4); ge.fillStyle = "rgba(255,210,150,.6)"; ge.fillRect(door + 4, gy, 30, Hh - gy - 4); recess(gn, door, gy - 4, 38, Hh - gy + 4, 4); }
+    if (door > 0) {
+      const dy = gy - 4, dh = Hh - dy;
+      g.fillStyle = "#26282c"; g.fillRect(door, dy, 38, dh);
+      const dg = g.createLinearGradient(0, dy, 0, Hh); dg.addColorStop(0, "#9fb6c9"); dg.addColorStop(1, "#4a4a46"); g.fillStyle = dg; g.fillRect(door + 5, dy + 5, 28, dh - 9);
+      g.fillStyle = "#c9c2b2"; g.fillRect(door + 27, dy + dh * 0.5, 3, 12);   /* handle */
+      ge.fillStyle = "rgba(255,210,150,.6)"; ge.fillRect(door + 5, dy + 5, 28, dh - 9); recess(gn, door, dy, 38, dh, 4);
+    }
     /* pilaster between shops */
-    g.fillStyle = "#4a4b50"; g.fillRect(x, 0, 4, Hh);
+    g.fillStyle = "#6a655c"; g.fillRect(x, 0, 5, Hh); gn.fillStyle = NRM.left; gn.fillRect(x + 4, 0, 1.5, Hh);
     x += w;
   }
   return { map: tex(c), emissive: tex(e), normal: tex(n, 1, 1, false) };
@@ -324,8 +341,8 @@ const trimmed = (pts, a, b) => {
 
 /* ---------- sky ---------- */
 const TIMES = {
-  day: { pano: true, top: "#2e6fc6", mid: "#6fa6e0", horizon: "#c9def0", ground: "#8d9aa3", sun: "#fff4dc", sunDir: [0, 0.72, -0.69], sunInt: 3.1, sunColor: "#fff1da",
-    hemiSky: "#c4dcf4", hemiGround: "#6e6a55", hemiInt: 0.95, fog: "#93a5a6", fogNear: 260, fogFar: 3800, windows: 0, lamps: 0, exposure: 0.92, glow: 0, clouds: 0.55, hills: "#6f8a6a" },
+  day: { pano: true, top: "#2e6fc6", mid: "#6fa6e0", horizon: "#c9def0", ground: "#8d9aa3", sun: "#fff4dc", sunDir: [0.7, 0.75, 0.35], sunInt: 6, sunColor: "#ffecd0",
+    hemiSky: "#c4dcf4", hemiGround: "#6e6a55", hemiInt: 0.45,   /* a strong sun and less sky fill: sunlit and shaded sides, like the step pictures */ fog: "#93a5a6", fogNear: 260, fogFar: 3800, windows: 0, lamps: 0, exposure: 0.92, glow: 0, clouds: 0.55, hills: "#6f8a6a" },
   sunset: { top: "#22305e", mid: "#7c5a8c", horizon: "#ffb072", ground: "#3a2c34", sun: "#ffd59a", sunDir: [-0.82, 0.1, -0.56], sunInt: 3.4, sunColor: "#ffb47a",
     hemiSky: "#a9b8d6", hemiGround: "#4b3c36", hemiInt: 0.62, fog: "#d79a7c", fogNear: 140, fogFar: 1500, windows: 0.2, lamps: 0.35, exposure: 1.0, glow: 0.18 },
   night: { top: "#03060f", mid: "#0b1430", horizon: "#24284a", ground: "#07080e", sun: "#c7d6ff", sunDir: [0.4, 0.55, -0.7], sunInt: 0.35, sunColor: "#9db2ff",
@@ -373,7 +390,7 @@ export function buildScene(renderer, graph, town, opts = {}) {
   T.plaza.repeat.set(1, 1);
 
   const M = {
-    road: {}, plain: new THREE.MeshStandardMaterial({ map: T.plain, roughness: 0.82 }),
+    road: {}, plain: new THREE.MeshStandardMaterial({ map: T.plain, roughness: 0.62, metalness: 0.02 }),   /* matches the road so corners show no dark patch */
     deck: new THREE.MeshStandardMaterial({ map: T.deck, roughness: 0.9, side: THREE.DoubleSide }), conc: new THREE.MeshStandardMaterial({ map: T.conc, roughness: 0.92, side: THREE.DoubleSide }),
     curb: new THREE.MeshStandardMaterial({ color: "#b9b6ae", roughness: 0.85, side: THREE.DoubleSide }),
     grass: new THREE.MeshStandardMaterial({ map: T.grass, roughness: 1 }), plaza: new THREE.MeshStandardMaterial({ map: T.plaza, roughness: 0.95 }),
@@ -398,7 +415,7 @@ export function buildScene(renderer, graph, town, opts = {}) {
   for (const rd of town.roads) for (const n of [rd.from, rd.to]) degree.set(n, (degree.get(n) || 0) + 1);
   const halfOf = (e) => HALF[e.kind] || HALF.street;
 
-  const roadGeo = { street: [], highway: [], ramp: [] }, deckGeo = [], barrierGeo = [], curbGeo = [], crossGeo = [], walkGeo = [];
+  const roadGeo = { street: [], highway: [], ramp: [] }, deckGeo = [], barrierGeo = [], curbGeo = [], crossGeo = [], walkGeo = [], stopGeo = [];
   const pillars = [], lamps = [], trees = [];
   const nearStreet = (x, z, gap) => { const n = nearestEdge(graph, x, z, 0, 0); return n && n.edge.kind === "street" && n.dist < HALF.street + gap; };
 
@@ -483,6 +500,9 @@ export function buildScene(renderer, graph, town, opts = {}) {
         const cx = f.p[0] + f.tx * d * dir, cz = f.p[2] + f.tz * d * dir;
         const q = new THREE.PlaneGeometry(hw * 2 - 0.6, 3); q.rotateX(-Math.PI / 2); q.rotateY(Math.atan2(f.tx, f.tz));
         q.translate(cx, 0.06, cz); crossGeo.push(q);
+        /* a stop line across the lane that arrives here (traffic keeps right, and o > 0 is left of the road's direction) */
+        const sd = d + 2.1, lo = (atStart ? 1 : -1) * hw / 2, sx = f.p[0] + f.tx * sd * dir + f.nx * lo, sz = f.p[2] + f.tz * sd * dir + f.nz * lo;
+        const sl = new THREE.PlaneGeometry(hw - 0.7, 0.45); sl.rotateX(-Math.PI / 2); sl.rotateY(Math.atan2(f.tx, f.tz)); sl.translate(sx, 0.06, sz); stopGeo.push(sl);
       }
       /* street lights and trees along both sides */
       const total = fr[fr.length - 1].s;
@@ -514,6 +534,7 @@ export function buildScene(renderer, graph, town, opts = {}) {
     }
   }
   add(deckGeo, M.deck); add(barrierGeo, M.conc); add(curbGeo, M.curb, false); add(walkGeo, M.plaza, false); add(crossGeo, M.cross, false);
+  add(stopGeo, new THREE.MeshStandardMaterial({ color: "#ecece4", roughness: 0.7, polygonOffset: true, polygonOffsetFactor: -3 }), false);
 
   /* pillars */
   if (pillars.length) {
@@ -620,6 +641,27 @@ export function buildScene(renderer, graph, town, opts = {}) {
     lotGeo.push(g);
   }
   add(lotGeo, M.plaza, false);
+  /* soft contact shade where walls meet the pavement, and under each tree: grounds things even when sun shadows are off (Low) */
+  {
+    const c = canvas(4, 64), g = c.getContext("2d"), gr = g.createLinearGradient(0, 0, 0, 64);
+    gr.addColorStop(0, "rgba(0,0,0,.5)"); gr.addColorStop(0.35, "rgba(0,0,0,.2)"); gr.addColorStop(1, "rgba(0,0,0,0)"); g.fillStyle = gr; g.fillRect(0, 0, 4, 64);
+    const t = tex(c); t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping;
+    const shadeMat = new THREE.MeshBasicMaterial({ map: t, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4 });
+    const A = 2.4, shade = [];
+    for (const b of [...placed, ...sheds, ...landmarkLots.filter((x) => x.spec.kind !== "gate" && x.spec.kind !== "station")]) {
+      for (let k = 0; k < 4; k++) {
+        const along = k % 2 ? b.d : b.w, out = k % 2 ? b.w / 2 : b.d / 2;
+        const g2 = new THREE.PlaneGeometry(along + A * 0.6, A).rotateX(-Math.PI / 2).translate(0, 0, out + A / 2).rotateY((k * Math.PI) / 2).rotateY(b.rot).translate(b.x, 0.165, b.z);
+        shade.push(g2);
+      }
+    }
+    if (shade.length) { const m = new THREE.Mesh(mergeGeometries(shade), shadeMat); m.renderOrder = 1; scene.add(m); }
+    const bc = canvas(64, 64), bg = bc.getContext("2d"), rg = bg.createRadialGradient(32, 32, 0, 32, 32, 32);
+    rg.addColorStop(0, "rgba(0,0,0,.42)"); rg.addColorStop(0.6, "rgba(0,0,0,.18)"); rg.addColorStop(1, "rgba(0,0,0,0)"); bg.fillStyle = rg; bg.fillRect(0, 0, 64, 64);
+    const bt = tex(bc); bt.wrapS = bt.wrapT = THREE.ClampToEdgeWrapping;
+    const blobs = trees.map((t2) => new THREE.PlaneGeometry(5.5 * t2.s, 5.5 * t2.s).rotateX(-Math.PI / 2).translate(t2.x, 0.17, t2.z));
+    if (blobs.length) { const m = new THREE.Mesh(mergeGeometries(blobs), new THREE.MeshBasicMaterial({ map: bt, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4 })); m.renderOrder = 1; scene.add(m); }
+  }
   /* a box whose side faces show whole bays and floors (uv: 32 m and `vSpan` m per texture tile), walls or tops only */
   const box = (w, h, d, x, y0, z, rot, vSpan, part, uSpan = 32) => {
     const g = new THREE.BoxGeometry(w, h, d), uv = g.attributes.uv, nn = g.attributes.normal;
