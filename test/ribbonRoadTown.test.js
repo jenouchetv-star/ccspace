@@ -109,9 +109,20 @@ describe("Ribbon Road whole town (plan Task 7)", () => {
     expect(districtAt(town, g, 100, 440)).toBe("harbor");
     expect(districtAt(town, g, 800, 0)).toBe("riverside");
   });
-  it("no road runs through the water", () => {
-    for (const e of g.edges.values()) for (const p of e.pts) expect(inWater(town, p[0], p[2], 6), e.id).toBe(false);
+  it("no street runs through the water (only the highway crosses it, up on its bridge)", () => {
+    for (const e of g.edges.values()) for (const p of e.pts) {
+      if (p[1] > 6) continue;   /* the bridge deck, high above the lake */
+      expect(inWater(town, p[0], p[2], 6), e.id).toBe(false);
+    }
     expect(inWater(town, 0, 900)).toBe(true);
     expect(inWater(town, 722, -82)).toBe(true);
+  });
+  it("a lake lies under the Ribbon Highway bridge, between Main and Elm Streets (owner 2026-12-24)", () => {
+    const lake = town.water.find((w) => w.id === "lake");
+    expect(lake).toBeTruthy();
+    const over = g.edges.get("ribbon-hwy:f").pts.filter((p) => inWater(town, p[0], p[2]));
+    expect(over.length).toBeGreaterThan(5);
+    for (const p of over) expect(p[1]).toBeGreaterThan(6);
+    expect(inWater(town, 300, 100)).toBe(true);
   });
 });

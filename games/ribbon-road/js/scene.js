@@ -608,6 +608,8 @@ export function buildScene(renderer, graph, town, opts = {}) {
         const center = 1 - Math.min(1, Math.hypot(b.x - dcx, b.z - dcz) / dspan);
         b.h = 10 + r() * r() * 46 + center * center * 70 * r();
         b.style = b.h > 48 ? (r() < 0.6 ? 1 : 3) : (r() * 4) | 0;
+        /* none on the lake under the highway (checked after the random picks, so every other building stays as it was) */
+        if (inWater(town, b.x, b.z, Math.max(w, d) / 2 + 4)) continue;
         placed.push(b);
       }
     }
@@ -907,7 +909,8 @@ export function buildScene(renderer, graph, town, opts = {}) {
   }
   if (river) for (const x of [river.x1 - 0.5, river.x2 + 0.5]) edgeGeo.push(box(1.4, 0.75, 1400 + (bay ? bay.z1 : 0) - 1.4, x, -0.25, (-1400 + (bay ? bay.z1 : 0)) / 2, 0, 4));
   add(edgeGeo, M.conc);
-  if (pond) { const ring = new THREE.RingGeometry(pond.r, pond.r + 2.2, 48).rotateX(-Math.PI / 2); ring.translate(pond.x, 0.09, pond.z); add([ring], M.plaza, false); }
+  /* a stone edge round the pond and the lake under the highway bridge */
+  for (const w of (town.water || []).filter((x) => x.kind === "circle")) { const ring = new THREE.RingGeometry(w.r, w.r + 2.2, 64).rotateX(-Math.PI / 2); ring.translate(w.x, 0.09, w.z); add([ring], M.plaza, false); }
 
   /* Riverside Park: trees all over the grass, never on a road, a lot or in the water */
   {
