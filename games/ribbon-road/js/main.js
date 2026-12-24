@@ -157,10 +157,16 @@ function nextText() {
   $("nextErr").innerHTML = "Next errand: <b>" + errand.title + "</b>" + (stars ? " &middot; " + stars + (stars === 1 ? " star" : " stars") : "");
   /* the seven map skills, with the stars earned in each (two errands, up to 6 stars); a step starts its next errand */
   const best = progress.best || {};
+  /* each skill is a picture card (pictures made from the game's own town); the step of the next errand is marked */
+  const star = '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2.8l2.8 5.9 6.4.8-4.7 4.4 1.2 6.4L12 17.2l-5.7 3.1 1.2-6.4L2.8 9.5l6.4-.8z"/></svg>';
   $("ladder").innerHTML = [1, 2, 3, 4, 5, 6, 7].map((n) => {
-    const list = ERRANDS.filter((e) => e.step === n), got = list.reduce((t, e) => t + (best[e.id] || 0), 0), most = list.length * 3;
-    return '<li><button type="button" data-step="' + n + '"><span>' + n + ". " + STEP_NAMES[n] + '</span><span class="st' + (got === most ? " full" : "") + '">' + got + " of " + most + " stars</span></button></li>";
+    const list = ERRANDS.filter((e) => e.step === n), got = list.reduce((t, e) => t + (best[e.id] || 0), 0), most = list.length * 3, isNext = errand.step === n;
+    return '<li><button type="button" data-step="' + n + '"' + (isNext ? ' class="next"' : "") + ' aria-label="Step ' + n + ": " + STEP_NAMES[n] + ", " + got + " of " + most + ' stars">'
+      + '<img src="/assets/games/ribbon-road/steps/step-' + n + '.webp" alt="" width="640" height="361" loading="lazy">'
+      + '<span class="num">' + n + "</span>" + (isNext ? '<span class="chip">Next</span>' : "")
+      + '<span class="sb"><span class="sn">' + STEP_NAMES[n] + '</span><span class="st' + (got === most ? " full" : "") + '">' + star + got + " of " + most + " stars</span></span></button></li>";
   }).join("");
+  $("carName").textContent = pick("car").name;
 }
 $("ladder").addEventListener("click", (e) => {
   const b = e.target.closest("button[data-step]"); if (!b || mode !== "menu") return;
@@ -194,11 +200,21 @@ function chase(dt, snap) {
 
 /* the start page shows the town slowly turning */
 let orbit = 0;
+/* the start page: the camera goes slowly round your car, framed in the clear space under the title */
+let stageY = 0, stageH = 0;
+function measureStage() { const r = $("stage").getBoundingClientRect(); stageY = r.top + r.height / 2; stageH = r.height; }
+addEventListener("resize", measureStage); $("menu").addEventListener("scroll", measureStage, { passive: true });
 function menuCamera(dt) {
-  orbit += dt * 0.035;
-  const cx = 230, cz = 40, R = 330;
-  camera.position.set(cx + Math.cos(orbit) * R, 90, cz + Math.sin(orbit) * R);
-  camera.lookAt(cx, 10, cz);
+  orbit += dt;
+  measureStage();   /* cheap, and follows any change in the page layout */
+  const H = innerHeight, R = Math.max(7, Math.min(16, (2.1 * H) / (0.72 * Math.max(120, stageH))));
+  if (Math.abs(camera.fov - 55) > 0.05) { camera.fov = 55; camera.updateProjectionMatrix(); }
+  /* sway gently around the car's front three-quarter view, staying over the road ahead so no pole or wall gets between */
+  const fwd = car.heading, a = fwd + 0.55 * Math.sin(orbit * 0.22), fx = Math.sin(a), fz = -Math.cos(a);
+  camera.position.set(car.x + fx * R, car.y + 1.9, car.z + fz * R);
+  camera.lookAt(car.x, car.y + 0.6, car.z);
+  /* move the picture so the car sits in the middle of the stage instead of the middle of the screen */
+  camera.setViewOffset(innerWidth, H, 0, H / 2 - stageY, innerWidth, H);
 }
 
 /* the garage camera: close to the car, slowly going round it */
@@ -261,7 +277,7 @@ $("garBody").addEventListener("click", (e) => {
   renderGarage(padAt ? 'button[data-k="' + k + '"][data-id="' + id + '"]' : null);
 });
 function openGarage() { if (mode !== "menu") return; mode = "garage"; $("menu").classList.add("off"); renderGarage(); show("garage", true); }
-function closeGarage() { if (mode !== "garage") return; mode = "menu"; show("garage", false); camera.clearViewOffset(); $("menu").classList.remove("off"); $("bGarage").focus(); }
+function closeGarage() { if (mode !== "garage") return; mode = "menu"; show("garage", false); camera.clearViewOffset(); $("menu").classList.remove("off"); nextText(); measureStage(); $("bGarage").focus(); }
 function openHow() { if (mode !== "menu") return; mode = "how"; show("howOver", true); $("bHowClose").focus(); }
 function closeHow() { if (mode !== "how") return; mode = "menu"; show("howOver", false); $("bHow").focus(); }
 $("bGarage").addEventListener("click", openGarage);
@@ -565,7 +581,8 @@ function frame(now) {
     }
   } else if (mode === "garage") { player.sync(car, NONE, dt); garageCamera(dt); }
   else if (mode === "menu" || mode === "how" || mode === "races") { player.sync(car, NONE, dt); menuCamera(dt); }
-  world.update(mode === "menu" || mode === "how" || mode === "races" ? { x: 230, y: 0, z: 40 } : car);
+  if (mode === "drive" && camera.view && camera.view.enabled) camera.clearViewOffset();   /* the start page's framing never follows you onto the road */
+  world.update(car);
   renderer.render(world.scene, camera);
   requestAnimationFrame(frame);
 }
