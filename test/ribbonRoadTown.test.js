@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { readFileSync } from "node:fs";
-import { buildGraph, nearestEdge, pointAt, signsFor, districtAt, inWater } from "../games/ribbon-road/js/town.js";
+import { buildGraph, nearestEdge, pointAt, signsFor, districtAt, inWater, waterOutline } from "../games/ribbon-road/js/town.js";
 
 const town = JSON.parse(readFileSync(new URL("../games/ribbon-road/data/town.json", import.meta.url), "utf8"));
 const g = buildGraph(town);
@@ -124,5 +124,18 @@ describe("Ribbon Road whole town (plan Task 7)", () => {
     expect(over.length).toBeGreaterThan(5);
     for (const p of over) expect(p[1]).toBeGreaterThan(6);
     expect(inWater(town, 300, 100)).toBe(true);
+  });
+  it("the lake is a lopsided natural shape, not a circle (owner 2026-12-24)", () => {
+    const lake = town.water.find((w) => w.id === "lake");
+    expect(lake.kind).toBe("shape");
+    const out = waterOutline(lake);
+    expect(out.length).toBeGreaterThan(40);
+    const cx = out.reduce((s, p) => s + p[0], 0) / out.length, cz = out.reduce((s, p) => s + p[1], 0) / out.length;
+    const rs = out.map((p) => Math.hypot(p[0] - cx, p[1] - cz));
+    expect(Math.max(...rs) / Math.min(...rs)).toBeGreaterThan(1.4);
+    /* inWater follows the outline: inside, just outside and the pad */
+    expect(inWater(town, 240, 150)).toBe(true);
+    expect(inWater(town, 378, 80)).toBe(false);
+    expect(inWater(town, 378, 80, 12)).toBe(true);
   });
 });

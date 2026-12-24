@@ -1,5 +1,6 @@
 // Ribbon Road: the HUD. Pure helpers (tested) plus the canvas drawing for the digital speedometer and the GPS screen.
 import { milesText } from "./route.js";
+import { waterOutline } from "./town.js";
 
 /** World (x, z) to minimap pixels: the car sits in the middle of a size x size box, facing up; `meters` fit across it. */
 export function minimapTransform(car, size, meters) {
@@ -152,6 +153,7 @@ export function drawGps(cv, { graph, town, car, route, dest, meters, full, area,
     for (const w of town.water) {
       g.beginPath();
       if (w.kind === "rect") { const c = [[w.x1, w.z1], [w.x2, w.z1], [w.x2, w.z2], [w.x1, w.z2]].map(([x, z]) => P([x, 0, z])); c.forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y))); g.closePath(); }
+      else if (w.kind === "shape") { waterOutline(w).map(([x, z]) => P([x, 0, z])).forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y))); g.closePath(); }
       else { const [x, y] = P([w.x, 0, w.z]); g.arc(x, y, w.r * k, 0, Math.PI * 2); }
       g.fill();
     }

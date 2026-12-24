@@ -4,7 +4,7 @@
 // the fog. Everything is drawn from code (canvas textures), so nothing here is a picture used elsewhere on the site.
 import * as THREE from "three";
 import { mergeGeometries, mergeVertices } from "/assets/vendor/three/0.160.0/addons/utils/BufferGeometryUtils.js";
-import { nearestEdge, inWater, signsFor } from "./town.js";
+import { nearestEdge, inWater, signsFor, waterOutline } from "./town.js";
 import { stationLayout, inRect } from "./energy.js";
 
 export const HALF = { street: 5.5, highway: 8, ramp: 4.2 };
@@ -863,15 +863,25 @@ export function buildScene(renderer, graph, town, opts = {}) {
 
   /* the bay, the river and the pond, with concrete edges; the harbor quay with containers, a pier, a lighthouse and boats */
   const waterMat = new THREE.MeshStandardMaterial({ color: "#2a6a8c", roughness: 0.12, metalness: 0.5, normalMap: waveNormals(), normalScale: new THREE.Vector2(0.5, 0.5) });
-  const waterGeo = [], edgeGeo = [];
+  const waterGeo = [], edgeGeo = [], shoreGeo = [];
   const tileUv = (g, sx, sz) => { const uv = g.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * sx / 30, uv.getY(i) * sz / 30); return g; };
   for (const w of town.water || []) {
     if (w.kind === "rect") {
       const W = w.x2 - w.x1, D = w.z2 - w.z1;
       waterGeo.push(tileUv(new THREE.PlaneGeometry(W, D).rotateX(-Math.PI / 2), W, D).translate((w.x1 + w.x2) / 2, 0.03, (w.z1 + w.z2) / 2));
+    } else if (w.kind === "shape") {
+      /* the lake under the highway: a lopsided shore (owner 2026-12-24), with a stone edge 2.2 m wide just outside it */
+      const o = waterOutline(w), n = o.length;
+      const flat = (pts) => new THREE.ShapeGeometry(new THREE.Shape(pts.map(([x, z]) => new THREE.Vector2(x, -z))), 1).rotateX(-Math.PI / 2);
+      waterGeo.push(tileUv(flat(o), 1, 1).translate(0, 0.04, 0));
+      let area = 0; for (let i = 0; i < n; i++) { const a = o[i], b = o[(i + 1) % n]; area += a[0] * b[1] - b[0] * a[1]; }
+      const out = area > 0 ? -1 : 1;
+      const rim = o.map((p, i) => { const a = o[(i + n - 1) % n], b = o[(i + 1) % n], tx = b[0] - a[0], tz = b[1] - a[1], L = Math.hypot(tx, tz) || 1; return [p[0] - (tz / L) * 2.2 * out, p[1] + (tx / L) * 2.2 * out]; });
+      shoreGeo.push(tileUv(flat(rim), 1 / 9 * 30 / 30, 1 / 9 * 30 / 30).translate(0, 0.02, 0));
     } else waterGeo.push(tileUv(new THREE.CircleGeometry(w.r, 48).rotateX(-Math.PI / 2), w.r * 2, w.r * 2).translate(w.x, 0.04, w.z));
   }
   add(waterGeo, waterMat, false);
+  if (shoreGeo.length) add(shoreGeo, M.plaza, false);
   const bay = (town.water || []).find((w) => w.id === "bay"), river = (town.water || []).find((w) => w.id === "river"), pond = (town.water || []).find((w) => w.id === "pond");
   if (bay) {
     const segs = river ? [[-1500, river.x1], [river.x2, 1800]] : [[-1500, 1800]];
@@ -909,7 +919,7 @@ export function buildScene(renderer, graph, town, opts = {}) {
   }
   if (river) for (const x of [river.x1 - 0.5, river.x2 + 0.5]) edgeGeo.push(box(1.4, 0.75, 1400 + (bay ? bay.z1 : 0) - 1.4, x, -0.25, (-1400 + (bay ? bay.z1 : 0)) / 2, 0, 4));
   add(edgeGeo, M.conc);
-  /* a stone edge round the pond and the lake under the highway bridge */
+  /* a stone edge round the pond */
   for (const w of (town.water || []).filter((x) => x.kind === "circle")) { const ring = new THREE.RingGeometry(w.r, w.r + 2.2, 64).rotateX(-Math.PI / 2); ring.translate(w.x, 0.09, w.z); add([ring], M.plaza, false); }
 
   /* Riverside Park: trees all over the grass, never on a road, a lot or in the water */

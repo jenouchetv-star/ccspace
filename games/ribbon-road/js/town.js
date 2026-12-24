@@ -123,11 +123,40 @@ export function districtAt(town, graph, x, z) {
   return (r && r.district) || null;
 }
 
-/** Is (x, z) in the bay, the river or the pond (with `pad` meters to spare)? */
+/** The shore of a "shape" water: its bend points as a smooth closed curve, [[x, z], ...] (cached on the water). */
+export function waterOutline(w) {
+  if (w._outline) return w._outline;
+  const c = w.pts, n = c.length;
+  const wrap = [c[n - 1], ...c, c[0], c[1]];
+  const out = smoothLine(wrap, 4);
+  /* keep one loop: from the first real point round to just before it again */
+  const start = out.findIndex((p) => p[0] === c[0][0] && p[1] === c[0][1]);
+  const end = out.findIndex((p, i) => i > start && p[0] === c[0][0] && p[1] === c[0][1]);
+  Object.defineProperty(w, "_outline", { value: out.slice(start, end), enumerable: false });
+  return w._outline;
+}
+
+function inShape(poly, x, z, pad) {
+  let inside = false;
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+    const [xi, zi] = poly[i], [xj, zj] = poly[j];
+    if ((zi > z) !== (zj > z) && x < ((xj - xi) * (z - zi)) / (zj - zi) + xi) inside = !inside;
+  }
+  if (inside || pad <= 0) return inside;
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+    const [ax, az] = poly[j], [bx, bz] = poly[i], dx = bx - ax, dz = bz - az;
+    const k = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1)));
+    if (Math.hypot(x - ax - dx * k, z - az - dz * k) < pad) return true;
+  }
+  return false;
+}
+
+/** Is (x, z) in the bay, the river, the pond or the lake (with `pad` meters to spare)? */
 export function inWater(town, x, z, pad = 0) {
   for (const w of town.water || []) {
     if (w.kind === "rect" && x > w.x1 - pad && x < w.x2 + pad && z > w.z1 - pad && z < w.z2 + pad) return true;
     if (w.kind === "circle" && Math.hypot(x - w.x, z - w.z) < w.r + pad) return true;
+    if (w.kind === "shape" && inShape(waterOutline(w), x, z, pad)) return true;
   }
   return false;
 }
