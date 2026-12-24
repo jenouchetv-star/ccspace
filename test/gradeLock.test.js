@@ -122,7 +122,7 @@ for (const k5 of ["code-the-path", "coin-catch", "color-mix-maze", "melody-flyer
 /* these never show grade buttons once a grade is passed at all (owner, 2026-12-01), so a lock changes nothing */
 const ALREADY_HIDDEN = ["games/tell-time.html", "games/write-with-yuna.html"];
 /* these read the grade but have no grade picker to hide */
-const READ_ONLY = ["supabase/private-games/math-robot.html", "supabase/private-games/bolt-course.html", "books/reader.html"];
+const READ_ONLY = ["supabase/private-games/math-robot.html", "supabase/private-games/bolt-course.html", "books/reader.html", "supabase/private-games/ribbon-road.html"];
 
 describe("every game with a grade picker hides it when locked", () => {
   it("each one reads the lock with the shared line and hides its picker", () => {

@@ -14,6 +14,7 @@ import { makeTraffic, trafficTick, softBump } from "./traffic.js";
 import { clipsFor, errandClip, raceClip, arriveClip } from "./lines.js";
 import { makeVoice } from "./voice.js";
 import { makeEngine } from "./engine.js";
+import { readSave, bestStars, gradeFrom, answerFor } from "./save.js";
 
 const $ = (id) => document.getElementById(id);
 /* Saves on this device. A family-account game runs in the site's sealed frame, which has no storage of its own, so
@@ -22,7 +23,7 @@ const SAVE_GAME = "ribbon-road";
 const hasStorage = (() => { try { localStorage.setItem("ccs-rr-probe", "1"); localStorage.removeItem("ccs-rr-probe"); return true; } catch (e) { return false; } })();
 const save = await (async () => {
   if (hasStorage) {
-    try { return JSON.parse(localStorage.getItem("ccs-game-save:" + SAVE_GAME) || "{}") || {}; } catch (e) { return {}; }
+    try { return readSave(localStorage.getItem("ccs-game-save:" + SAVE_GAME)); } catch (e) { return {}; }
   }
   if (!window.parent || window.parent === window) return {};
   return new Promise((done) => {
@@ -30,7 +31,7 @@ const save = await (async () => {
     function on(ev) {
       const d = ev.data;
       if (!d || d.ccsSave !== "data" || d.game !== SAVE_GAME) return;
-      clearTimeout(t); removeEventListener("message", on); done(d.data && typeof d.data === "object" ? d.data : {});
+      clearTimeout(t); removeEventListener("message", on); done(readSave(d.data));
     }
     addEventListener("message", on);
     window.parent.postMessage({ ccsSave: "get", game: SAVE_GAME }, "*");
@@ -41,6 +42,8 @@ function keep(patch) {
   if (hasStorage) { try { localStorage.setItem("ccs-game-save:" + SAVE_GAME, JSON.stringify(save)); } catch (e) { /* full: this visit only */ } }
   else if (window.parent && window.parent !== window) window.parent.postMessage({ ccsSave: "set", game: SAVE_GAME, data: save }, "*");
 }
+/* the signed-in child's grade, from the site: only sets the parent report's level */
+const CHILD_GRADE = (() => { try { return gradeFrom(window.CCS_GRADE ?? new URLSearchParams(location.search).get("grade")); } catch (e) { return null; } })();
 const savedQuality = ["low", "medium", "high"].includes(save.quality) ? save.quality : "medium";
 
 const town = await (await fetch("/games/ribbon-road/data/town.json")).json();
@@ -60,7 +63,7 @@ const camera = new THREE.PerspectiveCamera(62, 1, 0.3, 4500);
 const START = { node: "main-1st", heading: Math.PI / 2 };
 let car = makeCar(graph, START.node, START.heading);
 /* errands: the best stars for each one, kept on this device (in the site's save inside a family account) */
-let progress = save.progress && typeof save.progress === "object" ? save.progress : {};
+let progress = { best: bestStars(save) };   /* a bad entry in the save is dropped, never crashes the start page */
 let stars = totalStars(progress);
 /* the garage: the car and its look, remembered on this device; cars unlock with stars */
 const OPTS = { car: CARS, paint: PAINTS, rim: RIMS, rimStyle: RIM_STYLES, caliper: CALIPERS, light: LIGHTS, tint: TINTS };
@@ -369,10 +372,7 @@ function finish(got) {
   $("doneTitle").textContent = CARS_OPEN.length ? "Errand done! New car: " + CARS_OPEN[0].name : "Errand done!";
   /* the parent report (family accounts): one answer per finished errand */
   if (window.parent && window.parent !== window) {
-    window.parent.postMessage({ ccsAnswer: { game: "ribbon-road", qid: errand.id, subject: "math", level: errand.step <= 3 ? "g23" : "g45",
-      correct: got >= 2, question: "Map skill: " + STEP_NAMES[errand.step] + ". " + errand.title, answer: got + " of 3 stars",
-      skill: "Map reading: " + STEP_NAMES[errand.step], hints: run.hinted ? 1 : 0,
-      why: clean ? "Found the way with no wrong turns." : "Took " + run.wrongTurns + " wrong " + (run.wrongTurns === 1 ? "turn" : "turns") + " before finding the way." } }, "*");
+    window.parent.postMessage({ ccsAnswer: answerFor({ errand, stars: got, wrongTurns: run.wrongTurns, hinted: run.hinted, meters: run.meters, shortestMeters: run.shortestMeters }, CHILD_GRADE) }, "*");
   }
   mode = "done"; input.clear(); show("doneOver", true); $("bNext").focus();
 }
