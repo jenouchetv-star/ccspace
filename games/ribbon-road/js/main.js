@@ -13,6 +13,7 @@ import { startRace, raceTick, standings, showsLine, placeText } from "./race.js"
 import { makeTraffic, trafficTick, softBump } from "./traffic.js";
 import { clipsFor, errandClip, raceClip, arriveClip, voiceWords } from "./lines.js";
 import { makeVoice } from "./voice.js";
+import { makeEngine } from "./engine.js";
 
 const $ = (id) => document.getElementById(id);
 /* Saves on this device. A family-account game runs in the site's sealed frame, which has no storage of its own, so
@@ -121,6 +122,7 @@ function fuelTick(dt, metersDriven) {
 const input = makeInput();
 /* the voice: the errand, each turn as it comes up (in the GPS and compass steps), arrivals; silent when sound is off */
 const voice = makeVoice("/assets/games/ribbon-road/voice/");
+const engine = makeEngine("/assets/games/ribbon-road/sound/engine.mp3");   /* Engine C, no city sound (owner, 2026-12-23) */
 let spokenTurn = null, uturnAt = -99, saidGo = false, introWait = 0;
 
 /* town traffic (errands) and rivals (races): models made the first time they are needed */
@@ -481,6 +483,7 @@ let mapClick = false;
 gpsEl.addEventListener("click", () => { mapClick = true; });
 function frame(now) {
   const dt = Math.min(0.1, (now - last) / 1000); last = now;
+  engine.update(car ? car.speed : 0, car && car.boosting, mode === "drive");
   if (mode === "drive") {
     const inp = input.read();
     if (inp.pause) pause();
