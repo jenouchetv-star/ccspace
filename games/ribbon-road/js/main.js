@@ -79,9 +79,11 @@ function dressCar() {
 }
 let modelLoading = player.setModel(pick("car")).then(dressCar).catch((e) => console.warn("car model", e));
 /* fuel (a battery in the electric car): one level per car, kept in the save */
-const tanks = save.tanks && typeof save.tanks === "object" ? { ...save.tanks } : {};
+/* every car starts full each time the game opens (owner, 2026-12-23: a car saved empty started on empty); the level is
+   kept only while switching cars during one play */
+const tanks = {};
 let tank = makeTank(carLook.car, tanks[carLook.car]);
-function keepTank() { tanks[carLook.car] = Math.round(tank.level * 1000) / 1000; keep({ tanks: { ...tanks } }); }
+function keepTank() { tanks[carLook.car] = Math.round(tank.level * 1000) / 1000; }
 let fuelStop = null, lowWarned = false, filling = false;
 const STATION_DEST = (st) => { const n = graph.nodes.get(st.node); return { node: st.node, name: st.name, x: n.x, y: n.y, z: n.z, station: true }; };
 const nearNode = () => {
