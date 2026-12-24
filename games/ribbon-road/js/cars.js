@@ -1,7 +1,6 @@
 // Ribbon Road: the cars, built in code (a sporty little coupe: glossy paint, dark glass, lit tail lights).
 // Model space: +X is the front, +Y up, the car 4.4 m long and 1.9 m wide, wheels on y = 0.
 import * as THREE from "three";
-import { blinkOn } from "./traffic.js";
 import { GLTFLoader } from "/assets/vendor/three/0.160.0/addons/loaders/GLTFLoader.js";
 
 export const CAR_COLORS = [
@@ -254,7 +253,7 @@ export async function loadCarModel(car) {
   if (!cache.has(car.id)) cache.set(car.id, loader.loadAsync("/assets/games/ribbon-road/cars/" + car.file));
   const gltf = await cache.get(car.id);
   const model = gltf.scene.clone(true);
-  const paint = [], rims = [], calipers = [], leds = [], glass = [], tails = [], heads = [], amber = [], tailMeshes = [], headMeshes = [];
+  const paint = [], rims = [], calipers = [], leds = [], glass = [], tails = [], heads = [];
   model.traverse((o) => {
     if (!o.isMesh) return;
     o.castShadow = true; o.receiveShadow = false;
@@ -266,9 +265,8 @@ export async function loadCarModel(car) {
       if (/^Caliper/.test(m.name)) calipers.push(c);
       if (m.name === "LED") leds.push(c);
       if (/^Glass/.test(m.name)) glass.push(c);
-      if (/^(LED_Red|Lamp_Red|Lens_Red|Lamp_RedDark)$/.test(m.name)) { tails.push(c); tailMeshes.push(o); }
-      if (/^(Projector|Reflector)$/.test(m.name)) { heads.push(c); headMeshes.push(o); }
-      if (m.name === "Lamp_Amber" && !Array.isArray(o.material)) amber.push(o);
+      if (/^(LED_Red|Lamp_Red|Lens_Red|Lamp_RedDark)$/.test(m.name)) tails.push(c);
+      if (/^(Projector|Reflector)$/.test(m.name)) heads.push(c);
       return c;
     });
     o.material = Array.isArray(o.material) ? own : own[0];
@@ -335,36 +333,7 @@ export async function loadCarModel(car) {
       w.node.add(f); w.face = f;
     };
   }
-  /* turn signals: the model's amber lamps are one piece for both sides; split each into a left and a right half
-     (the car faces +X here, so its right side is +Z) with a material per side */
-  group.updateMatrixWorld(true);
-  const sigL = new THREE.MeshStandardMaterial({ color: "#7a4a00", emissive: new THREE.Color("#ffa20a"), emissiveIntensity: 0.15, name: "Signal_L" }), sigR = sigL.clone(); sigR.name = "Signal_R";
-  const v = new THREE.Vector3();
-  for (const o of amber) {
-    const g = o.geometry, pos = g.attributes.position, n = g.index ? g.index.count : pos.count, L = [], R = [];
-    const at = (i) => (g.index ? g.index.getX(i) : i);
-    for (let i = 0; i + 2 < n; i += 3) {
-      let z = 0; for (let k = 0; k < 3; k++) z += v.fromBufferAttribute(pos, at(i + k)).applyMatrix4(o.matrixWorld).z;
-      (z > 0 ? R : L).push(at(i), at(i + 1), at(i + 2));
-    }
-    const gl = g.clone(); gl.setIndex(L); o.geometry = gl; o.material = sigL;
-    const gr = g.clone(); gr.setIndex(R); const right = new THREE.Mesh(gr, sigR); o.add(right);
-  }
-  /* the mirror repeaters are small, so add blinkers at both ends of the tail lamps and beside the headlights;
-     they show only while lit */
-  const blinkMat = new THREE.MeshBasicMaterial({ color: "#ffab1a", toneMapped: false });
-  const blinkers = [[], []];
-  const ends = (meshes, back) => {
-    if (!meshes.length) return;
-    const bb = new THREE.Box3(); for (const o of meshes) bb.expandByObject(o);
-    const y = (bb.min.y + bb.max.y) / 2, x = back ? bb.min.x - 0.01 : bb.max.x + 0.01;
-    [[bb.min.z + 0.15, 0], [bb.max.z - 0.15, 1]].forEach(([z, side]) => {
-      const b = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.13, 0.34), blinkMat);
-      b.position.set(x, y, z); b.visible = false; tilt.add(b); blinkers[side].push(b);
-    });
-  };
-  ends(tailMeshes, true); ends(headMeshes, false);
-  return { group, tilt, wheels, paint, rims, calipers, leds, glass, tails, heads, signals: [sigL, sigR], blinkers };
+  return { group, tilt, wheels, paint, rims, calipers, leds, glass, tails, heads };
 }
 
 const qa = new THREE.Quaternion(), qb = new THREE.Quaternion();
@@ -417,12 +386,6 @@ export function makeModelCar(scene, opts = {}) {
     setTint(t) { look.tint = t; apply(); },
     sync(car, input, dt, night = false) {
       const g = api.mesh, body = live ? live.tilt : stand.body;
-      /* turn signals: input.signal -1 left, 1 right, blinking; both off otherwise */
-      if (live) {
-        const lit = blinkOn(performance.now() / 1000), sig = input.signal || 0, want = [sig < 0 && lit, sig > 0 && lit];
-        live.signals.forEach((m, i) => { const k = want[i] ? 5 : 0.15; if (m.emissiveIntensity !== k) m.emissiveIntensity = k; });
-        live.blinkers.forEach((list, i) => { for (const b of list) b.visible = want[i]; });
-      }
       /* braking = pressing brake while still rolling forward (holding brake to back up is not braking) */
       lamps((input.brake || 0) > 0.1 && car.speed > 0.3 || !!input.handbrake, night);
       g.position.set(car.x, car.y, car.z);
@@ -471,7 +434,7 @@ export function makeOtherCar(scene, car, paintHex) {
       const v = c.speed || 0;
       /* brake lights: on while slowing down, and while stopped (at a light or behind another car) */
       slow = dt > 0 ? Math.max(0, slow - dt * 2, (at.speed - v) / dt > 1.5 ? 0.4 : 0) : slow;
-      at.speed = v; still.brake = slow > 0 ? 1 : 0; still.handbrake = Math.abs(v) < 0.5; still.signal = c.signal || 0;
+      at.speed = v; still.brake = slow > 0 ? 1 : 0; still.handbrake = Math.abs(v) < 0.5;
       m.sync(at, still, dt, night);
     },
   };

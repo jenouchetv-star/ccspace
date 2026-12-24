@@ -14,16 +14,6 @@ const BUMP = 3.2;        /* cars closer than this touch */
 const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 const reverseOf = (graph, e) => graph.edges.get(e.road + (e.id.endsWith(":f") ? ":b" : ":f"));
 
-/** The turn signal for a car `remaining` meters from a corner, turning from heading `from` to heading `to`
-    (clockwise from north): 1 right, -1 left, 0 none (straight on, or still more than 35 m away). */
-export function signalFor(remaining, from, to, near = 35) {
-  if (!(remaining <= near)) return 0;
-  const d = wrap(to - from);
-  return d > 0.5 ? 1 : d < -0.5 ? -1 : 0;
-}
-/** Whether a blinking signal is lit at time t seconds (on 0.33 s, off 0.33 s). */
-export const blinkOn = (t) => (t % (2 / 3)) < 1 / 3;
-
 function pickNext(graph, e, rng) {
   const opts = (graph.out.get(e.to) || []).filter((x) => x.kind === "street");
   const on = opts.filter((x) => x.road !== e.road);
@@ -78,8 +68,6 @@ export function trafficTick(list, graph, player, dt, rng = Math.random) {
       c.edge = cur.id; c.next = pickNext(graph, cur, rng).id;
     }
     place(c, graph);
-    const ce = graph.edges.get(c.edge), cn = graph.edges.get(c.next);
-    c.signal = cn ? signalFor(ce.length - c.d, pointAt(ce, 0.98).heading, pointAt(cn, 0.02).heading) : 0;
   }
 }
 

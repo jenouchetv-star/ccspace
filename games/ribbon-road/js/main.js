@@ -461,14 +461,6 @@ const ARROW = {
 };
 ARROW.start = ARROW.straight; ARROW["ramp-on"] = ARROW.straight; ARROW["ramp-off"] = ARROW.right;
 const COMPASS_LETTER = { north: "N", east: "E", south: "S", west: "W" };
-/* the player's turn signal blinks by itself when the GPS's next turn is a left or right within 50 m */
-function mySignal() {
-  if (!route || route.uTurn) return 0;
-  const edges = route.edges.filter((e) => e.pts.length > 1), next = edges.length ? turnList({ edges }).find((st) => st.edge >= 1) : null;
-  if (!next || (next.turn !== "left" && next.turn !== "right")) return 0;
-  let m = 0; for (let i = 0; i < next.edge; i++) m += edges[i].length;
-  return m < 50 ? (next.turn === "left" ? -1 : 1) : 0;
-}
 function nextTurn() {
   if (!route) return null;
   const words = run.help === "compass" ? "compass" : "gps";
@@ -543,7 +535,7 @@ function frame(now) {
       if (inp.map || mapClick) { mapClick = false; fullMap = !fullMap; gpsEl.classList.toggle("full", fullMap); }
       const held = fullMap || (raceRun && raceRun.countdown > 0);
       step(car, held ? { ...NONE, brake: 1 } : inp, graph, dt);
-      player.sync(car, { ...inp, signal: mySignal() }, dt, world.time === "night");
+      player.sync(car, inp, dt, world.time === "night");
       chase(dt, false);
       if ((routeAge += dt) > 0.25) { route = routeFromCar(graph, car, dest.node); routeAge = 0; drawTurnBar(); speakTurn(now / 1000); }
       if ((areaAge += dt) > 0.5) { areaAge = 0; areaName = DISTRICT[districtAt(town, graph, car.x, car.z)] || ""; }
