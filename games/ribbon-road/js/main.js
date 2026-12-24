@@ -510,7 +510,7 @@ function frame(now) {
       /* the yellow line: always in step 1 (or after a hint); only on the full map in the map-only steps; never otherwise.
          Races: on in races 1 and 2, never in race 3. */
       const showLine = race ? showsLine(race) : run.help === "line" || ((run.help === "map" || run.help === "overpass") && fullMap);
-      drawSpeedo(speedoEl, mph(car), car.level === 1);
+      drawSpeedo(speedoEl, mph(car), car.level === 1, car.boostLeft, car.boosting);
       drawTank(tankEl, tank, filling);
       drawCompass(compassEl, car.heading);
       drawGps(gpsEl, { graph, town, car, route: showLine ? route : null, dest, meters: route ? route.meters : null, full: fullMap, area: areaName,

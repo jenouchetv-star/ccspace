@@ -1,9 +1,9 @@
 // Ribbon Road: keyboard, game controller (games/pad-kit.js) and touch, read into one input each frame.
 // The read functions are pure so the tests check them; makeInput wires them to the page.
-// Input = { steer: -1..1, gas: 0..1, brake: 0..1, handbrake, map, reset, pause } (map, reset, pause are presses).
+// Input = { steer: -1..1, gas: 0..1, brake: 0..1, handbrake, boost, map, reset, pause } (map, reset, pause are presses).
 
-export const NONE = Object.freeze({ steer: 0, gas: 0, brake: 0, handbrake: false, map: false, reset: false, pause: false });
-const BTN = { A: 0, Y: 3, BACK: 8, START: 9 };
+export const NONE = Object.freeze({ steer: 0, gas: 0, brake: 0, handbrake: false, boost: false, map: false, reset: false, pause: false });
+const BTN = { A: 0, Y: 3, RB: 5, BACK: 8, START: 9 };
 const DEAD = 0.12;
 
 /** From pad-kit's state. An unplugged controller gives nothing held. */
@@ -11,14 +11,14 @@ export function padInput(s) {
   if (!s || !s.connected) return NONE;
   const x = Math.abs(s.x || 0) < DEAD ? 0 : Math.max(-1, Math.min(1, s.x));
   return { steer: x, gas: Math.max(0, Math.min(1, s.rt || 0)), brake: Math.max(0, Math.min(1, s.lt || 0)),
-    handbrake: !!s.down(BTN.A), reset: !!s.hit(BTN.Y), map: !!s.hit(BTN.BACK), pause: !!s.hit(BTN.START) };
+    handbrake: !!s.down(BTN.A), boost: !!s.down(BTN.RB), reset: !!s.hit(BTN.Y), map: !!s.hit(BTN.BACK), pause: !!s.hit(BTN.START) };
 }
 
 /** From the keys held now and the keys pressed since the last frame (KeyboardEvent.code values). */
 export function keyInput(held, pressed) {
   const h = (...k) => k.some((c) => held.has(c)), p = (...k) => k.some((c) => pressed.has(c));
   return { steer: (h("ArrowRight", "KeyD") ? 1 : 0) - (h("ArrowLeft", "KeyA") ? 1 : 0), gas: h("ArrowUp", "KeyW") ? 1 : 0,
-    brake: h("ArrowDown", "KeyS") ? 1 : 0, handbrake: h("Space"), map: p("KeyM"), reset: p("KeyR"), pause: p("Escape", "KeyP") };
+    brake: h("ArrowDown", "KeyS") ? 1 : 0, handbrake: h("Space"), boost: h("ShiftLeft", "ShiftRight"), map: p("KeyM"), reset: p("KeyR"), pause: p("Escape", "KeyP") };
 }
 
 /** All three together: the strongest steer, the most gas and brake, any button. */
@@ -28,7 +28,7 @@ export function mergeInput(...all) {
     if (!i) continue;
     if (Math.abs(i.steer) > Math.abs(out.steer)) out.steer = i.steer;
     out.gas = Math.max(out.gas, i.gas); out.brake = Math.max(out.brake, i.brake);
-    for (const b of ["handbrake", "map", "reset", "pause"]) out[b] = out[b] || !!i[b];
+    for (const b of ["handbrake", "boost", "map", "reset", "pause"]) out[b] = out[b] || !!i[b];
   }
   return out;
 }
@@ -54,6 +54,7 @@ export function makeInput(doc = document) {
   hold("tRight", () => (touch.steer = 1), () => touch.steer > 0 && (touch.steer = 0));
   hold("tGas", () => (touch.gas = 1), () => (touch.gas = 0));
   hold("tBrake", () => (touch.brake = 1), () => (touch.brake = 0));
+  hold("tBoost", () => (touch.boost = true), () => (touch.boost = false));
   hold("tMap", () => (touchPress.map = true), () => {});
   return {
     read() {

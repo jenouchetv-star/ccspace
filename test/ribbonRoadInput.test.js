@@ -38,3 +38,14 @@ describe("Ribbon Road controls", () => {
     expect(k).toMatchObject({ gas: 1, steer: 1, handbrake: true, map: true, reset: true, pause: true });
   });
 });
+
+describe("boost keys", () => {
+  it("Shift, the right bumper and nothing else boost", () => {
+    expect(keyInput(new Set(["ShiftLeft"]), new Set()).boost).toBe(true);
+    expect(keyInput(new Set(["ControlLeft", "KeyW"]), new Set()).boost).toBe(false);
+    const pad = { connected: true, x: 0, rt: 0, lt: 0, down: (b) => b === 5, hit: () => false };
+    expect(padInput(pad).boost).toBe(true);
+    expect(mergeInput(NONE, { ...NONE, boost: true }).boost).toBe(true);
+    expect(NONE.boost).toBe(false);
+  });
+});

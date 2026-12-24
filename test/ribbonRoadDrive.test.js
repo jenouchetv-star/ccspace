@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { readFileSync } from "node:fs";
 import { buildGraph, nearestEdge } from "../games/ribbon-road/js/town.js";
-import { TUNE, makeCar, step, backOnRoad, mph } from "../games/ribbon-road/js/drive.js";
+import { TUNE, BOOST, makeCar, step, backOnRoad, mph } from "../games/ribbon-road/js/drive.js";
 
 const town = JSON.parse(readFileSync(new URL("../games/ribbon-road/data/town.json", import.meta.url), "utf8"));
 const g = buildGraph(town);
@@ -109,5 +109,24 @@ describe("Ribbon Road driving", () => {
       const half = { ramp: 4.2, highway: 8 }[kind];
       expect(worst).toBeLessThanOrEqual(half - 0.9);
     }
+  });
+});
+
+describe("boost", () => {
+  const run = (car, input, secs) => { for (let i = 0; i < secs * 60; i++) step(car, input, g, 1 / 60); };
+  it("boost goes past the street top speed, then runs out", () => {
+    const plain = makeCar(g, "main-1st", Math.PI / 2), fast = makeCar(g, "main-1st", Math.PI / 2);
+    run(plain, { gas: 1 }, 2.5); run(fast, { gas: 1, boost: true }, 2.5);
+    expect(mph(fast)).toBeGreaterThan(mph(plain) + 3);
+    expect(fast.boostLeft).toBeLessThan(0.3);
+    run(fast, { gas: 1, boost: true }, 2);
+    expect(fast.boostLeft).toBe(0);
+    expect(mph(fast)).toBeLessThanOrEqual(TUNE.maxMph * BOOST.top + 0.01);
+  });
+  it("the boost fills up again when not used", () => {
+    const car = makeCar(g, "main-1st", Math.PI / 2);
+    car.boostLeft = 0;
+    run(car, {}, BOOST.refill + 0.1);
+    expect(car.boostLeft).toBe(1);
   });
 });

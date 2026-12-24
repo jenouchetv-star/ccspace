@@ -50,7 +50,7 @@ export function drawDigits(g, text, cx, cy, h, color) {
 }
 
 /** The digital speedometer: a ring of lit bars (0-80 MPH) round big seven-segment numbers. */
-export function drawSpeedo(cv, mphNow, highway) {
+export function drawSpeedo(cv, mphNow, highway, boostLeft = 1, boosting = false) {
   const dpr = Math.min(2, window.devicePixelRatio || 1), S = cv.clientWidth;
   if (cv.width !== S * dpr) { cv.width = cv.height = S * dpr; }
   const g = cv.getContext("2d"); g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, S, S);
@@ -72,6 +72,14 @@ export function drawSpeedo(cv, mphNow, highway) {
   drawDigits(g, String(Math.round(mphNow)), c, c - S * 0.02, S * 0.27, GLOW);
   g.font = `800 ${Math.round(S * 0.07)}px system-ui, sans-serif`; g.fillStyle = "rgba(214,224,238,.8)";
   g.fillText(highway ? "MPH  HIGHWAY" : "MPH", c, c + S * 0.22);
+  /* the boost: a short bar under the digits, yellow while boosting, dim while it fills again */
+  const bw = S * 0.34, bh = Math.max(4, S * 0.028), bx = c - bw / 2, by = c + S * 0.31;
+  g.beginPath(); g.roundRect(bx, by, bw, bh, bh / 2); g.fillStyle = DIM; g.fill();
+  if (boostLeft > 0.01) {
+    g.beginPath(); g.roundRect(bx, by, bw * boostLeft, bh, bh / 2); g.fillStyle = boosting ? YELLOW : boostLeft >= 1 ? GLOW : "rgba(79,184,240,.55)";
+    g.shadowColor = g.fillStyle; g.shadowBlur = boosting ? 12 : 0; g.fill(); g.shadowBlur = 0;
+  }
+  g.font = `800 ${Math.round(S * 0.055)}px system-ui, sans-serif`; g.fillStyle = "rgba(214,224,238,.75)"; g.fillText("Boost", c, by + bh + S * 0.05);
 }
 
 /** The fuel gauge (a battery for the electric car): a tall stack of lit bars, yellow when low, with F/E or a percent. */

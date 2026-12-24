@@ -7,6 +7,9 @@ import { nearestEdge } from "./town.js";
 export const MPS = 0.44704;   /* 1 mph in m/s */
 export const TUNE = { maxMph: 45, highwayMph: 70, accel: 7, brake: 14, reverseMph: 12, steerRate: 2.4, grip: 0.92,
   handbrakeGrip: 0.6, curb: 4.5, highwayCurb: 7, rampCurb: 3.2, bump: 0.4 };
+/* boost (Shift, right bumper, the Boost button): a higher top speed and quicker pick-up for up to `lasts` seconds,
+   then it fills again over `refill` seconds while not used */
+export const BOOST = { top: 1.3, accel: 1.7, lasts: 3, refill: 6 };
 /* curb = how far the car's middle may go from the road's middle: the road's half width less half the car (about 1 m) */
 const H = 1 / 120;      /* physics step */
 const MAX_DT = 0.1;     /* a long frame (hidden tab, slow machine) is cut to this */
@@ -17,7 +20,7 @@ const topOf = (e) => (e.kind === "street" ? TUNE.maxMph : TUNE.highwayMph) * MPS
 
 export function makeCar(graph, nodeId, heading) {
   const n = graph.nodes.get(nodeId);
-  const car = { x: n.x, y: n.y, z: n.z, heading, speed: 0, level: n.y > 3.5 ? 1 : 0, edge: null, t: 0, offRoad: false, touching: false };
+  const car = { x: n.x, y: n.y, z: n.z, heading, speed: 0, boostLeft: 1, level: n.y > 3.5 ? 1 : 0, edge: null, t: 0, offRoad: false, touching: false };
   settle(car, graph);
   return car;
 }
@@ -55,8 +58,13 @@ export function step(car, input, graph, dt) {
   while (left > 1e-9) {
     const h = Math.min(H, left); left -= h;
     const e = graph.edges.get(car.edge);
-    const top = e ? topOf(e) : TUNE.maxMph * MPS;
-    if (gas > 0 && car.speed >= -0.5) car.speed = Math.min(top, car.speed + TUNE.accel * gas * h);
+    if (car.boostLeft === undefined) car.boostLeft = 1;
+    const boosting = !!input.boost && gas > 0 && car.boostLeft > 0 && car.speed >= -0.5;
+    if (boosting) car.boostLeft = Math.max(0, car.boostLeft - h / BOOST.lasts);
+    else if (!input.boost) car.boostLeft = Math.min(1, car.boostLeft + h / BOOST.refill);
+    car.boosting = boosting;
+    const top = (e ? topOf(e) : TUNE.maxMph * MPS) * (boosting ? BOOST.top : 1);
+    if (gas > 0 && car.speed >= -0.5) car.speed = Math.min(top, car.speed + TUNE.accel * gas * (boosting ? BOOST.accel : 1) * h);
     if (brake > 0) {
       if (car.speed > 0.5) car.speed = Math.max(0, car.speed - TUNE.brake * brake * h);
       else car.speed = Math.max(-TUNE.reverseMph * MPS, car.speed - TUNE.accel * 0.6 * brake * h);
