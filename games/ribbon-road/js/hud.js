@@ -179,12 +179,38 @@ export function drawGps(cv, { graph, town, car, route, dest, meters, full, area,
       g.fillStyle = "#0c2a4e"; g.textAlign = "left"; g.textBaseline = "middle"; g.fillText(st.name, x + 19, y + 0.5); g.textAlign = "center";
     }
   }
+  if (!full) {
+    /* street names on the driving GPS too, so a kid can match "turn right on Elk Street" to the map (owner 2026-12-24):
+       each street is named once, at its point nearest the car that is on screen, turned to run along it and never upside down */
+    g.font = "700 11px system-ui, sans-serif"; g.textAlign = "center"; g.textBaseline = "middle";
+    const [cx, cy] = P([car.x, 0, car.z]), done = [];
+    const spots = [];
+    for (const e of roads) {
+      if (e.kind === "ramp" || !e.name) continue;
+      let best = null;
+      for (let i = 1; i < e.pts.length - 1; i++) {
+        const [x, y] = P(e.pts[i]);
+        if (x < 34 || x > W - 34 || y < 16 || y > H - 16) continue;
+        const d = Math.hypot(x - cx, y - cy);
+        if (d > 22 && (!best || d < best.d)) best = { i, x, y, d };
+      }
+      if (best) spots.push({ e, ...best });
+    }
+    spots.sort((p, q) => p.d - q.d);
+    for (const s of spots) {
+      if (done.some((d) => (d.name === s.e.name && Math.hypot(d.x - s.x, d.y - s.y) < 170) || Math.hypot(d.x - s.x, d.y - s.y) < 26)) continue;
+      done.push({ name: s.e.name, x: s.x, y: s.y });
+      const a = P(s.e.pts[s.i - 1]), b = P(s.e.pts[s.i + 1]);
+      let ang = Math.atan2(b[1] - a[1], b[0] - a[0]); if (ang > Math.PI / 2) ang -= Math.PI; if (ang < -Math.PI / 2) ang += Math.PI;
+      g.save(); g.translate(s.x, s.y); g.rotate(ang); g.lineWidth = 3.5; g.strokeStyle = "rgba(7,26,51,.92)"; g.strokeText(s.e.name, 0, -9); g.fillStyle = "rgba(226,242,252,.97)"; g.fillText(s.e.name, 0, -9); g.restore();
+    }
+  }
   if (full && town) {
     /* every street's name along it (once per stretch), and every landmark */
     g.font = "700 12px system-ui, sans-serif"; g.textAlign = "center"; g.textBaseline = "middle";
     const done = [];
     for (const e of roads) {
-      if (e.kind === "ramp" || e.length < 120) continue;
+      if (e.kind === "ramp" || e.length < 70) continue;   /* short streets get names too */
       const mid = e.pts[Math.floor(e.pts.length / 2)], [x, y] = P(mid);
       if (done.some((d) => d.name === e.name && Math.hypot(d.x - x, d.y - y) < 160) || x < 30 || x > W - 30 || y < 20 || y > H - 20) continue;
       done.push({ name: e.name, x, y });
