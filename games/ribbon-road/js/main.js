@@ -11,6 +11,8 @@ import { drawSpeedo, drawGps, drawCompass, drawTank, drawPositions, markerLabel 
 import { startErrand, tick, useHint, starsFor, recordStars, totalStars, nextErrand, planFuelStop, unlocked } from "./errands.js";
 import { startRace, raceTick, standings, showsLine, placeText } from "./race.js";
 import { makeTraffic, trafficTick, softBump } from "./traffic.js";
+import { clipsFor, errandClip, raceClip, arriveClip, voiceWords } from "./lines.js";
+import { makeVoice } from "./voice.js";
 
 const $ = (id) => document.getElementById(id);
 /* Saves on this device. A family-account game runs in the site's sealed frame, which has no storage of its own, so
@@ -117,6 +119,9 @@ function fuelTick(dt, metersDriven) {
   if (!lowWarned && isLow(tank)) goFuel();
 }
 const input = makeInput();
+/* the voice: the errand, each turn as it comes up (in the GPS and compass steps), arrivals; silent when sound is off */
+const voice = makeVoice("/assets/games/ribbon-road/voice/");
+let spokenTurn = null, uturnAt = -99, saidGo = false, introWait = 0;
 
 /* town traffic (errands) and rivals (races): models made the first time they are needed */
 const TRAFFIC_N = savedQuality === "low" ? 4 : 8;
@@ -245,6 +250,7 @@ function startDriving() {
   traffic = makeTraffic(graph, TRAFFIC_N, Math.random, car);
   traffic.forEach((t, i) => { trafficCars[i].show(true); trafficCars[i].place(t, 0, true); });
   drawCard(); input.clear(); chase(0, true);
+  spokenTurn = null; voice.say([errandClip(errand)], true);
 }
 function raceUi(on) { $("raceList").classList.toggle("on", on); $("count").classList.toggle("on", false); }
 const gateDest = (i) => { const cp = raceRun.checkpoints[i]; return { node: cp.node, name: i === raceRun.checkpoints.length - 1 ? "Finish" : "Gate " + (i + 1), x: cp.x, y: cp.y, z: cp.z }; };
@@ -266,6 +272,7 @@ function startRaceRun(r) {
   world.setTime("day"); $("turnBar").classList.remove("on");
   fullMap = false; gpsEl.classList.remove("full");
   raceUi(true); drawRaceCard(); input.clear(); chase(0, true);
+  spokenTurn = null; saidGo = false; introWait = 0; voice.say([raceClip(r)], true);
 }
 function drawRaceCard() {
   const n = RACES.indexOf(race) + 1;
@@ -291,15 +298,19 @@ function finishRace(place) {
   mode = "done"; input.clear(); show("doneOver", true); $("bNext").focus();
 }
 function raceFrame(dt) {
+  /* the count starts when the race's spoken intro ends (at most 12 seconds) */
+  if (raceRun.countdown >= 3 && voice.busy && (introWait += dt) < 12) { $("count").classList.remove("on"); raceRun.rivals.forEach((rv, i) => rivalCars[i].place(rv, dt, false)); drawPositions($("raceList"), standings(raceRun, car)); return; }
   const evs = raceTick(raceRun, car, dt);
+  if (raceRun.countdown <= 0 && !saidGo) { saidGo = true; voice.say(["go"], true); }
   softBump(car, raceRun.rivals);
   raceRun.rivals.forEach((rv, i) => rivalCars[i].place(rv, dt, false));
   const cnt = $("count");
   if (raceRun.countdown > 0) { const t = String(Math.ceil(raceRun.countdown)); if (cnt.textContent !== t) cnt.textContent = t; cnt.classList.add("on"); goTimer = 0.9; }
   else if (goTimer > 0) { goTimer -= dt; if (cnt.textContent !== "Go!") cnt.textContent = "Go!"; cnt.classList.toggle("on", goTimer > 0); }
   for (const ev of evs) {
-    if (ev.type === "checkpoint") { dest = gateDest(ev.n); routeAge = 1; placeGate(); drawRaceCard(); toast((ev.n === raceRun.checkpoints.length - 1 ? "Last gate! Now the finish." : "Gate " + ev.n + " of " + (raceRun.checkpoints.length - 1) + "."));}
-    else if (ev.type === "finish") { gate.hide(); finishRace(ev.place); return; }
+    if (ev.type === "checkpoint") { dest = gateDest(ev.n); routeAge = 1; placeGate(); drawRaceCard(); spokenTurn = null;
+      if (ev.n === raceRun.checkpoints.length - 1) voice.say(["last-gate"], true); toast((ev.n === raceRun.checkpoints.length - 1 ? "Last gate! Now the finish." : "Gate " + ev.n + " of " + (raceRun.checkpoints.length - 1) + "."));}
+    else if (ev.type === "finish") { gate.hide(); voice.say([ev.place === 1 ? "race-win" : "race-done"], true); finishRace(ev.place); return; }
   }
   drawPositions($("raceList"), standings(raceRun, car));
 }
@@ -373,13 +384,13 @@ $("bNext").addEventListener("click", nextOne);
 $("bRedo").addEventListener("click", redo);
 $("bMenu2").addEventListener("click", () => { show("doneOver", false); errand = nextErrand(progress, ERRANDS); toMenu(); });
 $("bHint").addEventListener("click", () => { if (!run || run.hinted) return; useHint(run); $("bHint").hidden = true; $("turnBar").classList.remove("on"); toast("The yellow line shows the way. This errand can earn 2 stars."); });
-function pause() { if (mode !== "drive") return; mode = "pause"; show("pauseOver", true); input.clear(); keepTank(); }
+function pause() { if (mode !== "drive") return; mode = "pause"; show("pauseOver", true); input.clear(); keepTank(); voice.stop(); }
 function resume() { if (mode !== "pause") return; mode = "drive"; show("pauseOver", false); input.clear(); }
 function toMenu() {
   mode = "menu"; show("pauseOver", false); show("doneOver", false); show("hud", false); $("menu").classList.remove("off");
   car = makeCar(graph, START.node, START.heading); camHeading = car.heading; nextText();
   world.setTime("day"); $("turnBar").classList.remove("on");
-  race = null; raceRun = null; raceUi(false); hideOthers();
+  race = null; raceRun = null; raceUi(false); hideOthers(); voice.stop();
 }
 $("bPlay").addEventListener("click", startDriving);
 $("bResume").addEventListener("click", resume);
@@ -420,6 +431,19 @@ function nextTurn() {
   }
   let m = 0; for (let i = 0; i < next.edge; i++) m += edges[i].length;
   return { icon: words === "compass" ? COMPASS_LETTER[next.compass] : next.turn, dist: m < 60 ? "Now" : "In " + milesText(Math.max(161, m)), text: sayTurn(next, words) };
+}
+/* says the next turn once, when it is about 120 m away (a U-turn at most every 8 seconds) */
+function speakTurn(t) {
+  if (!route || (raceRun && raceRun.countdown > 0)) return;
+  const words = race ? voiceWords(race.help) : run && (run.hinted ? "gps" : voiceWords(run.help));
+  if (!words) return;
+  if (route.uTurn) { if (t - uturnAt > 8 && voice.say(["uturn"])) uturnAt = t; return; }
+  const edges = route.edges.filter((e) => e.pts.length > 1);
+  const next = turnList({ edges }).find((st) => st.edge >= 1);
+  if (!next) return;
+  let m = 0; for (let i = 0; i < next.edge; i++) m += edges[i].length;
+  const id = next.at + "|" + next.onto + "|" + next.turn;
+  if (m < 120 && id !== spokenTurn && voice.say(clipsFor(next, words))) spokenTurn = id;
 }
 function drawTurnBar() {
   const on = !race && run && (run.help === "turns" || run.help === "compass") && !run.hinted;
@@ -467,7 +491,7 @@ function frame(now) {
       step(car, held ? { ...NONE, brake: 1 } : inp, graph, dt);
       player.sync(car, inp, dt);
       chase(dt, false);
-      if ((routeAge += dt) > 0.25) { route = routeFromCar(graph, car, dest.node); routeAge = 0; drawTurnBar(); }
+      if ((routeAge += dt) > 0.25) { route = routeFromCar(graph, car, dest.node); routeAge = 0; drawTurnBar(); speakTurn(now / 1000); }
       if ((areaAge += dt) > 0.5) { areaAge = 0; areaName = DISTRICT[districtAt(town, graph, car.x, car.z)] || ""; }
       if (race) raceFrame(dt);
       else {
@@ -477,9 +501,10 @@ function frame(now) {
       const m0 = run.meters, ev0 = tick(run, car, graph);
       fuelTick(dt, run.meters - m0);
       for (const ev of ev0) {
+        if (ev.type === "wrong-turn") voice.say([run.step <= 2 ? "wrong-reroute" : "wrong-back"]);
         if (ev.type === "wrong-turn") toast(run.step <= 2 ? "That road is not on the way. The GPS found a new way." : "That road is not on the way. Turn around when it is safe.");
-        else if (ev.type === "stop-reached" && run.stopIndex < run.stopNodes.length) { if (!fuelStop) dest = destFor(errand.stops[run.stopIndex]); routeAge = 1; drawCard(); toast(destFor(ev.stop).name + " done. Next: " + dest.name + "."); }
-        else if (ev.type === "done") { finish(ev.stars); break; }
+        else if (ev.type === "stop-reached" && run.stopIndex < run.stopNodes.length) { voice.say([arriveClip(ev.stop)], true); spokenTurn = null; if (!fuelStop) dest = destFor(errand.stops[run.stopIndex]); routeAge = 1; drawCard(); toast(destFor(ev.stop).name + " done. Next: " + dest.name + "."); }
+        else if (ev.type === "done") { voice.say(["errand-done"], true); finish(ev.stars); break; }
       }
       }
       /* the yellow line: always in step 1 (or after a hint); only on the full map in the map-only steps; never otherwise.
@@ -504,4 +529,4 @@ $("bPlay").disabled = false;
 nextText();
 
 /* for checking in the browser */
-window.RR = { get raceRun() { return raceRun; }, get traffic() { return traffic; }, startRaceRun, RACES, get tank() { return tank; }, get dest() { return dest; }, get run() { return run; }, get errand() { return errand; }, get progress() { return progress; }, finish, player, carLook, CARS, PAINTS, RIMS, RIM_STYLES, CALIPERS, LIGHTS, TINTS, get car() { return car; }, graph, world, renderer, camera, teleport(node, heading = 0) { car = makeCar(graph, node, heading); camHeading = heading; chase(0, true); } };
+window.RR = { voice, get raceRun() { return raceRun; }, get traffic() { return traffic; }, startRaceRun, RACES, get tank() { return tank; }, get dest() { return dest; }, get run() { return run; }, get errand() { return errand; }, get progress() { return progress; }, finish, player, carLook, CARS, PAINTS, RIMS, RIM_STYLES, CALIPERS, LIGHTS, TINTS, get car() { return car; }, graph, world, renderer, camera, teleport(node, heading = 0) { car = makeCar(graph, node, heading); camHeading = heading; chase(0, true); } };
