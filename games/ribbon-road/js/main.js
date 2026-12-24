@@ -296,7 +296,7 @@ function startDriving() {
   fuelStop = null; lowWarned = false; filling = false;
   world.setTime(errand.time === "night" ? "night" : "day");
   $("turnBar").classList.remove("on");
-  fullMap = false; gpsEl.classList.remove("full");
+  setFullMap(false);
   race = null; raceRun = null; raceUi(false);
   ensureCars(); hideOthers();
   traffic = makeTraffic(graph, TRAFFIC_N, Math.random, car);
@@ -322,7 +322,7 @@ function startRaceRun(r) {
   dest = gateDest(0); route = null; routeAge = 1; areaAge = 1; placeGate();
   fuelStop = null; lowWarned = false; filling = false; goTimer = 0;
   world.setTime("day"); $("turnBar").classList.remove("on");
-  fullMap = false; gpsEl.classList.remove("full");
+  setFullMap(false);
   raceUi(true); drawRaceCard(); input.clear(); chase(0, true);
   spokenTurn = null; saidGo = false; introWait = 0; voice.say([raceClip(r)], true);
 }
@@ -444,7 +444,7 @@ function toMenu() {
 $("bPlay").addEventListener("click", startDriving);
 $("bResume").addEventListener("click", resume);
 $("bRestart").addEventListener("click", () => { if (mode !== "pause") return; show("pauseOver", false); if (race) startRaceRun(race); else startDriving(); });
-$("bPauseMap").addEventListener("click", () => { if (mode !== "pause") return; fullMap = true; gpsEl.classList.add("full"); resume(); });
+$("bPauseMap").addEventListener("click", () => { if (mode !== "pause") return; resume(); setFullMap(true); });
 /* picture quality: picked in the pause menu, kept on this device; it also drops by itself when the game runs slowly */
 let governor = qualityGovernor({ startAt: savedQuality });
 function setQ(q, pick) {
@@ -538,18 +538,25 @@ function placePin(meters) {
 let last = performance.now();
 const speedoEl = $("speedo"), gpsEl = $("gps"), compassEl = $("compass"), tankEl = $("tank");
 let mapClick = false;
+/* opening the full map pauses the drive; closing it carries on where you were */
+function setFullMap(on) {
+  fullMap = on; gpsEl.classList.toggle("full", on); $("mapPaused").classList.toggle("on", on);
+  input.clear(); if (on) voice.stop();
+}
 gpsEl.addEventListener("click", () => { mapClick = true; });
 function frame(now) {
   const dt = Math.min(0.1, (now - last) / 1000); last = now;
-  engine.update(car ? car.speed : 0, car && car.boosting, mode === "drive");
+  engine.update(car ? car.speed : 0, car && car.boosting, mode === "drive" && !fullMap);
   if (mode === "drive") {
     const q = governor.frame(dt); if (q !== governor.last) { if (governor.last) setQ(q, false); governor.last = q; }
     const inp = input.read();
     if (inp.pause) pause();
     else {
       if (inp.reset) backOnRoad(car, graph);
-      if (inp.map || mapClick) { mapClick = false; fullMap = !fullMap; gpsEl.classList.toggle("full", fullMap); }
-      const held = fullMap || (raceRun && raceRun.countdown > 0);
+      if (inp.map || mapClick) { mapClick = false; setFullMap(!fullMap); }
+      /* the full map pauses the game (owner 2026-12-24): the car, traffic, rivals, the race clock and the fuel all wait */
+      if (!fullMap) {
+      const held = raceRun && raceRun.countdown > 0;
       step(car, held ? { ...NONE, brake: 1 } : inp, graph, dt);
       player.sync(car, inp, dt, world.time === "night");
       chase(dt, false);
@@ -567,6 +574,7 @@ function frame(now) {
         if (ev.type === "wrong-turn") toast(run.step <= 2 ? "That road is not on the way. The GPS found a new way." : "That road is not on the way. Turn around when it is safe.");
         else if (ev.type === "stop-reached" && run.stopIndex < run.stopNodes.length) { voice.say([arriveClip(ev.stop)], true); spokenTurn = null; if (!fuelStop) dest = destFor(errand.stops[run.stopIndex]); routeAge = 1; drawCard(); toast(destFor(ev.stop).name + " done. Next: " + dest.name + "."); }
         else if (ev.type === "done") { voice.say(["errand-done"], true); finish(ev.stars); break; }
+      }
       }
       }
       /* the yellow line: always in step 1 (or after a hint); only on the full map in the map-only steps; never otherwise.
