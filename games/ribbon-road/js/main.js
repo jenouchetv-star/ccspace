@@ -4,11 +4,13 @@ import { buildGraph, headingOf, districtAt } from "./town.js";
 import { makeCar, step, backOnRoad, mph, MPS } from "./drive.js";
 import { makeTank, drain, fill, isLow, isEmpty, nearestStation, EMPTY_MPH, STATION_NEAR } from "./energy.js";
 import { buildScene } from "./scene.js";
-import { makeModelCar, CARS, PAINTS, RIMS, RIM_STYLES, CALIPERS, LIGHTS, TINTS } from "./cars.js";
+import { makeModelCar, makeOtherCar, makeGate, CARS, PAINTS, RIMS, RIM_STYLES, CALIPERS, LIGHTS, TINTS, TRAFFIC_PAINTS, RIVAL_PAINTS } from "./cars.js";
 import { makeInput, NONE } from "./input.js";
 import { routeFromCar, shortestPath, turnList, sayTurn, milesText, compassOf } from "./route.js";
-import { drawSpeedo, drawGps, drawCompass, drawTank, markerLabel } from "./hud.js";
-import { startErrand, tick, useHint, starsFor, recordStars, totalStars, nextErrand, planFuelStop } from "./errands.js";
+import { drawSpeedo, drawGps, drawCompass, drawTank, drawPositions, markerLabel } from "./hud.js";
+import { startErrand, tick, useHint, starsFor, recordStars, totalStars, nextErrand, planFuelStop, unlocked } from "./errands.js";
+import { startRace, raceTick, standings, showsLine, placeText } from "./race.js";
+import { makeTraffic, trafficTick, softBump } from "./traffic.js";
 
 const $ = (id) => document.getElementById(id);
 /* Saves on this device. A family-account game runs in the site's sealed frame, which has no storage of its own, so
@@ -40,7 +42,8 @@ const savedQuality = ["low", "medium", "high"].includes(save.quality) ? save.qua
 
 const town = await (await fetch("/games/ribbon-road/data/town.json")).json();
 const graph = buildGraph(town);
-const ERRANDS = (await (await fetch("/games/ribbon-road/data/errands.json")).json()).errands;
+const ERRAND_DATA = await (await fetch("/games/ribbon-road/data/errands.json")).json();
+const ERRANDS = ERRAND_DATA.errands, RACES = ERRAND_DATA.races || [];
 
 const cv = $("cv");
 const renderer = new THREE.WebGLRenderer({ canvas: cv, antialias: savedQuality !== "low", powerPreference: "high-performance" });
@@ -114,6 +117,20 @@ function fuelTick(dt, metersDriven) {
   if (!lowWarned && isLow(tank)) goFuel();
 }
 const input = makeInput();
+
+/* town traffic (errands) and rivals (races): models made the first time they are needed */
+const TRAFFIC_N = savedQuality === "low" ? 4 : 8;
+let traffic = [], trafficCars = [], rivalCars = [], gate = null;
+function ensureCars() {
+  if (trafficCars.length) return;
+  trafficCars = Array.from({ length: TRAFFIC_N }, (_, i) => makeOtherCar(world.scene, CARS[i % CARS.length], TRAFFIC_PAINTS[i % TRAFFIC_PAINTS.length]));
+  rivalCars = RACES.length ? Array.from({ length: 5 }, (_, i) => makeOtherCar(world.scene, CARS[(i + 1) % CARS.length], RIVAL_PAINTS[i])) : [];
+  gate = makeGate(world.scene);
+}
+function hideOthers() { for (const c of trafficCars) c.show(false); for (const c of rivalCars) c.show(false); if (gate) gate.hide(); }
+/* the race being driven */
+let race = null, raceRun = null, goTimer = 0, doneKind = "errand";
+const raceBest = () => (save.races && typeof save.races === "object" ? save.races : {});
 
 /* the errand being driven, and where the GPS points */
 let errand = nextErrand(progress, ERRANDS), run = null, dest = null, route = null, routeAge = 1, fullMap = false;
@@ -211,7 +228,7 @@ $("bGarDone").addEventListener("click", closeGarage);
 $("bHow").addEventListener("click", openHow);
 $("bHowClose").addEventListener("click", closeHow);
 $("howOver").addEventListener("click", (e) => { if (e.target === $("howOver")) closeHow(); });
-addEventListener("keydown", (e) => { if (e.key === "Escape") { if (mode === "how") closeHow(); else if (mode === "garage") closeGarage(); } });
+addEventListener("keydown", (e) => { if (e.key === "Escape") { if (mode === "how") closeHow(); else if (mode === "garage") closeGarage(); else if (mode === "races") closeRaces(); } });
 function startDriving() {
   mode = "drive"; $("menu").classList.add("off"); show("hud", true); show("pauseOver", false); show("doneOver", false); show("howOver", false);
   /* start facing down the way to go, so the first GPS line never begins with a U-turn */
@@ -223,8 +240,89 @@ function startDriving() {
   world.setTime(errand.time === "night" ? "night" : "day");
   $("turnBar").classList.remove("on");
   fullMap = false; gpsEl.classList.remove("full");
+  race = null; raceRun = null; raceUi(false);
+  ensureCars(); hideOthers();
+  traffic = makeTraffic(graph, TRAFFIC_N, Math.random, car);
+  traffic.forEach((t, i) => { trafficCars[i].show(true); trafficCars[i].place(t, 0, true); });
   drawCard(); input.clear(); chase(0, true);
 }
+function raceUi(on) { $("raceList").classList.toggle("on", on); $("count").classList.toggle("on", false); }
+const gateDest = (i) => { const cp = raceRun.checkpoints[i]; return { node: cp.node, name: i === raceRun.checkpoints.length - 1 ? "Finish" : "Gate " + (i + 1), x: cp.x, y: cp.y, z: cp.z }; };
+function placeGate() {
+  const i = raceRun.player.next, cp = raceRun.checkpoints[i]; if (!cp) { gate.hide(); return; }
+  gate.set(cp, cp.y > 3.5 ? 19 : 13);   /* wider up on the highway */
+}
+function startRaceRun(r) {
+  mode = "drive"; $("menu").classList.add("off"); show("hud", true); show("racesOver", false); show("pauseOver", false); show("doneOver", false); show("howOver", false);
+  race = r; run = null; errand = errand || ERRANDS[0];
+  car = makeCar(graph, r.start, 0);
+  raceRun = startRace(graph, r, car);
+  step(car, NONE, graph, 1 / 120);   /* settles the car on its road at the grid spot */
+  camHeading = car.heading;
+  ensureCars(); hideOthers(); traffic = [];
+  raceRun.rivals.forEach((rv, i) => { rivalCars[i].show(true); rivalCars[i].place(rv, 0, true); });
+  dest = gateDest(0); route = null; routeAge = 1; areaAge = 1; placeGate();
+  fuelStop = null; lowWarned = false; filling = false; goTimer = 0;
+  world.setTime("day"); $("turnBar").classList.remove("on");
+  fullMap = false; gpsEl.classList.remove("full");
+  raceUi(true); drawRaceCard(); input.clear(); chase(0, true);
+}
+function drawRaceCard() {
+  const n = RACES.indexOf(race) + 1;
+  $("eStep").textContent = "Race " + n + " of " + RACES.length;
+  $("eTitle").textContent = race.title;
+  $("eSay").textContent = race.say;
+  $("eStops").innerHTML = raceRun.checkpoints.map((c, i) => '<span class="stop' + (i < raceRun.player.next ? " done" : i === raceRun.player.next ? " on" : "") + '">'
+    + (i === raceRun.checkpoints.length - 1 ? "Finish" : "Gate " + (i + 1)) + "</span>").join("");
+  $("bHint").hidden = true;
+}
+function finishRace(place) {
+  const best = { ...raceBest() }, before = best[race.id];
+  best[race.id] = Math.min(before || 99, place); keep({ races: best }); keepTank();
+  const all = raceRun.rivals.length + 1, secs = Math.round(raceRun.time), time = Math.floor(secs / 60) + ":" + String(secs % 60).padStart(2, "0");
+  $("doneTitle").textContent = place === 1 ? "You won the race!" : "You came " + placeText(place) + "!";
+  $("doneStars").innerHTML = "";
+  $("doneChecks").innerHTML = "<li>" + CHECK(place === 1) + "<b>" + placeText(place) + " place</b>&nbsp;of " + all + "</li>"
+    + "<li>" + CHECK(true) + "<b>Time</b>&nbsp;" + time + "</li>"
+    + "<li>" + CHECK(best[race.id] === 1) + "<b>Your best</b>&nbsp;" + placeText(best[race.id]) + (before && place < before ? " (new best)" : "") + "</li>";
+  const nextRace = RACES.slice(RACES.indexOf(race) + 1).find((r) => unlocked(progress, r, ERRANDS));
+  $("bNext").textContent = nextRace ? "Next race" : "Back to errands"; $("bRedo").textContent = "Race again";
+  doneKind = "race"; $("count").classList.remove("on");
+  mode = "done"; input.clear(); show("doneOver", true); $("bNext").focus();
+}
+function raceFrame(dt) {
+  const evs = raceTick(raceRun, car, dt);
+  softBump(car, raceRun.rivals);
+  raceRun.rivals.forEach((rv, i) => rivalCars[i].place(rv, dt, false));
+  const cnt = $("count");
+  if (raceRun.countdown > 0) { const t = String(Math.ceil(raceRun.countdown)); if (cnt.textContent !== t) cnt.textContent = t; cnt.classList.add("on"); goTimer = 0.9; }
+  else if (goTimer > 0) { goTimer -= dt; if (cnt.textContent !== "Go!") cnt.textContent = "Go!"; cnt.classList.toggle("on", goTimer > 0); }
+  for (const ev of evs) {
+    if (ev.type === "checkpoint") { dest = gateDest(ev.n); routeAge = 1; placeGate(); drawRaceCard(); toast((ev.n === raceRun.checkpoints.length - 1 ? "Last gate! Now the finish." : "Gate " + ev.n + " of " + (raceRun.checkpoints.length - 1) + "."));}
+    else if (ev.type === "finish") { gate.hide(); finishRace(ev.place); return; }
+  }
+  drawPositions($("raceList"), standings(raceRun, car));
+}
+function openRaces() {
+  if (mode !== "menu") return; mode = "races"; $("menu").classList.add("off");
+  const best = raceBest();
+  $("raceBody").innerHTML = RACES.map((r, i) => {
+    const open = unlocked(progress, r, ERRANDS);
+    return '<button type="button" class="rbtn' + (open ? "" : " locked") + '" data-race="' + i + '"' + (open ? "" : ' aria-disabled="true"') + "><b>Race " + (i + 1) + ": " + r.title + "</b><small>"
+      + (open ? (best[r.id] ? "Your best: " + placeText(best[r.id]) + " place. " : "") + r.rivals + " computer cars" + (r.help === "line" ? "" : ", no yellow line")
+        : "Finish every errand up to step " + r.unlockAfterStep + " to open this race") + "</small></button>";
+  }).join("");
+  show("racesOver", true);
+  const first = $("raceBody").querySelector(".rbtn:not(.locked)") || $("bRacesClose"); first.focus();
+}
+function closeRaces() { if (mode !== "races") return; mode = "menu"; show("racesOver", false); $("menu").classList.remove("off"); $("bRaces").focus(); }
+$("bRaces").addEventListener("click", openRaces);
+$("bRacesClose").addEventListener("click", closeRaces);
+$("racesOver").addEventListener("click", (e) => { if (e.target === $("racesOver")) closeRaces(); });
+$("raceBody").addEventListener("click", (e) => {
+  const b = e.target.closest("button[data-race]"); if (!b || b.classList.contains("locked")) return;
+  startRaceRun(RACES[+b.dataset.race]);
+});
 function drawCard() {
   $("eStep").textContent = "Step " + errand.step + ": " + STEP_NAMES[errand.step];
   $("eTitle").textContent = errand.title;
@@ -238,8 +336,9 @@ function toast(text) { $("toast").textContent = text; $("toast").classList.add("
 const STAR = (on) => '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.6l2.9 6 6.5.9-4.7 4.6 1.1 6.5L12 17.5l-5.8 3.1 1.1-6.5L2.6 9.5l6.5-.9z" fill="' + (on ? "#F2B705" : "rgba(255,255,255,.14)") + '" stroke="' + (on ? "#F2B705" : "rgba(255,255,255,.35)") + '" stroke-width="1.2" stroke-linejoin="round"/></svg>';
 const CHECK = (on) => '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10" fill="' + (on ? "#1273B0" : "rgba(255,255,255,.12)") + '"/>' + (on ? '<path d="M7.5 12.5l3 3 6-6.5" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>' : '<path d="M8.5 8.5l7 7M15.5 8.5l-7 7" stroke="rgba(255,255,255,.6)" stroke-width="2" stroke-linecap="round"/>') + "</svg>";
 function finish(got) {
-  const before = stars;
+  const before = stars, wasOpen = RACES.map((r) => unlocked(progress, r, ERRANDS));
   progress = recordStars(progress, errand.id, got); stars = totalStars(progress);
+  const opened = RACES.filter((r, i) => !wasOpen[i] && unlocked(progress, r, ERRANDS));
   keep({ progress }); keepTank();
   const clean = errand.step === 7 ? !run.hinted : run.wrongTurns === 0, short = run.meters <= run.shortestMeters * 1.15 + (run.allowance || 0);
   $("doneStars").innerHTML = [1, 2, 3].map((i) => STAR(i <= got)).join("");
@@ -247,7 +346,9 @@ function finish(got) {
   $("doneChecks").innerHTML = '<li>' + CHECK(true) + "<b>You got there</b></li>"
     + "<li>" + CHECK(clean) + (errand.step === 7 ? "<b>No hint</b>" : clean ? "<b>No wrong turns</b>" : "<b>" + run.wrongTurns + " wrong " + (run.wrongTurns === 1 ? "turn" : "turns") + "</b>") + "</li>"
     + "<li>" + CHECK(short) + "<b>" + (short ? "A short way" : "A long way round") + "</b>&nbsp;(" + (run.meters / 1609.34).toFixed(1) + " of " + (run.shortestMeters / 1609.34).toFixed(1) + " mi)</li>"
-    + (run.hinted ? "<li>" + CHECK(false) + "<b>Used the hint</b>, so 2 stars at most</li>" : "");
+    + (run.hinted ? "<li>" + CHECK(false) + "<b>Used the hint</b>, so 2 stars at most</li>" : "")
+    + opened.map((r) => "<li>" + CHECK(true) + "<b>New race open:</b>&nbsp;" + r.title + " (Races on the start page)</li>").join("");
+  $("bNext").textContent = "Next errand"; $("bRedo").textContent = "Try again"; doneKind = "errand";
   const CARS_OPEN = CARS.filter((c) => c.stars > before && c.stars <= stars);
   $("doneTitle").textContent = CARS_OPEN.length ? "Errand done! New car: " + CARS_OPEN[0].name : "Errand done!";
   /* the parent report (family accounts): one answer per finished errand */
@@ -259,8 +360,15 @@ function finish(got) {
   }
   mode = "done"; input.clear(); show("doneOver", true); $("bNext").focus();
 }
-function nextOne() { const i = ERRANDS.indexOf(errand); errand = ERRANDS[(i + 1) % ERRANDS.length]; startDriving(); }
-function redo() { startDriving(); }
+function nextOne() {
+  if (doneKind === "race") {
+    const nextRace = RACES.slice(RACES.indexOf(race) + 1).find((r) => unlocked(progress, r, ERRANDS));
+    if (nextRace) { startRaceRun(nextRace); return; }
+    errand = nextErrand(progress, ERRANDS); startDriving(); return;
+  }
+  const i = ERRANDS.indexOf(errand); errand = ERRANDS[(i + 1) % ERRANDS.length]; startDriving();
+}
+function redo() { if (doneKind === "race" && race) startRaceRun(race); else startDriving(); }
 $("bNext").addEventListener("click", nextOne);
 $("bRedo").addEventListener("click", redo);
 $("bMenu2").addEventListener("click", () => { show("doneOver", false); errand = nextErrand(progress, ERRANDS); toMenu(); });
@@ -271,6 +379,7 @@ function toMenu() {
   mode = "menu"; show("pauseOver", false); show("doneOver", false); show("hud", false); $("menu").classList.remove("off");
   car = makeCar(graph, START.node, START.heading); camHeading = car.heading; nextText();
   world.setTime("day"); $("turnBar").classList.remove("on");
+  race = null; raceRun = null; raceUi(false); hideOthers();
 }
 $("bPlay").addEventListener("click", startDriving);
 $("bResume").addEventListener("click", resume);
@@ -278,7 +387,9 @@ $("bMenu").addEventListener("click", toMenu);
 $("hPause").addEventListener("click", pause);
 document.addEventListener("visibilitychange", () => { if (document.hidden) pause(); });
 if (window.CCSPad) {
-  window.CCSPad.nav({ active: () => mode === "menu", items: () => [$("bPlay"), $("bGarage"), $("bHow")], first: () => $("bPlay") });
+  window.CCSPad.nav({ active: () => mode === "menu", items: () => [$("bPlay"), $("bGarage"), $("bHow"), $("bRaces")], first: () => $("bPlay") });
+  window.CCSPad.nav({ active: () => mode === "races", items: () => [...$("raceBody").querySelectorAll(".rbtn:not(.locked)"), $("bRacesClose")],
+    first: () => $("raceBody").querySelector(".rbtn:not(.locked)") || $("bRacesClose"), back: closeRaces, start: closeRaces });
   window.CCSPad.nav({ active: () => mode === "how", items: () => [$("bHowClose")], first: () => $("bHowClose"), back: closeHow, start: closeHow });
   window.CCSPad.nav({ active: () => mode === "garage", items: () => [...$("garBody").querySelectorAll("button:not(.locked)"), $("bGarDone")],
     first: () => $("garBody").querySelector(".gcar.sel") || $("bGarDone"), back: closeGarage, start: closeGarage });
@@ -311,7 +422,7 @@ function nextTurn() {
   return { icon: words === "compass" ? COMPASS_LETTER[next.compass] : next.turn, dist: m < 60 ? "Now" : "In " + milesText(Math.max(161, m)), text: sayTurn(next, words) };
 }
 function drawTurnBar() {
-  const on = run && (run.help === "turns" || run.help === "compass") && !run.hinted;
+  const on = !race && run && (run.help === "turns" || run.help === "compass") && !run.hinted;
   $("turnBar").classList.toggle("on", !!on);
   if (!on) return;
   const t = nextTurn(); if (!t) return;
@@ -352,11 +463,17 @@ function frame(now) {
     else {
       if (inp.reset) backOnRoad(car, graph);
       if (inp.map || mapClick) { mapClick = false; fullMap = !fullMap; gpsEl.classList.toggle("full", fullMap); }
-      step(car, fullMap ? { ...NONE, brake: 1 } : inp, graph, dt);
+      const held = fullMap || (raceRun && raceRun.countdown > 0);
+      step(car, held ? { ...NONE, brake: 1 } : inp, graph, dt);
       player.sync(car, inp, dt);
       chase(dt, false);
       if ((routeAge += dt) > 0.25) { route = routeFromCar(graph, car, dest.node); routeAge = 0; drawTurnBar(); }
       if ((areaAge += dt) > 0.5) { areaAge = 0; areaName = DISTRICT[districtAt(town, graph, car.x, car.z)] || ""; }
+      if (race) raceFrame(dt);
+      else {
+      trafficTick(traffic, graph, car, dt);
+      softBump(car, traffic);
+      traffic.forEach((t, i) => trafficCars[i].place(t, dt, false));
       const m0 = run.meters, ev0 = tick(run, car, graph);
       fuelTick(dt, run.meters - m0);
       for (const ev of ev0) {
@@ -364,17 +481,20 @@ function frame(now) {
         else if (ev.type === "stop-reached" && run.stopIndex < run.stopNodes.length) { if (!fuelStop) dest = destFor(errand.stops[run.stopIndex]); routeAge = 1; drawCard(); toast(destFor(ev.stop).name + " done. Next: " + dest.name + "."); }
         else if (ev.type === "done") { finish(ev.stars); break; }
       }
-      /* the yellow line: always in step 1 (or after a hint); only on the full map in the map-only steps; never otherwise */
-      const showLine = run.help === "line" || ((run.help === "map" || run.help === "overpass") && fullMap);
+      }
+      /* the yellow line: always in step 1 (or after a hint); only on the full map in the map-only steps; never otherwise.
+         Races: on in races 1 and 2, never in race 3. */
+      const showLine = race ? showsLine(race) : run.help === "line" || ((run.help === "map" || run.help === "overpass") && fullMap);
       drawSpeedo(speedoEl, mph(car), car.level === 1);
       drawTank(tankEl, tank, filling);
       drawCompass(compassEl, car.heading);
-      drawGps(gpsEl, { graph, town, car, route: showLine ? route : null, dest, meters: route ? route.meters : null, full: fullMap, area: areaName });
+      drawGps(gpsEl, { graph, town, car, route: showLine ? route : null, dest, meters: route ? route.meters : null, full: fullMap, area: areaName,
+        gates: raceRun ? raceRun.checkpoints.map((c, i) => ({ x: c.x, z: c.z, passed: i < raceRun.player.next })) : null, others: raceRun ? raceRun.rivals : null });
       placePin(route ? route.meters : null);
     }
   } else if (mode === "garage") { player.sync(car, NONE, dt); garageCamera(dt); }
-  else if (mode === "menu" || mode === "how") { player.sync(car, NONE, dt); menuCamera(dt); }
-  world.update(mode === "menu" || mode === "how" ? { x: 230, y: 0, z: 40 } : car);
+  else if (mode === "menu" || mode === "how" || mode === "races") { player.sync(car, NONE, dt); menuCamera(dt); }
+  world.update(mode === "menu" || mode === "how" || mode === "races" ? { x: 230, y: 0, z: 40 } : car);
   renderer.render(world.scene, camera);
   requestAnimationFrame(frame);
 }
@@ -384,4 +504,4 @@ $("bPlay").disabled = false;
 nextText();
 
 /* for checking in the browser */
-window.RR = { get tank() { return tank; }, get dest() { return dest; }, get run() { return run; }, get errand() { return errand; }, get progress() { return progress; }, finish, player, carLook, CARS, PAINTS, RIMS, RIM_STYLES, CALIPERS, LIGHTS, TINTS, get car() { return car; }, graph, world, renderer, camera, teleport(node, heading = 0) { car = makeCar(graph, node, heading); camHeading = heading; chase(0, true); } };
+window.RR = { get raceRun() { return raceRun; }, get traffic() { return traffic; }, startRaceRun, RACES, get tank() { return tank; }, get dest() { return dest; }, get run() { return run; }, get errand() { return errand; }, get progress() { return progress; }, finish, player, carLook, CARS, PAINTS, RIMS, RIM_STYLES, CALIPERS, LIGHTS, TINTS, get car() { return car; }, graph, world, renderer, camera, teleport(node, heading = 0) { car = makeCar(graph, node, heading); camHeading = heading; chase(0, true); } };

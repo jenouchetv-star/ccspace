@@ -356,7 +356,7 @@ export function makeModelCar(scene, opts = {}) {
     async setModel(car) {
       const next = await loadCarModel(car);
       const prev = api.mesh;
-      next.group.position.copy(prev.position); next.group.rotation.copy(prev.rotation);   /* take the old car's place, even while paused */
+      next.group.position.copy(prev.position); next.group.rotation.copy(prev.rotation); next.group.visible = prev.visible;   /* take the old car's place, even while paused */
       scene.remove(prev);
       live = next; scene.add(live.group); apply();
     },
@@ -388,4 +388,58 @@ export function makeModelCar(scene, opts = {}) {
     },
   };
   return api;
+}
+
+/* ---------- other cars: town traffic and race rivals ---------- */
+
+/* traffic paints: ordinary car colors */
+export const TRAFFIC_PAINTS = ["#EDEDED", "#1B1C20", "#8C929B", "#3E5C76", "#7A2E2E", "#C9CDD3", "#2F4F3E", "#B8A88A"];
+/* rival paints: bright, one per rival */
+export const RIVAL_PAINTS = ["#C8323C", "#2E8B57", "#E8742A", "#6B4BA8", "#F2B705"];
+
+/** A computer car: a real model in a paint, drawn where its driver says, with the turns and jumps smoothed out.
+    { show(on), place(c, dt, snap) } where c has x, y, z, heading, speed. */
+export function makeOtherCar(scene, car, paintHex) {
+  const m = makeModelCar(scene, { paint: { hex: paintHex } });
+  m.setModel(car).then(() => m.setPaint({ hex: paintHex })).catch((e) => console.warn("car model", e));
+  const at = { x: 0, y: 0, z: 0, heading: 0, speed: 0 }, still = { steer: 0 };
+  m.mesh.visible = false;
+  return {
+    show(on) { m.mesh.visible = on; },
+    place(c, dt, snap) {
+      const k = snap ? 1 : 1 - Math.exp(-dt * 10);
+      at.x += (c.x - at.x) * k; at.y += (c.y - at.y) * k; at.z += (c.z - at.z) * k;
+      at.heading += Math.atan2(Math.sin(c.heading - at.heading), Math.cos(c.heading - at.heading)) * (snap ? 1 : 1 - Math.exp(-dt * 8));
+      at.speed = c.speed || 0;
+      m.sync(at, still, dt);
+    },
+  };
+}
+
+/** The race gate: two yellow posts and a banner across the road, set at a checkpoint. { set(cp, width), hide() } */
+export function makeGate(scene) {
+  const g = new THREE.Group();
+  const yellow = new THREE.MeshStandardMaterial({ color: "#F2B705", emissive: new THREE.Color("#F2B705"), emissiveIntensity: 0.35, roughness: 0.45 });
+  const dark = new THREE.MeshStandardMaterial({ color: "#0c1220", roughness: 0.6 });
+  const post = new THREE.CylinderGeometry(0.28, 0.32, 6.2, 16);
+  const left = new THREE.Mesh(post, yellow), right = new THREE.Mesh(post, yellow);
+  const banner = new THREE.Mesh(new THREE.BoxGeometry(1, 1.1, 0.25), yellow);
+  const stripe = new THREE.Mesh(new THREE.BoxGeometry(1, 0.22, 0.27), dark);
+  /* a soft glowing band across the road where the gate is */
+  const band = new THREE.Mesh(new THREE.PlaneGeometry(1, 2.2), new THREE.MeshBasicMaterial({ color: "#F2B705", transparent: true, opacity: 0.28, depthWrite: false }));
+  band.rotation.x = -Math.PI / 2;
+  for (const o of [left, right, banner]) o.castShadow = true;
+  g.add(left, right, banner, stripe, band);
+  g.visible = false; scene.add(g);
+  return {
+    set(cp, width) {
+      const w = width || 13;
+      left.position.set(-w / 2, 3.1, 0); right.position.set(w / 2, 3.1, 0);
+      banner.scale.x = w + 0.6; banner.position.set(0, 6.1, 0);
+      stripe.scale.x = w + 0.62; stripe.position.set(0, 6.1, 0);
+      band.scale.x = w; band.position.set(0, 0.06, 0);
+      g.position.set(cp.x, cp.y, cp.z); g.rotation.set(0, -cp.heading, 0); g.visible = true;
+    },
+    hide() { g.visible = false; },
+  };
 }

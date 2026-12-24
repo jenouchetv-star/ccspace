@@ -117,7 +117,7 @@ export function townView(graph, w, h) {
   return { x: (x0 + x1) / 2, z: (z0 + z1) / 2, span: Math.max(x1 - x0 + 140, ((z1 - z0 + 140) * Math.max(w, h)) / Math.min(w, h)) };
 }
 
-export function drawGps(cv, { graph, town, car, route, dest, meters, full, area }) {
+export function drawGps(cv, { graph, town, car, route, dest, meters, full, area, gates, others }) {
   const dpr = Math.min(2, window.devicePixelRatio || 1), W = cv.clientWidth, H = cv.clientHeight;
   if (cv.width !== W * dpr || cv.height !== H * dpr) { cv.width = W * dpr; cv.height = H * dpr; }
   const g = cv.getContext("2d"); g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, W, H);
@@ -202,6 +202,17 @@ export function drawGps(cv, { graph, town, car, route, dest, meters, full, area 
       g.fillText(d.name, x, y + 34);
     }
   }
+  /* race gates: numbered rings, the ones passed fade; rivals as small white dots */
+  if (gates) gates.forEach((gt, i) => {
+    const [x, y] = P([gt.x, 0, gt.z]);
+    g.beginPath(); g.arc(x, y, 10, 0, Math.PI * 2); g.fillStyle = gt.passed ? "rgba(242,183,5,.25)" : "rgba(9,18,32,.9)"; g.fill();
+    g.lineWidth = 2; g.strokeStyle = gt.passed ? "rgba(242,183,5,.4)" : YELLOW; g.stroke();
+    g.font = "900 11px system-ui, sans-serif"; g.textAlign = "center"; g.textBaseline = "middle"; g.fillStyle = gt.passed ? "rgba(255,255,255,.45)" : "#fff"; g.fillText(String(i + 1), x, y + 0.5);
+  });
+  if (others) for (const o of others) {
+    const [x, y] = P([o.x, 0, o.z]);
+    g.beginPath(); g.arc(x, y, 5, 0, Math.PI * 2); g.fillStyle = "#fff"; g.fill(); g.lineWidth = 1.5; g.strokeStyle = "#0c2a4e"; g.stroke();
+  }
   if (dest) {
     const [x, y] = P([dest.x, 0, dest.z]);
     g.beginPath(); g.arc(x, y, 9, 0, Math.PI * 2); g.fillStyle = YELLOW; g.shadowColor = YELLOW; g.shadowBlur = 14; g.fill(); g.shadowBlur = 0;
@@ -274,4 +285,10 @@ export function drawCompass(cv, heading) {
   g.beginPath(); g.arc(W / 2 + dh * 0.62, cy - dh * 0.38, dh * 0.1, 0, Math.PI * 2); g.strokeStyle = GLOW; g.lineWidth = 2; g.stroke();
   g.font = `900 ${Math.round(dh * 0.7)}px system-ui, sans-serif`; g.textAlign = "left"; g.fillStyle = YELLOW;
   g.shadowColor = YELLOW; g.shadowBlur = 8; g.fillText(rd.dir, W / 2 + dh * 0.95, cy + 1); g.shadowBlur = 0;
+}
+
+/** The race position list: one row per car, the player's row marked. rows = standings(); writes only when it changed. */
+export function drawPositions(el, rows) {
+  const html = rows.map((r) => '<li' + (r.isPlayer ? ' class="me"' : "") + '><b>' + r.place + "</b>" + r.name + "</li>").join("");
+  if (el.dataset.html !== html) { el.dataset.html = html; el.innerHTML = html; }
 }
