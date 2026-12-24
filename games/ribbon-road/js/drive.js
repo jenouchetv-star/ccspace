@@ -98,6 +98,8 @@ export function step(car, input, graph, dt) {
     car.boosting = boosting;
     const top = (e ? topOf(e) : TUNE.maxMph * MPS) * (boosting ? BOOST.top : 1);
     if (gas > 0 && car.speed >= -0.5) car.speed = Math.min(top, car.speed + TUNE.accel * gas * (boosting ? BOOST.accel : 1) * h);
+    /* gas while rolling backward works as a brake first (it used to do nothing, so the car kept rolling back; owner 2026-12-24) */
+    else if (gas > 0) car.speed = Math.min(0, car.speed + TUNE.brake * gas * h);
     if (brake > 0) {
       if (car.speed > 0.5) car.speed = Math.max(0, car.speed - TUNE.brake * brake * h);
       else car.speed = Math.max(-TUNE.reverseMph * MPS, car.speed - TUNE.accel * 0.6 * brake * h);

@@ -95,6 +95,14 @@ describe("Ribbon Road driving", () => {
     expect(mph(c)).toBeLessThanOrEqual(TUNE.reverseMph + 0.01);
   });
 
+  it("gas while rolling backward stops the car and then drives forward (owner 2026-12-24)", () => {
+    const c = makeCar(g, "main-2nd", Math.PI / 2);
+    for (let i = 0; i < 300; i++) step(c, { steer: 0, gas: 0, brake: 1, handbrake: false }, g, 1 / 60);
+    expect(c.speed).toBeLessThan(-0.5);
+    for (let i = 0; i < 60; i++) step(c, GAS, g, 1 / 60);   /* one second of gas */
+    expect(c.speed).toBeGreaterThan(0);
+  });
+
   it("the whole car stays inside the barriers on a ramp and the highway", () => {
     for (const [node, kind] of [["ramp-n-entry", "ramp"], ["hw-s", "highway"]]) {
       const c = makeCar(g, node, 0);
