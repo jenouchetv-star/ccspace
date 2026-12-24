@@ -247,6 +247,28 @@ function vertexPaint(geo) {
 const loader = new GLTFLoader();
 const cache = new Map();
 
+/* the license plates (owner 2026-12-24: "change the license plates to the new car names"). The models share one
+   sheet of 16 plates (2 across, 8 down) and each car shows one of them, so every plate on this sheet gets the name. */
+const plates = new Map();
+function plateTexture(name) {
+  if (plates.has(name)) return plates.get(name);
+  const cv = document.createElement("canvas"); cv.width = 512; cv.height = 512;
+  const g = cv.getContext("2d"), text = name.toUpperCase();
+  g.fillStyle = "#f4f6f8"; g.fillRect(0, 0, 512, 512);
+  for (let col = 0; col < 2; col++) for (let row = 0; row < 8; row++) {
+    const x = col * 256 + 5, y = row * 64 + 5, w = 246, h = 54;
+    g.fillStyle = "#ffffff"; g.strokeStyle = "#1b2a3a"; g.lineWidth = 3;
+    g.beginPath(); g.roundRect(x, y, w, h, 7); g.fill(); g.stroke();
+    g.fillStyle = "#123a6b"; g.textAlign = "center"; g.textBaseline = "middle";
+    let size = 44; g.font = "700 " + size + "px Arial, sans-serif";
+    while (g.measureText(text).width > w - 26 && size > 20) { size -= 2; g.font = "700 " + size + "px Arial, sans-serif"; }
+    g.fillText(text, x + w / 2, y + h / 2 + 2);
+  }
+  const t = new THREE.CanvasTexture(cv); t.flipY = false; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
+  plates.set(name, t);
+  return t;
+}
+
 /** Loads a car model and turns it so it fits the game: front toward +X, wheels on y = 0, 4.4 m long.
     Returns { group, wheels: [{node, q0, front}], paint: Material[], rims: Material[], axes }. */
 export async function loadCarModel(car) {
@@ -260,6 +282,7 @@ export async function loadCarModel(car) {
     const mats = Array.isArray(o.material) ? o.material : [o.material];
     const own = mats.map((m) => {
       const c = m.clone();
+      if (m.name === "Plate") { c.map = plateTexture(car.name); c.needsUpdate = true; }
       if (/^Paint_/.test(m.name)) paint.push(c);
       if (/^Alloy/.test(m.name)) rims.push(c);
       if (/^Caliper/.test(m.name)) calipers.push(c);
