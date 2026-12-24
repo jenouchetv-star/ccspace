@@ -5,6 +5,7 @@
 import * as THREE from "three";
 import { mergeGeometries, mergeVertices } from "/assets/vendor/three/0.160.0/addons/utils/BufferGeometryUtils.js";
 import { nearestEdge, inWater, signsFor, waterOutline } from "./town.js";
+import { houseFront, wallWindows, WIN } from "./house.js";
 import { stationLayout, inRect } from "./energy.js";
 
 export const HALF = { street: 5.5, highway: 8, ramp: 4.2 };
@@ -225,15 +226,20 @@ function houseTex(seed) {
   g.fillStyle = "#f4f1ea"; g.fillRect(0, 0, W, H);
   for (let y = 0; y < H; y += 6) { g.fillStyle = "rgba(0,0,0,.07)"; g.fillRect(0, y, W, 1.5); g.fillStyle = "rgba(255,255,255,.35)"; g.fillRect(0, y + 1.5, W, 1); }
   ge.fillStyle = "#000"; ge.fillRect(0, 0, W, H);
-  for (const u of [0.25, 0.75]) {
-    const ww = 46, wh = 54, x = u * W - ww / 2, y = 30;
-    g.fillStyle = "#56606b"; g.fillRect(x - 15, y - 2, 11, wh + 4); g.fillRect(x + ww + 4, y - 2, 11, wh + 4);   /* shutters */
-    g.fillStyle = "#ffffff"; g.fillRect(x - 4, y - 4, ww + 8, wh + 8);
-    const gl = g.createLinearGradient(0, y, 0, y + wh); gl.addColorStop(0, "#5d7a93"); gl.addColorStop(1, "#2c3d4f"); g.fillStyle = gl; g.fillRect(x, y, ww, wh);
-    g.fillStyle = "#ffffff"; g.fillRect(x + ww / 2 - 1.5, y, 3, wh); g.fillRect(x, y + wh / 2 - 1.5, ww, 3);
-    g.fillStyle = "#e9e4da"; g.fillRect(x - 6, y + wh + 3, ww + 12, 5);   /* sill */
-    if (r() < 0.6) { ge.fillStyle = r() < 0.5 ? "#ffcf8a" : "#ffe2b0"; ge.fillRect(x, y, ww, wh); ge.fillStyle = "#000"; ge.fillRect(x + ww / 2 - 1.5, y, 3, wh); ge.fillRect(x, y + wh / 2 - 1.5, ww, 3); }
-  }
+  /* plain siding: the windows are placed on each wall one by one, clear of the doors (owner 2026-12-24) */
+  return { map: tex(c), emissive: tex(e) };
+}
+/* one house window, 1.1 m by 1.3 m: white frame, cross bars, a sill. The second canvas is its glow at night. */
+function houseWindowTex() {
+  const W = 110, H = 130, c = canvas(W, H), g = c.getContext("2d"), e = canvas(W, H), ge = e.getContext("2d");
+  g.fillStyle = "#ffffff"; g.fillRect(0, 0, W, H);
+  const gl = g.createLinearGradient(0, 8, 0, H - 14); gl.addColorStop(0, "#6a88a2"); gl.addColorStop(1, "#2c3d4f"); g.fillStyle = gl; g.fillRect(8, 8, W - 16, H - 24);
+  g.fillStyle = "rgba(255,255,255,.18)"; g.beginPath(); g.moveTo(8, 8); g.lineTo(46, 8); g.lineTo(8, 60); g.fill();
+  g.fillStyle = "#ffffff"; g.fillRect(W / 2 - 3, 8, 6, H - 24); g.fillRect(8, (H - 16) / 2 - 3, W - 16, 6);
+  g.fillStyle = "#e4dfd5"; g.fillRect(0, H - 12, W, 12);
+  ge.fillStyle = "#000"; ge.fillRect(0, 0, W, H);
+  ge.fillStyle = "#ffd59a"; ge.fillRect(8, 8, W - 16, H - 24);
+  ge.fillStyle = "#000"; ge.fillRect(W / 2 - 3, 8, 6, H - 24); ge.fillRect(8, (H - 16) / 2 - 3, W - 16, 6);
   return { map: tex(c), emissive: tex(e) };
 }
 /* ribbed metal for warehouses: 4 m by 8 m per tile */
@@ -735,16 +741,31 @@ export function buildScene(renderer, graph, town, opts = {}) {
 
   /* houses: siding in five soft colors, a gable roof, a front door, some garages and chimneys, a path to the sidewalk, a yard tree */
   const HOUSE = ["#f1ece1", "#c9d8e2", "#ecd9ae", "#cfdec6", "#e3cbc6"], hTex = houseTex(61);
-  const houseWall = HOUSE.map(() => []), houseRoof = [[], []], doorGeo = [], garageGeo = [], pathGeo = [], chimneyGeo = [];
+  const houseWall = HOUSE.map(() => []), houseRoof = [[], []], doorGeo = [], garageGeo = [], pathGeo = [], chimneyGeo = [], driveGeo = [], winLit = [], winDark = [];
+  const wr = rng(97);   /* its own random numbers, so which windows glow never changes the rest of the town */
+  /* a window on a side wall: side +1 is the house's local +x end, -1 the other */
+  const sidePlane = (u, y, side, b) => { const g = new THREE.PlaneGeometry(WIN.w, WIN.h); g.rotateY(side * Math.PI / 2); g.translate(side * (b.w / 2 + 0.05), y, u); g.rotateY(b.rot); g.translate(b.x, 0, b.z); return g; };
   for (const b of houses) {
     const at = localAt(b), c = Math.cos(b.rot), sn = Math.sin(b.rot);
     houseWall[b.tint].push(box(b.w, b.h, b.d, b.x, 0, b.z, b.rot, 3.8, "walls", 12));
     houseRoof[b.tint % 2].push(gable(b.w, b.d, 2.2 + b.d * 0.09).rotateY(b.rot).translate(b.x, b.h, b.z));
-    doorGeo.push(facePlane(1.1, 2.2, -b.w * 0.12, 1.1, b));
-    if (r() < 0.55) garageGeo.push(facePlane(3, 2.4, b.w * 0.3, 1.2, b));
-    const len = b.set + 0.6, [px, pz] = at(-b.w * 0.12, b.front * (b.d / 2 + len / 2));
+    /* doors, windows and the driveway from one plan, so no window sits behind a door (owner 2026-12-24) */
+    const F = houseFront(b.w, b.h, r() < 0.55);
+    doorGeo.push(facePlane(F.door.w, F.door.h, F.door.u, F.door.h / 2, b));
+    const lit = (g) => (wr() < 0.45 ? winLit : winDark).push(g);
+    for (const w of F.windows) lit(facePlane(WIN.w, WIN.h, w.u, w.y, b, 0.05));
+    for (const w of wallWindows(b.w, b.h)) lit(facePlane(WIN.w, WIN.h, w.u, w.y, { ...b, front: -b.front }, 0.05));
+    for (const side of [1, -1]) for (const w of wallWindows(b.d, b.h)) lit(sidePlane(w.u, w.y, side, b));
+    const len = b.set + 0.6;
+    if (F.garage) {
+      garageGeo.push(facePlane(F.garage.w, F.garage.h, F.garage.u, F.garage.h / 2, b));
+      const [dx, dz] = at(F.driveway.u, b.front * (b.d / 2 + len / 2));
+      driveGeo.push(flatRect(dx, dz, sn * b.front, c * b.front, len, F.driveway.w, 0.11));
+    }
+    const [px, pz] = at(F.door.u, b.front * (b.d / 2 + len / 2));
     pathGeo.push(flatRect(px, pz, sn * b.front, c * b.front, len, 1.6, 0.1));
-    if (r() < 0.6) { const [tx, tz] = at(b.w * 0.36 * (r() < 0.5 ? 1 : -1), b.front * (b.d / 2 + b.set * 0.55)); trees.push({ x: tx, z: tz, s: 0.75 + r() * 0.4 }); }
+    /* the yard tree stands on the lawn, never on the driveway */
+    if (r() < 0.6) { const right = r() < 0.5 && !F.garage; const [tx, tz] = at(b.w * 0.36 * (right ? 1 : -1), b.front * (b.d / 2 + b.set * 0.55)); trees.push({ x: tx, z: tz, s: 0.75 + r() * 0.4 }); }
     if (r() < 0.5) { const [hx, hz] = at(b.w * 0.25, -b.front * b.d * 0.12); chimneyGeo.push(box(0.9, 3, 0.9, hx, b.h + 0.8, hz, b.rot, 4)); }
   }
   HOUSE.forEach((col, i) => { const m = new THREE.MeshStandardMaterial({ color: col, map: hTex.map, emissiveMap: hTex.emissive, emissive: new THREE.Color("#ffffff"), emissiveIntensity: 0.4, roughness: 0.85 }); windowMats.push(m); add(houseWall[i], m); });
@@ -753,6 +774,11 @@ export function buildScene(renderer, graph, town, opts = {}) {
   add(doorGeo, new THREE.MeshStandardMaterial({ color: "#2f4a66", roughness: 0.6 }), false);
   add(garageGeo, new THREE.MeshStandardMaterial({ map: T2.door, roughness: 0.6 }), false);
   add(pathGeo, M.plaza, false);
+  add(driveGeo, new THREE.MeshStandardMaterial({ map: T.conc, color: "#b9b6ae", roughness: 0.9 }), false);
+  const wTex = houseWindowTex();
+  add(winDark, new THREE.MeshStandardMaterial({ map: wTex.map, roughness: 0.35, metalness: 0.1 }), false);
+  const winLitMat = new THREE.MeshStandardMaterial({ map: wTex.map, emissiveMap: wTex.emissive, emissive: new THREE.Color("#ffffff"), emissiveIntensity: 0.4, roughness: 0.35, metalness: 0.1 });
+  windowMats.push(winLitMat); add(winLit, winLitMat, false);
   add(chimneyGeo, new THREE.MeshStandardMaterial({ color: "#8a4a36", roughness: 0.9 }));
 
   /* warehouses: ribbed metal in harbor colors, roll-up doors on the street side */
