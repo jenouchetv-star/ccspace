@@ -109,6 +109,14 @@ describe("Ribbon Road whole town (plan Task 7)", () => {
     expect(districtAt(town, g, 100, 440)).toBe("harbor");
     expect(districtAt(town, g, 800, 0)).toBe("riverside");
   });
+  it("downtown's big streets carry the owner's names (2026-12-24)", () => {
+    const name = (id) => town.roads.find((r) => r.id === id).name;
+    const want = { "main-b": "Amadi Street", "oak-b": "Chike Acre Road", "elm-b": "Kelab Town Road" };
+    for (const [id, n] of Object.entries(want)) expect(name(id)).toBe(n);
+    const names = new Set(town.roads.map((r) => r.name));
+    for (const n of ["Zecharai Lane", "Kiyah Parkway", "Kelysta Way"]) expect(names.has(n), n).toBe(true);
+    for (const old of ["Main Street", "Oak Street", "Elm Street", "1st Avenue", "2nd Avenue", "3rd Avenue"]) expect(names.has(old), old).toBe(false);
+  });
   it("no street runs through the water (only the highway crosses it, up on its bridge)", () => {
     for (const e of g.edges.values()) for (const p of e.pts) {
       if (p[1] > 6) continue;   /* the bridge deck, high above the lake */
@@ -117,7 +125,7 @@ describe("Ribbon Road whole town (plan Task 7)", () => {
     expect(inWater(town, 0, 900)).toBe(true);
     expect(inWater(town, 722, -82)).toBe(true);
   });
-  it("a lake lies under the Ribbon Highway bridge, between Main and Elm Streets (owner 2026-12-24)", () => {
+  it("a lake lies under the Ribbon Highway bridge, between Amadi Street and Kelab Town Road (owner 2026-12-24)", () => {
     const lake = town.water.find((w) => w.id === "lake");
     expect(lake).toBeTruthy();
     const over = g.edges.get("ribbon-hwy:f").pts.filter((p) => inWater(town, p[0], p[2]));

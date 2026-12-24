@@ -37,10 +37,10 @@ describe("voice lines", () => {
     }
   });
   it("a whole direction is one clip, said the way the screen says it", () => {
-    const st = { turn: "left", onto: "Oak Street", compass: "east" };
-    expect(clipsFor(st, "gps")).toEqual(["turn-left-on-oak-street"]);
-    expect(clipsFor(st, "compass")).toEqual(["head-east-on-oak-street"]);
-    expect(all.find((l) => l.key === "turn-left-on-oak-street").text).toBe("Turn left on Oak Street.");
+    const st = { turn: "left", onto: "Chike Acre Road", compass: "east" };
+    expect(clipsFor(st, "gps")).toEqual(["turn-left-on-chike-acre-road"]);
+    expect(clipsFor(st, "compass")).toEqual(["head-east-on-chike-acre-road"]);
+    expect(all.find((l) => l.key === "turn-left-on-chike-acre-road").text).toBe("Turn left on Chike Acre Road.");
   });
   it("street names make one clip each", () => {
     const names = [...new Set([...graph.edges.values()].map((e) => e.name))];

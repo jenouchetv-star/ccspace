@@ -35,7 +35,7 @@ describe("Ribbon Road routes", () => {
     expect(turnList(p).map(({ turn, onto, compass }) => ({ turn, onto, compass }))).toEqual([
       { turn: "start", onto: "Ridge Road", compass: "west" },
       { turn: "left", onto: "Park Lane", compass: "south" },
-      { turn: "right", onto: "Oak Street", compass: "west" },
+      { turn: "right", onto: "Chike Acre Road", compass: "west" },
     ]);
   });
 
