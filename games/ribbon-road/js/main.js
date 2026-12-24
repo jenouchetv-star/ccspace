@@ -2,7 +2,7 @@
 import * as THREE from "three";
 import { buildGraph, headingOf, districtAt } from "./town.js";
 import { makeCar, step, backOnRoad, mph, MPS } from "./drive.js";
-import { makeTank, drain, fill, isLow, isEmpty, nearestStation, EMPTY_MPH, STATION_NEAR } from "./energy.js";
+import { makeTank, drain, fill, isLow, isEmpty, nearestStation, inRect, EMPTY_MPH } from "./energy.js";
 import { buildScene } from "./scene.js";
 import { makeModelCar, makeOtherCar, makeGate, CARS, PAINTS, RIMS, RIM_STYLES, CALIPERS, LIGHTS, TINTS, TRAFFIC_PAINTS, RIVAL_PAINTS } from "./cars.js";
 import { makeInput, NONE } from "./input.js";
@@ -54,6 +54,7 @@ renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 const world = buildScene(renderer, graph, town, { time: "day", quality: savedQuality });
+graph.lots = world.stationLots;   /* the Gas & Charge driveways the car can drive into */
 const camera = new THREE.PerspectiveCamera(62, 1, 0.3, 4500);
 
 const START = { node: "main-1st", heading: Math.PI / 2 };
@@ -98,11 +99,12 @@ function goFuel() {
   lowWarned = true;
   planFuelStop(run, graph, from, st.node);
   const words = tank.kind === "battery" ? "Low battery." : "Low fuel.";
-  fuelStop = STATION_DEST(st); dest = fuelStop; routeAge = 1; toast(words + " The GPS is taking you to Gas & Charge first.");
+  fuelStop = STATION_DEST(st); dest = fuelStop; routeAge = 1; toast(words + " The GPS is taking you to Gas & Charge. Drive in under the roof and stop by a pump.");
 }
+/* at the pumps: under a station's canopy (drive in from the street) */
 function atStation() {
-  for (const st of town.stations || []) { const n = graph.nodes.get(st.node); if (Math.hypot(car.x - n.x, car.z - n.z) < STATION_NEAR && Math.abs(car.y - n.y) < 3) return st; }
-  return null;
+  const L = (graph.lots || []).find((l) => car.level === 0 && inRect(l.canopy, car.x, car.z));
+  return L ? L.station : null;
 }
 function fuelTick(dt, metersDriven) {
   drain(tank, metersDriven);

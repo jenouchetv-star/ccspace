@@ -130,3 +130,35 @@ describe("boost", () => {
     expect(car.boostLeft).toBe(1);
   });
 });
+
+import { stationLayout } from "../games/ribbon-road/js/energy.js";
+describe("driving into Gas & Charge", () => {
+  /* a station on the south side of Main Street, east of main-w (Main Street runs east from x -200 at z 0) */
+  const lot = { x: -155, z: 22.5, w: 26, d: 22, sz: 1 }, node = { x: -200, z: 0 };
+  const L = stationLayout(lot, { x: -200, z: 0 }, 5.5);
+  const front = nearestEdge(g, lot.x, 0, 0);
+  const gl = { ...g, edges: g.edges, nodes: g.nodes, lots: [{ id: "t", station: {}, drive: L.drive, canopy: L.canopy, islands: L.islands, y: 0.15, edge: front.edge.id, t: front.t }] };
+  /* heading Math.PI = south (+z) */
+  const carAt = (x, z, heading) => { const c = makeCar(g, "main-1st", heading); c.x = x; c.z = z; c.y = 0; c.level = 0; c.speed = 0; return c; };
+  it("drives off the street down a lane and under the canopy", () => {
+    const c = carAt(lot.x, 0, Math.PI);
+    for (let i = 0; i < 90; i++) step(c, { ...GAS, gas: 0.4 }, gl, 1 / 60);
+    for (let i = 0; i < 240 && c.z < L.canopyZ; i++) step(c, { ...GAS, gas: 0.3 }, gl, 1 / 60);
+    expect(c.z).toBeGreaterThan(L.canopy.z0);
+    expect(c.lot).toBeTruthy();
+    expect(c.edge).toBe(front.edge.id);
+  });
+  it("cannot drive through the shop or through a pump island", () => {
+    const c = carAt(lot.x, 2, Math.PI);
+    for (let i = 0; i < 600; i++) step(c, GAS, gl, 1 / 60);
+    expect(c.z).toBeLessThanOrEqual(L.drive.z1 + 1e-6);
+    const d = carAt(L.islands[1].x, 3, Math.PI);
+    for (let i = 0; i < 600; i++) step(d, { ...GAS, gas: 0.5 }, gl, 1 / 60);
+    expect(d.z).toBeLessThanOrEqual(L.islands[1].z0 - 1.1 + 1e-6);
+  });
+  it("without the driveway the curb keeps it on the street", () => {
+    const c = carAt(lot.x, 0, Math.PI);
+    for (let i = 0; i < 300; i++) step(c, { ...GAS, gas: 0.4 }, g, 1 / 60);
+    expect(c.z).toBeLessThan(5);
+  });
+});

@@ -39,3 +39,25 @@ export function nearestStation(graph, town, fromNode) {
   }
   return best;
 }
+
+/* Gas & Charge you drive into (owner, 2026-12-23): a driveway from the street up to the shop, under a canopy with four
+   pump islands (two fuel pumps, two chargers) and three lanes between them. Stop under the canopy to fill up.
+   lot = the station's lot { x, z, w, d, sz } (sz = which side of the street it sits on, +1 or -1); node = its corner;
+   street = the half width of the street. Returns rectangles { x0, x1, z0, z1 } in world meters. */
+export const ISLANDS = [-9.75, -3.25, 3.25, 9.75];   /* pump island centers, across the lot */
+export function stationLayout(lot, node, street = 5.5) {
+  const sz = lot.sz, cz = lot.z - 2 * sz, shopFront = lot.z + 4 * sz;
+  const span = (a, b) => [Math.min(a, b), Math.max(a, b)];
+  const rect = (x0, x1, za, zb) => { const [z0, z1] = span(za, zb); return { x0, x1, z0, z1 }; };
+  return {
+    canopyZ: cz, shopFront,
+    canopy: rect(lot.x - lot.w / 2, lot.x + lot.w / 2, cz - 6, cz + 6),
+    /* where the car's middle may go: from the street's middle to just short of the shop */
+    drive: rect(lot.x - lot.w / 2 + 1.2, lot.x + lot.w / 2 - 1.2, node.z, shopFront - 1.5 * sz),
+    /* the paved driveway across the sidewalk */
+    apron: rect(lot.x - lot.w / 2, lot.x + lot.w / 2, node.z + sz * street, lot.z - sz * (lot.d / 2)),
+    islands: ISLANDS.map((u, i) => ({ ...rect(lot.x + u - 0.8, lot.x + u + 0.8, cz - 1.8, cz + 1.8), x: lot.x + u, z: cz, kind: i < 2 ? "fuel" : "charge" })),
+  };
+}
+/** Is (x, z) inside rectangle r? */
+export const inRect = (r, x, z, pad = 0) => x >= r.x0 - pad && x <= r.x1 + pad && z >= r.z0 - pad && z <= r.z1 + pad;

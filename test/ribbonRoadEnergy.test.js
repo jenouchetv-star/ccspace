@@ -66,3 +66,23 @@ describe("Ribbon Road fuel and battery", () => {
     expect(starsFor(run)).toBe(3);
   });
 });
+
+import { stationLayout, inRect } from "../games/ribbon-road/js/energy.js";
+
+describe("Gas & Charge you drive into", () => {
+  const lot = { x: -175.5, z: 22.5, w: 26, d: 22, sz: 1 }, node = { x: -200, z: 0 };
+  const L = stationLayout(lot, node, 5.5);
+  it("lays out a driveway from the street to the shop, a canopy and four islands with lanes between", () => {
+    expect(L.drive.z0).toBe(0);                       /* starts in the middle of the street */
+    expect(L.drive.z1).toBeCloseTo(lot.z + 4 - 1.5);  /* stops short of the shop */
+    expect(L.islands.map((i) => i.kind)).toEqual(["fuel", "fuel", "charge", "charge"]);
+    expect(inRect(L.canopy, lot.x, L.canopyZ)).toBe(true);
+    const gaps = L.islands.slice(1).map((r, i) => r.x0 - L.islands[i].x1);
+    for (const gap of gaps) expect(gap).toBeGreaterThan(4.5);   /* room for a car in each lane */
+  });
+  it("mirrors to the other side of the street", () => {
+    const M = stationLayout({ ...lot, z: -22.5, sz: -1 }, node, 5.5);
+    expect(M.drive.z1).toBe(0);
+    expect(M.canopyZ).toBeCloseTo(-20.5);
+  });
+});

@@ -28,6 +28,22 @@ export function makeCar(graph, nodeId, heading) {
 export const mph = (car) => Math.abs(car.speed) / MPS;
 
 /* puts the car on its road: height, level, the curb push. Returns the road point it is on. */
+/* the Gas & Charge driveways (graph.lots, from the scene): { drive, islands, edge, t, y }. Off the road but inside a
+   driveway the car is free (no curb push); it stays inside the driveway, and bumps softly off the pump islands. */
+const CAR_R = 1.1;
+const inside = (r, x, z) => x >= r.x0 && x <= r.x1 && z >= r.z0 && z <= r.z1;
+function inLot(car, graph, curb, n) {
+  if (!graph.lots || car.level !== 0) return null;
+  let lot = graph.lots.find((L) => inside(L.drive, car.x, car.z));
+  if (!lot && car.lot) {
+    /* it was in a driveway and tried to leave it somewhere other than the street: keep it in */
+    const L = car.lot, nx = Math.min(L.drive.x1, Math.max(L.drive.x0, car.x)), nz = Math.min(L.drive.z1, Math.max(L.drive.z0, car.z));
+    const back = nearestEdge(graph, nx, nz, 0);
+    if (!back || back.dist > curb) { car.x = nx; car.z = nz; lot = L; bump(car); }
+  }
+  return lot;
+}
+function bump(car) { if (!car.touching) car.speed *= 1 - TUNE.bump; car.touching = true; }
 function settle(car, graph) {
   const n = nearestEdge(graph, car.x, car.z, car.level, car.y);
   if (!n) return null;
@@ -35,6 +51,23 @@ function settle(car, graph) {
   car.edge = e.id; car.t = n.t; car.y = n.point[1];
   car.level = e.kind === "ramp" ? (n.point[1] > 3.5 ? 1 : 0) : e.level;
   const curb = curbOf(e);
+  const lot = n.dist > curb - 0.01 ? inLot(car, graph, curb, n) : null;
+  car.lot = lot;
+  if (lot) {
+    /* in the driveway: it counts as on the street it opens onto; pump islands push it out */
+    car.edge = lot.edge; car.t = lot.t; car.y = Math.max(car.y, lot.y);
+    let hit = false;
+    for (const r of lot.islands) {
+      const x0 = r.x0 - CAR_R, x1 = r.x1 + CAR_R, z0 = r.z0 - CAR_R, z1 = r.z1 + CAR_R;
+      if (car.x <= x0 || car.x >= x1 || car.z <= z0 || car.z >= z1) continue;
+      const pen = [car.x - x0, x1 - car.x, car.z - z0, z1 - car.z], k = pen.indexOf(Math.min(...pen));
+      if (k === 0) car.x = x0; else if (k === 1) car.x = x1; else if (k === 2) car.z = z0; else car.z = z1;
+      hit = true;
+    }
+    if (hit) bump(car); else if (n.dist > curb) car.touching = false;
+    car.offRoad = false;
+    return n;
+  }
   if (n.dist > curb) {
     const k = curb / n.dist;
     car.x = n.point[0] + (car.x - n.point[0]) * k;

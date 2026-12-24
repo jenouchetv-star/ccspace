@@ -5,6 +5,7 @@
 import * as THREE from "three";
 import { mergeGeometries, mergeVertices } from "/assets/vendor/three/0.160.0/addons/utils/BufferGeometryUtils.js";
 import { nearestEdge, inWater, signsFor } from "./town.js";
+import { stationLayout, inRect } from "./energy.js";
 
 export const HALF = { street: 5.5, highway: 8, ramp: 4.2 };
 const DECK = 1.3;          /* bridge deck thickness */
@@ -562,6 +563,16 @@ export function buildScene(renderer, graph, town, opts = {}) {
       blockers.push(b); landmarkLots.push(b); break;
     }
   }
+  /* Gas & Charge driveways (stationLayout): the car can drive in; no street light or tree stands in the way */
+  const stationLots = [];
+  for (const b of landmarkLots) {
+    if (b.spec.kind !== "station") continue;
+    const n = graph.nodes.get(b.lm.node), L = stationLayout(b, n, HALF.street), front = nearestEdge(graph, b.x, n.z, 0);
+    b.layout = L;
+    stationLots.push({ id: b.lm.id, station: b.lm, drive: L.drive, canopy: L.canopy, islands: L.islands, y: 0.15, edge: front.edge.id, t: front.t });
+    const clear = { x0: L.drive.x0 - 2, x1: L.drive.x1 + 2, z0: Math.min(L.apron.z0, L.drive.z0) - 1, z1: Math.max(L.apron.z1, L.drive.z1) + 1 };
+    for (const list of [lamps, trees]) for (let i = list.length - 1; i >= 0; i--) if (inRect(clear, list[i].x, list[i].z)) list.splice(i, 1);
+  }
   for (const rd of town.roads) {
     if (rd.kind !== "street" || (rd.district || "downtown") !== "downtown") continue;
     const e = graph.edges.get(rd.id + ":f"), fr = frames(e.pts), total = fr[fr.length - 1].s;
@@ -719,14 +730,18 @@ export function buildScene(renderer, graph, town, opts = {}) {
   for (const b of landmarkLots) {
     const S = b.spec, f = -b.sz, fb = { ...b, front: f, rot: 0 }, sign = signMat(b.lm.name);
     if (S.kind === "station") {
-      /* Gas & Charge: a canopy on posts over two fuel pumps and two blue chargers, a small shop at the back */
-      const cy = S.h, fz = b.z + f * (S.d / 2), cz = b.z + f * 2;
+      /* Gas & Charge: a driveway from the street, a canopy on posts over four pump islands (two yellow fuel pumps,
+         two blue chargers) with lanes between them, and a small shop at the back */
+      const L = b.layout, cy = S.h, cz = L.canopyZ;
+      const ap = L.apron, apron = new THREE.PlaneGeometry(ap.x1 - ap.x0, ap.z1 - ap.z0 + 0.6).rotateX(-Math.PI / 2).translate((ap.x0 + ap.x1) / 2, 0.17, (ap.z0 + ap.z1) / 2);
+      add([apron], new THREE.MeshStandardMaterial({ color: "#5d6166", roughness: 0.92 }), false);
       stoneGeo.push(box(S.w, 0.9, 12, b.x, cy, cz, 0, 4));
-      for (const ux of [-S.w * 0.35, S.w * 0.35]) for (const uz of [-4, 4]) stoneGeo.push(new THREE.CylinderGeometry(0.28, 0.28, cy, 10).translate(b.x + ux, cy / 2, cz + uz));
       const pumps = [], chargers = [];
-      for (const [ux, list] of [[-S.w * 0.3, pumps], [-S.w * 0.1, pumps], [S.w * 0.1, chargers], [S.w * 0.3, chargers]]) {
-        list.push(box(1.1, 1.9, 0.7, b.x + ux, 0.15, cz, 0, 2));
-        stoneGeo.push(box(2.2, 0.15, 3.2, b.x + ux, 0, cz, 0, 2));
+      for (const isl of L.islands) {
+        const list = isl.kind === "fuel" ? pumps : chargers;
+        stoneGeo.push(box(1.6, 0.2, 3.6, isl.x, 0.1, cz, 0, 2));
+        list.push(box(1.0, 1.9, 0.7, isl.x, 0.3, cz, 0, 2));
+        for (const uz of [-1.45, 1.45]) stoneGeo.push(new THREE.CylinderGeometry(0.22, 0.22, cy, 10).translate(isl.x, cy / 2, cz + uz));
       }
       add(pumps, new THREE.MeshStandardMaterial({ color: "#F2B705", roughness: 0.5 }));
       add(chargers, new THREE.MeshStandardMaterial({ color: "#1273B0", roughness: 0.5 }));
@@ -987,7 +1002,7 @@ export function buildScene(renderer, graph, town, opts = {}) {
 
   const sunOffset = new THREE.Vector3();
   return {
-    scene, sun, stats: () => ({ ...stats, placed: placed.length }),
+    scene, sun, stationLots, stats: () => ({ ...stats, placed: placed.length }),
     get time() { return time; },
     update(car) {
       /* the sun's shadow box follows the car */
