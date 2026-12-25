@@ -11038,7 +11038,7 @@ function parseRoute(address){
   if (seg[0] === "find" && seg[1]) return { name:"find-detail", params:{ id: seg[1] }, query:query };
   /* Lessons: /lessons, and a subject's lessons at /lessons/<subject> (renamed from Learn, owner 2026-12-03: the old
      /learn addresses open the same pages, and the address bar is changed to /lessons as they draw) */
-  if (seg[0] === "lessons" || seg[0] === "learn") return seg[1] ? { name:"learn-subject", params:{ sub: seg[1] }, query:query } : { name:"learn", params:{}, query:query };
+  if (seg[0] === "lessons" || seg[0] === "learn") return seg[1] ? { name:"learn-subject", params:{ sub: seg[1], lesson: seg[2] || "" }, query:query } : { name:"learn", params:{}, query:query };
   /* /bizcards/<slug>: the page a business card's QR code opens (see viewCardPage); /card/<slug> was its first address */
   if (seg[0] === "bizcards" || seg[0] === "card") return { name:"card", params:{ id: seg[1] || "" }, query:query };
   if (seg[0] === "unsubscribe" && seg[1]) return { name:"unsubscribe", params:{ id: seg[1], sig: seg[2] || "" }, query:query };
@@ -14831,13 +14831,20 @@ function viewLearn(){
     + learnGrownupsHTML()
     + '</div></section>';
 }
-function viewLearnSubject(id){
+function viewLearnSubject(id, lessonId){
   const s = learnSubject(id);
   if (!s) return notFound("page");
   lessonsAddress(s.id);
   const list = lessonsIn(s.id);
   const n = list.length;
   if (!n) return notFound("page");   /* no finished lesson in this subject yet: drafts stay hidden */
+  /* a lesson's own address, /lessons/<subject>/<lesson> (owner, 2026-12-25: each lesson shares with its own picture):
+     the address becomes the subject page's, then the lesson opens over it, so Back or Close leaves you on the subject */
+  if (lessonId){
+    const l = list.find(x => x.id === lessonId);
+    try { history.replaceState(history.state, "", Router.href("/lessons/" + s.id) + location.search); } catch (_e) { /* the address stays */ }
+    if (l) setTimeout(() => openLesson(l.id), 0);
+  }
   return '<section class="section"><div class="shell">'
     + '<div class="crumb no-print"><a href="#/lessons">Lessons</a>' + ic("chevron-right") + '<span>' + E(s.label) + '</span></div>'
     + '<div class="learn-subhead"><div><h1 class="learn-subhead__h">' + ic(s.icon, "i") + ' ' + E(s.label) + '</h1>'
@@ -14856,7 +14863,7 @@ function openLesson(id){
   /* an open lesson is a step in the browser's history, so Back closes it and stays on Lessons instead of leaving for the page
      before (owner 2026-12-19: "when I click on the back button on the browser while on a lessons page, it takes me to Games") */
   try { if (!(history.state && history.state.ccsLesson)) history.pushState({ ccsLesson: l.id }, "", location.href); } catch (_e) { /* no history here */ }
-  openGameStage({ id: "lesson-" + l.id, title: l.title, path: l.path || ("games/lesson-player.html?lesson=" + l.id), icon: "graduation-cap", sharePath: "/lessons/" + l.subject, lesson: true });
+  openGameStage({ id: "lesson-" + l.id, title: l.title, path: l.path || ("games/lesson-player.html?lesson=" + l.id), icon: "graduation-cap", sharePath: "/lessons/" + l.subject + "/" + l.id, lesson: true });
 }
 
 /* Empty, error and "not found" screens (draft J, owner, 2026-11-29: "approve J"): a picture, a friendly line and one
@@ -34625,7 +34632,7 @@ function renderRoute(route){
     case "studio":            return p.app ? viewStudioApp(p.app) : viewCreateStudio();
     case "find-detail":       return viewFindActivity(p.id);
     case "learn":             return learnVisible() ? viewLearn() : notFound("page");
-    case "learn-subject":     return learnVisible() ? viewLearnSubject(p.sub) : notFound("page");
+    case "learn-subject":     return learnVisible() ? viewLearnSubject(p.sub, p.lesson) : notFound("page");
     case "activity-detail":   return viewActivity(p.id);
     case "play":              return viewPlay(p.sub || "online");
     case "game-detail":       return viewGame(p.id);
@@ -34798,6 +34805,18 @@ const SEO_PAGES = {
   "/lessons/art": { h1: "Art lessons for kids", title: "Art Lessons for Kids | Chike's Creative Space", desc: "Art lessons for kids in kindergarten to 5th grade: mix colors in Kiyah's Color Kitchen, then find lines, textures and patterns that repeat.", image: "/assets/og/lessons-art.jpg" },
   "/lessons/math": { h1: "Math lessons for kids", title: "Math Lessons for Kids | Chike's Creative Space", desc: "Math lessons for kids in kindergarten to 5th grade: tell time, learn shapes, count and add, and build numbers with ones, tens and hundreds.", image: "/assets/og/lessons-math.jpg" },
   "/lessons/reading": { h1: "Reading and writing lessons for kids", title: "Reading and Writing Lessons for Kids | Chike's Creative Space", desc: "Reading and writing lessons for kids in kindergarten to 5th grade: letter sounds, vowel teams and building sentences, with Yuna.", image: "/assets/og/lessons-reading.jpg" },
+  "/lessons/science/five-senses-safari": { h1: "Five Senses Safari", title: "Five Senses Safari - Lesson for Kids | Chike's Creative Space", desc: "See, hear, touch, smell and taste: which sense helps? A free lesson for kids in kindergarten to 5th grade.", image: "/assets/og/lessons/five-senses-safari.jpg" },
+  "/lessons/science/life-cycle-garden": { h1: "Life Cycle Garden", title: "Life Cycle Garden - Lesson for Kids | Chike's Creative Space", desc: "Seeds, sprouts, eggs and frogs: put each life cycle in order. A free lesson for kids in kindergarten to 5th grade.", image: "/assets/og/lessons/life-cycle-garden.jpg" },
+  "/lessons/science/map-makers": { h1: "Map Makers", title: "Map Makers - Lesson for Kids | Chike's Creative Space", desc: "Next to, behind, north and south: read a map, then make one. A free lesson for kids in kindergarten to 5th grade.", image: "/assets/og/lessons/map-makers.jpg" },
+  "/lessons/art/kiyahs-color-kitchen": { h1: "Kiyah's Color Kitchen", title: "Kiyah's Color Kitchen - Lesson for Kids | Chike's Creative Space", desc: "Bake with color: mix frosting, then pick the right colors for every treat. A free lesson for kids in kindergarten to 5th grade.", image: "/assets/og/lessons/kiyahs-color-kitchen.jpg" },
+  "/lessons/art/pattern-parade": { h1: "Pattern Parade", title: "Pattern Parade - Lesson for Kids | Chike's Creative Space", desc: "Lines, textures and patterns that repeat. A free lesson for kids in kindergarten to 5th grade.", image: "/assets/og/lessons/pattern-parade.jpg" },
+  "/lessons/math/tell-time": { h1: "Tell Time with Chike", title: "Tell Time with Chike - Lesson for Kids | Chike's Creative Space", desc: "Move the clock hands, then plan the days on a calendar. A free lesson for kids in kindergarten to 5th grade.", image: "/assets/og/lessons/tell-time.jpg" },
+  "/lessons/math/shapes": { h1: "Shapes with Kiyah", title: "Shapes with Kiyah - Lesson for Kids | Chike's Creative Space", desc: "Watch Kiyah draw flat and solid shapes, count their sides, find them in real things, then draw your own. A free lesson for kids in kindergarten to 5th grade.", image: "/assets/og/lessons/shapes.jpg" },
+  "/lessons/math/corey-toy-count": { h1: "Corey's Toy Count", title: "Corey's Toy Count - Lesson for Kids | Chike's Creative Space", desc: "Count, add and share Corey's toys, from 20 cars to big boxes of blocks. A free lesson for kids in kindergarten to 5th grade.", image: "/assets/og/lessons/corey-toy-count.jpg" },
+  "/lessons/math/block-tower-tens": { h1: "Block Tower Tens", title: "Block Tower Tens - Lesson for Kids | Chike's Creative Space", desc: "Ones, tens and hundreds: build numbers with block towers. A free lesson for kids in kindergarten to 5th grade.", image: "/assets/og/lessons/block-tower-tens.jpg" },
+  "/lessons/reading/yunas-letter-lanterns": { h1: "Yuna's Letter Lanterns", title: "Yuna's Letter Lanterns - Lesson for Kids | Chike's Creative Space", desc: "Light a lantern for each letter sound. A free lesson for kids in kindergarten to 5th grade.", image: "/assets/og/lessons/yunas-letter-lanterns.jpg" },
+  "/lessons/reading/vowel-team-train": { h1: "Vowel Team Train", title: "Vowel Team Train - Lesson for Kids | Chike's Creative Space", desc: "Short vowels, long vowels and vowel teams. A free lesson for kids in kindergarten to 5th grade.", image: "/assets/og/lessons/vowel-team-train.jpg" },
+  "/lessons/reading/sentence-sandwich": { h1: "Sentence Sandwich", title: "Sentence Sandwich - Lesson for Kids | Chike's Creative Space", desc: "Build a sentence, from the capital to the period. A free lesson for kids in kindergarten to 5th grade.", image: "/assets/og/lessons/sentence-sandwich.jpg" },
   "/play": { h1: "Learning games for kids", title: "Free Online Learning Games for Kids | Chike's Creative Space", desc: "Educational games for kids: math, spelling, word search, memory, music and logic games to play in the browser on a computer, tablet or phone.", image: "/assets/og/games.jpg" },
   "/play/online": { h1: "Learning games for kids", title: "Free Online Learning Games for Kids | Chike's Creative Space", desc: "Educational games for kids: math, spelling, word search, memory, music and logic games to play in the browser on a computer, tablet or phone.", image: "/assets/og/games.jpg" },
   "/play/offline": { h1: "Offline games for kids", title: "Offline Games for Kids: Screen-Free Learning Fun | Chike's Creative Space", desc: "Unplugged games for kids to play at home or in class, with simple supplies and easy rules that build thinking skills.", image: "/assets/og/offline-games.jpg" },

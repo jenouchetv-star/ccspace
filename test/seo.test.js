@@ -62,6 +62,25 @@ describe("the share pictures (owner, 2026-12-25: a shared link shows what that p
     expect(SEO_PAGES["/tour"].image).toBe("/assets/og/tour.jpg");
     expect(SEO_PAGES["/lessons/math"].image).toBe("/assets/og/lessons-math.jpg");
   });
+  it("give every finished lesson its own address, words and picture, and Share sends that address", () => {
+    const src = index.slice(index.indexOf("const LESSONS = ["), index.indexOf("const lessonReady"));
+    const { LESSONS, LESSONS_READY } = new Function(src + "return { LESSONS, LESSONS_READY };")();
+    for (const l of LESSONS.filter(x => LESSONS_READY.includes(x.id))){
+      const p = SEO_PAGES["/lessons/" + l.subject + "/" + l.id];
+      expect(p, l.id).toBeTruthy();
+      expect(p.h1).toBe(l.title);
+      expect(p.desc.startsWith(l.blurb)).toBe(true);
+      expect(p.image).toBe("/assets/og/lessons/" + l.id + ".jpg");
+    }
+    expect(index).toContain('sharePath: "/lessons/" + l.subject + "/" + l.id, lesson: true');
+    expect(index).toContain('params:{ sub: seg[1], lesson: seg[2] || "" }');
+    expect(index).toContain("if (l) setTimeout(() => openLesson(l.id), 0);");
+  });
+  it("show a draft or mistyped lesson as its subject's page", () => {
+    expect(seoFor("/lessons/music/steady-beat")).toBe(null);
+    expect(seoFor("/lessons/math/not-a-lesson")).toBe(SEO_PAGES["/lessons/math"]);
+    expect(seoFor("/lessons/math/shapes/")).toBe(SEO_PAGES["/lessons/math/shapes"]);
+  });
 });
 
 describe("the page a crawler reads", () => {
