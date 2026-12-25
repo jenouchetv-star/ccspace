@@ -3329,6 +3329,14 @@ body.is-admin .who-slot{ display:none; }
 .who__kid .kid-av{ width:88px; height:88px; box-shadow:3px 3px 0 var(--ink); transition:transform .15s cubic-bezier(.2,.7,.3,1); }
 .who__kid:hover .kid-av{ transform:translateY(-2px); }
 .who__kid:focus-visible{ outline:3px solid var(--cyan); outline-offset:2px; }
+/* the edit pencil at the avatar's top-right corner (owner, 2026-12-25) */
+.who__kidwrap{ position:relative; }
+.who__names .who__edit{ position:absolute; top:0; right:2px; width:36px; height:36px; min-height:0; padding:0; display:grid; place-items:center;
+  border-radius:50%; background:var(--paper-card); border:2px solid var(--ink); box-shadow:2px 2px 0 var(--ink); color:var(--ink); font-size:0; }
+.who__names .who__edit svg{ width:17px; height:17px; }
+.who__names .who__edit:hover{ background:var(--sun); }
+.who__names .who__edit:focus-visible{ outline:3px solid var(--cyan); outline-offset:2px; }
+@media (max-width:640px){ .who__names .who__edit{ width:32px; height:32px; right:0; } }
 @media (max-width:640px){ .who__kid .kid-av{ width:72px; height:72px; } .who__names .who__kid{ min-width:80px; } }
 @media (prefers-reduced-motion: reduce){ .who__kid .kid-av{ transition:none; } .who__kid:hover .kid-av{ transform:none; } }
 .who__names .who__grown{ background:none; border:0; box-shadow:none; padding:10px 6px; font-size:.95rem; color:var(--ink-mute); text-decoration:underline; text-underline-offset:3px; }
@@ -18711,6 +18719,7 @@ function progressCheckAnswer(n){
     ProgressState.grownUpOk = true;
     S.check = null; S.checkMissed = false;
     rerender();
+    if (S.editing) progressShowEditForm();      /* came from a pencil in "Who's creating today?" */
     return;
   }
   S.check = grownUpQuestion(Math.random);
@@ -19554,9 +19563,27 @@ function progressWhoHTML(kids){
     + '<div><h3 id="who-title">Who’s creating today?</h3><p>Tell me, and I’ll remember what you do.</p></div></div>'
     + '<div class="who__names">'
     /* each child's avatar above the name (owner, 2026-11-22) */
-    + kids.map(c => '<button type="button" class="who__kid" data-who="' + E(c.id) + '"><span class="kid-av">' + avatarSVG(avatarFor(c)) + '</span>' + E(c.name) + '</button>').join("")
+    /* and a round pencil at the avatar's corner that opens the child's edit form (owner, 2026-12-25): its own button
+       beside the child's, as a button can't hold another */
+    + kids.map(c => '<div class="who__kidwrap"><button type="button" class="who__kid" data-who="' + E(c.id) + '"><span class="kid-av">' + avatarSVG(avatarFor(c)) + '</span>' + E(c.name) + '</button>'
+      + '<button type="button" class="who__edit" data-who-edit="' + E(c.id) + '" aria-label="Edit ' + E(c.name) + '" title="Edit ' + E(c.name) + '">' + ic("pencil") + '</button></div>').join("")
     + '<button type="button" class="who__grown" data-who="grownup">Just me, the grown-up <small>(nothing saved)</small></button>'
     + '</div></div>';
+}
+/** Brings the open edit form under Your children into view, with the name box ready, once it draws and the report above
+    it has loaded (else the report pushes it off the screen). Gives up quietly after 8 seconds, as behind the grown-up
+    check it isn't drawn yet. */
+function progressShowEditForm(){
+  let tries = 0;
+  const look = () => {
+    const S = ProgressState, id = S.editing;
+    if (!id || !progressOnRoute()) return;
+    const f = document.querySelector('#your-children form[data-id="' + CSS.escape(id) + '"]');
+    const settled = !S.loading && !Object.keys(S.reportLoading).length && (!S.reportFor || !!S.reports[S.reportFor]);
+    if (f && settled){ f.scrollIntoView({ block: "center" }); const n = f.querySelector('[name="name"]'); if (n) n.focus({ preventScroll: true }); return; }
+    if (++tries < 80) setTimeout(look, 100);
+  };
+  setTimeout(look, 0);
 }
 function closeWhoIsPlaying(){
   const box = document.getElementById("who-root");
@@ -19581,6 +19608,16 @@ async function openWhoIsPlaying(after){
   document.body.classList.add("no-scroll");
   const done = () => { closeWhoIsPlaying(); if (back && document.contains(back)) back.focus(); };
   box.addEventListener("click", (ev) => {
+    /* the pencil: the child's edit form on the progress page (behind the grown-up check there), nobody picked */
+    const ed = ev.target.closest("[data-who-edit]");
+    if (ed){
+      const S = ProgressState;
+      S.editing = ed.getAttribute("data-who-edit"); S.removing = ""; S.formMsg = ""; S.draft = null;
+      closeWhoIsPlaying();
+      navigate("/newsletter/progress");
+      progressShowEditForm();
+      return;
+    }
     const b = ev.target.closest("[data-who]");
     if (b){
       progressSetPlaying(b.getAttribute("data-who"));

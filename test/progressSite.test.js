@@ -397,7 +397,7 @@ describe("who's playing, and recording what a child finishes", () => {
   });
 
   it("the picker offers Just me, the grown-up", () => {
-    const h = fn("progressWhoHTML", "E", "avatarSVG", "avatarFor")(esc, avatarSVG, avatarFor)([{ id: "c1", name: "<Maya>" }, { id: "c2", name: "Leo" }]);
+    const h = fn("progressWhoHTML", "E", "avatarSVG", "avatarFor", "ic")(esc, avatarSVG, avatarFor, (n) => "<svg data-i=\"" + n + "\"></svg>")([{ id: "c1", name: "<Maya>" }, { id: "c2", name: "Leo" }]);
     expect(h).toMatch(/Who.s creating today\?/);              // owner, 2026-11-21: reading, watching or making
     expect(h).not.toMatch(/Who.s playing/);
     expect(h).toContain("assets/characters/chike-pose-wave");
@@ -408,6 +408,23 @@ describe("who's playing, and recording what a child finishes", () => {
     expect(h).toContain('<button type="button" class="who__kid" data-who="c1"><span class="kid-av">' + avatarSVG(avatarFor({ id: "c1" })) + "</span>&lt;Maya&gt;</button>");
     expect(h).toContain("&lt;Maya&gt;");
     expect(h).not.toContain("<Maya>");
+    // an edit pencil beside each child (owner, 2026-12-25): its own button, never inside the child's button
+    expect(h).toContain('<button type="button" class="who__edit" data-who-edit="c1" aria-label="Edit &lt;Maya&gt;" title="Edit &lt;Maya&gt;"><svg data-i="pencil"></svg></button>');
+    expect(h).toContain('data-who-edit="c2"');
+    expect(h).not.toContain('data-who-edit="grownup"');
+  });
+
+  it("the picker's pencil opens that child's edit form on the progress page", () => {
+    const b = body("openWhoIsPlaying");
+    expect(b).toContain('closest("[data-who-edit]")');
+    expect(b).toContain("const S = ProgressState;");
+    expect(b).toContain('S.editing = ed.getAttribute("data-who-edit")');
+    expect(b).toContain('navigate("/newsletter/progress")');
+    expect(b.indexOf('closest("[data-who-edit]")')).toBeLessThan(b.indexOf('closest("[data-who]")'));
+    expect(b).toContain("progressShowEditForm()");
+    // and after the grown-up check, the page goes to that form
+    expect(body("progressCheckAnswer")).toContain("if (S.editing) progressShowEditForm();");
+    expect(body("progressShowEditForm")).toContain("scrollIntoView");
   });
 
   // owner, 2026-11-27: "Who's creating?" sits just above Chike's bubble; once a child is picked, the child's avatar
