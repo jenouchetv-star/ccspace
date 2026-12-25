@@ -6,9 +6,9 @@ const src = readFileSync(new URL("../games/ribbon-road/js/cars.js", import.meta.
 const page = readFileSync(new URL("../supabase/private-games/ribbon-road.html", import.meta.url), "utf8");
 
 describe("Ribbon Road car names (owner 2026-12-24)", () => {
-  it("the four cars are CCS, Ultra ZE5, Turbo AC and JAS V8", () => {
+  it("the four cars are CCS Coupe, Ultra ZE5, Turbo AC and JAS V8", () => {
     const names = [...src.matchAll(/\{ id: "(\w+)", name: "([^"]+)", file:/g)].map((m) => [m[1], m[2]]);
-    expect(names).toEqual([["coupe", "CCS"], ["hatch", "Ultra ZE5"], ["fastback", "Turbo AC"], ["suv", "JAS V8"]]);
+    expect(names).toEqual([["coupe", "CCS Coupe"], ["hatch", "Ultra ZE5"], ["fastback", "Turbo AC"], ["suv", "JAS V8"]]);
   });
   it("each car's license plate shows its own name (owner 2026-12-24)", () => {
     expect(src).toMatch(/function plateTexture\(name\)/);

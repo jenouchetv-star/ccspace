@@ -173,7 +173,7 @@ export function makePlayerCar(scene, color = CAR_COLORS[0]) {
 
 /** The cars a kid can drive. More unlock with stars earned on errands (owner: "reach a certain score to unlock"). */
 export const CARS = [
-  { id: "coupe", name: "CCS", file: "rear-engine-sports-coupe.glb", stars: 0 },
+  { id: "coupe", name: "CCS Coupe", file: "rear-engine-sports-coupe.glb", stars: 0 },
   { id: "hatch", name: "Ultra ZE5", file: "hot-hatchback.glb", stars: 0 },
   { id: "fastback", name: "Turbo AC", file: "electric-fastback.glb", stars: 0 },
   { id: "suv", name: "JAS V8", file: "luxury-suv.glb", stars: 0 },
