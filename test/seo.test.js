@@ -76,6 +76,13 @@ describe("the share pictures (owner, 2026-12-25: a shared link shows what that p
     expect(index).toContain('params:{ sub: seg[1], lesson: seg[2] || "" }');
     expect(index).toContain("if (l) setTimeout(() => openLesson(l.id), 0);");
   });
+  it("give each Studio app its own words and picture, at both of its addresses, and Share sends one of them", () => {
+    expect(SEO_PAGES["/studio/art"].image).toBe("/assets/og/art-space.jpg");
+    expect(SEO_PAGES["/create/studio/art"]).toEqual(SEO_PAGES["/studio/art"]);
+    expect(SEO_PAGES["/studio/sound"].image).toBe("/assets/og/sound-space.jpg");
+    expect(SEO_PAGES["/create/studio/sound"]).toEqual(SEO_PAGES["/studio/sound"]);
+    expect(index).toContain('sharePath: "/studio/" + s.id');
+  });
   it("show a draft or mistyped lesson as its subject's page", () => {
     expect(seoFor("/lessons/music/steady-beat")).toBe(null);
     expect(seoFor("/lessons/math/not-a-lesson")).toBe(SEO_PAGES["/lessons/math"]);
