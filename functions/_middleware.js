@@ -15,6 +15,8 @@ export async function onRequest(context){
   const page = seoFor(url.pathname);
   if (!page || !(response.headers.get("content-type") || "").includes("text/html")) return response;
   const path = "/" + url.pathname.replace(/^\/+|\/+$/g, "");
-  return applyMeta(response, { title: page.title, desc: page.desc, image: "", pageUrl: url.origin + path,
-    body: crawlerBody({ h1: page.h1, desc: page.desc }) });
+  /* each section's own share picture (owner, 2026-12-25: a shared link shows what that page is about) */
+  const image = page.image ? url.origin + page.image : "";
+  return applyMeta(response, { title: page.title, desc: page.desc, image, pageUrl: url.origin + path,
+    body: crawlerBody({ h1: page.h1, desc: page.desc, image, imageAlt: page.h1 }) });
 }

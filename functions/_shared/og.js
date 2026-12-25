@@ -75,7 +75,7 @@ export async function renderWithOg(context, { table, titleKey, descKey, imageKey
   const title = name + (label ? " - " + label : "") + " | Chike's Creative Space";
   const desc = getPath(record, descKey) || "";
   const ownImage = absoluteUrl(getPath(record, imageKey), origin);
-  const image = ownImage || (origin + "/assets/icons/icon-512.png");
+  const image = ownImage || (origin + "/assets/hero/og-share.jpg");   /* no cover yet: the site's own share picture */
   return applyMeta(response, { title, desc, image, pageUrl, body: crawlerBody({ h1: name, desc, image: ownImage, imageAlt: name }) });
 }
 

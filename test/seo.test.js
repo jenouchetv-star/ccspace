@@ -51,6 +51,19 @@ describe("the search words", () => {
   });
 });
 
+describe("the share pictures (owner, 2026-12-25: a shared link shows what that page is about)", () => {
+  it("give every section page its own 1200 by 630 picture that is on the site", () => {
+    for (const [k, p] of Object.entries(SEO_PAGES)){
+      expect(p.image, k).toMatch(/^\/assets\/.+\.jpg$/);
+      const buf = readFileSync(new URL(".." + p.image, import.meta.url));
+      let i = 2; while (i < buf.length && !(buf[i] === 0xFF && buf[i + 1] >= 0xC0 && buf[i + 1] <= 0xC2)) i += 2 + buf.readUInt16BE(i + 2);
+      expect([buf.readUInt16BE(i + 7), buf.readUInt16BE(i + 5)], k).toEqual([1200, 630]);
+    }
+    expect(SEO_PAGES["/tour"].image).toBe("/assets/og/tour.jpg");
+    expect(SEO_PAGES["/lessons/math"].image).toBe("/assets/og/lessons-math.jpg");
+  });
+});
+
 describe("the page a crawler reads", () => {
   it("has the heading, the description and links to every section, with text made safe", () => {
     const b = crawlerBody({ h1: "Games <for> kids", desc: "Play & learn", image: "https://x.test/a.jpg", imageAlt: 'A "game"' });
@@ -86,7 +99,9 @@ describe("the section pages, for crawlers (functions/_middleware.js)", () => {
     const body = run(rw.calls, "div#app");
     expect(body.html).toBe(true);
     expect(body.inner).toContain("<h1>Learning games for kids</h1>");
-    expect(run(rw.calls, 'meta[property="og:image"]').content).toBeUndefined();   /* keeps the site's share picture */
+    expect(run(rw.calls, 'meta[property="og:image"]').content).toBe("https://www.chikescreativespace.com/assets/og/games.jpg");
+    expect(run(rw.calls, 'meta[name="twitter:image"]').content).toBe("https://www.chikescreativespace.com/assets/og/games.jpg");
+    expect(body.inner).toContain('<img src="https://www.chikescreativespace.com/assets/og/games.jpg"');
   });
   it("works for DuckDuckGo and the AI search crawlers too", async () => {
     for (const ua of ["DuckDuckBot/1.1", "Mozilla/5.0 (compatible; OAI-SearchBot/1.0)", "PerplexityBot/1.0"]){
