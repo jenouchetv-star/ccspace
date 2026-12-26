@@ -159,6 +159,12 @@ The engine-free parts are pure so the tests can drive them, the same as Ribbon R
    - **Checkpoint:** owner screenshots and a try on their weakest computer.
 3. **Kart Rally engine on the kit** with the new karts, all six worlds.
    - **Checkpoint:** owner looks before push.
+4. **Sky Hoops on the kit** (owner, 2026-12-26: "yes add Sky Hoops"). Its engine is
+   `games/ai-game-lab/games/flight.js` (three r128, also the AI Game Lab's flight games). It moves to the kit the
+   same way as Kart Rally, reusing the six worlds, and keeps its `AGM.games.flight` contract. Sky-heavy, so the
+   clouds, god rays and mist matter most here. Its pause card gets the same Picture row.
+   - **Checkpoint:** behind `?look=new`.
+
 Tree shaking moves before step 3 (see My calls), so Kart Rally never ships heavier than it is today.
 
 Nothing is pushed or uploaded without the owner's "push".
