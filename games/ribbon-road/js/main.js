@@ -12,6 +12,7 @@ import { startErrand, tick, useHint, starsFor, recordStars, totalStars, nextErra
 import { startRace, raceTick, standings, placeText } from "./race.js";
 import { makeTraffic, trafficTick, softBump } from "./traffic.js";
 import { clipsFor, errandClip, raceClip, arriveClip } from "./lines.js";
+import { makeGoalOrb } from "./orb.js";
 import { makeVoice } from "./voice.js";
 import { makeEngine } from "./engine.js";
 import { readSave, bestStars, gradeFrom, answerFor } from "./save.js";
@@ -143,6 +144,10 @@ let spokenTurn = null, uturnAt = -99, saidGo = false, introWait = 0;
 /* new look: counted when the cars are first made, from the tier the start check picked (a slow computer gets 4) */
 const trafficN = () => ((NEW_LOOK ? curQ : savedQuality) === "low" ? 4 : 8);
 let traffic = [], trafficCars = [], rivalCars = [], gate = null;
+/* the goal orb: the current stop's object floating over its corner; driving into it completes the stop.
+   After a pop, the next stop's orb appears (orbNext). */
+const orb = makeGoalOrb(world.scene);
+let orbNext = null;
 function ensureCars() {
   if (trafficCars.length) return;
   trafficCars = Array.from({ length: trafficN() }, (_, i) => makeOtherCar(world.scene, CARS[i % CARS.length], TRAFFIC_PAINTS[i % TRAFFIC_PAINTS.length], { merge: NEW_LOOK }));
@@ -301,6 +306,7 @@ function startDriving() {
   const heading = e0 ? headingOf(e0.pts[1][0] - e0.pts[0][0], e0.pts[1][2] - e0.pts[0][2]) : 0;
   car = makeCar(graph, errand.start, heading); camHeading = car.heading;
   run = startErrand(graph, town, errand); dest = destFor(errand.stops[0]); route = null; routeAge = 1; areaAge = 1;
+  orbNext = null; orb.show(dest, errand.stops[0]);
   fuelStop = null; lowWarned = false; filling = false;
   world.setTime(errand.time === "night" ? "night" : "day");
   $("turnBar").classList.remove("on");
@@ -320,7 +326,7 @@ function placeGate() {
 }
 function startRaceRun(r) {
   mode = "drive"; $("menu").classList.add("off"); show("hud", true); show("racesOver", false); show("pauseOver", false); show("doneOver", false); show("howOver", false);
-  race = r; run = null; errand = errand || ERRANDS[0];
+  race = r; run = null; errand = errand || ERRANDS[0]; orbNext = null; orb.hide();
   car = makeCar(graph, r.start, 0);
   raceRun = startRace(graph, r, car);
   step(car, NONE, graph, 1 / 120);   /* settles the car on its road at the grid spot */
@@ -444,7 +450,7 @@ $("bHint").addEventListener("click", () => { if (!run || run.hinted) return; use
 function pause() { if (mode !== "drive") return; mode = "pause"; show("pauseOver", true); input.clear(); keepTank(); voice.stop(); }
 function resume() { if (mode !== "pause") return; mode = "drive"; show("pauseOver", false); input.clear(); }
 function toMenu() {
-  mode = "menu"; show("pauseOver", false); show("doneOver", false); show("hud", false); $("menu").classList.remove("off");
+  mode = "menu"; show("pauseOver", false); show("doneOver", false); show("hud", false); $("menu").classList.remove("off"); orbNext = null; orb.hide();
   car = makeCar(graph, START.node, START.heading); camHeading = car.heading; nextText();
   world.setTime("day"); $("turnBar").classList.remove("on");
   race = null; raceRun = null; raceUi(false); hideOthers(); voice.stop();
@@ -590,8 +596,8 @@ function frame(now) {
       for (const ev of ev0) {
         if (ev.type === "wrong-turn") voice.say([run.step <= 2 ? "wrong-reroute" : "wrong-back"]);
         if (ev.type === "wrong-turn") toast(run.step <= 2 ? "That road is not on the way. The GPS found a new way." : "That road is not on the way. Turn around when it is safe.");
-        else if (ev.type === "stop-reached" && run.stopIndex < run.stopNodes.length) { voice.say([arriveClip(ev.stop)], true); spokenTurn = null; if (!fuelStop) dest = destFor(errand.stops[run.stopIndex]); routeAge = 1; drawCard(); toast(destFor(ev.stop).name + " done. Next: " + dest.name + "."); }
-        else if (ev.type === "done") { voice.say(["errand-done"], true); finish(ev.stars); break; }
+        else if (ev.type === "stop-reached" && run.stopIndex < run.stopNodes.length) { orbNext = { at: destFor(errand.stops[run.stopIndex]), id: errand.stops[run.stopIndex] }; orb.pop(camera); voice.say([arriveClip(ev.stop)], true); spokenTurn = null; if (!fuelStop) dest = destFor(errand.stops[run.stopIndex]); routeAge = 1; drawCard(); toast(destFor(ev.stop).name + " done. Next: " + dest.name + "."); }
+        else if (ev.type === "done") { orbNext = null; orb.pop(camera); voice.say(["errand-done"], true); finish(ev.stars); break; }
       }
       }
       }
@@ -609,6 +615,8 @@ function frame(now) {
   else if (mode === "menu" || mode === "how" || mode === "races") { player.sync(car, NONE, dt); menuCamera(dt); }
   if (mode === "drive" && camera.view && camera.view.enabled) camera.clearViewOffset();   /* the start page's framing never follows you onto the road */
   world.update(car);
+  orb.update(dt, camera);
+  if (orbNext && !orb.popping) { orb.show(orbNext.at, orbNext.id); orbNext = null; }
   world.cull(camera);   /* the new look shows only the cells this camera needs */
   if (NEW_LOOK) setCarEye(camera.position);   /* far traffic turns into its simple version */
   renderer.render(world.scene, camera);

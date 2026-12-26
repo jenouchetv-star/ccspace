@@ -7,7 +7,18 @@
 // Step 7 is "find your own way": any road is fine there, and star 2 means no hint.
 import { shortestPath, routeFromCar } from "./route.js";
 
-const ARRIVE = 16;       /* meters from the stop's corner that count as there */
+/* A stop counts when the car touches the goal orb floating over the stop's corner (owner, 2026-12-26): the car's
+   outline (4.4 m x 1.9 m, turned with its heading) comes within TOUCH metres of the corner: the orb's 1.4 m radius
+   plus a little give. Driving straight through in either lane touches it. Before the orbs it was 16 m from the corner. */
+export const TOUCH = 2;
+export const CAR_HALF = [2.2, 0.95];   /* half length, half width */
+/** How far the car's outline is from a point (0 when the point is under the car). Without a heading: from its middle. */
+export function gapToCar(car, px, pz) {
+  const dx = px - car.x, dz = pz - car.z;
+  if (typeof car.heading !== "number") return Math.max(0, Math.hypot(dx, dz) - CAR_HALF[0]);
+  const along = dx * Math.sin(car.heading) - dz * Math.cos(car.heading), side = dx * Math.cos(car.heading) + dz * Math.sin(car.heading);
+  return Math.hypot(Math.max(0, Math.abs(along) - CAR_HALF[0]), Math.max(0, Math.abs(side) - CAR_HALF[1]));
+}
 const PAST_CORNER = 18;  /* meters along a road piece before a wrong turn counts */
 const JUMP = 40;         /* a move longer than this is a jump (back on the road, a restart), not driving */
 
@@ -64,7 +75,7 @@ export function tick(run, car, graph) {
   }
 
   const n = graph.nodes.get(run.stopNodes[run.stopIndex]);
-  if (n && Math.hypot(car.x - n.x, car.z - n.z) < ARRIVE && Math.abs(car.y - n.y) < 3) {
+  if (n && gapToCar(car, n.x, n.z) < TOUCH && Math.abs(car.y - n.y) < 3) {
     out.push({ type: "stop-reached", stop: run.errand.stops[run.stopIndex] });
     run.stopIndex++;
     if (run.stopIndex >= run.stopNodes.length) {
