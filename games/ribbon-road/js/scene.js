@@ -10,6 +10,7 @@ import { stationLayout, inRect } from "./energy.js";
 import { cellKey, occupancy, makeVisibility, cellRegistry } from "../../kit3d/cells.js";
 import { quantizePositions, quantizeNormals } from "../../kit3d/quantize.js";
 import { TIERS } from "../../kit3d/quality.js";
+import { leafCrown, setLeafTier, drawLeaves, leafMaterial, branches } from "../../kit3d/foliage.js";
 
 export const HALF = { street: 5.5, highway: 8, ramp: 4.2 };
 const DECK = 1.3;          /* bridge deck thickness */
@@ -1031,7 +1032,25 @@ export function buildScene(renderer, graph, town, opts = {}) {
       const n = trees.length, mats = [], cols = [], CF = new THREE.InstancedMesh(lo, M.leaves, n);
       for (let i = 0; i < n; i++) { const m = new THREE.Matrix4(), c = new THREE.Color(); TI.getMatrixAt(i, m); CI.getColorAt(i, c); mats.push(m); cols.push(c); CF.setColorAt(i, c); }
       CF.castShadow = true;
-      for (const m of [TI, CI, CF]) m.frustumCulled = false;   /* the instances move between them, so a kept bounding sphere would be wrong */
+      /* leafy crowns (phase 2, foliage): near trees get leaf clumps filling the crown, shaded darker inside and
+         underneath, around a small dark core and a few branches; far trees keep the plain crown. The cards are
+         shuffled, so a tier draws only its share of them. */
+      const BLOBS = [{ r: 2.1, x: 0, y: 4.3, z: 0 }, { r: 1.6, x: 0.9, y: 5.4, z: 0.4 }, { r: 1.5, x: -0.8, y: 5.1, z: -0.5 }, { r: 1.3, x: 0.2, y: 6.3, z: -0.2 }];
+      const leafGeo = leafCrown(THREE, BLOBS, { seed: 11 });
+      const leafTex = new THREE.CanvasTexture(drawLeaves((w, h) => { const c = document.createElement("canvas"); c.width = w; c.height = h; return c; }));
+      leafTex.colorSpace = THREE.SRGBColorSpace; leafTex.anisotropy = 4;
+      const leafMat = leafMaterial(THREE, leafTex, { smooth: !!(renderer.getContextAttributes() || {}).antialias });
+      const core = mergeGeometries(BLOBS.map((b, k) => blob(b.r * 0.55, b.x, b.y, b.z, k + 1, 2)));
+      const LI = new THREE.InstancedMesh(leafGeo, leafMat, n);
+      scene.remove(CI); CI.geometry = core;   /* the inner core replaces the full crown up close */
+      const leafCols = cols.map((c) => c.clone().offsetHSL(0.03, 0.06, 0).multiplyScalar(0.3)),   /* darker green (owner, 2026-12-26) */ coreCols = cols.map((c) => c.clone().multiplyScalar(0.45));
+      const limbs = branches(THREE, mergeGeometries), withLimbs = mergeGeometries([trunk.toNonIndexed(), limbs.index ? limbs.toNonIndexed() : limbs]);
+      if (withLimbs) TI.geometry = withLimbs;
+      for (let i = 0; i < n; i++) LI.setColorAt(i, leafCols[i]);
+      LI.castShadow = true;
+      M.leafMat = leafMat;
+      for (const m of [TI, CI, CF, LI]) m.frustumCulled = false;   /* the instances move between them, so a kept bounding sphere would be wrong */
+      const tierName = (tier) => Object.keys(TIERS).find((k) => TIERS[k] === tier) || "medium";
       let last = null;
       treeLod = (cam, tier) => {
         if (last && last.tier === tier && Math.hypot(cam.x - last.x, cam.z - last.z) < 4 && Math.abs(cam.y - last.y) < 4) return;
@@ -1041,12 +1060,13 @@ export function buildScene(renderer, graph, town, opts = {}) {
           const t = trees[i], d = Math.hypot(t.x - cam.x, t.z - cam.z);
           if (d > tier.drawDistance) continue;
           TI.setMatrixAt(c++, mats[i]);
-          if (d <= tier.detailDistance) { CI.setMatrixAt(a, mats[i]); CI.setColorAt(a++, cols[i]); } else { CF.setMatrixAt(b, mats[i]); CF.setColorAt(b++, cols[i]); }
+          if (d <= tier.detailDistance) { CI.setMatrixAt(a, mats[i]); CI.setColorAt(a, coreCols[i]); LI.setMatrixAt(a, mats[i]); LI.setColorAt(a++, leafCols[i]); } else { CF.setMatrixAt(b, mats[i]); CF.setColorAt(b++, cols[i]); }
         }
-        TI.count = c; CI.count = a; CF.count = b;
-        for (const m of [TI, CI, CF]) { m.instanceMatrix.needsUpdate = true; if (m.instanceColor) m.instanceColor.needsUpdate = true; }
+        TI.count = c; CI.count = a; LI.count = a; CF.count = b;
+        setLeafTier(leafGeo, tierName(tier));
+        for (const m of [TI, CI, CF, LI]) { m.instanceMatrix.needsUpdate = true; if (m.instanceColor) m.instanceColor.needsUpdate = true; }
       };
-      scene.add(TI, CI, CF);
+      scene.add(TI, CI, CF, LI);
     }
   }
 
@@ -1216,6 +1236,7 @@ export function buildScene(renderer, graph, town, opts = {}) {
       const p = camera.position;
       if (registry) registry.update(p, tierNow);
       if (treeLod) treeLod(p, tierNow);
+      if (M.leafMat) M.leafMat.userData.tick(performance.now() / 1000);   /* the leaves' gentle sway */
     },
     cellStats: () => (registry ? registry.stats() : null),
   };
