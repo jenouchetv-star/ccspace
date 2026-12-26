@@ -16,6 +16,9 @@ import { makeVoice } from "./voice.js";
 import { makeEngine } from "./engine.js";
 import { readSave, bestStars, gradeFrom, answerFor } from "./save.js";
 import { qualityGovernor } from "./quality.js";
+import { readFlags } from "../../kit3d/flags.js";
+import { frameMeter, pickStartTier } from "../../kit3d/quality.js";
+import { mountPerf } from "../../kit3d/perf.js";
 
 const $ = (id) => document.getElementById(id);
 /* Saves on this device. A family-account game runs in the site's sealed frame, which has no storage of its own, so
@@ -45,7 +48,11 @@ function keep(patch) {
 }
 /* the signed-in child's grade, from the site: only sets the parent report's level */
 const CHILD_GRADE = (() => { try { return gradeFrom(window.CCS_GRADE ?? new URLSearchParams(location.search).get("grade")); } catch (e) { return null; } })();
-const savedQuality = ["low", "medium", "high"].includes(save.quality) ? save.quality : "medium";
+/* the owner's switches (CCS 3D kit): ?look=new is the new look, ?perf=1 the frame counter (owner, 2026-12-26) */
+const flags = readFlags(window), NEW_LOOK = flags.look === "new";
+const savedQuality0 = ["low", "medium", "high"].includes(save.quality) ? save.quality : "medium";
+/* new look: a tier the player picked is kept; otherwise start on Medium and let the start check pick (below) */
+const savedQuality = NEW_LOOK && !save.qualityPicked ? "medium" : savedQuality0;
 
 const town = await (await fetch("/games/ribbon-road/data/town.json")).json();
 const graph = buildGraph(town);
@@ -447,13 +454,18 @@ $("bRestart").addEventListener("click", () => { if (mode !== "pause") return; sh
 $("bPauseMap").addEventListener("click", () => { if (mode !== "pause") return; resume(); setFullMap(true); });
 /* picture quality: picked in the pause menu, kept on this device; it also drops by itself when the game runs slowly */
 let governor = qualityGovernor({ startAt: savedQuality });
+let curQ = savedQuality;
 function setQ(q, pick) {
-  world.setQuality(q); keep({ quality: q });
+  curQ = q;
+  world.setQuality(q); keep(NEW_LOOK && pick ? { quality: q, qualityPicked: true } : { quality: q });
   if (pick) governor = qualityGovernor({ startAt: q });
   document.querySelectorAll(".qrow .q").forEach((b) => { b.classList.toggle("on", b.dataset.q === q); b.setAttribute("aria-pressed", String(b.dataset.q === q)); });
 }
 document.querySelectorAll(".qrow .q").forEach((b) => b.addEventListener("click", () => setQ(b.dataset.q, true)));
 setQ(savedQuality, false);
+/* the start check (new look): the first moments behind the loading screen decide Low or Medium, each visit */
+let startMeter = NEW_LOOK && !save.qualityPicked ? frameMeter({ seconds: 1.5 }) : null;
+const perf = flags.perf ? mountPerf(renderer) : null;
 $("bMenu").addEventListener("click", toMenu);
 $("hPause").addEventListener("click", pause);
 document.addEventListener("visibilitychange", () => { if (document.hidden) pause(); });
@@ -546,6 +558,11 @@ function setFullMap(on) {
 gpsEl.addEventListener("click", () => { mapClick = true; });
 function frame(now) {
   const dt = Math.min(0.1, (now - last) / 1000); last = now;
+  if (startMeter && startMeter.frame(dt)) {
+    const t = pickStartTier({ saved: savedQuality0, picked: !!save.qualityPicked, avgFps: startMeter.avgFps });
+    startMeter = null; if (t !== curQ) setQ(t, false); governor = qualityGovernor({ startAt: t });
+  }
+  if (perf) { perf.tier = curQ; perf.frame(dt); }
   engine.update(car ? car.speed : 0, car && car.boosting, mode === "drive" && !fullMap);
   if (mode === "drive") {
     const q = governor.frame(dt); if (q !== governor.last) { if (governor.last) setQ(q, false); governor.last = q; }
@@ -600,4 +617,4 @@ $("bPlay").disabled = false;
 nextText();
 
 /* for checking in the browser */
-window.RR = { voice, get raceRun() { return raceRun; }, get traffic() { return traffic; }, startRaceRun, RACES, get tank() { return tank; }, get dest() { return dest; }, get run() { return run; }, get errand() { return errand; }, get progress() { return progress; }, finish, player, carLook, CARS, PAINTS, RIMS, RIM_STYLES, CALIPERS, LIGHTS, TINTS, get car() { return car; }, graph, world, renderer, camera, teleport(node, heading = 0) { car = makeCar(graph, node, heading); camHeading = heading; chase(0, true); } };
+window.RR = { renderer, camera, world, voice, get raceRun() { return raceRun; }, get traffic() { return traffic; }, startRaceRun, RACES, get tank() { return tank; }, get dest() { return dest; }, get run() { return run; }, get errand() { return errand; }, get progress() { return progress; }, finish, player, carLook, CARS, PAINTS, RIMS, RIM_STYLES, CALIPERS, LIGHTS, TINTS, get car() { return car; }, graph, world, renderer, camera, teleport(node, heading = 0) { car = makeCar(graph, node, heading); camHeading = heading; chase(0, true); } };
