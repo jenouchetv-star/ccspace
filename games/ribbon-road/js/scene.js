@@ -357,7 +357,8 @@ const TIMES = {
   sunset: { top: "#22305e", mid: "#7c5a8c", horizon: "#ffb072", ground: "#3a2c34", sun: "#ffd59a", sunDir: [-0.82, 0.1, -0.56], sunInt: 3.4, sunColor: "#ffb47a",
     hemiSky: "#a9b8d6", hemiGround: "#4b3c36", hemiInt: 0.62, fog: "#d79a7c", fogNear: 140, fogFar: 1500, windows: 0.2, lamps: 0.35, exposure: 1.0, glow: 0.18 },
   night: { top: "#03060f", mid: "#0b1430", horizon: "#24284a", ground: "#07080e", sun: "#c7d6ff", sunDir: [0.4, 0.55, -0.7], sunInt: 0.35, sunColor: "#9db2ff",
-    hemiSky: "#5a74b8", hemiGround: "#141626", hemiInt: 0.32, fog: "#1a1d33", fogNear: 90, fogFar: 1200, windows: 1.25, lamps: 1, exposure: 1.15, glow: 0.62 },
+    /* night fill: the street lights and lit windows bounce a warm light round the streets (owner 2026-12-26: was too dark) */
+    hemiSky: "#7c8cc0", hemiGround: "#6a5238", hemiInt: 1.1, fog: "#1f2238", fogNear: 90, fogFar: 1200, windows: 1.4, lamps: 1, exposure: 1.3, glow: 1, spill: 0.75 },
 };
 function skyMaterial() {
   return new THREE.ShaderMaterial({
@@ -683,6 +684,20 @@ export function buildScene(renderer, graph, town, opts = {}) {
       }
     }
     if (shade.length) { if (NEW) add(shade, shadeMat, false, { renderOrder: 1 }); else { const m = new THREE.Mesh(mergeGeometries(shade), shadeMat); m.renderOrder = 1; scene.add(m); } }
+    /* at night the lit shop windows spill warm light onto the sidewalk in front of them */
+    {
+      const sc = canvas(4, 64), sg = sc.getContext("2d"), sgr = sg.createLinearGradient(0, 0, 0, 64);
+      sgr.addColorStop(0, "rgba(255,190,120,1)"); sgr.addColorStop(0.4, "rgba(255,170,100,.45)"); sgr.addColorStop(1, "rgba(255,160,90,0)"); sg.fillStyle = sgr; sg.fillRect(0, 0, 4, 64);
+      const st = tex(sc); st.wrapS = st.wrapT = THREE.ClampToEdgeWrapping;
+      const spillMat = new THREE.MeshBasicMaterial({ map: st, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: 0, polygonOffset: true, polygonOffsetFactor: -5 });
+      const S = 7, spill = [];
+      for (const b of placed) for (let k = 0; k < 4; k++) {
+        const along = k % 2 ? b.d : b.w, out = k % 2 ? b.w / 2 : b.d / 2;
+        spill.push(new THREE.PlaneGeometry(along, S).rotateX(-Math.PI / 2).translate(0, 0, out + S / 2).rotateY((k * Math.PI) / 2).rotateY(b.rot).translate(b.x, 0.17, b.z));
+      }
+      if (spill.length) { if (NEW) add(spill, spillMat, false, { renderOrder: 2 }); else { const m = new THREE.Mesh(mergeGeometries(spill), spillMat); m.renderOrder = 2; scene.add(m); } }
+      M.spill = spillMat;
+    }
     const bc = canvas(64, 64), bg = bc.getContext("2d"), rg = bg.createRadialGradient(32, 32, 0, 32, 32, 32);
     rg.addColorStop(0, "rgba(0,0,0,.42)"); rg.addColorStop(0.6, "rgba(0,0,0,.18)"); rg.addColorStop(1, "rgba(0,0,0,0)"); bg.fillStyle = rg; bg.fillRect(0, 0, 64, 64);
     const bt = tex(bc); bt.wrapS = bt.wrapT = THREE.ClampToEdgeWrapping;
@@ -1014,7 +1029,7 @@ export function buildScene(renderer, graph, town, opts = {}) {
     const gg = new THREE.BufferGeometry(); gg.setAttribute("position", new THREE.Float32BufferAttribute(glowPos, 3));
     const glowPts = new THREE.Points(gg, new THREE.PointsMaterial({ map: T.glow, size: 5.5, sizeAttenuation: true, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, color: "#ffd6a0" }));
     scene.add(glowPts);
-    const pool = new THREE.CircleGeometry(9, 24); pool.rotateX(-Math.PI / 2);
+    const pool = new THREE.CircleGeometry(12, 24); pool.rotateX(-Math.PI / 2);
     const poolMat = new THREE.MeshBasicMaterial({ map: T.glow, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, color: "#ffb870", opacity: 0.4, polygonOffset: true, polygonOffsetFactor: -4 });
     const pools = new THREE.InstancedMesh(pool, poolMat, lampGlow.length);
     lampGlow.forEach((l, i) => { o.position.set(l.x, l.y + 0.08, l.z); o.rotation.set(0, 0, 0); o.scale.set(1, 1, 1); o.updateMatrix(); pools.setMatrixAt(i, o.matrix); });
@@ -1225,6 +1240,7 @@ export function buildScene(renderer, graph, town, opts = {}) {
     M.lampHead.emissiveIntensity = 0.6 + 2.4 * P.lamps;
     if (M.glowPts) M.glowPts.opacity = 0.35 + 0.65 * P.lamps;
     if (M.pool) M.pool.opacity = P.glow;
+    if (M.spill) { M.spill.opacity = P.spill || 0; M.spill.visible = !!P.spill; }
     M.hills.color.set(P.hills || (time === "night" ? "#0c0e1c" : "#5b4458"));
     renderer.toneMappingExposure = P.exposure;
     if (envRT) envRT.dispose();
