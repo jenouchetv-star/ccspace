@@ -60,7 +60,7 @@ const ERRAND_DATA = await (await fetch("/games/ribbon-road/data/errands.json")).
 const ERRANDS = ERRAND_DATA.errands, RACES = ERRAND_DATA.races || [];
 
 const cv = $("cv");
-const renderer = new THREE.WebGLRenderer({ canvas: cv, antialias: savedQuality !== "low", powerPreference: "high-performance" });
+const renderer = new THREE.WebGLRenderer({ canvas: cv, antialias: (NEW_LOOK ? savedQuality0 : savedQuality) !== "low", powerPreference: "high-performance" });
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
@@ -140,11 +140,12 @@ const engine = makeEngine("/assets/games/ribbon-road/sound/engine.mp3");   /* En
 let spokenTurn = null, uturnAt = -99, saidGo = false, introWait = 0;
 
 /* town traffic (errands) and rivals (races): models made the first time they are needed */
-const TRAFFIC_N = savedQuality === "low" ? 4 : 8;
+/* new look: counted when the cars are first made, from the tier the start check picked (a slow computer gets 4) */
+const trafficN = () => ((NEW_LOOK ? curQ : savedQuality) === "low" ? 4 : 8);
 let traffic = [], trafficCars = [], rivalCars = [], gate = null;
 function ensureCars() {
   if (trafficCars.length) return;
-  trafficCars = Array.from({ length: TRAFFIC_N }, (_, i) => makeOtherCar(world.scene, CARS[i % CARS.length], TRAFFIC_PAINTS[i % TRAFFIC_PAINTS.length], { merge: NEW_LOOK }));
+  trafficCars = Array.from({ length: trafficN() }, (_, i) => makeOtherCar(world.scene, CARS[i % CARS.length], TRAFFIC_PAINTS[i % TRAFFIC_PAINTS.length], { merge: NEW_LOOK }));
   rivalCars = RACES.length ? Array.from({ length: 5 }, (_, i) => makeOtherCar(world.scene, CARS[(i + 1) % CARS.length], RIVAL_PAINTS[i], { merge: NEW_LOOK })) : [];
   gate = makeGate(world.scene);
 }
@@ -306,7 +307,7 @@ function startDriving() {
   setFullMap(false);
   race = null; raceRun = null; raceUi(false);
   ensureCars(); hideOthers();
-  traffic = makeTraffic(graph, TRAFFIC_N, Math.random, car);
+  traffic = makeTraffic(graph, trafficCars.length, Math.random, car);
   traffic.forEach((t, i) => { trafficCars[i].show(true); trafficCars[i].place(t, 0, true); });
   drawCard(); input.clear(); chase(0, true);
   spokenTurn = null; voice.say([errandClip(errand)], true);

@@ -51,4 +51,13 @@ describe("3D kit cells", () => {
     const t0 = performance.now(); makeVisibility(g, { size: 80, keys: ks, range: 900 });
     expect(performance.now() - t0).toBeLessThan(1500);   // both tables; ~350 ms alone, slower while the whole suite runs at once
   });
+  it("measures draw and detail distance to the nearest edge of a part, not its middle (review fix)", () => {
+    const reg = cellRegistry({ size: 320, vis: null }), gear = { visible: false };
+    /* rooftop gear spread across a 320 m block: its middle is 150 m away, its near edge 20 m */
+    reg.add("0,0", gear, { detail: true, center: [170, 0], box: [20, -10, 320, 10] });
+    reg.update({ x: 0, y: 1.8, z: 0 }, { drawDistance: 650, detailDistance: 100 });
+    expect(gear.visible).toBe(true);
+    reg.update({ x: -200, y: 1.8, z: 0 }, { drawDistance: 650, detailDistance: 100 });
+    expect(gear.visible).toBe(false);
+  });
 });

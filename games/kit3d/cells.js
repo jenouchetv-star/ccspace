@@ -90,9 +90,10 @@ export function cellRegistry({ size, vis }) {
   const items = [];
   let shown = 0, hidden = 0;
   return {
-    add(key, obj, { detail = false, center } = {}) {
+    /** box: [x0, z0, x1, z1] of the part; distances are measured to its nearest edge (a part can span a whole cell) */
+    add(key, obj, { detail = false, center, box } = {}) {
       const c = center || (() => { const [i, j] = parseKey(key); return [(i + 0.5) * size, (j + 0.5) * size]; })();
-      items.push({ key, obj, detail, cx: c[0], cz: c[1] });
+      items.push({ key, obj, detail, cx: c[0], cz: c[1], box: box || [c[0], c[1], c[0], c[1]] });
     },
     update(cam, tier) {
       const table = !vis || cam.y > OPEN_SKY_Y ? null : cam.y > RAISED_FROM ? vis.raised : vis.street;
@@ -100,7 +101,7 @@ export function cellRegistry({ size, vis }) {
       const dd = tier.drawDistance, det = tier.detailDistance;
       shown = 0; hidden = 0;
       for (const it of items) {
-        const dist = Math.hypot(it.cx - cam.x, it.cz - cam.z);
+        const b = it.box, dist = Math.hypot(Math.max(b[0] - cam.x, 0, cam.x - b[2]), Math.max(b[1] - cam.z, 0, cam.z - b[3]));
         const v = dist <= dd && (!it.detail || dist <= det) && (!sees || sees.has(it.key));
         it.obj.visible = v; if (v) shown++; else hidden++;
       }

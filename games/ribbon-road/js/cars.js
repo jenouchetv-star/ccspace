@@ -358,13 +358,14 @@ export async function loadCarModel(car, opts = {}) {
       w.node.add(f); w.face = f;
     };
   }
+  const held = [];
   if (opts.merge) {
     const changing = new Set([...paint, ...rims, ...calipers, ...leds, ...glass, ...tails, ...heads]);
-    mergeCarParts(tilt, wheels.map((w) => w.node), changing);
+    mergeCarParts(tilt, wheels.map((w) => w.node), changing, new Set(), car.id + "|body", held);
     /* each wheel merges inside itself (it spins as one); the rim parts the rim-style picker hides stay apart */
-    for (const w of wheels) mergeCarParts(w.node, [], changing, w.keep);
+    wheels.forEach((w, i) => mergeCarParts(w.node, [], changing, w.keep, car.id + "|w" + i, held));
   }
-  return { group, tilt, wheels, paint, rims, calipers, leds, glass, tails, heads };
+  return { group, tilt, wheels, paint, rims, calipers, leds, glass, tails, heads, id: car.id, held };
 }
 
 /* the new look (CCS 3D kit): a car's still parts merged into one mesh per material, so a car costs a few draw calls
@@ -391,51 +392,87 @@ function perVertexFinish(m) {
   m.customProgramCacheKey = () => "ccs-rm";
   return m;
 }
-function mergeCarParts(tilt, wheelNodes, changing = new Set(), keep = new Set()) {
+/* merged and far shapes are shared by every car of the same model (a town has many of each), counted so a shape is
+   freed when the last car using it goes (review of phase 1, 2026-12-26) */
+const shared = new Map();
+function takeShared(key, build) {
+  let e = shared.get(key);
+  if (!e) { const g = build(); if (!g) return null; shared.set(key, (e = { g, refs: 0 })); }
+  e.refs++; return e.g;
+}
+function giveShared(key) {
+  const e = shared.get(key); if (!e) return;
+  if (--e.refs <= 0) { e.g.dispose(); shared.delete(key); }
+}
+/** how many shared shapes are held (tests) */
+export const sharedCount = () => shared.size;
+/** a car leaving the scene gives back its shapes */
+export function releaseCar(live) {
+  live.dropped = true;
+  dropFar(live, false);
+  for (const k of live.held || []) giveShared(k);
+  live.held = [];
+}
+const sliceGeo = (g, start, count) => { const out = new THREE.BufferGeometry(); for (const [n, a] of Object.entries(g.attributes)) out.setAttribute(n, new THREE.BufferAttribute(a.array.slice(start * a.itemSize, (start + count) * a.itemSize), a.itemSize, a.normalized)); return out; };
+/* one part's shape, placed in the car's space, ready to merge */
+function partShape(o, pi, mat, inv, keepAttrs, bake) {
+  const rel = new THREE.Matrix4().multiplyMatrices(inv, o.matrixWorld);
+  let g = o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone();
+  if (Array.isArray(o.material) && g.groups.length) { const gr = g.groups[pi], whole = g; g = sliceGeo(whole, gr.start, gr.count); whole.dispose(); }
+  for (const n of Object.keys(g.attributes)) if (!keepAttrs.includes(n)) g.deleteAttribute(n);
+  if (!g.attributes.normal) g.computeVertexNormals();
+  const nv = g.attributes.position.count;
+  if (keepAttrs.includes("uv") && !g.attributes.uv) g.setAttribute("uv", new THREE.BufferAttribute(new Float32Array(nv * 2), 2));
+  if (mat.vertexColors && keepAttrs.includes("color")) { if (!g.attributes.color) g.setAttribute("color", new THREE.BufferAttribute(new Float32Array(nv * 3).fill(1), 3)); }
+  else if (g.attributes.color) g.deleteAttribute("color");
+  g.applyMatrix4(rel);
+  if (rel.determinant() < 0) flipWinding(g);
+  if (bake) bake(g, mat);
+  return g;
+}
+/* plain parts keep their own color and finish per vertex (attributes color and rm) */
+const bakeFinish = (g, mat) => {
+  const c = mat.color, vc = mat.vertexColors && g.attributes.color, nv = g.attributes.position.count, col = new Float32Array(nv * 3), rm = new Float32Array(nv * 2);
+  for (let i = 0; i < nv; i++) {
+    col[i * 3] = c.r * (vc ? vc.getX(i) : 1); col[i * 3 + 1] = c.g * (vc ? vc.getY(i) : 1); col[i * 3 + 2] = c.b * (vc ? vc.getZ(i) : 1);
+    rm[i * 2] = mat.roughness; rm[i * 2 + 1] = mat.metalness;
+  }
+  g.setAttribute("color", new THREE.BufferAttribute(col, 3)); g.setAttribute("rm", new THREE.BufferAttribute(rm, 2));
+};
+const mergeList = (list) => { if (!list.length) return null; if (list.length === 1) return list[0]; const g = mergeGeometries(list); for (const x of list) x.dispose(); return g; };
+
+export function mergeCarParts(tilt, wheelNodes, changing = new Set(), keep = new Set(), tag = null, held = []) {
   tilt.updateMatrixWorld(true);
-  const inv = new THREE.Matrix4().copy(tilt.matrixWorld).invert(), skip = new Set(), byMat = new Map(), done = [];
+  const inv = new THREE.Matrix4().copy(tilt.matrixWorld).invert(), skip = new Set(), byKey = new Map(), done = [];
   for (const w of wheelNodes) w.traverse((o) => skip.add(o));
-  const slice = (g, start, count) => { const out = new THREE.BufferGeometry(); for (const [n, a] of Object.entries(g.attributes)) out.setAttribute(n, new THREE.BufferAttribute(a.array.slice(start * a.itemSize, (start + count) * a.itemSize), a.itemSize, a.normalized)); return out; };
   tilt.traverse((o) => {
     if (o === tilt || !o.isMesh || skip.has(o) || keep.has(o) || o.isSkinnedMesh || o.morphTargetInfluences) return;
     const ca = o.geometry.attributes.color; if (ca && ca.itemSize === 4) return;   /* a CCS body repainted through its colors */
-    const rel = new THREE.Matrix4().multiplyMatrices(inv, o.matrixWorld), flip = rel.determinant() < 0;
-    const g = o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone();
     const mats = Array.isArray(o.material) ? o.material : [o.material];
-    const parts = Array.isArray(o.material) && g.groups.length ? g.groups.map((gr) => [slice(g, gr.start, gr.count), mats[gr.materialIndex]]) : [[g, mats[0]]];
-    for (const [pg, mat] of parts) {
+    const parts = Array.isArray(o.material) && o.geometry.groups.length ? o.geometry.groups.map((gr, i) => [i, mats[gr.materialIndex]]) : [[0, mats[0]]];
+    for (const [pi, mat] of parts) {
       if (!mat) continue;
-      for (const n of Object.keys(pg.attributes)) if (!["position", "normal", "uv", "color"].includes(n)) pg.deleteAttribute(n);
-      if (!pg.attributes.normal) pg.computeVertexNormals();
-      const nv = pg.attributes.position.count;
-      if (!pg.attributes.uv) pg.setAttribute("uv", new THREE.BufferAttribute(new Float32Array(nv * 2), 2));
-      if (mat.vertexColors) { if (!pg.attributes.color) pg.setAttribute("color", new THREE.BufferAttribute(new Float32Array(nv * 3).fill(1), 3)); }
-      else if (pg.attributes.color) pg.deleteAttribute("color");
-      pg.applyMatrix4(rel);
-      if (flip) for (const a of Object.values(pg.attributes)) { const k = a.itemSize, arr = a.array; for (let t = 0; t < nv; t += 3) for (let c = 0; c < k; c++) { const x = arr[(t + 1) * k + c]; arr[(t + 1) * k + c] = arr[(t + 2) * k + c]; arr[(t + 2) * k + c] = x; } }
       /* the model gives each part its own copy of a material: copies that look the same share one mesh */
       const pk = changing.has(mat) ? null : plainKey(mat), key = pk || matKey(mat);
-      if (pk) {   /* the color it shows: the model's vertex color (if any) times the material color */
-        const c = mat.color, vc = mat.vertexColors && pg.attributes.color, col = new Float32Array(nv * 3);
-        for (let i = 0; i < nv; i++) { col[i * 3] = c.r * (vc ? vc.getX(i) : 1); col[i * 3 + 1] = c.g * (vc ? vc.getY(i) : 1); col[i * 3 + 2] = c.b * (vc ? vc.getZ(i) : 1); }
-        pg.setAttribute("color", new THREE.BufferAttribute(col, 3));
-        const rm = new Float32Array(nv * 2); for (let i = 0; i < nv; i++) { rm[i * 2] = mat.roughness; rm[i * 2 + 1] = mat.metalness; }
-        pg.setAttribute("rm", new THREE.BufferAttribute(rm, 2));
-      }
-      let e = byMat.get(key);
-      if (!e) { let m2 = mat; if (pk) { m2 = perVertexFinish(mat.clone()); m2.vertexColors = true; m2.color.set("#ffffff"); } byMat.set(key, (e = { mat: m2, list: [] })); }
-      e.list.push(pg);
+      let e = byKey.get(key);
+      if (!e) { let m2 = mat; if (pk) { m2 = perVertexFinish(mat.clone()); m2.vertexColors = true; m2.color.set("#ffffff"); } byKey.set(key, (e = { mat: m2, pk, items: [] })); }
+      e.items.push({ o, pi, mat });
     }
     done.push(o);
   });
+  for (const [key, e] of byKey) {
+    const build = () => mergeList(e.items.map((it) => partShape(it.o, it.pi, it.mat, inv, ["position", "normal", "uv", "color"], e.pk ? bakeFinish : null)));
+    let g;
+    if (tag) {
+      const sk = tag + "|" + key + "|" + e.items.map((it) => it.o.geometry.uuid + "#" + it.pi).join(",");
+      g = takeShared(sk, build); if (g) held.push(sk);
+    } else g = build();
+    if (!g) continue;
+    const m = new THREE.Mesh(g, e.mat); m.castShadow = true; m.receiveShadow = false; tilt.add(m);
+  }
   for (const o of done) {
     if (o.children.length) { o.geometry = new THREE.BufferGeometry(); o.castShadow = false; }   /* keeps its children (lamps, wheels) */
     else o.parent.remove(o);
-  }
-  for (const { mat, list } of byMat.values()) {
-    const g = list.length > 1 ? mergeGeometries(list) : list[0];
-    if (!g) continue;
-    const m = new THREE.Mesh(g, mat); m.castShadow = true; m.receiveShadow = false; tilt.add(m);
   }
 }
 
@@ -449,33 +486,35 @@ const flipWinding = (geo) => {
   const n = geo.attributes.position.count;
   for (const a of Object.values(geo.attributes)) { const it = a.itemSize, arr = a.array; for (let t = 0; t < n; t += 3) for (let c = 0; c < it; c++) { const x = arr[(t + 1) * it + c]; arr[(t + 1) * it + c] = arr[(t + 2) * it + c]; arr[(t + 2) * it + c] = x; } }
 };
-function buildFar(live) {
+/* what a far car looks like apart from its paint (the paint stays live, so repainting never rebuilds it) */
+const farSig = (live) => [live.rimStyle || "", ...live.rims.map((m) => m.color.getHex() + ":" + m.metalness + ":" + m.roughness),
+  ...live.calipers.map((m) => m.color.getHex()), ...live.leds.map((m) => m.color.getHex()), ...live.glass.map((m) => m.opacity)].join("|");
+const farTint = new THREE.Color();
+/* far body parts: one color per vertex; glass shows the dark inside of the car from far away */
+const bakeFar = (g, m) => {
+  const vc = m.vertexColors && g.attributes.color, rmIn = g.attributes.rm, n = g.attributes.position.count, col = new Float32Array(n * 3), rm = new Float32Array(n * 2);
+  if (m.color) farTint.copy(m.color); else farTint.set("#ffffff");
+  if (m.transparent && m.opacity < 1) farTint.multiplyScalar(0.25);
+  if (/Tyre|Tread|Sidewall|Rubber/i.test(m.name || "")) farTint.set("#1d1d1f");   /* tyres get their dark from a picture the far car does not use */
+  for (let i = 0; i < n; i++) {
+    col[i * 3] = farTint.r * (vc ? vc.getX(i) : 1); col[i * 3 + 1] = farTint.g * (vc ? vc.getY(i) : 1); col[i * 3 + 2] = farTint.b * (vc ? vc.getZ(i) : 1);
+    rm[i * 2] = rmIn ? rmIn.getX(i) : m.roughness ?? 1; rm[i * 2 + 1] = rmIn ? rmIn.getY(i) : m.metalness ?? 0;
+  }
+  for (const k of Object.keys(g.attributes)) if (k !== "position" && k !== "normal") g.deleteAttribute(k);
+  g.setAttribute("color", new THREE.BufferAttribute(col, 3)); g.setAttribute("rm", new THREE.BufferAttribute(rm, 2));
+};
+export function buildFar(live) {
   const tilt = live.tilt; tilt.updateMatrixWorld(true);
   const inv = new THREE.Matrix4().copy(tilt.matrixWorld).invert();
-  const tailSet = new Set(live.tails), headSet = new Set([...live.heads, ...live.leds]);
-  const lists = { body: [], tail: [], head: [] }, tmp = new THREE.Color();
+  const tailSet = new Set(live.tails), headSet = new Set([...live.heads, ...live.leds]), paintSet = new Set(live.paint);
+  const groups = new Map();   /* which -> { mat, items } */
   tilt.traverseVisible((o) => {
     if (!o.isMesh || o.userData.farPart) return;
     const m = Array.isArray(o.material) ? o.material[0] : o.material;
-    if (!m || !o.geometry.attributes.position) return;
-    const which = tailSet.has(m) ? "tail" : headSet.has(m) ? "head" : "body";
-    const g = o.geometry.index ? o.geometry.toNonIndexed() : o.geometry;
-    const vc = m.vertexColors && g.attributes.color, rmIn = g.attributes.rm;
-    const out = new THREE.BufferGeometry(); out.setAttribute("position", g.attributes.position.clone());
-    if (g.attributes.normal) out.setAttribute("normal", g.attributes.normal.clone()); else out.computeVertexNormals();
-    const n = out.attributes.position.count, col = new Float32Array(n * 3), rm = new Float32Array(n * 2);
-    /* glass shows the dark inside of the car from far away */
-    if (m.color) tmp.copy(m.color); else tmp.set("#ffffff");
-    if (m.transparent && m.opacity < 1) tmp.multiplyScalar(0.25);
-    for (let i = 0; i < n; i++) {
-      col[i * 3] = tmp.r * (vc ? vc.getX(i) : 1); col[i * 3 + 1] = tmp.g * (vc ? vc.getY(i) : 1); col[i * 3 + 2] = tmp.b * (vc ? vc.getZ(i) : 1);
-      rm[i * 2] = rmIn ? rmIn.getX(i) : m.roughness ?? 1; rm[i * 2 + 1] = rmIn ? rmIn.getY(i) : m.metalness ?? 0;
-    }
-    out.setAttribute("color", new THREE.BufferAttribute(col, 3)); out.setAttribute("rm", new THREE.BufferAttribute(rm, 2));
-    const rel = new THREE.Matrix4().multiplyMatrices(inv, o.matrixWorld);
-    out.applyMatrix4(rel); if (rel.determinant() < 0) flipWinding(out);
-    if (g !== o.geometry) g.dispose();
-    lists[which].push(out);
+    if (!m || !o.geometry.attributes.position || !o.geometry.attributes.position.count) return;
+    const which = paintSet.has(m) ? "paint:" + [m.name, m.vertexColors, m.map && m.map.uuid].join(":") : tailSet.has(m) ? "tail" : headSet.has(m) ? "head" : "body";
+    let gr = groups.get(which); if (!gr) groups.set(which, (gr = { mat: m, items: [] }));
+    gr.items.push(o);
   });
   const far = new THREE.Group(); far.visible = false; far.userData.farPart = true;
   const fm = (live.farMats = live.farMats || {});
@@ -484,18 +523,25 @@ function buildFar(live) {
   const lamp = (src) => { const l = perVertexFinish(src.clone()); l.vertexColors = true; l.transparent = false; l.opacity = 1; l.color.set("#ffffff"); return l; };
   if (!fm.tail && live.tails.length) { fm.tail = lamp(live.tails[0]); live.tails.push(fm.tail); }
   if (!fm.head && live.heads.length) { fm.head = lamp(live.heads[0]); live.heads.push(fm.head); }
-  const make = (list, mat) => {
-    if (!list.length) return;
-    const g = list.length > 1 ? mergeGeometries(list) : list[0]; if (list.length > 1) for (const x of list) x.dispose();
+  const sig = farSig(live), keys = [];
+  for (const [which, gr] of groups) {
+    const isPaint = which.startsWith("paint:");
+    const attrs = isPaint ? ["position", "normal", ...(gr.mat.map || gr.mat.normalMap ? ["uv"] : []), ...(gr.mat.vertexColors ? ["color"] : [])] : ["position", "normal", "color", "rm"];
+    const build = () => mergeList(gr.items.map((o) => partShape(o, 0, Array.isArray(o.material) ? o.material[0] : o.material, inv, attrs, isPaint ? null : bakeFar)));
+    const key = (live.id || "car") + "|far|" + sig + "|" + which + "|" + gr.items.map((o) => o.geometry.uuid).join(",");
+    const g = takeShared(key, build); if (!g) continue;
+    keys.push(key);
+    const mat = isPaint ? gr.mat : which === "tail" ? fm.tail || fm.body : which === "head" ? fm.head || fm.body : fm.body;
     const mesh = new THREE.Mesh(g, mat); mesh.castShadow = true; mesh.userData.farPart = true; far.add(mesh);
-  };
-  make(lists.body, fm.body); make(lists.tail, fm.tail || fm.body); make(lists.head, fm.head || fm.body);
+  }
+  live.farHeld = keys; live.farSig = sig;
   tilt.add(far);
   return far;
 }
 function dropFar(live, rebuild = true) {
   if (!live.far) return;
-  for (const c of live.far.children) c.geometry.dispose();
+  for (const k of live.farHeld || []) giveShared(k);
+  live.farHeld = [];
   live.tilt.remove(live.far); live.far = null;
   for (const c of live.tilt.children) c.visible = true;
   if (rebuild) queueFar(live);   /* rebuilt in the new colors, in the background */
@@ -533,13 +579,15 @@ export function makeModelCar(scene, opts = {}) {
   let live = null, spin = 0, steerVis = 0, pitch = 0, roll = 0, lastY = null, paintHex = (opts.paint || PAINTS[0]).hex, rim = opts.rim || RIMS[0];
   const apply = () => {
     if (!live) return;
-    dropFar(live);   /* a look change throws the far car away; it is rebuilt in the new colors when needed */
     for (const m of live.paint) { m.color.set(paintHex); }
     for (const m of live.rims) { m.color.set(rim.hex); m.metalness = rim.metal; m.roughness = rim.rough; }
     for (const m of live.calipers) m.color.set(look.caliper.hex);
     for (const m of live.leds) { m.emissive.set(look.light.hex); m.color.set(look.light.hex); }
     for (const m of live.glass) { m.opacity = look.tint.opacity; m.transparent = true; }
     for (const w of live.wheels) if (w.setStyle) w.setStyle(look.rimStyle, rimFaceMat);
+    live.rimStyle = look.rimStyle;
+    /* a look change (not paint: the far car shows the live paint) throws the far car away; it is rebuilt in the background */
+    if (live.far && live.farSig !== farSig(live)) dropFar(live);
   };
   /* lamps: tail lamps always glow and get much brighter on the brake; headlights glow, and at night throw a beam on the road */
   const RED = new THREE.Color("#ff1a14"), WARM = new THREE.Color("#fff1d6");
@@ -562,7 +610,7 @@ export function makeModelCar(scene, opts = {}) {
       const prev = api.mesh;
       next.group.position.copy(prev.position); next.group.rotation.copy(prev.rotation); next.group.visible = prev.visible;   /* take the old car's place, even while paused */
       scene.remove(prev);
-      if (live) live.dropped = true;
+      if (live) releaseCar(live);   /* gives its shapes back */
       live = next; scene.add(live.group); apply();
       if (opts.far) queueFar(live);
       if (opts.beams !== false) live.group.add(beam, beam.target, glow);   /* computer cars: lit lamps only, no real lights (too slow) */

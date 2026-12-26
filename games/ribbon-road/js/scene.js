@@ -1129,7 +1129,7 @@ export function buildScene(renderer, graph, town, opts = {}) {
         const m = new THREE.Mesh(cg, b.mat);
         m.position.set(...q.offset); m.scale.set(...q.scale); m.updateMatrix(); m.matrixAutoUpdate = false;
         m.castShadow = b.shadow; m.receiveShadow = true; m.renderOrder = b.renderOrder;
-        scene.add(m); if (k !== "*") cellItems.push({ key: k, obj: m, detail: b.detail, center: [q.offset[0], q.offset[2]] });
+        scene.add(m); if (k !== "*") cellItems.push({ key: k, obj: m, detail: b.detail, center: [q.offset[0], q.offset[2]], box: [q.offset[0] - q.scale[0], q.offset[2] - q.scale[2], q.offset[0] + q.scale[0], q.offset[2] + q.scale[2]] });
       }
     }
     pending.length = 0;
@@ -1141,7 +1141,7 @@ export function buildScene(renderer, graph, town, opts = {}) {
     const grid = occupancy(blocks, { res: 4, bounds: { x0: bx[0] - 300, z0: bz[0] - 300, x1: bx[1] + 300, z1: bz[1] + 300 } });
     const keys = [...new Set(cellItems.map((c) => c.key))];
     registry = cellRegistry({ size: CELL, vis: makeVisibility(grid, { size: CELL, keys, range: TIERS.high.drawDistance }) });
-    for (const c of cellItems) registry.add(c.key, c.obj, { detail: c.detail, center: c.center });
+    for (const c of cellItems) registry.add(c.key, c.obj, { detail: c.detail, center: c.center, box: c.box });
   }
 
   /* sky, sun, light, fog */

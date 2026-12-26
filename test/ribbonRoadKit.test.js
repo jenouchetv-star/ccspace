@@ -30,7 +30,7 @@ describe("Ribbon Road on the 3D kit", () => {
     expect(cars).toContain("if (opts.merge) {");
     expect(main).toContain('rim: pick("rim"), merge: NEW_LOOK');
     expect(cars).toMatch(/if \(ca && ca\.itemSize === 4\) return;/);   /* CCS body repainted through its colors */
-    expect(cars).toContain("for (const w of wheels) mergeCarParts(w.node, [], changing, w.keep);");
+    expect(cars).toContain('wheels.forEach((w, i) => mergeCarParts(w.node, [], changing, w.keep, car.id + "|w" + i, held));');
   });
   it("far traffic becomes a simple car, built ahead in the background; the player's car never does", () => {
     expect(cars).toContain("export const FAR_AT = 30;");
@@ -42,5 +42,13 @@ describe("Ribbon Road on the 3D kit", () => {
   it("low things like cars keep their sun shadow (normal bias is half a shadow pixel, not 0.6 m)", () => {
     expect(src).toContain("sun.shadow.normalBias = 0.5 * 140 / size;");
     expect(0.5 * 140 / 1024).toBeLessThan(0.1);
+  });
+  it("slow computers on the new look get the Low traffic and no smoothing (review fix)", () => {
+    const main = readFileSync(new URL("../games/ribbon-road/js/main.js", import.meta.url), "utf8");
+    expect(main).toContain('antialias: (NEW_LOOK ? savedQuality0 : savedQuality) !== "low"');
+    /* traffic is counted when the cars are first made, from the tier the start check picked */
+    expect(main).toContain('const trafficN = () => ((NEW_LOOK ? curQ : savedQuality) === "low" ? 4 : 8);');
+    expect(main).toContain("traffic = makeTraffic(graph, trafficCars.length, Math.random, car);");
+    expect(main).not.toContain("TRAFFIC_N");
   });
 });
