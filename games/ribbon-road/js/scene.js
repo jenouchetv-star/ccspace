@@ -1226,6 +1226,23 @@ export function buildScene(renderer, graph, town, opts = {}) {
   /* reflections for the car paint and glass come from the sky */
   const pmrem = new THREE.PMREMGenerator(renderer);
   const envScene = new THREE.Scene(); const envSky = new THREE.Mesh(new THREE.SphereGeometry(100, 32, 16), sky.material); envScene.add(envSky);
+  /* what glossy things reflect (the cars' clear coat, glass): the sky, plus a ring of buildings on the horizon, the dark
+     road below and the sun's bright spot; at night, street lights. Rendered once per time of day (owner 2026-12-26: clear coat) */
+  const envBld = new THREE.MeshBasicMaterial({ color: "#5d6470" }), envRoad = new THREE.MeshBasicMaterial({ color: "#2f3236" });
+  const envSunMat = new THREE.MeshBasicMaterial({ color: "#ffffff" }), envLampMat = new THREE.MeshBasicMaterial({ color: "#ffffff" });
+  {
+    const er = rng(91);
+    for (let i = 0; i < 30; i++) {
+      const a = (i / 30) * Math.PI * 2 + er() * 0.12, h = 10 + er() * er() * 40, w = 9 + er() * 14;
+      const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, 6), envBld); b.position.set(Math.cos(a) * 80, h / 2 - 3, Math.sin(a) * 80); b.lookAt(0, h / 2 - 3, 0); envScene.add(b);
+    }
+    const road = new THREE.Mesh(new THREE.CircleGeometry(99, 32).rotateX(-Math.PI / 2), envRoad); road.position.y = -3; envScene.add(road);
+    for (let i = 0; i < 16; i++) { const a = (i / 16) * Math.PI * 2, l = new THREE.Mesh(new THREE.SphereGeometry(1.1, 8, 6), envLampMat); l.position.set(Math.cos(a) * 45, 6, Math.sin(a) * 45); l.userData.lamp = true; envScene.add(l); }
+  }
+  const envSun = new THREE.Mesh(new THREE.SphereGeometry(6, 16, 8), envSunMat); envScene.add(envSun);
+  /* a bright band of sky right above the horizon, behind the buildings: the crisp line glossy paint shows along its sides */
+  const envHazeMat = new THREE.MeshBasicMaterial({ color: "#ffffff", side: THREE.BackSide });
+  const envHaze = new THREE.Mesh(new THREE.CylinderGeometry(95, 95, 14, 48, 1, true), envHazeMat); envHaze.position.y = 4; envScene.add(envHaze);
   let envRT = null;
 
   let time = opts.time || "day";
@@ -1246,6 +1263,13 @@ export function buildScene(renderer, graph, town, opts = {}) {
     if (M.spill) { M.spill.opacity = P.spill || 0; M.spill.visible = !!P.spill; }
     M.hills.color.set(P.hills || (time === "night" ? "#0c0e1c" : "#5b4458"));
     renderer.toneMappingExposure = P.exposure;
+    envSun.position.set(...P.sunDir).normalize().multiplyScalar(85);
+    envSunMat.color.set(P.sunColor).multiplyScalar(time === "night" ? 0 : 14);
+    envBld.color.set(time === "night" ? "#1c1f2b" : time === "sunset" ? "#3a3240" : "#454c57");
+    envHazeMat.color.set(P.horizon).multiplyScalar(time === "night" ? 0.6 : 2.2);
+    envRoad.color.set(time === "night" ? "#0d0e12" : "#2f3236");
+    envLampMat.color.set("#ffc98a").multiplyScalar(P.lamps * 6);
+    envScene.traverse((o) => { if (o.userData.lamp) o.visible = P.lamps > 0; });
     if (envRT) envRT.dispose();
     envRT = pmrem.fromScene(envScene, 0.04); scene.environment = envRT.texture;
   }
