@@ -14,6 +14,7 @@ import { leafCrown, setLeafTier, drawLeaves, leafMaterial, branches, bushGeometr
 import { makeScatter, DENSITY } from "../../kit3d/scatter.js";
 import { groundContact } from "../../kit3d/contact.js";
 import { useSoftShadows } from "../../kit3d/shadows.js";
+import { detailFromMap, breakTiling } from "../../kit3d/surface.js";
 
 export const HALF = { street: 5.5, highway: 8, ramp: 4.2 };
 const DECK = 1.3;          /* bridge deck thickness */
@@ -425,6 +426,15 @@ export function buildScene(renderer, graph, town, opts = {}) {
   const xs = [...graph.nodes.values()].map((n) => n.x), zs = [...graph.nodes.values()].map((n) => n.z);
   const bx = [Math.min(...xs) - 70, Math.max(...xs) + 70], bz = [Math.min(...zs) - 70, Math.max(...zs) + 70];
   T.grass.repeat.set(400, 400);
+  if (NEW) {
+    /* surface detail: bumps (and on asphalt, shine) drawn from each surface's own picture, so cracks, joints and worn
+       tyre tracks sink in and paint and grass blades stand up; grass also gets big soft patches so its tile doesn't repeat */
+    for (const k of Object.keys(HALF)) detailFromMap(THREE, M.road[k], { strength: 3, normalScale: 0.8, rough: [0.42, 0.82] });
+    detailFromMap(THREE, M.plain, { strength: 3, normalScale: 0.8, rough: [0.42, 0.82] });
+    detailFromMap(THREE, M.plaza, { strength: 4, normalScale: 0.9 });
+    detailFromMap(THREE, M.grass, { strength: 3, normalScale: 0.7 });
+    breakTiling(M.grass);
+  }
   const ground = new THREE.Mesh(new THREE.PlaneGeometry(6000, 6000), M.grass); ground.rotation.x = -Math.PI / 2; ground.position.y = -0.05; ground.receiveShadow = true; scene.add(ground);
   /* no plaza: sidewalks run along the streets and grass shows everywhere else */
 
