@@ -6,6 +6,10 @@
 /* the share of copies each tier draws, per kind of thing */
 export const DENSITY = {
   bush: { low: 0.5, medium: 0.8, high: 1 },
+  /* street and yard things: benches, cans, planters, flowers, rocks */
+  props: { low: 0.35, medium: 0.7, high: 1 },
+  /* things that look broken with pieces missing (a fence): all or nothing, by distance only */
+  whole: { low: 1, medium: 1, high: 1 },
 };
 
 /**

@@ -16,6 +16,7 @@ import { groundContact } from "../../kit3d/contact.js";
 import { useSoftShadows } from "../../kit3d/shadows.js";
 import { detailFromMap, breakTiling } from "../../kit3d/surface.js";
 import { shade, tint, shiftU } from "../../kit3d/variety.js";
+import { PROPS } from "../../kit3d/props.js";
 
 export const HALF = { street: 5.5, highway: 8, ramp: 4.2 };
 const DECK = 1.3;          /* bridge deck thickness */
@@ -408,6 +409,9 @@ export function buildScene(renderer, graph, town, opts = {}) {
   /* new look: every building its own shade, shop fronts starting at different shops, porches (own random numbers too) */
   const vr = rng(131);
   const shaded = (g, rgb) => (NEW ? tint(THREE, g, rgb) : g);
+  /* new look: world dressing (benches, cans, hydrants, planters, fences, flowers, rocks), placed with its own numbers */
+  const dr = rng(173), propAt = { bench: [], trashCan: [], hydrant: [], planter: [], fencePanel: [], flowerClump: [], rock: [] };
+  const facing = (b) => b.rot + (b.front < 0 ? Math.PI : 0);
   const T = { roads: {}, plain: plainAsphalt(), conc: concrete(3), deck: concrete(4, "#a8a49a", false), plaza: concrete(9, "#8f8b84"), grass: grass(), cross: crosswalk(), roof: roofTex(), glow: glowSprite() };
   for (const k of Object.keys(HALF)) T.roads[k] = asphalt(k);
   T.plaza.repeat.set(1, 1);
@@ -764,6 +768,17 @@ export function buildScene(renderer, graph, town, opts = {}) {
       g.translate(u + aw / 2, GF - 0.9, face * (b.d / 2 + 0.85)); g.rotateY(b.rot); g.translate(b.x, 0, b.z);
       awnGeos[(r() * AWN.length) | 0].push(g);
     }
+    if (NEW) {
+      /* the sidewalk in front: benches and planters against the shop wall, cans, a hydrant near the curb clear of street lights */
+      const at = (u, v) => [b.x + c * u + sn * v, b.z - sn * u + c * v], rot = facing(b);
+      for (let u = -b.w / 2 + 1.6; u < b.w / 2 - 1.6; u += 4.5 + dr() * 4) {
+        const k = dr();
+        if (k < 0.22) { const [x, z] = at(u, b.front * (b.d / 2 + 0.6)); propAt.bench.push({ x, z, rot }); }
+        else if (k < 0.38) { const [x, z] = at(u, b.front * (b.d / 2 + 0.5)); propAt.trashCan.push({ x, z, rot: dr() * 6.28 }); }
+        else if (k < 0.55) { const [x, z] = at(u, b.front * (b.d / 2 + 0.55)); propAt.planter.push({ x, z, rot }); }
+      }
+      if (dr() < 0.4) { const [x, z] = at((dr() - 0.5) * (b.w - 4), b.front * (b.d / 2 + SIDEWALK - 0.7)); if (!lamps.some((l) => Math.hypot(l.x - x, l.z - z) < 2.5)) propAt.hydrant.push({ x, z, rot: dr() * 6.28 }); }
+    }
   }
   const windowMats = [];
   /* new look: walls fade darker where they meet the ground (corner shading) */
@@ -829,6 +844,17 @@ export function buildScene(renderer, graph, town, opts = {}) {
       /* shrubs along the front wall, clear of the door and the garage (lawns stay mowed: no tufts) */
       const clear = (u, half) => Math.abs(u - F.door.u) > F.door.w / 2 + half + 0.5 && (!F.garage || Math.abs(u - F.garage.u) > F.garage.w / 2 + half + 0.4);
       for (let u = -b.w / 2 + 1; u < b.w / 2 - 0.8; u += 1.5 + pr() * 1.2) if (clear(u, 0.7) && pr() < 0.8) { const [x, z] = at(u, b.front * (b.d / 2 + 0.85)); bushAt.push({ x, z, s: 0.75 + pr() * 0.35, rot: pr() * 6.28 }); }
+      /* a white picket fence along some front lot lines, open for the path and the driveway */
+      const offDrive = (u, half) => !F.driveway || Math.abs(u - F.driveway.u) > F.driveway.w / 2 + half + 0.2;
+      if (dr() < 0.4) for (let u = -b.w / 2 - 1; u <= b.w / 2 + 1.01; u += 2) {
+        if (Math.abs(u - F.door.u) < 1.9 || !offDrive(u, 1)) continue;
+        const [x, z] = at(u, b.front * (b.d / 2 + len - 0.3)); propAt.fencePanel.push({ x, z, rot: b.rot });
+      }
+      /* flowers along both sides of some front paths */
+      if (dr() < 0.45) for (const side of [-1, 1]) {
+        const u = F.door.u + side * 1.15; if (!offDrive(u, 0.4)) continue;
+        for (let v = 1.9; v < len - 0.6; v += 0.75) { const [x, z] = at(u, b.front * (b.d / 2 + v)); propAt.flowerClump.push({ x, z, s: 0.55 + dr() * 0.25, rot: dr() * 6.28 }); }
+      }
     }
     /* the yard tree stands on the lawn, never on the driveway */
     if (r() < 0.6) { const right = r() < 0.5 && !F.garage; const [tx, tz] = at(b.w * 0.36 * (right ? 1 : -1), b.front * (b.d / 2 + b.set * 0.55)); trees.push({ x: tx, z: tz, s: 0.75 + r() * 0.4 }); }
@@ -1030,6 +1056,12 @@ export function buildScene(renderer, graph, town, opts = {}) {
           /* the tree knows how far the road is, so everything stays that much closer than the sidewalk's edge */
           const room = Math.min(9, (near ? near.dist : 99) - (HALF.street + SIDEWALK + 1));
           if (pr() < 0.3 && room > 3.5) for (let k = 0, n = 1 + Math.floor(pr() * 3); k < n; k++) { const a = pr() * 6.28, d = 2.8 + pr() * Math.min(2.5, room - 3.3); bushAt.push({ x: x + Math.cos(a) * d, z: z + Math.sin(a) * d, s: 0.85 + pr() * 0.5, rot: pr() * 6.28 }); }
+          /* park dressing: a bench looking out from under some trees, rocks, flower clumps */
+          const ring = (d) => { const a = dr() * 6.28; return [x + Math.cos(a) * d, z + Math.sin(a) * d, a]; };
+          const k = dr();
+          if (k < 0.08 && room > 4.6) { const [bx2, bz2, a] = ring(3.6); propAt.bench.push({ x: bx2, z: bz2, rot: Math.atan2(Math.cos(a), Math.sin(a)) }); }
+          else if (k < 0.2 && room > 4.2) for (let n = 1 + Math.floor(dr() * 2); n > 0; n--) { const [rx, rz] = ring(3.2 + dr() * 1.5); propAt.rock.push({ x: rx, z: rz, s: 0.6 + dr() * 0.9, rot: dr() * 6.28, color: new THREE.Color().setScalar(0.8 + dr() * 0.3) }); }
+          else if (k < 0.32 && room > 4.2) for (let n = 2 + Math.floor(dr() * 3); n > 0; n--) { const [fx, fz] = ring(3 + dr() * 1.4); propAt.flowerClump.push({ x: fx, z: fz, s: 0.8 + dr() * 0.4, rot: dr() * 6.28 }); }
         }
       }
     }
@@ -1137,6 +1169,15 @@ export function buildScene(renderer, graph, town, opts = {}) {
     const bushes = makeScatter(THREE, bushGeometry(THREE), bushMat, bushAt.map((b) => ({ ...b, color: bc.setHSL(0.27 + pr() * 0.05, 0.45, 0.2 + pr() * 0.06).clone() })), { near: 160, density: DENSITY.bush, shadows: true, seed: 3 });
     scene.add(bushes.mesh);
     scatters.push(bushes);
+    /* world dressing: one instanced mesh per kind, one shared material (colors are in the shapes) */
+    const propMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.78 });
+    const SHADOW = { bench: true, fencePanel: true, planter: true, rock: true };
+    Object.entries(propAt).forEach(([kind, items], n) => {
+      if (!items.length) return;
+      const sc = makeScatter(THREE, PROPS[kind](THREE, mergeGeometries), propMat, items,
+        { near: kind === "fencePanel" ? 140 : 110, density: kind === "fencePanel" ? DENSITY.whole : DENSITY.props, shadows: !!SHADOW[kind], seed: 11 + n });
+      scene.add(sc.mesh); scatters.push(sc);
+    });
     M.sway = [bushMat];
   }
 
