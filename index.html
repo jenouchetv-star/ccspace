@@ -15363,6 +15363,21 @@ function withSound(html, on){
   const at = head ? head.index + head[0].length : ((/^\s*<!doctype[^>]*>\s*/i.exec(s) || [""])[0]).length;
   return s.slice(0, at) + tag + s.slice(at);
 }
+/** A sealed game's code with the owner's 3D-kit switches (?look=new, ?perf=1) from the site's address, so a
+    checkpoint can be tried live behind the switch (owner, 2026-12-26). Nothing is added when neither is set. */
+function withFlags(html, search){
+  if (typeof html !== "string") return html;
+  const s = html.replace(/<script>window\.CCS_FLAGS=\{[^<]*\};<\/script>/g, "");
+  let q = null; try { q = new URLSearchParams(search || ""); } catch(_e){ q = null; }
+  const flags = {};
+  if (q && q.get("look") === "new") flags.look = "new";
+  if (q && q.get("perf") === "1") flags.perf = true;
+  if (!Object.keys(flags).length) return s;
+  const tag = '<script>window.CCS_FLAGS=' + JSON.stringify(flags) + ';<' + '/script>';
+  const head = /<head(\s[^>]*)?>/i.exec(s);
+  const at = head ? head.index + head[0].length : ((/^\s*<!doctype[^>]*>\s*/i.exec(s) || [""])[0]).length;
+  return s.slice(0, at) + tag + s.slice(at);
+}
 /** The game bar's sound button shows the setting. */
 function paintStageSound(){
   const b = document.querySelector('.gamestage [data-act="game-sound"]'); if (!b) return;
@@ -15487,7 +15502,7 @@ async function openGameStage(idOrRecord){
   const kidName = g.srcdoc !== undefined && !g.bare ? progressPickedName() : "";
   if (kidName) g = Object.assign({}, g, { srcdoc: withChildName(g.srcdoc, kidName) });
   if (g.srcdoc !== undefined && !g.bare) g = Object.assign({}, g, { srcdoc: withLoaderHandoff(g.srcdoc) });
-  if (g.srcdoc !== undefined) g = Object.assign({}, g, { srcdoc: withSound(g.srcdoc, siteSoundOn()) });
+  if (g.srcdoc !== undefined) g = Object.assign({}, g, { srcdoc: withFlags(withSound(g.srcdoc, siteSoundOn()), location.search) });
   GAMESTAGE_CURRENT = g;
   $("#modal-root").innerHTML = gameStage(g);
   rootAssetPaths($("#modal-root"));
