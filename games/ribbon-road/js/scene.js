@@ -15,6 +15,7 @@ import { makeScatter, DENSITY } from "../../kit3d/scatter.js";
 import { groundContact } from "../../kit3d/contact.js";
 import { useSoftShadows } from "../../kit3d/shadows.js";
 import { detailFromMap, breakTiling } from "../../kit3d/surface.js";
+import { shade, tint, shiftU } from "../../kit3d/variety.js";
 
 export const HALF = { street: 5.5, highway: 8, ramp: 4.2 };
 const DECK = 1.3;          /* bridge deck thickness */
@@ -404,6 +405,9 @@ export function buildScene(renderer, graph, town, opts = {}) {
   const r = rng(2026);
   /* new look: bushes use their own random numbers, so the town itself is laid out exactly as before */
   const pr = rng(77), bushAt = [];
+  /* new look: every building its own shade, shop fronts starting at different shops, porches (own random numbers too) */
+  const vr = rng(131);
+  const shaded = (g, rgb) => (NEW ? tint(THREE, g, rgb) : g);
   const T = { roads: {}, plain: plainAsphalt(), conc: concrete(3), deck: concrete(4, "#a8a49a", false), plaza: concrete(9, "#8f8b84"), grass: grass(), cross: crosswalk(), roof: roofTex(), glow: glowSprite() };
   for (const k of Object.keys(HALF)) T.roads[k] = asphalt(k);
   T.plaza.repeat.set(1, 1);
@@ -732,8 +736,9 @@ export function buildScene(renderer, graph, town, opts = {}) {
   for (const b of placed) {
     const c = Math.cos(b.rot), sn = Math.sin(b.rot), at = (u, v) => [b.x + c * u + sn * v, b.z - sn * u + c * v];
     /* shops on the ground floor, the facade above, a ledge between, a cornice on top */
-    shopGeos.push(box(b.w, GF, b.d, b.x, 0, b.z, b.rot, GF, "walls"));
-    bGeos[b.style].push(box(b.w, b.h - GF, b.d, b.x, GF, b.z, b.rot, 28.8, "walls"));
+    const bs = NEW ? shade(vr, b.style === 0 ? { light: [0.78, 1.12], warm: 0.1, sat: 0.12 } : {}) : null;
+    shopGeos.push(NEW ? shiftU(box(b.w, GF, b.d, b.x, 0, b.z, b.rot, GF, "walls"), vr()) : box(b.w, GF, b.d, b.x, 0, b.z, b.rot, GF, "walls"));
+    bGeos[b.style].push(shaded(box(b.w, b.h - GF, b.d, b.x, GF, b.z, b.rot, 28.8, "walls"), bs));
     roofs.push(box(b.w, b.h - GF, b.d, b.x, GF, b.z, b.rot, 28.8, "top"));
     trimGeos[b.style].push(box(b.w + 0.5, 0.4, b.d + 0.5, b.x, GF, b.z, b.rot, 4));
     trimGeos[b.style].push(box(b.w + 0.8, 0.8, b.d + 0.8, b.x, b.h - 0.2, b.z, b.rot, 4));
@@ -741,7 +746,7 @@ export function buildScene(renderer, graph, town, opts = {}) {
     let top = b.h + 0.6;
     if (b.h > 42) {
       const k = 0.62 + r() * 0.15, h2 = 6 + r() * 16;
-      bGeos[b.style].push(box(b.w * k, h2, b.d * k, b.x, b.h + 0.6, b.z, b.rot, 28.8, "walls"));
+      bGeos[b.style].push(shaded(box(b.w * k, h2, b.d * k, b.x, b.h + 0.6, b.z, b.rot, 28.8, "walls"), bs));
       roofs.push(box(b.w * k, h2, b.d * k, b.x, b.h + 0.6, b.z, b.rot, 28.8, "top"));
       trimGeos[b.style].push(box(b.w * k + 0.6, 0.6, b.d * k + 0.6, b.x, b.h + 0.6 + h2 - 0.2, b.z, b.rot, 4));
       top = b.h + 0.6 + h2;
@@ -769,6 +774,7 @@ export function buildScene(renderer, graph, town, opts = {}) {
   FACADES.forEach((f, i) => {
     const m = new THREE.MeshStandardMaterial({ map: facadeTex[i].map, emissiveMap: facadeTex[i].emissive, normalMap: facadeTex[i].normal, normalScale: new THREE.Vector2(1.2, 1.2),
       emissive: new THREE.Color("#ffffff"), emissiveIntensity: 0.4, roughness: f.id === "office" ? 0.3 : 0.82, metalness: f.id === "office" ? 0.4 : 0.04 });
+    if (NEW) m.vertexColors = true;
     windowMats.push(m); add(bGeos[i], m);   /* upper floors: well above the ground, no shading */
     add(trimGeos[i], new THREE.MeshStandardMaterial({ color: f.trim, roughness: 0.75 }));
   });
@@ -790,17 +796,23 @@ export function buildScene(renderer, graph, town, opts = {}) {
 
   /* houses: siding in five soft colors, a gable roof, a front door, some garages and chimneys, a path to the sidewalk, a yard tree */
   const HOUSE = ["#f1ece1", "#c9d8e2", "#ecd9ae", "#cfdec6", "#e3cbc6"], hTex = houseTex(61);
-  const houseWall = HOUSE.map(() => []), houseRoof = [[], []], doorGeo = [], garageGeo = [], pathGeo = [], chimneyGeo = [], driveGeo = [], winLit = [], winDark = [];
+  const houseWall = HOUSE.map(() => []), houseRoof = [[], []], porchGeo = [], doorGeo = [], garageGeo = [], pathGeo = [], chimneyGeo = [], driveGeo = [], winLit = [], winDark = [];
   const wr = rng(97);   /* its own random numbers, so which windows glow never changes the rest of the town */
   /* a window on a side wall: side +1 is the house's local +x end, -1 the other */
   const sidePlane = (u, y, side, b) => { const g = new THREE.PlaneGeometry(WIN.w, WIN.h); g.rotateY(side * Math.PI / 2); g.translate(side * (b.w / 2 + 0.05), y, u); g.rotateY(b.rot); g.translate(b.x, 0, b.z); return g; };
   for (const b of houses) {
     const at = localAt(b), c = Math.cos(b.rot), sn = Math.sin(b.rot);
-    houseWall[b.tint].push(box(b.w, b.h, b.d, b.x, 0, b.z, b.rot, 3.8, "walls", 12));
-    houseRoof[b.tint % 2].push(gable(b.w, b.d, 2.2 + b.d * 0.09).rotateY(b.rot).translate(b.x, b.h, b.z));
+    houseWall[b.tint].push(shaded(box(b.w, b.h, b.d, b.x, 0, b.z, b.rot, 3.8, "walls", 12), NEW && shade(vr, { light: [0.9, 1.05], warm: 0.05 })));
+    houseRoof[b.tint % 2].push(shaded(gable(b.w, b.d, 2.2 + b.d * 0.09).rotateY(b.rot).translate(b.x, b.h, b.z), NEW && shade(vr, { light: [0.7, 1.3], warm: 0.14, sat: 0.15 })));
     /* doors, windows and the driveway from one plan, so no window sits behind a door (owner 2026-12-24) */
     const F = houseFront(b.w, b.h, r() < 0.55);
     doorGeo.push(facePlane(F.door.w, F.door.h, F.door.u, F.door.h / 2, b));
+    if (NEW && vr() < 0.5) {
+      /* a small porch roof over the front door on two white posts */
+      const pw = F.door.w + 1.6, ph = F.door.h + 0.3, [cx, cz] = at(F.door.u, b.front * (b.d / 2 + 0.85));
+      porchGeo.push(box(pw, 0.18, 1.7, cx, ph, cz, b.rot, 4));
+      for (const s of [-1, 1]) { const [qx, qz] = at(F.door.u + s * (pw / 2 - 0.2), b.front * (b.d / 2 + 1.55)); porchGeo.push(box(0.16, ph, 0.16, qx, 0, qz, b.rot, 4)); }
+    }
     const lit = (g) => (wr() < 0.45 ? winLit : winDark).push(g);
     for (const w of F.windows) lit(facePlane(WIN.w, WIN.h, w.u, w.y, b, 0.05));
     for (const w of wallWindows(b.w, b.h)) lit(facePlane(WIN.w, WIN.h, w.u, w.y, { ...b, front: -b.front }, 0.05));
@@ -822,8 +834,9 @@ export function buildScene(renderer, graph, town, opts = {}) {
     if (r() < 0.6) { const right = r() < 0.5 && !F.garage; const [tx, tz] = at(b.w * 0.36 * (right ? 1 : -1), b.front * (b.d / 2 + b.set * 0.55)); trees.push({ x: tx, z: tz, s: 0.75 + r() * 0.4 }); }
     if (r() < 0.5) { const [hx, hz] = at(b.w * 0.25, -b.front * b.d * 0.12); chimneyGeo.push(box(0.9, 3, 0.9, hx, b.h + 0.8, hz, b.rot, 4)); }
   }
-  HOUSE.forEach((col, i) => { const m = new THREE.MeshStandardMaterial({ color: col, map: hTex.map, emissiveMap: hTex.emissive, emissive: new THREE.Color("#ffffff"), emissiveIntensity: 0.4, roughness: 0.85 }); windowMats.push(m); add(houseWall[i], walls(m)); });
-  ["#4b525c", "#6e4a3e"].forEach((col, i) => add(houseRoof[i], new THREE.MeshStandardMaterial({ color: col, map: T.roof, roughness: 0.9, side: THREE.DoubleSide })));
+  HOUSE.forEach((col, i) => { const m = new THREE.MeshStandardMaterial({ color: col, map: hTex.map, emissiveMap: hTex.emissive, emissive: new THREE.Color("#ffffff"), emissiveIntensity: 0.4, roughness: 0.85 }); if (NEW) m.vertexColors = true; windowMats.push(m); add(houseWall[i], walls(m)); });
+  ["#4b525c", "#6e4a3e"].forEach((col, i) => add(houseRoof[i], new THREE.MeshStandardMaterial({ color: col, map: T.roof, roughness: 0.9, side: THREE.DoubleSide, vertexColors: NEW })));
+  if (porchGeo.length) add(porchGeo, new THREE.MeshStandardMaterial({ color: "#efe9de", roughness: 0.7 }));
   const T2 = { rib: ribTex(), door: doorTex(), civic: civicTex() };
   add(doorGeo, new THREE.MeshStandardMaterial({ color: "#2f4a66", roughness: 0.6 }), false, { detail: true });
   add(garageGeo, new THREE.MeshStandardMaterial({ map: T2.door, roughness: 0.6 }), false, { detail: true });
@@ -1168,7 +1181,8 @@ export function buildScene(renderer, graph, town, opts = {}) {
       }
       let g = mergeGeometries(it.geos); if (!g) continue;
       if (g.index) g = g.toNonIndexed();
-      const keep = pk ? ["position", "normal"] : ["position", "normal", "uv"];
+      /* textured materials keep their uvs, and their vertex colors when they use them (per-building shades) */
+      const keep = pk ? ["position", "normal"] : it.mat.vertexColors ? ["position", "normal", "uv", "color"] : ["position", "normal", "uv"];
       for (const name of Object.keys(g.attributes)) if (!keep.includes(name)) g.deleteAttribute(name);
       if (!g.attributes.normal) g.computeVertexNormals();
       const nv = g.attributes.position.count;
