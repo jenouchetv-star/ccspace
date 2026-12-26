@@ -64,7 +64,8 @@ const cv = $("cv");
 const renderer = new THREE.WebGLRenderer({ canvas: cv, antialias: (NEW_LOOK ? savedQuality0 : savedQuality) !== "low", powerPreference: "high-performance" });
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+/* new look: the filter whose blur width can be set (sun.shadow.radius, per quality tier) for softer shadow edges */
+renderer.shadowMap.type = NEW_LOOK ? THREE.PCFShadowMap : THREE.PCFSoftShadowMap;
 const world = buildScene(renderer, graph, town, { time: "day", quality: savedQuality, look: flags.look });
 graph.lots = world.stationLots;   /* the Gas & Charge driveways the car can drive into */
 const camera = new THREE.PerspectiveCamera(62, 1, 0.3, 4500);

@@ -13,6 +13,7 @@ import { TIERS } from "../../kit3d/quality.js";
 import { leafCrown, setLeafTier, drawLeaves, leafMaterial, branches, bushGeometry } from "../../kit3d/foliage.js";
 import { makeScatter, DENSITY } from "../../kit3d/scatter.js";
 import { groundContact } from "../../kit3d/contact.js";
+import { useSoftShadows } from "../../kit3d/shadows.js";
 
 export const HALF = { street: 5.5, highway: 8, ramp: 4.2 };
 const DECK = 1.3;          /* bridge deck thickness */
@@ -1220,6 +1221,8 @@ export function buildScene(renderer, graph, town, opts = {}) {
   const hemi = new THREE.HemisphereLight(); scene.add(hemi);
   const sun = new THREE.DirectionalLight(); sun.shadow.mapSize.set(2048, 2048);
   Object.assign(sun.shadow.camera, { left: -70, right: 70, top: 70, bottom: -70, near: 1, far: 600 }); sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.6;
+  /* new look: shadows sharp where they touch, softer the farther they fall (before any material compiles) */
+  if (NEW) useSoftShadows(THREE, { depthRange: sun.shadow.camera.far - sun.shadow.camera.near });
   scene.add(sun, sun.target);
   scene.fog = new THREE.Fog("#000", 100, 1000);
 
@@ -1284,6 +1287,8 @@ export function buildScene(renderer, graph, town, opts = {}) {
     /* half a shadow-map pixel: enough to stop stripes on walls, small enough that low things (cars) still cast a shadow.
        (It was 0.6 m, which wiped out every shadow lower than about half a metre, the cars' included.) */
     sun.shadow.normalBias = 0.5 * 140 / size;
+    /* the widest blur, in shadow-map texels (only read by the new look's soft filter; about 0.4 m either way) */
+    sun.shadow.radius = q === "high" ? 6 : 3.5;
     if (sun.shadow.mapSize.x !== size) { sun.shadow.mapSize.set(size, size); if (sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null; } }
     scene.traverse((o) => { if (o.material) o.material.needsUpdate = true; });
   }
