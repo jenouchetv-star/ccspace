@@ -30,6 +30,12 @@ Controller copy says "bottom button", never "A button".
   `save`, `quality`, `engine` helpers) and the parts that draw (`scene`, `cars`, `hud`), read input (`input`) and
   wire it together (`main`).
 
+## New look (CCS 3D kit)
+
+Add `?look=new` to the site address to drive the town built through `games/kit3d/` (cells, culling, tree LOD, merged
+and far cars), and `?perf=1` for the fps / draw calls / triangles box. Without the flag the game is exactly the old
+one. See `games/kit3d/README.md` for the measurements.
+
 ## Voice
 
 Every spoken line is a whole recorded sentence (Kokoro `af_heart`, speed 0.92, played at 80% volume), named by the

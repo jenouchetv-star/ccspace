@@ -58,13 +58,13 @@ describe("openGameStage", () => {
     const open = new Function(
       "db", "loadGameHtml", "toast", "$", "gameStage", "rootAssetPaths", "document", "drawIcons",
       "siteGrade", "withChildGrade", "closeGameStage", "progressPickedName", "withChildName",
-      "gameStageLoadingTimer", "gameStageLoaded", "GAMESTAGE_LOAD_T0", "gameStageCoverFit", "withLoaderHandoff", "gameStageHandoff", "gradeLocked", "withSound", "siteSoundOn", "paintStageSound",
+      "gameStageLoadingTimer", "gameStageLoaded", "GAMESTAGE_LOAD_T0", "gameStageCoverFit", "withLoaderHandoff", "gameStageHandoff", "gradeLocked", "withSound", "siteSoundOn", "paintStageSound", "withFlags", "location",
       fn("openGameStage") + "; return openGameStage;",
     )(
       { find: (_t, id) => games[id] || null }, async () => HTML, () => {},
       (sel) => (sel === "#modal-root" ? modal : sel === ".gamestage" ? {} : null), (g) => { staged = g; return ""; }, () => {},
       { body: { classList: { add() {} } } }, () => {}, () => grade, withChildGrade, () => {}, () => name, withChildName,
-      () => {}, () => {}, 0, () => {}, (h) => h, () => {}, () => locked, (h) => h, () => false, () => {},
+      () => {}, () => {}, 0, () => {}, (h) => h, () => {}, () => locked, (h) => h, () => false, () => {}, (h) => h, { search: "" },
     );
     await open(record);
     return staged;
