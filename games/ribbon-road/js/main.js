@@ -4,7 +4,7 @@ import { buildGraph, headingOf, districtAt } from "./town.js";
 import { makeCar, step, backOnRoad, mph, MPS } from "./drive.js";
 import { makeTank, drain, fill, isLow, isEmpty, nearestStation, inRect, EMPTY_MPH } from "./energy.js";
 import { buildScene } from "./scene.js";
-import { makeModelCar, makeOtherCar, makeGate, CARS, PAINTS, RIMS, RIM_STYLES, CALIPERS, LIGHTS, TINTS, TRAFFIC_PAINTS, RIVAL_PAINTS } from "./cars.js";
+import { makeModelCar, makeOtherCar, makeGate, setCarEye, CARS, PAINTS, RIMS, RIM_STYLES, CALIPERS, LIGHTS, TINTS, TRAFFIC_PAINTS, RIVAL_PAINTS } from "./cars.js";
 import { makeInput, NONE } from "./input.js";
 import { routeFromCar, shortestPath, turnList, sayTurn, milesText, compassOf } from "./route.js";
 import { drawSpeedo, drawGps, drawCompass, drawTank, drawPositions, markerLabel } from "./hud.js";
@@ -64,7 +64,7 @@ const renderer = new THREE.WebGLRenderer({ canvas: cv, antialias: savedQuality !
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-const world = buildScene(renderer, graph, town, { time: "day", quality: savedQuality });
+const world = buildScene(renderer, graph, town, { time: "day", quality: savedQuality, look: flags.look });
 graph.lots = world.stationLots;   /* the Gas & Charge driveways the car can drive into */
 const camera = new THREE.PerspectiveCamera(62, 1, 0.3, 4500);
 
@@ -84,7 +84,7 @@ const carLook = (() => {
   return out;
 })();
 const pick = (k) => OPTS[k].find((o) => o.id === carLook[k]);
-const player = makeModelCar(world.scene, { paint: pick("paint"), rim: pick("rim") });
+const player = makeModelCar(world.scene, { paint: pick("paint"), rim: pick("rim"), merge: NEW_LOOK });
 function dressCar() {
   player.setPaint(pick("paint")); player.setRim(pick("rim")); player.setRimStyle(carLook.rimStyle);
   player.setCaliper(pick("caliper")); player.setLight(pick("light")); player.setTint(pick("tint"));
@@ -144,8 +144,8 @@ const TRAFFIC_N = savedQuality === "low" ? 4 : 8;
 let traffic = [], trafficCars = [], rivalCars = [], gate = null;
 function ensureCars() {
   if (trafficCars.length) return;
-  trafficCars = Array.from({ length: TRAFFIC_N }, (_, i) => makeOtherCar(world.scene, CARS[i % CARS.length], TRAFFIC_PAINTS[i % TRAFFIC_PAINTS.length]));
-  rivalCars = RACES.length ? Array.from({ length: 5 }, (_, i) => makeOtherCar(world.scene, CARS[(i + 1) % CARS.length], RIVAL_PAINTS[i])) : [];
+  trafficCars = Array.from({ length: TRAFFIC_N }, (_, i) => makeOtherCar(world.scene, CARS[i % CARS.length], TRAFFIC_PAINTS[i % TRAFFIC_PAINTS.length], { merge: NEW_LOOK }));
+  rivalCars = RACES.length ? Array.from({ length: 5 }, (_, i) => makeOtherCar(world.scene, CARS[(i + 1) % CARS.length], RIVAL_PAINTS[i], { merge: NEW_LOOK })) : [];
   gate = makeGate(world.scene);
 }
 function hideOthers() { for (const c of trafficCars) c.show(false); for (const c of rivalCars) c.show(false); if (gate) gate.hide(); }
@@ -608,6 +608,8 @@ function frame(now) {
   else if (mode === "menu" || mode === "how" || mode === "races") { player.sync(car, NONE, dt); menuCamera(dt); }
   if (mode === "drive" && camera.view && camera.view.enabled) camera.clearViewOffset();   /* the start page's framing never follows you onto the road */
   world.update(car);
+  world.cull(camera);   /* the new look shows only the cells this camera needs */
+  if (NEW_LOOK) setCarEye(camera.position);   /* far traffic turns into its simple version */
   renderer.render(world.scene, camera);
   requestAnimationFrame(frame);
 }

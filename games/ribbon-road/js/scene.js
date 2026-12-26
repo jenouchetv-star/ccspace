@@ -7,6 +7,9 @@ import { mergeGeometries, mergeVertices } from "/assets/vendor/three/0.160.0/add
 import { nearestEdge, inWater, signsFor, waterOutline } from "./town.js";
 import { houseFront, wallWindows, WIN } from "./house.js";
 import { stationLayout, inRect } from "./energy.js";
+import { cellKey, occupancy, makeVisibility, cellRegistry } from "../../kit3d/cells.js";
+import { quantizePositions, quantizeNormals } from "../../kit3d/quantize.js";
+import { TIERS } from "../../kit3d/quality.js";
 
 export const HALF = { street: 5.5, highway: 8, ramp: 4.2 };
 const DECK = 1.3;          /* bridge deck thickness */
@@ -390,6 +393,8 @@ function skyMaterial() {
 /* ---------- the town ---------- */
 export function buildScene(renderer, graph, town, opts = {}) {
   const scene = new THREE.Scene();
+  /* the new look (?look=new, CCS 3D kit): the same town, drawn in cells that are skipped when out of sight or out of range */
+  const NEW = opts.look === "new";
   const r = rng(2026);
   const T = { roads: {}, plain: plainAsphalt(), conc: concrete(3), deck: concrete(4, "#a8a49a", false), plaza: concrete(9, "#8f8b84"), grass: grass(), cross: crosswalk(), roof: roofTex(), glow: glowSprite() };
   for (const k of Object.keys(HALF)) T.roads[k] = asphalt(k);
@@ -521,12 +526,22 @@ export function buildScene(renderer, graph, town, opts = {}) {
     }
   }
   /* intersection patches cover line ends where roads meet */
+  const discGeo = [];
   for (const [id, n] of graph.nodes) {
     if ((degree.get(id) || 0) < 2 || n.y > 0.05) continue;
     const disc = new THREE.Mesh(new THREE.CircleGeometry(HALF.street + 0.9, 28), M.plain);
-    disc.rotation.x = -Math.PI / 2; disc.position.set(n.x, 0.045, n.z); disc.receiveShadow = true; scene.add(disc);
+    disc.rotation.x = -Math.PI / 2; disc.position.set(n.x, 0.045, n.z); disc.receiveShadow = true;
+    if (NEW) { disc.updateMatrix(); discGeo.push(disc.geometry.applyMatrix4(disc.matrix)); } else scene.add(disc);
   }
-  const add = (geos, mat, shadow = true) => { if (!geos.length) return null; const m = new THREE.Mesh(mergeGeometries(geos), mat); m.receiveShadow = true; m.castShadow = shadow; scene.add(m); return m; };
+  const addWhole = (geos, mat, shadow = true) => { if (!geos.length) return null; const m = new THREE.Mesh(mergeGeometries(geos), mat); m.receiveShadow = true; m.castShadow = shadow; scene.add(m); return m; };
+  /* new look: pieces wait in buckets and are drawn per cell at the end (flushCells) */
+  const pending = [];
+  const add = (geos, mat, shadow = true, o = {}) => {
+    if (!NEW || o.whole) return addWhole(geos, mat, shadow);
+    if (geos.length) pending.push({ geos, mat, shadow, detail: !!o.detail, renderOrder: o.renderOrder || 0 });
+    return null;
+  };
+  if (NEW && discGeo.length) add(discGeo, M.plain, false);
   for (const k of Object.keys(roadGeo)) add(roadGeo[k], M.road[k], false);
   /* sidewalk corner pads where streets meet */
   for (const [id, n] of graph.nodes) {
@@ -663,12 +678,13 @@ export function buildScene(renderer, graph, town, opts = {}) {
         shade.push(g2);
       }
     }
-    if (shade.length) { const m = new THREE.Mesh(mergeGeometries(shade), shadeMat); m.renderOrder = 1; scene.add(m); }
+    if (shade.length) { if (NEW) add(shade, shadeMat, false, { renderOrder: 1 }); else { const m = new THREE.Mesh(mergeGeometries(shade), shadeMat); m.renderOrder = 1; scene.add(m); } }
     const bc = canvas(64, 64), bg = bc.getContext("2d"), rg = bg.createRadialGradient(32, 32, 0, 32, 32, 32);
     rg.addColorStop(0, "rgba(0,0,0,.42)"); rg.addColorStop(0.6, "rgba(0,0,0,.18)"); rg.addColorStop(1, "rgba(0,0,0,0)"); bg.fillStyle = rg; bg.fillRect(0, 0, 64, 64);
     const bt = tex(bc); bt.wrapS = bt.wrapT = THREE.ClampToEdgeWrapping;
     const blobs = trees.map((t2) => new THREE.PlaneGeometry(5.5 * t2.s, 5.5 * t2.s).rotateX(-Math.PI / 2).translate(t2.x, 0.17, t2.z));
-    if (blobs.length) { const m = new THREE.Mesh(mergeGeometries(blobs), new THREE.MeshBasicMaterial({ map: bt, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4 })); m.renderOrder = 1; scene.add(m); }
+    const blobMat = new THREE.MeshBasicMaterial({ map: bt, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4 });
+    if (blobs.length) { if (NEW) add(blobs, blobMat, false, { renderOrder: 1, detail: true }); else { const m = new THREE.Mesh(mergeGeometries(blobs), blobMat); m.renderOrder = 1; scene.add(m); } }
   }
   /* a box whose side faces show whole bays and floors (uv: 32 m and `vSpan` m per texture tile), walls or tops only */
   const box = (w, h, d, x, y0, z, rot, vSpan, part, uSpan = 32) => {
@@ -723,9 +739,9 @@ export function buildScene(renderer, graph, town, opts = {}) {
     windowMats.push(m); add(bGeos[i], m);
     add(trimGeos[i], new THREE.MeshStandardMaterial({ color: f.trim, roughness: 0.75 }));
   });
-  AWN.forEach((col, i) => add(awnGeos[i], new THREE.MeshStandardMaterial({ map: awningTex(col), roughness: 0.85, side: THREE.DoubleSide })));
+  AWN.forEach((col, i) => add(awnGeos[i], new THREE.MeshStandardMaterial({ map: awningTex(col), roughness: 0.85, side: THREE.DoubleSide }), true, { detail: true }));
   add(roofs, M.roof);
-  add(gear, new THREE.MeshStandardMaterial({ color: "#8c8f94", roughness: 0.55, metalness: 0.5 }));
+  add(gear, new THREE.MeshStandardMaterial({ color: "#8c8f94", roughness: 0.55, metalness: 0.5 }), true, { detail: true });
 
   /* ---------- the other districts (plan Task 7) ---------- */
   /* a building's front (local +z times b.front) as world placement helpers */
@@ -771,15 +787,15 @@ export function buildScene(renderer, graph, town, opts = {}) {
   HOUSE.forEach((col, i) => { const m = new THREE.MeshStandardMaterial({ color: col, map: hTex.map, emissiveMap: hTex.emissive, emissive: new THREE.Color("#ffffff"), emissiveIntensity: 0.4, roughness: 0.85 }); windowMats.push(m); add(houseWall[i], m); });
   ["#4b525c", "#6e4a3e"].forEach((col, i) => add(houseRoof[i], new THREE.MeshStandardMaterial({ color: col, map: T.roof, roughness: 0.9, side: THREE.DoubleSide })));
   const T2 = { rib: ribTex(), door: doorTex(), civic: civicTex() };
-  add(doorGeo, new THREE.MeshStandardMaterial({ color: "#2f4a66", roughness: 0.6 }), false);
-  add(garageGeo, new THREE.MeshStandardMaterial({ map: T2.door, roughness: 0.6 }), false);
+  add(doorGeo, new THREE.MeshStandardMaterial({ color: "#2f4a66", roughness: 0.6 }), false, { detail: true });
+  add(garageGeo, new THREE.MeshStandardMaterial({ map: T2.door, roughness: 0.6 }), false, { detail: true });
   add(pathGeo, M.plaza, false);
   add(driveGeo, new THREE.MeshStandardMaterial({ map: T.conc, color: "#b9b6ae", roughness: 0.9 }), false);
   const wTex = houseWindowTex();
   add(winDark, new THREE.MeshStandardMaterial({ map: wTex.map, roughness: 0.35, metalness: 0.1 }), false);
   const winLitMat = new THREE.MeshStandardMaterial({ map: wTex.map, emissiveMap: wTex.emissive, emissive: new THREE.Color("#ffffff"), emissiveIntensity: 0.4, roughness: 0.35, metalness: 0.1 });
   windowMats.push(winLitMat); add(winLit, winLitMat, false);
-  add(chimneyGeo, new THREE.MeshStandardMaterial({ color: "#8a4a36", roughness: 0.9 }));
+  add(chimneyGeo, new THREE.MeshStandardMaterial({ color: "#8a4a36", roughness: 0.9 }), true, { detail: true });
 
   /* warehouses: ribbed metal in harbor colors, roll-up doors on the street side */
   const SHED = ["#9fb0c0", "#c2b49c", "#a9bca5", "#d0cbc2", "#8d9db2"], shedWall = SHED.map(() => []), rollGeo = [], shedTrim = [];
@@ -790,7 +806,7 @@ export function buildScene(renderer, graph, town, opts = {}) {
     for (let u = -b.w / 2 + 6; u < b.w / 2 - 4; u += 11) rollGeo.push(facePlane(5, 5, u, 2.5, b));
   }
   SHED.forEach((col, i) => add(shedWall[i], new THREE.MeshStandardMaterial({ color: col, map: T2.rib, roughness: 0.55, metalness: 0.35 })));
-  add(rollGeo, new THREE.MeshStandardMaterial({ map: T2.door, roughness: 0.6 }), false);
+  add(rollGeo, new THREE.MeshStandardMaterial({ map: T2.door, roughness: 0.6 }), false, { detail: true });
   add(shedTrim, new THREE.MeshStandardMaterial({ color: "#6d7680", roughness: 0.6 }));
 
   /* landmark buildings, each with its name in big letters over the door */
@@ -813,8 +829,8 @@ export function buildScene(renderer, graph, town, opts = {}) {
         list.push(box(1.0, 1.9, 0.7, isl.x, 0.3, cz, 0, 2));
         for (const uz of [-1.45, 1.45]) stoneGeo.push(new THREE.CylinderGeometry(0.22, 0.22, cy, 10).translate(isl.x, cy / 2, cz + uz));
       }
-      add(pumps, new THREE.MeshStandardMaterial({ color: "#F2B705", roughness: 0.5 }));
-      add(chargers, new THREE.MeshStandardMaterial({ color: "#1273B0", roughness: 0.5 }));
+      add(pumps, new THREE.MeshStandardMaterial({ color: "#F2B705", roughness: 0.5 }), true, { detail: true });
+      add(chargers, new THREE.MeshStandardMaterial({ color: "#1273B0", roughness: 0.5 }), true, { detail: true });
       const shopZ = b.z - f * (S.d / 2 - 4);
       add([box(S.w * 0.55, 4.2, 6, b.x, 0, shopZ, 0, 4)], new THREE.MeshStandardMaterial({ color: "#e3e8ea", map: T2.civic, roughness: 0.8 }));
       lmDoors.push(facePlane(2.4, 2.6, 0, 1.3, { ...fb, x: b.x, z: shopZ, d: 6 }));
@@ -884,7 +900,7 @@ export function buildScene(renderer, graph, town, opts = {}) {
       for (const flip of [0, Math.PI]) { const g = new THREE.PlaneGeometry(2.7, 0.48); g.rotateY(th + flip); g.translate(spot[0], 3.35 + i * 0.52, spot[1]); bladeGeo.get(name).push(g); }
     });
   }
-  add(postGeo, M.pole);
+  add(postGeo, M.pole, true, { detail: true });
   for (const [name, geos] of bladeGeo) { const st = signTex(name, "#1d6b45", "#ffffff", 64); add(geos, new THREE.MeshBasicMaterial({ map: st.tex, toneMapped: false, side: THREE.FrontSide }), false); }
 
   /* the bay, the river and the pond, with concrete edges; the harbor quay with containers, a pier, a lighthouse and boats */
@@ -992,6 +1008,7 @@ export function buildScene(renderer, graph, town, opts = {}) {
   }
 
   /* trees: along the streets and scattered on the grass outside town */
+  let treeLod = null;
   for (let i = 0; i < 260; i++) {
     const a = r() * Math.PI * 2, d = span + 120 + r() * 600, x = cx + Math.cos(a) * d, z = cz + Math.sin(a) * d;
     const n = nearestEdge(graph, x, z); if (n && n.dist < 20) continue;
@@ -1000,13 +1017,37 @@ export function buildScene(renderer, graph, town, opts = {}) {
   }
   if (trees.length) {
     const trunk = new THREE.CylinderGeometry(0.18, 0.26, 3, 6); trunk.translate(0, 1.5, 0);
-    const blob = (rad, x, y, z, seed) => { const g0 = new THREE.IcosahedronGeometry(rad, 3); g0.deleteAttribute("uv"); g0.deleteAttribute("normal"); const gg = mergeVertices(g0), p = gg.attributes.position, rr = rng(seed);
+    const blob = (rad, x, y, z, seed, det = 3) => { const g0 = new THREE.IcosahedronGeometry(rad, det); g0.deleteAttribute("uv"); g0.deleteAttribute("normal"); const gg = mergeVertices(g0), p = gg.attributes.position, rr = rng(seed);
       for (let i = 0; i < p.count; i++) { const k = 1 + (rr() - 0.5) * 0.22; p.setXYZ(i, p.getX(i) * k, p.getY(i) * k * 0.9, p.getZ(i) * k); }
       gg.computeVertexNormals(); gg.translate(x, y, z); return gg; };
     const crown = mergeGeometries([blob(2.1, 0, 4.3, 0, 1), blob(1.6, 0.9, 5.4, 0.4, 2), blob(1.5, -0.8, 5.1, -0.5, 3), blob(1.3, 0.2, 6.3, -0.2, 4)]);
     const TI = new THREE.InstancedMesh(trunk, M.trunk, trees.length), CI = new THREE.InstancedMesh(crown, M.leaves, trees.length), o = new THREE.Object3D(), col = new THREE.Color();
     trees.forEach((t, i) => { o.position.set(t.x, 0, t.z); o.rotation.set(0, r() * 6.28, 0); o.scale.setScalar(t.s); o.updateMatrix(); TI.setMatrixAt(i, o.matrix); CI.setMatrixAt(i, o.matrix); CI.setColorAt(i, col.setHSL(0.24 + r() * 0.07, 0.35 + r() * 0.2, 0.22 + r() * 0.1)); });
-    TI.castShadow = CI.castShadow = true; scene.add(TI, CI);
+    TI.castShadow = CI.castShadow = true;
+    if (!NEW) scene.add(TI, CI);
+    else {
+      /* new look: near trees keep the full crown, far ones a simpler one, and none past the draw distance (level of detail) */
+      const lo = mergeGeometries([blob(2.1, 0, 4.3, 0, 1, 1), blob(1.6, 0.9, 5.4, 0.4, 2, 1), blob(1.5, -0.8, 5.1, -0.5, 3, 1), blob(1.3, 0.2, 6.3, -0.2, 4, 1)]);
+      const n = trees.length, mats = [], cols = [], CF = new THREE.InstancedMesh(lo, M.leaves, n);
+      for (let i = 0; i < n; i++) { const m = new THREE.Matrix4(), c = new THREE.Color(); TI.getMatrixAt(i, m); CI.getColorAt(i, c); mats.push(m); cols.push(c); CF.setColorAt(i, c); }
+      CF.castShadow = true;
+      for (const m of [TI, CI, CF]) m.frustumCulled = false;   /* the instances move between them, so a kept bounding sphere would be wrong */
+      let last = null;
+      treeLod = (cam, tier) => {
+        if (last && last.tier === tier && Math.hypot(cam.x - last.x, cam.z - last.z) < 4 && Math.abs(cam.y - last.y) < 4) return;
+        last = { x: cam.x, y: cam.y, z: cam.z, tier };
+        let a = 0, b = 0, c = 0;
+        for (let i = 0; i < n; i++) {
+          const t = trees[i], d = Math.hypot(t.x - cam.x, t.z - cam.z);
+          if (d > tier.drawDistance) continue;
+          TI.setMatrixAt(c++, mats[i]);
+          if (d <= tier.detailDistance) { CI.setMatrixAt(a, mats[i]); CI.setColorAt(a++, cols[i]); } else { CF.setMatrixAt(b, mats[i]); CF.setColorAt(b++, cols[i]); }
+        }
+        TI.count = c; CI.count = a; CF.count = b;
+        for (const m of [TI, CI, CF]) { m.instanceMatrix.needsUpdate = true; if (m.instanceColor) m.instanceColor.needsUpdate = true; }
+      };
+      scene.add(TI, CI, CF);
+    }
   }
 
   /* a far skyline and hills for depth */
@@ -1018,7 +1059,7 @@ export function buildScene(renderer, graph, town, opts = {}) {
     g.rotateY(r() * 3); g.translate(cx + Math.cos(a) * d, h / 2, cz + Math.sin(a) * d); far.push(g);
   }
   const farMat = new THREE.MeshStandardMaterial({ color: "#3a4256", map: facadeTex[3].map, emissiveMap: facadeTex[1].emissive, emissive: new THREE.Color("#ffffff"), emissiveIntensity: 0.5, roughness: 0.9 });
-  windowMats.push(farMat); const farMesh = add(far, farMat, false);
+  windowMats.push(farMat); const farMesh = add(far, farMat, false, { whole: true });
   {
     const seg = 160, pos = [], idx = [];
     for (let i = 0; i <= seg; i++) {
@@ -1029,6 +1070,78 @@ export function buildScene(renderer, graph, town, opts = {}) {
     const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals();
     M.hills = new THREE.MeshBasicMaterial({ color: "#3b2f4a", side: THREE.DoubleSide, fog: true });
     M.hillsMesh = new THREE.Mesh(g, M.hills); scene.add(M.hillsMesh);
+  }
+
+  /* ---------- the new look: the waiting pieces drawn per cell (CCS 3D kit) ----------
+     Plain-colored materials with the same finish share one material, the color kept per vertex (fewer draw calls, the
+     same picture); each bucket is cut into cells by triangle, stored in 16-bit numbers (quantized), and every cell mesh
+     is shown only when its cell is in range and in sight (cellRegistry). */
+  const CELL = 320;   /* measured 2026-12-26: 160-480 m tried; 320 with light buckets kept whole draws the fewest calls */
+  let registry = null;
+  if (NEW) {
+    const palettes = new Map(), buckets = new Map(), cellItems = [];
+    const plainKey = (m) => m.type === "MeshStandardMaterial" && !m.map && !m.emissiveMap && !m.normalMap && !m.roughnessMap && !m.transparent && !m.vertexColors
+      && !(m.emissive && (m.emissive.r || m.emissive.g || m.emissive.b)) ? ["p", m.roughness, m.metalness, m.side, m.polygonOffset, m.polygonOffsetFactor, m.envMapIntensity].join("|") : null;
+    for (const it of pending) {
+      const pk = plainKey(it.mat);
+      let mat = it.mat;
+      if (pk) {
+        mat = palettes.get(pk);
+        if (!mat) { const o = it.mat; mat = new THREE.MeshStandardMaterial({ color: "#ffffff", vertexColors: true, roughness: o.roughness, metalness: o.metalness, side: o.side, polygonOffset: o.polygonOffset, polygonOffsetFactor: o.polygonOffsetFactor, envMapIntensity: o.envMapIntensity }); palettes.set(pk, mat); }
+      }
+      let g = mergeGeometries(it.geos); if (!g) continue;
+      if (g.index) g = g.toNonIndexed();
+      const keep = pk ? ["position", "normal"] : ["position", "normal", "uv"];
+      for (const name of Object.keys(g.attributes)) if (!keep.includes(name)) g.deleteAttribute(name);
+      if (!g.attributes.normal) g.computeVertexNormals();
+      const nv = g.attributes.position.count;
+      if (!pk && !g.attributes.uv) g.setAttribute("uv", new THREE.BufferAttribute(new Float32Array(nv * 2), 2));
+      if (pk) { const c = it.mat.color, a = new Float32Array(nv * 3); for (let i = 0; i < nv; i++) { a[i * 3] = c.r; a[i * 3 + 1] = c.g; a[i * 3 + 2] = c.b; } g.setAttribute("color", new THREE.BufferAttribute(a, 3)); }
+      const bk = mat.uuid + "|" + it.shadow + "|" + it.detail + "|" + it.renderOrder;
+      let b = buckets.get(bk); if (!b) buckets.set(bk, (b = { mat, shadow: it.shadow, detail: it.detail, renderOrder: it.renderOrder, geos: [] }));
+      b.geos.push(g);
+    }
+    for (const b of buckets.values()) {
+      const g = b.geos.length > 1 ? mergeGeometries(b.geos) : b.geos[0];
+      if (!g) continue;
+      /* a light bucket (few triangles) stays one mesh: cutting it would only add draw calls */
+      const light = g.attributes.position.count / 3 < 4000;
+      const pos = g.attributes.position.array, groups = new Map();
+      for (let t = 0, n = pos.length / 9; t < n; t++) {
+        const o = t * 9, k = light ? "*" : cellKey((pos[o] + pos[o + 3] + pos[o + 6]) / 3, (pos[o + 2] + pos[o + 5] + pos[o + 8]) / 3, CELL);
+        let a = groups.get(k); if (!a) groups.set(k, (a = [])); a.push(t);
+      }
+      for (const [k, tris] of groups) {
+        const part = {};
+        for (const [name, at] of Object.entries(g.attributes)) {
+          const sz = at.itemSize, out = new Float32Array(tris.length * 3 * sz);
+          tris.forEach((t, i) => out.set(at.array.subarray(t * 3 * sz, (t + 1) * 3 * sz), i * 3 * sz));
+          part[name] = out;
+        }
+        const q = quantizePositions(part.position), cg = new THREE.BufferGeometry();
+        cg.setAttribute("position", new THREE.BufferAttribute(q.data, 3, true));
+        /* the mesh is scaled by q.scale, which three undoes on normals: store them pre-scaled so they come out right */
+        const nm = part.normal;
+        for (let i = 0; i < nm.length; i += 3) { const x = nm[i] * q.scale[0], y = nm[i + 1] * q.scale[1], z = nm[i + 2] * q.scale[2], l = Math.hypot(x, y, z) || 1; nm[i] = x / l; nm[i + 1] = y / l; nm[i + 2] = z / l; }
+        cg.setAttribute("normal", new THREE.BufferAttribute(quantizeNormals(nm), 3, true));
+        if (part.uv) cg.setAttribute("uv", new THREE.BufferAttribute(part.uv, 2));
+        if (part.color) cg.setAttribute("color", new THREE.BufferAttribute(part.color, 3));
+        const m = new THREE.Mesh(cg, b.mat);
+        m.position.set(...q.offset); m.scale.set(...q.scale); m.updateMatrix(); m.matrixAutoUpdate = false;
+        m.castShadow = b.shadow; m.receiveShadow = true; m.renderOrder = b.renderOrder;
+        scene.add(m); if (k !== "*") cellItems.push({ key: k, obj: m, detail: b.detail, center: [q.offset[0], q.offset[2]] });
+      }
+    }
+    pending.length = 0;
+    /* what blocks the view: every building, warehouse, house and landmark, as 2 m squares (rotated lots too) */
+    const blocks = [];
+    const footprint = (b, h) => { const c = Math.cos(b.rot || 0), sn = Math.sin(b.rot || 0); for (let u = -b.w / 2 + 1; u < b.w / 2; u += 2) for (let v = -b.d / 2 + 1; v < b.d / 2; v += 2) { const x = b.x + c * u + sn * v, z = b.z - sn * u + c * v; blocks.push({ x0: x - 1, z0: z - 1, x1: x + 1, z1: z + 1, h }); } };
+    for (const b of [...placed, ...sheds, ...houses]) footprint(b, b.h);
+    for (const b of landmarkLots) if (b.spec.kind !== "gate" && b.spec.kind !== "station") footprint(b, b.spec.h);
+    const grid = occupancy(blocks, { res: 4, bounds: { x0: bx[0] - 300, z0: bz[0] - 300, x1: bx[1] + 300, z1: bz[1] + 300 } });
+    const keys = [...new Set(cellItems.map((c) => c.key))];
+    registry = cellRegistry({ size: CELL, vis: makeVisibility(grid, { size: CELL, keys, range: TIERS.high.drawDistance }) });
+    for (const c of cellItems) registry.add(c.key, c.obj, { detail: c.detail, center: c.center });
   }
 
   /* sky, sun, light, fog */
@@ -1071,11 +1184,15 @@ export function buildScene(renderer, graph, town, opts = {}) {
   }
 
   let quality = opts.quality || "medium";
+  let tierNow = TIERS[quality] || TIERS.medium;
   function setQuality(q) {
-    quality = q;
+    quality = q; tierNow = TIERS[q] || TIERS.medium;
     renderer.setPixelRatio(Math.min(devicePixelRatio || 1, q === "high" ? 1.5 : q === "medium" ? 1.25 : 1));
     renderer.shadowMap.enabled = q !== "low"; sun.castShadow = q !== "low";
     const size = q === "high" ? 2048 : 1024;
+    /* half a shadow-map pixel: enough to stop stripes on walls, small enough that low things (cars) still cast a shadow.
+       (It was 0.6 m, which wiped out every shadow lower than about half a metre, the cars' included.) */
+    sun.shadow.normalBias = 0.5 * 140 / size;
     if (sun.shadow.mapSize.x !== size) { sun.shadow.mapSize.set(size, size); if (sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null; } }
     scene.traverse((o) => { if (o.material) o.material.needsUpdate = true; });
   }
@@ -1093,5 +1210,13 @@ export function buildScene(renderer, graph, town, opts = {}) {
       const t = performance.now() / 1000; waterMat.normalMap.offset.set(t * 0.012, t * 0.007);
     },
     setTime, setQuality,
+    /* new look: show the cells and trees this camera needs (call before each render); nothing on the old look */
+    cull(camera) {
+      if (!NEW) return;
+      const p = camera.position;
+      if (registry) registry.update(p, tierNow);
+      if (treeLod) treeLod(p, tierNow);
+    },
+    cellStats: () => (registry ? registry.stats() : null),
   };
 }
