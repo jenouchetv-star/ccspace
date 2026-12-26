@@ -10,7 +10,8 @@ import { stationLayout, inRect } from "./energy.js";
 import { cellKey, occupancy, makeVisibility, cellRegistry } from "../../kit3d/cells.js";
 import { quantizePositions, quantizeNormals } from "../../kit3d/quantize.js";
 import { TIERS } from "../../kit3d/quality.js";
-import { leafCrown, setLeafTier, drawLeaves, leafMaterial, branches } from "../../kit3d/foliage.js";
+import { leafCrown, setLeafTier, drawLeaves, leafMaterial, branches, bushGeometry } from "../../kit3d/foliage.js";
+import { makeScatter, DENSITY } from "../../kit3d/scatter.js";
 
 export const HALF = { street: 5.5, highway: 8, ramp: 4.2 };
 const DECK = 1.3;          /* bridge deck thickness */
@@ -397,6 +398,8 @@ export function buildScene(renderer, graph, town, opts = {}) {
   /* the new look (?look=new, CCS 3D kit): the same town, drawn in cells that are skipped when out of sight or out of range */
   const NEW = opts.look === "new";
   const r = rng(2026);
+  /* new look: bushes use their own random numbers, so the town itself is laid out exactly as before */
+  const pr = rng(77), bushAt = [];
   const T = { roads: {}, plain: plainAsphalt(), conc: concrete(3), deck: concrete(4, "#a8a49a", false), plaza: concrete(9, "#8f8b84"), grass: grass(), cross: crosswalk(), roof: roofTex(), glow: glowSprite() };
   for (const k of Object.keys(HALF)) T.roads[k] = asphalt(k);
   T.plaza.repeat.set(1, 1);
@@ -781,6 +784,11 @@ export function buildScene(renderer, graph, town, opts = {}) {
     }
     const [px, pz] = at(F.door.u, b.front * (b.d / 2 + len / 2));
     pathGeo.push(flatRect(px, pz, sn * b.front, c * b.front, len, 1.6, 0.1));
+    if (NEW) {
+      /* shrubs along the front wall, clear of the door and the garage (lawns stay mowed: no tufts) */
+      const clear = (u, half) => Math.abs(u - F.door.u) > F.door.w / 2 + half + 0.5 && (!F.garage || Math.abs(u - F.garage.u) > F.garage.w / 2 + half + 0.4);
+      for (let u = -b.w / 2 + 1; u < b.w / 2 - 0.8; u += 1.5 + pr() * 1.2) if (clear(u, 0.7) && pr() < 0.8) { const [x, z] = at(u, b.front * (b.d / 2 + 0.85)); bushAt.push({ x, z, s: 0.75 + pr() * 0.35, rot: pr() * 6.28 }); }
+    }
     /* the yard tree stands on the lawn, never on the driveway */
     if (r() < 0.6) { const right = r() < 0.5 && !F.garage; const [tx, tz] = at(b.w * 0.36 * (right ? 1 : -1), b.front * (b.d / 2 + b.set * 0.55)); trees.push({ x: tx, z: tz, s: 0.75 + r() * 0.4 }); }
     if (r() < 0.5) { const [hx, hz] = at(b.w * 0.25, -b.front * b.d * 0.12); chimneyGeo.push(box(0.9, 3, 0.9, hx, b.h + 0.8, hz, b.rot, 4)); }
@@ -975,6 +983,12 @@ export function buildScene(renderer, graph, town, opts = {}) {
         if ((near && near.dist < HALF.street + SIDEWALK + 2.5) || inWater(town, x, z, 5) || underDeck(x, z, 4) || blockers.some((b) => Math.abs(x - b.x) < b.w / 2 + 4 && Math.abs(z - b.z) < b.d / 2 + 6)) continue;
         if (x < dx1 + 40) continue;   /* the park starts past Downtown's last avenue */
         trees.push({ x, z, s: 0.9 + r() * 0.9 });
+        if (NEW) {
+          /* a few bushes round some park trees */
+          /* the tree knows how far the road is, so everything stays that much closer than the sidewalk's edge */
+          const room = Math.min(9, (near ? near.dist : 99) - (HALF.street + SIDEWALK + 1));
+          if (pr() < 0.3 && room > 3.5) for (let k = 0, n = 1 + Math.floor(pr() * 3); k < n; k++) { const a = pr() * 6.28, d = 2.8 + pr() * Math.min(2.5, room - 3.3); bushAt.push({ x: x + Math.cos(a) * d, z: z + Math.sin(a) * d, s: 0.85 + pr() * 0.5, rot: pr() * 6.28 }); }
+        }
       }
     }
   }
@@ -1068,6 +1082,20 @@ export function buildScene(renderer, graph, town, opts = {}) {
       };
       scene.add(TI, CI, CF, LI);
     }
+  }
+
+  /* new look: bushes near the camera (kit scatter), fewer on lower tiers */
+  const scatters = [];
+  if (NEW) {
+    const mk = (w, h) => { const c = document.createElement("canvas"); c.width = w; c.height = h; return c; };
+    const smooth = !!(renderer.getContextAttributes() || {}).antialias;
+    const leafTex2 = new THREE.CanvasTexture(drawLeaves(mk, 13)); leafTex2.colorSpace = THREE.SRGBColorSpace; leafTex2.anisotropy = 4;
+    const bushMat = leafMaterial(THREE, leafTex2, { smooth, swayFrom: 0.4, sway: 0.03 });
+    const bc = new THREE.Color();
+    const bushes = makeScatter(THREE, bushGeometry(THREE), bushMat, bushAt.map((b) => ({ ...b, color: bc.setHSL(0.27 + pr() * 0.05, 0.45, 0.2 + pr() * 0.06).clone() })), { near: 160, density: DENSITY.bush, shadows: true, seed: 3 });
+    scene.add(bushes.mesh);
+    scatters.push(bushes);
+    M.sway = [bushMat];
   }
 
   /* a far skyline and hills for depth */
@@ -1236,7 +1264,11 @@ export function buildScene(renderer, graph, town, opts = {}) {
       const p = camera.position;
       if (registry) registry.update(p, tierNow);
       if (treeLod) treeLod(p, tierNow);
-      if (M.leafMat) M.leafMat.userData.tick(performance.now() / 1000);   /* the leaves' gentle sway */
+      const tn = Object.keys(TIERS).find((k) => TIERS[k] === tierNow) || "medium";
+      for (const sc of scatters) sc.update(p, tn);
+      const now = performance.now() / 1000;
+      if (M.leafMat) M.leafMat.userData.tick(now);   /* the leaves' gentle sway */
+      for (const m of M.sway || []) m.userData.tick(now);
     },
     cellStats: () => (registry ? registry.stats() : null),
   };

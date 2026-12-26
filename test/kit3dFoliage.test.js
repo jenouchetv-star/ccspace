@@ -3,7 +3,7 @@ import { describe, it, expect, vi } from "vitest";
 
 vi.mock("three", async () => await import("../assets/vendor/three/0.160.0/three.module.min.js"));
 import * as THREE from "../assets/vendor/three/0.160.0/three.module.min.js";
-import { leafCrown, setLeafTier, LEAF_CARDS, rng, branches } from "../games/kit3d/foliage.js";
+import { leafCrown, setLeafTier, LEAF_CARDS, rng, branches, bushGeometry } from "../games/kit3d/foliage.js";
 
 const BLOBS = [{ r: 2.1, x: 0, y: 4.3, z: 0 }, { r: 1.6, x: 0.9, y: 5.4, z: 0.4 }, { r: 1.5, x: -0.8, y: 5.1, z: -0.5 }, { r: 1.3, x: 0.2, y: 6.3, z: -0.2 }];
 
@@ -70,4 +70,10 @@ describe("3D kit foliage", () => {
     const r = rng(5);
     for (let i = 0; i < 200; i++) { const v = r(); expect(v).toBeGreaterThanOrEqual(0); expect(v).toBeLessThan(1); }
   });
+  it("bushes are low and round, about 1.6 m wide", () => {
+    const g = bushGeometry(THREE); g.computeBoundingBox(); const b = g.boundingBox;
+    expect(b.min.y).toBeGreaterThan(-0.4); expect(b.max.y).toBeLessThan(2);
+    expect(b.max.x - b.min.x).toBeGreaterThan(1.2); expect(b.max.x - b.min.x).toBeLessThan(2.8);
+  });
+
 });

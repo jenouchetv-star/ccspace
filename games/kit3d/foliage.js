@@ -140,12 +140,12 @@ export function leafMaterial(THREE, texture, opts = {}) {
         "#else",
         "  float ph = 0.0;",
         "#endif",
-        "  float sway = max(transformed.y - 3.0, 0.0) * 0.018;",
+        "  float sway = max(transformed.y - " + (opts.swayFrom ?? 3).toFixed(2) + ", 0.0) * " + (opts.sway ?? 0.018).toFixed(3) + ";",
         "  transformed.x += sin(leafTime * 1.3 + ph) * sway;",
         "  transformed.z += cos(leafTime * 1.1 + ph * 1.7) * sway * 0.7;",
       ].join("\n"));
   };
-  m.customProgramCacheKey = () => "ccs-leaves";
+  m.customProgramCacheKey = () => "ccs-leaves|" + (opts.swayFrom ?? 3) + "|" + (opts.sway ?? 0.018);
   m.userData.tick = (t) => { time.value = t; };
   return m;
 }
@@ -167,4 +167,14 @@ export function branches(THREE, mergeGeometries, { top = 2.7, count = 5, seed = 
   const out = mergeGeometries(parts);
   for (const p of parts) p.dispose();
   return out;
+}
+
+/**
+ * A bush: leaf clumps (the trees' leaves) round a few low balls, about 1.6 m wide and 1.2 m tall.
+ * @returns BufferGeometry (cards; use with leafMaterial and setLeafTier is not needed)
+ */
+export function bushGeometry(THREE, seed = 5) {
+  const rand = rng(seed), blobs = [{ r: 0.75, x: 0, y: 0.6, z: 0 }];
+  for (let i = 0; i < 3; i++) { const a = rand() * Math.PI * 2; blobs.push({ r: 0.45 + rand() * 0.2, x: Math.cos(a) * 0.5, y: 0.45 + rand() * 0.3, z: Math.sin(a) * 0.5 }); }
+  return leafCrown(THREE, blobs, { cards: 70, size: 0.62, seed });
 }
