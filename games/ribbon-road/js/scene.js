@@ -12,6 +12,7 @@ import { quantizePositions, quantizeNormals } from "../../kit3d/quantize.js";
 import { TIERS } from "../../kit3d/quality.js";
 import { leafCrown, setLeafTier, drawLeaves, leafMaterial, branches, bushGeometry } from "../../kit3d/foliage.js";
 import { makeScatter, DENSITY } from "../../kit3d/scatter.js";
+import { groundContact } from "../../kit3d/contact.js";
 
 export const HALF = { street: 5.5, highway: 8, ramp: 4.2 };
 const DECK = 1.3;          /* bridge deck thickness */
@@ -749,13 +750,15 @@ export function buildScene(renderer, graph, town, opts = {}) {
     }
   }
   const windowMats = [];
+  /* new look: walls fade darker where they meet the ground (corner shading) */
+  const walls = (m) => (NEW ? groundContact(m) : m);
   const shopTex = storefront(77);
   const shopMat = new THREE.MeshStandardMaterial({ map: shopTex.map, emissiveMap: shopTex.emissive, normalMap: shopTex.normal, emissive: new THREE.Color("#ffffff"), emissiveIntensity: 0.6, roughness: 0.5, metalness: 0.1 });
-  windowMats.push(shopMat); add(shopGeos, shopMat);
+  windowMats.push(shopMat); add(shopGeos, walls(shopMat));
   FACADES.forEach((f, i) => {
     const m = new THREE.MeshStandardMaterial({ map: facadeTex[i].map, emissiveMap: facadeTex[i].emissive, normalMap: facadeTex[i].normal, normalScale: new THREE.Vector2(1.2, 1.2),
       emissive: new THREE.Color("#ffffff"), emissiveIntensity: 0.4, roughness: f.id === "office" ? 0.3 : 0.82, metalness: f.id === "office" ? 0.4 : 0.04 });
-    windowMats.push(m); add(bGeos[i], m);
+    windowMats.push(m); add(bGeos[i], m);   /* upper floors: well above the ground, no shading */
     add(trimGeos[i], new THREE.MeshStandardMaterial({ color: f.trim, roughness: 0.75 }));
   });
   AWN.forEach((col, i) => add(awnGeos[i], new THREE.MeshStandardMaterial({ map: awningTex(col), roughness: 0.85, side: THREE.DoubleSide }), true, { detail: true }));
@@ -808,7 +811,7 @@ export function buildScene(renderer, graph, town, opts = {}) {
     if (r() < 0.6) { const right = r() < 0.5 && !F.garage; const [tx, tz] = at(b.w * 0.36 * (right ? 1 : -1), b.front * (b.d / 2 + b.set * 0.55)); trees.push({ x: tx, z: tz, s: 0.75 + r() * 0.4 }); }
     if (r() < 0.5) { const [hx, hz] = at(b.w * 0.25, -b.front * b.d * 0.12); chimneyGeo.push(box(0.9, 3, 0.9, hx, b.h + 0.8, hz, b.rot, 4)); }
   }
-  HOUSE.forEach((col, i) => { const m = new THREE.MeshStandardMaterial({ color: col, map: hTex.map, emissiveMap: hTex.emissive, emissive: new THREE.Color("#ffffff"), emissiveIntensity: 0.4, roughness: 0.85 }); windowMats.push(m); add(houseWall[i], m); });
+  HOUSE.forEach((col, i) => { const m = new THREE.MeshStandardMaterial({ color: col, map: hTex.map, emissiveMap: hTex.emissive, emissive: new THREE.Color("#ffffff"), emissiveIntensity: 0.4, roughness: 0.85 }); windowMats.push(m); add(houseWall[i], walls(m)); });
   ["#4b525c", "#6e4a3e"].forEach((col, i) => add(houseRoof[i], new THREE.MeshStandardMaterial({ color: col, map: T.roof, roughness: 0.9, side: THREE.DoubleSide })));
   const T2 = { rib: ribTex(), door: doorTex(), civic: civicTex() };
   add(doorGeo, new THREE.MeshStandardMaterial({ color: "#2f4a66", roughness: 0.6 }), false, { detail: true });
@@ -829,13 +832,13 @@ export function buildScene(renderer, graph, town, opts = {}) {
     shedTrim.push(box(b.w + 0.4, 0.5, b.d + 0.4, b.x, b.h - 0.3, b.z, b.rot, 4));
     for (let u = -b.w / 2 + 6; u < b.w / 2 - 4; u += 11) rollGeo.push(facePlane(5, 5, u, 2.5, b));
   }
-  SHED.forEach((col, i) => add(shedWall[i], new THREE.MeshStandardMaterial({ color: col, map: T2.rib, roughness: 0.55, metalness: 0.35 })));
+  SHED.forEach((col, i) => add(shedWall[i], walls(new THREE.MeshStandardMaterial({ color: col, map: T2.rib, roughness: 0.55, metalness: 0.35 }))));
   add(rollGeo, new THREE.MeshStandardMaterial({ map: T2.door, roughness: 0.6 }), false, { detail: true });
   add(shedTrim, new THREE.MeshStandardMaterial({ color: "#6d7680", roughness: 0.6 }));
 
   /* landmark buildings, each with its name in big letters over the door */
   const signMat = (text, bg, fg) => { const st = signTex(text, bg, fg); return { mat: new THREE.MeshBasicMaterial({ map: st.tex, toneMapped: false }), aspect: st.aspect }; };
-  const stoneMat = new THREE.MeshStandardMaterial({ color: "#d8d2c4", roughness: 0.8 }), stoneGeo = [], lmRoof = [], darkGeo = [], flagGeo = [], poleGeo = [], lmDoors = [];
+  const stoneMat = walls(new THREE.MeshStandardMaterial({ color: "#d8d2c4", roughness: 0.8 })), stoneGeo = [], lmRoof = [], darkGeo = [], flagGeo = [], poleGeo = [], lmDoors = [];
   let lighthouseAt = null;
   for (const b of landmarkLots) {
     const S = b.spec, f = -b.sz, fb = { ...b, front: f, rot: 0 }, sign = signMat(b.lm.name);
