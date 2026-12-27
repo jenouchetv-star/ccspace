@@ -852,32 +852,59 @@
     const m = new THREE.Mesh(kit.drivers[key], kit.driverMat); m.castShadow = true; return m;
   }
   const DRIVER_FIT = { height:1.78, y:.7, z:-.3, turn:0 };
-  function buildKartKit(kit, spec){
-    const KM = window.CCS_KIT.kart;
-    if (!kit.tread){ kit.tread = kit.bin.add(new THREE.CanvasTexture(KM.treadCanvas())); kit.tread.wrapS = kit.tread.wrapT = THREE.RepeatWrapping; }
-    const seated = seatDriver(kit, spec);
-    const KK = KM.buildKart(THREE, { color:spec.color, skin:SKINS[spec.skin], tread:kit.tread, driver:!seated });
-    if (seated) KK.body.add(seated);
-    const env = kit.mat.envMap;
-    for (const m of [KK.materials.paint, KK.materials.coat, KK.materials.chrome, KK.materials.far]){ m.envMap = env; m.envMapIntensity = m === KK.materials.chrome ? 1 : .55; }
-    kit.bin.add({ dispose(){ KK.dispose(); } });
-    return KK;
-  }
   function makeKart(kit, spec, scale){
     const { tpl, f, bin } = kit, C = (h) => new THREE.Color(h);
     const root = new THREE.Group(), body = new THREE.Group(); root.rotation.order = "YXZ"; root.add(body);
     const col = C(spec.color), mid = col.clone().multiplyScalar(.8), white = C("#FFFFFF"), skin = C(SKINS[spec.skin]), suit = col.clone().lerp(white, .35);
-    /* the detailed kart from the CCS 3D kit (games/kit3d/kart.js): rounded body, clear-coat paint, chunky treaded
-       tires, the same helmeted driver and the same wheel layout; the world's sky is reflected in the paint and chrome */
-    const KK = buildKartKit(kit, spec);
-    body.add(KK.body); KK.root.remove(KK.body);
-    const wheels = KK.wheels, steer = KK.steer;
+    /* the original kart (owner 2026-12-27: "make the karts back to the original design") */
+    const G = Geo({ uv:true, reg:KR.white }), A = (k, x, y, z, sx, sy, sz, cc, reg, rx, ry) => G.add(tpl[k], x, y, z, ry || 0, sx, sy, sz, cc, rx || 0, 0, reg);
+    A("box", 0, .36, 0, 1.62, .07, 3.3, white, KR.carbon);        // carbon floor tray
+    A("box", 0, .62, -.1, 1.7, .48, 2.5, col, KR.paint);          // chassis (glossy paint)
+    A("box", 0, .58, 1.4, 1.25, .36, .8, col, KR.paint);          // nose
+    for (const sx of [-.2, .2]){ A("box", sx, .866, -.1, .13, .012, 2.5, white, KR.paint); A("box", sx, .766, 1.4, .13, .012, .8, white, KR.paint); }   // twin racing stripes
+    A("box", 0, .42, 1.9, 1.95, .26, .3, white, KR.carbon);       // front bumper
+    A("box", 0, .5, -1.45, 1.95, .3, .3, white, KR.carbon);       // rear bumper
+    for (const sd of [-1, 1]){
+      A("box", sd * .98, .5, 0, .32, .34, 1, mid, KR.paint);      // side pods with a star roundel
+      A("plane", sd * 1.145, .5, 0, .3, .3, 1, white, KR.decal, 0, sd * Math.PI / 2);
+      A("box", sd * .6, 1.2, -1.3, .12, .55, .12, white, KR.metal);   // wing struts and end plates
+      A("box", sd * .99, 1.46, -1.35, .06, .32, .62, white, KR.carbon);
+      A("cyl", sd * .38, .55, -1.72, .11, .42, .11, white, KR.metal, Math.PI / 2);   // chrome exhaust pipes
+      A("cyl", sd * .38, .55, -1.935, .075, .02, .075, white, KR.rubber, Math.PI / 2);
+    }
+    A("box", 0, 1.05, -.85, 1.05, .75, .22, white, KR.seat);      // quilted seat
+    A("box", 0, .9, -.55, .95, .1, .55, white, KR.seat);
+    A("plane", 0, 1.2, -.965, .34, .34, 1, white, KR.decal, 0, Math.PI);   // roundel on the back of the seat
+    A("box", 0, .82, -1.17, .72, .3, .36, white, KR.metal);       // engine
+    A("box", 0, 1.5, -1.35, 1.95, .12, .55, col, KR.paint);       // rear wing with chevrons on top
+    A("plane", 0, 1.564, -1.35, 1.5, .42, 1, white, KR.chev, -Math.PI / 2);
+    /* the driver: a real seated person in a bright outfit (people.js); the old helmeted figure only if the driver files did not load */
+    const seated = seatDriver(kit, spec);
+    if (seated){   // a slim wheel on a thin column, so the new driver is not hidden behind a block
+      A("cyl", 0, 1.2, .38, .25, .05, .25, white, KR.rubber, 1.15);
+      A("cyl", 0, 1.0, .62, .05, .5, .05, white, KR.metal, 1.15);
+    } else A("cyl", 0, 1.08, .55, .3, .6, .3, white, KR.rubber, 1.1);   // the old steering column
+    if (!seated){
+      A("cyl", 0, 1.18, -.4, .36, .72, .3, suit, KR.suit);
+      A("cyl", .34, 1.2, .15, .09, .7, .09, suit, KR.suit, 1.25); A("cyl", -.34, 1.2, .15, .09, .7, .09, suit, KR.suit, 1.25);
+      A("sph", 0, 1.78, -.35, .36, .38, .36, skin, KR.suit);        // round head
+      A("hemi", 0, 1.8, -.37, .45, .48, .47, white, KR.helmet);     // glossy helmet with a colored stripe and a dark visor
+      A("hemi", 0, 1.8, -.37, .13, .5, .49, col, KR.paint);
+      A("box", 0, 1.76, -.02, .5, .16, .08, white, KR.visor);
+    }
+    body.add(new THREE.Mesh(bin.add(G.build()), kit.mat));
+    if (seated) body.add(seated);
+    const wheels = [], steer = [];
+    [[.98, .9, 1], [-.98, .9, 1], [.98, -.95, 0], [-.98, -.95, 0]].forEach(([x, z, front]) => {
+      const w = new THREE.Mesh(kit.wheel, kit.mat); wheels.push(w);
+      if (front){ const p = new THREE.Group(); p.position.set(x, .46, z); p.add(w); body.add(p); steer.push(p); } else { w.position.set(x, .46, z); body.add(w); }
+    });
     if (f.glow){ const E = Geo(), ec = C("#FFFFFF"); [[.86, .87, -.1, .07, .07, 2.5], [-.86, .87, -.1, .07, .07, 2.5], [0, .77, 1.82, 1.25, .07, .07], [0, 1.57, -1.35, 1.95, .06, .06]].forEach(([x, y, z, a, b, d]) => E.add(tpl.box, x, y, z, 0, a, b, d, ec)); body.add(new THREE.Mesh(bin.add(E.build()), kit.edge)); }
     const flames = [-.38, .38].map((x) => { const m = new THREE.Mesh(kit.flameGeo, kit.flameMat); m.position.set(x, .55, -1.92); m.visible = false; body.add(m); return m; });
     const under = new THREE.Mesh(kit.under, f.glow ? bin.add(new THREE.MeshBasicMaterial({ map:kit.dot, color:spec.color, transparent:true, opacity:.6, blending:THREE.AdditiveBlending, depthWrite:false })) : kit.shadow); under.position.y = .03; root.add(under);
     const bubble = new THREE.Mesh(kit.bubble, kit.bubbleMat); bubble.position.y = 1.1; bubble.visible = false; root.add(bubble);
     root.scale.setScalar(scale);
-    return { root, body, wheels, steer, flames, bubble, spec, name:spec.name, color:spec.color, scale, r:1.1 * scale, kk:KK,
+    return { root, body, wheels, steer, flames, bubble, spec, name:spec.name, color:spec.color, scale, r:1.1 * scale,
       pos:new THREE.Vector3(), y:0, heading:0, pitch:0, speed:0, s:0, prog:0, idx:0, off:0, steerV:0, air:false, vy:0, airT:0, lift:0,
       wobble:0, spinT:0, squash:0, boostT:0, zoom:0, shieldT:0, magT:0, bumpy:false, cd:{}, nm:{}, finished:false };
   }
@@ -1007,8 +1034,6 @@
     const magRing = new THREE.Mesh(kit.magRing, kit.magMat); magRing.position.y = .2; magRing.visible = false; P.root.add(magRing);
     const karts = [P];
     /* clear coat on your kart from Medium, on every kart on High (the kit's tiers) */
-    const paintTier = (t) => karts.forEach((k) => k.kk.setPaint(t === "high" || (t === "medium" && k.isPlayer)));
-    tierHooks.push(paintTier); later(() => paintTier(tier), 0);
     RIVALS.forEach((sp) => { const k = makeKart(kit, sp, 1); k.ai = { base:.8, lane:0, laneT:0, useT:0, skill:.5, seen:{} }; k.label = labelSprite(runBin, sp.name, sp.color); k.root.add(k.label); karts.push(k); });
     karts.forEach((k) => scene.add(k.root));
 
@@ -1409,7 +1434,7 @@
       qualityFrame(raw);
       if (!st.paused) update(dt);
       updateCam(st.paused ? 0 : dt);
-      for (let i = 1; i < 4; i++){ const d2 = camera.position.distanceToSquared(karts[i].root.position); karts[i].label.visible = d2 > 160; karts[i].body.visible = d2 > 26; karts[i].kk.setLOD(d2 > 3600 ? 1 : 0); }   // past 60 m a rival is the light kart   // no giant name tag or kart in your face
+      for (let i = 1; i < 4; i++){ const d2 = camera.position.distanceToSquared(karts[i].root.position); karts[i].label.visible = d2 > 160; karts[i].body.visible = d2 > 26; }   // no giant name tag or kart in your face
       drawUI(st.paused ? 0 : dt);
       renderer.render(scene, camera);
       if (pending >= 0) switchWorld();
