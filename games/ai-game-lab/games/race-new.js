@@ -471,12 +471,40 @@
       if (!plain) [.25, .55, .8].forEach((fr) => { const s = fr * T.L, p = T.pt(s, 0, 2.5); glow("hoop", p[0], p[1], p[2], OUTER + 2.5, OUTER + 2.5, OUTER + 2.5, tone(th.neon2), T.head(s)); });
     },
     sky(x){   // cloud road, cloud sea far below, rainbow arches, hot-air balloons
-      const { T, th, tone, rnd, put, glow, far, deco, spot, plain } = x;
-      const white = tone("#FFFFFF"), pale = tone("#DCEBFF");
+      const { T, th, tone, rnd, put, glow, far, deco, spot, plain, group, bin } = x;
+      const white = tone("#FFFFFF");
       put("box", 0, -40, 0, 2000, 1, 2000, white);
-      for (let s = 0; s < T.L; s += 3.2) for (const sd of [-1, 1]){ const r = 1.1 + rnd() * 1.2, p = T.pt(s + rnd(), sd * (OUTER + .2 + rnd() * .8), -.6); put("sph", p[0], p[1], p[2], r, r * .75, r, white.clone().lerp(pale, rnd() * .6)); }
-      for (let s = 0; s < T.L; s += 8){ const r = 4.5 + rnd() * 3, p = T.pt(s, (rnd() - .5) * 10, -1.3 - r * .5); put("sph", p[0], p[1], p[2], r * 1.2, r * .5, r, white); }
-      for (let i = 0; i < 34 * deco; i++){ const p = spot(8, 140); if (!p) continue; const y = -22 + rnd() * 40, k = 3 + Math.floor(rnd() * 3); for (let j = 0; j < k; j++){ const r = 4 + rnd() * 5; put("sph", p[0] + (rnd() - .5) * 14, y + rnd() * 3, p[1] + (rnd() - .5) * 10, r, r * .7, r, white.clone().lerp(pale, rnd() * .5)); } }
+      /* volumetric clouds (owner 2026-12-27: "make the clouds volumetric"): each cloud is a cumulus cluster of smooth puffs
+         with a flat base; light is baked into the vertices — a bright, warm sunlit top, a soft lavender-blue underside and
+         shadowed creases where puffs meet — and every cloud shares one mesh (one draw call), no surface texture */
+      const SUN = new THREE.Vector3(260, 220, -520).normalize(), top = tone("#FFFFFF"), warm = tone("#FFF4E2"), under = tone("#9FB0D8"), crease = tone("#C4D0EC");
+      const unit = [1, 2].map((d) => new THREE.IcosahedronGeometry(1, d)), P = [], N = [], Cc = [], v = new THREE.Vector3(), n = new THREE.Vector3(), c = new THREE.Color();
+      const cumulus = (cx, cy, cz, size, detail) => {
+        const k = 4 + Math.floor(rnd() * 4), puffs = [[0, size * .15, 0, size]];
+        for (let i = 0; i < k; i++){ const a = rnd() * Math.PI * 2, d = size * (.6 + rnd() * .7), r = size * (.45 + rnd() * .35); puffs.push([Math.cos(a) * d * 1.3, r * (.1 + rnd() * .3), Math.sin(a) * d * .8, r]); }
+        for (let i = 0; i < 1 + (rnd() * 2 | 0); i++){ const r = size * (.4 + rnd() * .25); puffs.push([(rnd() - .5) * size, size * (.65 + rnd() * .3), (rnd() - .5) * size * .6, r]); }
+        const base = cy - size * .1, hi = cy + size * 1.5, g = unit[detail - 1], pos = g.attributes.position;
+        for (const [px, py, pz, r] of puffs){
+          for (let i = 0; i < pos.count; i++){
+            n.fromBufferAttribute(pos, i); v.copy(n).multiplyScalar(r).add({ x:cx + px, y:cy + py, z:cz + pz });
+            let nn = n;
+            if (v.y < base){ v.y = base; nn = n.clone().set(0, -1, 0); }   // the flat bottom of a cumulus
+            const h = Math.max(0, Math.min(1, (v.y - base) / (hi - base))), lit = Math.max(0, nn.dot(SUN));
+            const inner = Math.min(1, Math.hypot(v.x - cx, v.z - cz) / (size * 1.6));   // creases toward the middle sit in shade
+            c.copy(under).lerp(crease, Math.min(1, h * 2.2)).lerp(top, Math.min(1, Math.max(0, h * 1.6 - .25 + nn.y * .35))).lerp(warm, lit * .55);
+            if (nn.y < -.5) c.copy(under);
+            c.multiplyScalar(.92 + .08 * inner);
+            P.push(v.x, v.y, v.z); N.push(nn.x, nn.y, nn.z); Cc.push(c.r, c.g, c.b);
+          }
+        }
+      };
+      for (let s = 0; s < T.L; s += 7) for (const sd of [-1, 1]){ const r = 1.2 + rnd() * 1.3, p = T.pt(s + rnd() * 3, sd * (OUTER + 1.6 + rnd() * 1.6), -.2); cumulus(p[0], p[1], p[2], r, 1); }   // banks along the road
+      for (let s = 0; s < T.L; s += 14){ const r = 3 + rnd() * 2, p = T.pt(s, (rnd() - .5) * 10, -1.3 - r * 1.2); cumulus(p[0], p[1], p[2], r, 1); }                 // the cloud sea under the road
+      for (let i = 0; i < 26 * deco; i++){ const p = spot(10, 150); if (!p) continue; cumulus(p[0], -20 + rnd() * 40, p[1], 4 + rnd() * 4, 2); }                       // big floating clouds
+      unit.forEach((g) => g.dispose());
+      const CG = new THREE.BufferGeometry(); CG.setAttribute("position", new THREE.Float32BufferAttribute(P, 3)); CG.setAttribute("normal", new THREE.Float32BufferAttribute(N, 3)); CG.setAttribute("color", new THREE.Float32BufferAttribute(Cc, 3));
+      const cm = new THREE.Mesh(bin.add(CG), bin.add(new THREE.MeshBasicMaterial({ vertexColors:true })));
+      cm.matrixAutoUpdate = false; group.add(cm);   // the light is baked into its colors, so the scene's lights leave it alone
       if (!plain){
         [.2, .52, .8].forEach((fr) => { const s = fr * T.L, p = T.pt(s, 0, -.8), hd = T.head(s); RAINBOW.forEach((col, k) => { const r = OUTER + 4.5 - k * 1.05; glow("arc", p[0], p[1], p[2], r, r, r, tone(col), hd); }); });
         for (let i = 0; i < 9; i++){ const p = spot(14, 90); if (!p) continue; const y = 14 + rnd() * 22, col = tone(RAINBOW[i % 6]); put("sph", p[0], y, p[1], 4, 4.6, 4, col); put("cone", p[0], y - 4.4, p[1], 2.2, 3, 2.2, col, 0, Math.PI); put("box", p[0], y - 6.6, p[1], 1.6, 1.2, 1.6, tone("#A86B3C")); }
