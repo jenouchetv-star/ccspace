@@ -2152,6 +2152,8 @@ export function buildScene(renderer, graph, town, opts = {}) {
   const sunOffset = new THREE.Vector3();
   return {
     scene, sun, stationLots, parked, stats: () => ({ ...stats, placed: placed.length }),
+    /* where each landmark building stands, and which way its front faces (z: +1 or -1), for the party crowd */
+    lots: landmarkLots.map((b) => ({ id: b.lm.id, x: b.x, z: b.z, w: b.w, d: b.d, front: -b.sz })),
     get time() { return time; },
     update(car) {
       /* the sun's shadow box follows the car */

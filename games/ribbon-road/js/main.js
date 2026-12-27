@@ -14,6 +14,8 @@ import { startRace, raceTick, standings, placeText, racePath } from "./race.js";
 import { makeTraffic, trafficTick, softBump } from "./traffic.js";
 import { clipsFor, errandClip, raceClip, arriveClip } from "./lines.js";
 import { makeGoalOrb } from "./orb.js";
+import { makePeople } from "./people.js";
+import { HALF } from "./scene.js";
 import { makeVoice } from "./voice.js";
 import { makeEngine } from "./engine.js";
 import { readSave, bestStars, gradeFrom, answerFor } from "./save.js";
@@ -69,6 +71,9 @@ renderer.toneMapping = THREE.ACESFilmicToneMapping;
 /* new look: the filter whose blur width can be set (sun.shadow.radius, per quality tier) for softer shadow edges */
 renderer.shadowMap.type = NEW_LOOK ? THREE.PCFShadowMap : THREE.PCFSoftShadowMap;
 const world = buildScene(renderer, graph, town, { time: "day", quality: savedQuality, look: flags.look });
+/* townspeople on the sidewalks and the party crowd at the Event Hall (new look, Medium and High) */
+const people = flags.look === "new" ? makePeople({ graph, town, half: HALF.street, lots: world.lots || [] }) : null;
+if (people) world.scene.add(people.group);
 /* new look, the finish: a gentle darkening toward the screen's corners, drawn by the page over the canvas (no extra pass) */
 if (NEW_LOOK) { const vg = document.createElement("div"); vg.setAttribute("aria-hidden", "true");
   vg.style.cssText = "position:fixed;inset:0;pointer-events:none;background:radial-gradient(ellipse at 50% 46%, rgba(0,0,0,0) 58%, rgba(8,10,20,0.26) 100%)";
@@ -379,6 +384,7 @@ function startDriving() {
   const first = shortestPath(graph, errand.start, destFor(errand.stops[0]).node), e0 = first && first.edges[0];
   const heading = e0 ? headingOf(e0.pts[1][0] - e0.pts[0][0], e0.pts[1][2] - e0.pts[0][2]) : 0;
   car = makeCar(graph, errand.start, heading); camHeading = car.heading;
+  if (people) people.setCrowd(errand.step === 7);   /* party day: the guests gather at the Event Hall */
   run = startErrand(graph, town, errand); dest = destFor(errand.stops[0]); route = null; routeAge = 1; areaAge = 1;
   orbNext = null; orb.show(dest, errand.stops[0]);
   fuelStop = null; lowWarned = false; filling = false;
@@ -560,7 +566,7 @@ $("bPauseMap").addEventListener("click", () => { if (mode !== "pause") return; r
 let governor = qualityGovernor({ startAt: savedQuality });
 let curQ = savedQuality;
 function setQ(q, pick) {
-  curQ = q;
+  curQ = q; if (people) people.setVisible(q !== "low");
   world.setQuality(q); keep(NEW_LOOK && pick ? { quality: q, qualityPicked: true } : { quality: q });
   if (pick) governor = qualityGovernor({ startAt: q });
   document.querySelectorAll(".qrow .q").forEach((b) => { b.classList.toggle("on", b.dataset.q === q); b.setAttribute("aria-pressed", String(b.dataset.q === q)); });
@@ -698,7 +704,8 @@ function frame(now) {
         if (ev.type === "wrong-turn") voice.say([run.step <= 2 ? "wrong-reroute" : "wrong-back"]);
         if (ev.type === "wrong-turn") toast(run.step <= 2 ? "That road is not on the way. The GPS found a new way." : "That road is not on the way. Turn around when it is safe.");
         else if (ev.type === "stop-reached" && run.stopIndex < run.stopNodes.length) { orbNext = { at: destFor(errand.stops[run.stopIndex]), id: errand.stops[run.stopIndex] }; orb.pop(camera); voice.say([arriveClip(ev.stop)], true); spokenTurn = null; if (!fuelStop) dest = destFor(errand.stops[run.stopIndex]); routeAge = 1; drawCard(); toast(destFor(ev.stop).name + " done. Next: " + dest.name + "."); }
-        else if (ev.type === "done") { orbNext = null; orb.pop(camera); voice.say(["errand-done"], true); finish(ev.stars); break; }
+        else if (ev.type === "done") { orbNext = null; orb.pop(camera); if (people && errand.id === "s7-lights") people.cheer();   /* Surprise! */
+          voice.say(["errand-done"], true); finish(ev.stars); break; }
       }
       }
       }
@@ -716,6 +723,7 @@ function frame(now) {
   else if (mode === "menu" || mode === "how" || mode === "races") { player.sync(car, NONE, dt); menuCamera(dt); }
   if (mode === "drive" && camera.view && camera.view.enabled) camera.clearViewOffset();   /* the start page's framing never follows you onto the road */
   world.update(car);
+  if (people) people.update(dt, mode === "drive" ? car : null);
   orb.update(dt, camera);
   if (orbNext && !orb.popping) { orb.show(orbNext.at, orbNext.id); orbNext = null; }
   world.cull(camera);   /* the new look shows only the cells this camera needs */
@@ -729,4 +737,4 @@ $("bPlay").disabled = false;
 nextText();
 
 /* for checking in the browser */
-window.RR = { renderer, camera, world, post, voice, get raceRun() { return raceRun; }, get traffic() { return traffic; }, startRaceRun, RACES, get tank() { return tank; }, get dest() { return dest; }, get run() { return run; }, get errand() { return errand; }, get progress() { return progress; }, finish, player, carLook, CARS, PAINTS, RIMS, RIM_STYLES, CALIPERS, LIGHTS, TINTS, get car() { return car; }, graph, world, renderer, camera, teleport(node, heading = 0) { car = makeCar(graph, node, heading); camHeading = heading; chase(0, true); } };
+window.RR = { people, renderer, camera, world, post, voice, get raceRun() { return raceRun; }, get traffic() { return traffic; }, startRaceRun, RACES, get tank() { return tank; }, get dest() { return dest; }, get run() { return run; }, get errand() { return errand; }, get progress() { return progress; }, finish, player, carLook, CARS, PAINTS, RIMS, RIM_STYLES, CALIPERS, LIGHTS, TINTS, get car() { return car; }, graph, world, renderer, camera, teleport(node, heading = 0) { car = makeCar(graph, node, heading); camHeading = heading; chase(0, true); } };
