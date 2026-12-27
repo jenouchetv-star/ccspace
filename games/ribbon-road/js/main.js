@@ -293,6 +293,47 @@ let stageY = 0, stageH = 0;
 let stageX = 0, stageW = 0;
 function measureStage() { const r = $("stage").getBoundingClientRect(); stageY = r.top + r.height * 0.45;   /* the car sits in the upper part of its space, clear of the dark fade behind the cards */ stageH = r.height; stageX = r.width ? r.left + r.width / 2 : innerWidth / 2; stageW = r.width; }
 addEventListener("resize", measureStage); $("menu").addEventListener("scroll", measureStage, { passive: true });
+/* The car's paint and glass reflect the real street around it (owner 2026-12-27: "show the reflection of the scene on
+   the car"): a small 360-degree camera at the car renders the town into a cube map, which only the player's car uses
+   (everything else keeps the sky reflection). Medium and High only; refreshed every couple of frames on the start page,
+   less often on the road (High every 4th frame, Medium every 8th), and the shadows are not redrawn for it. */
+const carEnv = NEW_LOOK ? { rt: new THREE.WebGLCubeRenderTarget(256, { type: THREE.HalfFloatType, generateMipmaps: false }), tick: 0, on: false } : null;
+if (carEnv) carEnv.cam = new THREE.CubeCamera(0.6, 4000, carEnv.rt);   /* far enough to take in the sky dome */
+function carReflections() {
+  if (!carEnv) return;
+  const on = curQ !== "low", tex = on ? carEnv.rt.texture : null, g = player.mesh;
+  /* point the car's shiny materials at the live reflection (or back to the sky's on Low); cheap, and it catches a
+     new paint or a new car from the garage */
+  g.traverse((o) => {
+    if (!o.isMesh) return;
+    for (const m of Array.isArray(o.material) ? o.material : [o.material]) {
+      if (!m || !(m.isMeshStandardMaterial) || (m.metalness < 0.2 && !m.clearcoat && m.roughness > 0.15)) continue;   /* paint, chrome, glass, lenses */
+      if (m.envMap !== tex) { m.envMap = tex; m.needsUpdate = true; }
+      /* the paint gets a polished, mirror-like finish so the street shows in it (its own finish comes back on Low) */
+      if (m.clearcoat) {
+        if (m.userData.baseRough === undefined) m.userData.baseRough = m.roughness;
+        m.roughness = on ? Math.min(m.userData.baseRough, 0.12) : m.userData.baseRough;
+        m.clearcoatRoughness = on ? 0.01 : Math.max(m.clearcoatRoughness, 0.04);
+        m.envMapIntensity = on ? 1.5 : 1;
+      }
+    }
+  });
+  if (!on) return;
+  const every = mode === "drive" ? (curQ === "high" ? 4 : 8) : 2;
+  if (carEnv.on && ++carEnv.tick % every) return;
+  carEnv.on = true;
+  /* the lamps' glow sprites are sized in screen pixels: in the small capture they would swell into orange blobs over
+     the sky, so they sit this one out */
+  if (!carEnv.glows) { carEnv.glows = []; world.scene.traverse((o) => { if (o.isPoints) carEnv.glows.push(o); }); }
+  const glowVis = carEnv.glows.map((o) => o.visible); carEnv.glows.forEach((o) => { o.visible = false; });
+  const shadows = renderer.shadowMap.autoUpdate, vis = g.visible;
+  g.visible = false; renderer.shadowMap.autoUpdate = false;
+  carEnv.cam.position.set(car.x, car.y + 0.9, car.z);
+  carEnv.cam.update(renderer, world.scene);
+  renderer.shadowMap.autoUpdate = shadows; g.visible = vis; carEnv.glows.forEach((o, i) => { o.visible = glowVis[i]; });
+  carEnv.rt.texture.needsPMREMUpdate = true;
+}
+
 /* The start page: the car drives slowly round the block (race 1's loop, in its own lane), and we watch it side-on
    (owner 2026-12-27: "show a profile of the car driving on the landing page"). The loop starts and ends at the start
    corner, so it goes round for ever with no jump. */
@@ -755,6 +796,7 @@ function frame(now) {
   orb.update(dt, camera);
   if (orbNext && !orb.popping) { orb.show(orbNext.at, orbNext.id); orbNext = null; }
   world.cull(camera);   /* the new look shows only the cells this camera needs */
+  carReflections();
   if (NEW_LOOK) setCarEye(camera.position);   /* far traffic turns into its simple version */
   if (post) post.render(world.scene, camera, world.time, curQ, mode === "drive" ? car.speed : 0, car); else renderer.render(world.scene, camera);
   requestAnimationFrame(frame);
