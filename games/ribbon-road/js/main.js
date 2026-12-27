@@ -293,7 +293,7 @@ function menuCamera(dt) {
   measureStage();   /* cheap, and follows any change in the page layout */
   const H = innerHeight, sw = Math.max(160, stageW || innerWidth);
   /* far enough that the car fits the stage both ways: its height, and (in the narrow middle column) its width */
-  const R = Math.max(7, Math.min(22, Math.max((2.1 * H) / (0.72 * Math.max(120, stageH)), (3.6 * H) / (1.04 * 0.85 * sw))));
+  const R = Math.max(5.5, Math.min(22, Math.max((1.55 * H) / (0.72 * Math.max(120, stageH)), (3.6 * H) / (1.04 * 0.85 * sw))));
   if (Math.abs(camera.fov - 55) > 0.05) { camera.fov = 55; camera.updateProjectionMatrix(); }
   /* sway gently around the car's front three-quarter view, staying over the road ahead so no pole or wall gets between */
   const fwd = car.heading, a = fwd + 0.55 * Math.sin(orbit * 0.22), fx = Math.sin(a), fz = -Math.cos(a);
