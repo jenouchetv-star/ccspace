@@ -1797,6 +1797,10 @@ export function buildScene(renderer, graph, town, opts = {}) {
     sky.material.uniforms.pano.value = tex; setTime(time);
   });
   const hemi = new THREE.HemisphereLight(); scene.add(hemi);
+  /* real light from the two street lamps nearest the car at dusk and night (owner 2026-12-26: "the surface of the car
+     should be affected by the light"): the paint lights up, shines and reflects as it passes under each lamp */
+  const lampLights = [0, 1].map(() => { const L = new THREE.PointLight("#ffcf94", 0, 26, 2); L.visible = false; scene.add(L); return L; });
+  let lampAt = null;
   const sun = new THREE.DirectionalLight(); sun.shadow.mapSize.set(2048, 2048);
   Object.assign(sun.shadow.camera, { left: -70, right: 70, top: 70, bottom: -70, near: 1, far: 600 }); sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.6;
   /* new look: shadows sharp where they touch, softer the farther they fall (before any material compiles) */
@@ -1838,6 +1842,7 @@ export function buildScene(renderer, graph, town, opts = {}) {
     sun.color.set(P.sunColor); sun.intensity = P.sunInt;
     scene.fog.color.set(P.fog); scene.fog.near = P.fogNear; scene.fog.far = P.fogFar;
     for (const m of windowMats) m.emissiveIntensity = P.windows;
+    for (const L of lampLights) { L.intensity = 1000 * P.lamps; L.visible = P.lamps > 0; }
     M.lampHead.emissiveIntensity = 0.6 + 2.4 * P.lamps;
     if (M.glowPts) M.glowPts.opacity = 0.35 + 0.65 * P.lamps;
     if (M.pool) M.pool.opacity = P.glow;
@@ -1882,6 +1887,13 @@ export function buildScene(renderer, graph, town, opts = {}) {
       sunOffset.set(...TIMES[time].sunDir).normalize().multiplyScalar(250);
       sun.position.set(car.x + sunOffset.x, car.y + sunOffset.y + 20, car.z + sunOffset.z); sun.target.position.set(car.x, car.y, car.z); sun.target.updateMatrixWorld();
       sky.position.set(car.x, 0, car.z);
+      if (lampLights[0].visible && lampGlow.length && (!lampAt || Math.hypot(car.x - lampAt.x, car.z - lampAt.z) > 1.5)) {
+        lampAt = { x: car.x, z: car.z };
+        let a = null, b = null, da = Infinity, db = Infinity;
+        for (const g of lampGlow) { const d = (g.x - car.x) ** 2 + (g.z - car.z) ** 2; if (d < da) { b = a; db = da; a = g; da = d; } else if (d < db) { b = g; db = d; } }
+        if (a) lampLights[0].position.set(a.x, a.y + 7.4, a.z);
+        if (b) lampLights[1].position.set(b.x, b.y + 7.4, b.z);
+      }
       const t = performance.now() / 1000;
       if (waterMat.userData.tick) waterMat.userData.tick(t); else waterMat.normalMap.offset.set(t * 0.012, t * 0.007);
       if (mist) mist.update(t, quality, car);
