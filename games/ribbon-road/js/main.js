@@ -347,31 +347,14 @@ function showPoint(s) {
   /* the right-hand lane: 2.75 m right of the centre line */
   return { x: a[0] + (b[0] - a[0]) * t - dz * 2.75, y: a[1] + (b[1] - a[1]) * t, z: a[2] + (b[2] - a[2]) * t + dx * 2.75 };
 }
-/* the lane rounded at the corners: a weighted average of the lane up to 9 m either side, so the car follows a smooth
-   arc instead of a sharp bend */
-function showSmooth(s) {
-  let x = 0, y = 0, z = 0, w = 0;
-  for (let o = -9; o <= 9; o += 1.5) { const k = 10 - Math.abs(o), p = showPoint(s + o); x += p.x * k; y += p.y * k; z += p.z * k; w += k; }
-  return { x: x / w, y: y / w, z: z / w };
-}
-const SHOW_STEER = { steer: 0, brake: 0, handbrake: false };
 function menuDrive(dt) {
-  if (!SHOW.path) {
-    try { SHOW.path = racePath(graph, RACES[0]); } catch (e) { SHOW.path = false; }
-    /* start in the middle of the longest straight, so the page opens on the car driving straight, not mid-turn */
-    if (SHOW.path) { let best = 0; SHOW.path.edges.forEach((e, i) => { const end = i + 1 < SHOW.path.edges.length ? SHOW.path.edges[i + 1].s0 : SHOW.path.length;
-      if (end - e.s0 > best) { best = end - e.s0; SHOW.s = (e.s0 + end) / 2; } }); }
-  }
-  if (!SHOW.path) return SHOW_STEER;
-  SHOW.s += SHOW.speed * Math.min(dt, 1 / 30);   /* a slow frame never jumps the car */
-  const B = showSmooth(SHOW.s), f = showSmooth(SHOW.s + 1), b = showSmooth(SHOW.s - 1), f2 = showSmooth(SHOW.s + 3), b2 = showSmooth(SHOW.s - 1.5);
-  car.x = B.x; car.z = B.z; car.y = B.y;
-  car.heading = headingOf(f.x - b.x, f.z - b.z); car.speed = SHOW.speed;
-  /* the front wheels turn with the bend: the angle a 2.6 m wheelbase needs for this curve, looking a little ahead */
-  const h1 = headingOf(B.x - b2.x, B.z - b2.z), h2 = headingOf(f2.x - B.x, f2.z - B.z);
-  const curve = Math.atan2(Math.sin(h2 - h1), Math.cos(h2 - h1)) / 2.25;
-  SHOW_STEER.steer = Math.max(-1, Math.min(1, Math.atan(2.6 * curve) / 0.42));
-  return SHOW_STEER;
+  if (!SHOW.path) { try { SHOW.path = racePath(graph, RACES[0]); } catch (e) { SHOW.path = false; } }
+  if (!SHOW.path) return;
+  SHOW.s += SHOW.speed * dt;
+  /* corners are rounded by averaging the lane a few metres either side, so the car turns smoothly */
+  const A = showPoint(SHOW.s - 4), B = showPoint(SHOW.s), C = showPoint(SHOW.s + 4), ah = showPoint(SHOW.s + 3), bh = showPoint(SHOW.s - 3);
+  car.x = (A.x + B.x * 2 + C.x) / 4; car.z = (A.z + B.z * 2 + C.z) / 4; car.y = B.y;
+  car.heading = headingOf(ah.x - bh.x, ah.z - bh.z); car.speed = SHOW.speed;
 }
 function menuCamera(dt) {
   orbit += dt;
@@ -386,7 +369,7 @@ function menuCamera(dt) {
   const want = car.heading - Math.PI / 2 + 0.8;
   if (SHOW.camYaw === null) SHOW.camYaw = want;
   let dYaw = want - SHOW.camYaw; dYaw = Math.atan2(Math.sin(dYaw), Math.cos(dYaw));
-  SHOW.camYaw += dYaw * Math.min(1, Math.min(dt, 1 / 30) * 1.6);   /* the view pans round gently, a beat behind the car */
+  SHOW.camYaw += dYaw * Math.min(1, dt * 2.2);
   const fx = Math.sin(SHOW.camYaw), fz = -Math.cos(SHOW.camYaw);
   camera.position.set(car.x + fx * R * 0.88, car.y + R * 0.47, car.z + fz * R * 0.88);
   camera.lookAt(car.x, car.y + 0.45, car.z);
@@ -806,7 +789,7 @@ function frame(now) {
       placePin(route ? route.meters : null);
     }
   } else if (mode === "garage") { car.speed = 0; player.sync(car, NONE, dt); garageCamera(dt); }
-  else if (mode === "menu" || mode === "how" || mode === "races") { const steer = menuDrive(dt); player.sync(car, steer || NONE, Math.min(dt, 1 / 30)); menuCamera(dt); }
+  else if (mode === "menu" || mode === "how" || mode === "races") { menuDrive(dt); player.sync(car, NONE, dt); menuCamera(dt); }
   if (mode === "drive" && camera.view && camera.view.enabled) camera.clearViewOffset();   /* the start page's framing never follows you onto the road */
   world.update(car);
   if (people) people.update(dt, mode === "drive" ? car : null);
