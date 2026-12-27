@@ -18,6 +18,8 @@ export const BLOOM = {
 };
 export const gradeFor = (time) => GRADES[time] || GRADES.day;
 export const bloomFor = (time) => BLOOM[time] || BLOOM.day;
+/** Speed blur: none below 11 m/s (about 25 mph), full by 34 m/s (about 75 mph). Returns 0..1. */
+export const speedBlur = (mps) => Math.max(0, Math.min(1, ((Math.abs(mps) || 0) - 11) / 23));
 /** Whether a tier gets the post pass, and how many blur rounds. */
 export const postTier = (quality) => (quality === "low" ? null : { blurs: quality === "high" ? 2 : 1 });
 
@@ -47,18 +49,28 @@ export function makePost(THREE, renderer, { samples = 0 } = {}) {
         c += (texture2D(src, vUv + step * 3.231).rgb + texture2D(src, vUv - step * 3.231).rgb) * 0.070;
         gl_FragColor = vec4(c, 1.0); }` });
   const final = new THREE.ShaderMaterial({
-    uniforms: { scene: { value: rtScene.texture }, glow: { value: rtA.texture }, strength: { value: 0 }, sat: { value: 1 }, contrast: { value: 1 }, tint: { value: new THREE.Vector3(1, 1, 1) } },
+    uniforms: { scene: { value: rtScene.texture }, glow: { value: rtA.texture }, strength: { value: 0 }, blur: { value: 0 }, center: { value: new THREE.Vector2(0.5, 0.52) }, sat: { value: 1 }, contrast: { value: 1 }, tint: { value: new THREE.Vector3(1, 1, 1) } },
     vertexShader: VERT, depthTest: false, depthWrite: false, toneMapped: false,
     /* the picture is already screen-ready: add the glow, grade, and write it out as it is */
-    fragmentShader: `uniform sampler2D scene, glow; uniform float strength, sat, contrast; uniform vec3 tint; varying vec2 vUv;
-      void main(){ vec3 c = texture2D(scene, vUv).rgb; vec3 g = texture2D(glow, vUv).rgb * strength;
+    /* speed blur: samples stepped back toward the middle of the screen, more of them the further out (the middle stays sharp) */
+    fragmentShader: `uniform sampler2D scene, glow; uniform float strength, sat, contrast, blur; uniform vec2 center; uniform vec3 tint; varying vec2 vUv;
+      void main(){ vec3 c = texture2D(scene, vUv).rgb;
+        if (blur > 0.0) {
+          vec2 d = vUv - center; float r = smoothstep(0.18, 0.75, length(d * vec2(1.6, 1.0)));
+          vec2 st = d * blur * 0.011 * r;
+          float j = fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453);   /* a per-pixel offset smooths the steps */
+          vec3 acc = vec3(0.0);
+          for (int i = 0; i < 8; i++) acc += texture2D(scene, vUv - st * (float(i) + j)).rgb;
+          c = acc / 8.0;
+        }
+        vec3 g = texture2D(glow, vUv).rgb * strength;
         c = c + g * (1.0 - min(c, vec3(1.0)) * 0.6);
         float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
         c = mix(vec3(l), c, sat); c = (c - 0.5) * contrast + 0.5; gl_FragColor = vec4(clamp(c * tint, 0.0, 1.0), 1.0); }` });
   const size = new THREE.Vector2();
   const pass = (mat, target) => { quad.material = mat; renderer.setRenderTarget(target); renderer.render(sc, cam); };
   return {
-    render(scene, camera, time, quality) {
+    render(scene, camera, time, quality, speed = 0) {
       const tier = postTier(quality);
       if (!tier) { renderer.setRenderTarget(null); renderer.render(scene, camera); return; }
       renderer.getDrawingBufferSize(size);
@@ -72,7 +84,7 @@ export function makePost(THREE, renderer, { samples = 0 } = {}) {
         blur.uniforms.src.value = rtA.texture; blur.uniforms.step.value.set((1 + i) / qw, 0); pass(blur, rtB);
         blur.uniforms.src.value = rtB.texture; blur.uniforms.step.value.set(0, (1 + i) / qh); pass(blur, rtA);
       }
-      final.uniforms.strength.value = B.strength; final.uniforms.sat.value = G.sat; final.uniforms.contrast.value = G.contrast; final.uniforms.tint.value.set(...G.tint);
+      final.uniforms.strength.value = B.strength; final.uniforms.blur.value = speedBlur(speed); final.uniforms.sat.value = G.sat; final.uniforms.contrast.value = G.contrast; final.uniforms.tint.value.set(...G.tint);
       pass(final, null);
     },
     dispose() { for (const t of [rtScene, rtA, rtB]) t.dispose(); for (const m of [bright, blur, final]) m.dispose(); quad.geometry.dispose(); },

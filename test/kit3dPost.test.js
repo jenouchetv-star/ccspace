@@ -28,3 +28,15 @@ describe("kit3d post (the finish)", () => {
     expect(bloomFor("dawn")).toBe(BLOOM.day);
   });
 });
+
+import { speedBlur } from "../games/kit3d/post.js";
+describe("kit3d post speed blur", () => {
+  it("is off at town speeds, grows with speed and tops out", () => {
+    expect(speedBlur(0)).toBe(0);
+    expect(speedBlur(10)).toBe(0);
+    expect(speedBlur(20)).toBeGreaterThan(0);
+    expect(speedBlur(30)).toBeGreaterThan(speedBlur(20));
+    expect(speedBlur(60)).toBe(1);
+    expect(speedBlur(-30)).toBe(speedBlur(30));
+  });
+});
