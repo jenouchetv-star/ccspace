@@ -1086,6 +1086,60 @@ export function buildScene(renderer, graph, town, opts = {}) {
     const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2)); g.computeVertexNormals(); return g;
   };
 
+  /* front porches, Toll Brothers style (owner 2026-12-26): a raised floor with steps, white columns and a covered roof in
+     the house's own roofing, each one different: a full-width shed roof, a gabled entry, a shed roof with a gable over
+     the steps, or a deep porch with a hipped front; round or square columns, some on stone bases, some with railings */
+  const porchFloor = [], porchStone = [], por = rng(211);
+  const plate = (w, t, l) => { const g = new THREE.BoxGeometry(w, t, l), uv = g.attributes.uv, nn = g.attributes.normal;
+    for (let i = 0; i < uv.count; i++) { const up = Math.abs(nn.getY(i)) > 0.5; uv.setXY(i, uv.getX(i) * (up ? w : Math.max(w, l)) / 3, uv.getY(i) * (up ? l : t) / 3); } return g; };
+  const tri = (pts) => { const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(pts.flat(), 3)); g.setAttribute("uv", new THREE.Float32BufferAttribute([0, 0, 1, 0, 0.5, 1], 2)); g.computeVertexNormals(); return g; };
+  function frontPorch(b, F, roofShade) {
+    const style = por() * 4 | 0, D = 2.2 + por() * 1.2, deck = 0.32;
+    /* the span: round the door, never over the garage, inside the front wall */
+    let lo = -b.w / 2 + 0.25, hi = b.w / 2 - 0.25;
+    if (F.garage) { const gl = F.garage.u - F.garage.w / 2 - 0.5, gh = F.garage.u + F.garage.w / 2 + 0.5; if (F.garage.u > F.door.u) hi = Math.min(hi, gl); else lo = Math.max(lo, gh); }
+    const want = style === 1 ? F.door.w + 2.4 + por() * 0.8 : style === 0 || style === 3 ? hi - lo : Math.min(hi - lo, F.door.w + 5 + por() * 3);
+    const W = Math.max(F.door.w + 2.2, Math.min(want, hi - lo)), cu = Math.min(Math.max(F.door.u, lo + W / 2), hi - W / 2);
+    const top = Math.min(b.h - 0.35, 2.95 + por() * 0.35), roofG = [], whiteG = [], floorG = [], stoneG = [];
+    /* floor, steps */
+    floorG.push(plate(W, deck, D).translate(0, deck / 2, D / 2));
+    floorG.push(plate(Math.min(2.2, W - 0.4), deck / 2, 0.45).translate(F.door.u - cu, deck / 4, D + 0.22));
+    /* columns along the front edge */
+    const n = W > 7 ? 4 + (por() < 0.5 ? 1 : 0) : W > 4.4 ? 3 + (por() < 0.4 ? 1 : 0) : 2, round = por() < 0.55, stone = por() < 0.35;
+    const cols = []; for (let i = 0; i < n; i++) cols.push(-W / 2 + 0.25 + (W - 0.5) * (i / (n - 1)));
+    for (const x of cols) {
+      const y0 = deck + (stone ? 0.95 : 0), h = top - y0;
+      if (stone) stoneG.push(plate(0.5, 0.95, 0.5).translate(x, deck + 0.475, D - 0.3));
+      whiteG.push((round ? new THREE.CylinderGeometry(0.12, 0.15, h, 12).toNonIndexed() : plate(0.28, h, 0.28)).translate(x, y0 + h / 2, D - 0.3));
+    }
+    whiteG.push(plate(W + 0.1, 0.3, 0.34).translate(0, top + 0.15, D - 0.3));   /* the beam */
+    /* railings between the columns, open at the steps */
+    if (por() < 0.55) for (let i = 0; i < n - 1; i++) {
+      const a = cols[i], c = cols[i + 1], mid = (a + c) / 2, len = c - a - 0.3; if (Math.abs(mid - (F.door.u - cu)) < len / 2 + 0.6) continue;
+      whiteG.push(plate(len, 0.08, 0.1).translate(mid, deck + 0.9, D - 0.3), plate(len, 0.06, 0.08).translate(mid, deck + 0.12, D - 0.3));
+      for (let x = a + 0.3; x < c - 0.2; x += 0.16) whiteG.push(plate(0.04, 0.78, 0.04).translate(x, deck + 0.51, D - 0.3));
+    }
+    /* the roof, in the house's roofing */
+    const over = 0.35, rise = Math.min(b.h - top - 0.1, 0.55 + D * 0.18), front = D + over;
+    const shed = (w, x0) => { const L = Math.hypot(front, rise), g = plate(w, 0.12, L); g.rotateX(Math.atan2(rise, front)); g.translate(x0, top + 0.3 + rise / 2, front / 2); return g; };
+    const gableRoof = (w, x0, z0, z1, h0) => {   /* ridge running out from the house, a white pediment at the front */
+      const half = w / 2 + 0.25, rh = Math.min(1.4, w * 0.32), L = Math.hypot(half, rh), len = z1 - z0;
+      for (const sd of [-1, 1]) { const g = plate(L, 0.12, len); g.rotateZ(-sd * Math.atan2(rh, half)); g.translate(x0 + sd * half / 2, h0 + rh / 2, z0 + len / 2); roofG.push(g); }
+      whiteG.push(tri([[x0 - half + 0.15, h0 + 0.05, z1 - 0.05], [x0 + half - 0.15, h0 + 0.05, z1 - 0.05], [x0, h0 + rh - 0.08, z1 - 0.05]]));
+      whiteG.push(tri([[x0 + half - 0.15, h0 + 0.05, z1 - 0.06], [x0 - half + 0.15, h0 + 0.05, z1 - 0.06], [x0, h0 + rh - 0.08, z1 - 0.06]]));
+    };
+    if (style === 0) roofG.push(shed(W + 2 * over, 0));
+    else if (style === 1) gableRoof(W, 0, 0, front, top + 0.3);
+    else if (style === 2) { roofG.push(shed(W + 2 * over, 0)); gableRoof(Math.min(2.8, W - 1), F.door.u - cu, D * 0.35, front + 0.15, top + 0.3 + rise * 0.15); }
+    else { roofG.push(shed(W + 2 * over, 0)); for (const sd of [-1, 1]) { const g = plate(Math.hypot(1.1, rise), 0.12, front * 0.98); g.rotateZ(-sd * Math.atan2(rise, 1.1)); g.translate(sd * (W / 2 + over - 0.5), top + 0.3 + rise / 2, front / 2); roofG.push(g); } }
+    const place = (g) => { if (b.front < 0) g.rotateY(Math.PI); g.translate(cu, 0, b.front * (b.d / 2)); g.rotateY(b.rot); g.translate(b.x, 0, b.z); return g; };
+    for (const g of roofG) houseRoof[b.tint % 2].push(shaded(place(g.index ? g.toNonIndexed() : g), roofShade));
+    for (const g of whiteG) porchGeo.push(place(g.index ? g.toNonIndexed() : g));
+    for (const g of floorG) porchFloor.push(place(g.index ? g.toNonIndexed() : g));
+    for (const g of stoneG) porchStone.push(place(g.index ? g.toNonIndexed() : g));
+    return { u: cu, w: W };
+  }
+
   /* houses: siding in five soft colors, a gable roof, a front door, some garages and chimneys, a path to the sidewalk, a yard tree */
   const HOUSE = ["#f1ece1", "#c9d8e2", "#ecd9ae", "#cfdec6", "#e3cbc6"], hTex = houseTex(61);
   const houseWall = HOUSE.map(() => []), houseRoof = [[], []], porchGeo = [], doorGeo = [], garageGeo = [], pathGeo = [], chimneyGeo = [], driveGeo = [], winLit = [], winDark = [];
@@ -1095,16 +1149,12 @@ export function buildScene(renderer, graph, town, opts = {}) {
   for (const b of houses) {
     const at = localAt(b), c = Math.cos(b.rot), sn = Math.sin(b.rot);
     houseWall[b.tint].push(shaded(box(b.w, b.h, b.d, b.x, 0, b.z, b.rot, 3.8, "walls", 12), NEW && shade(vr, { light: [0.9, 1.05], warm: 0.05 })));
-    houseRoof[b.tint % 2].push(shaded(gable(b.w, b.d, 2.2 + b.d * 0.09).rotateY(b.rot).translate(b.x, b.h, b.z), NEW && shade(vr, { light: [0.7, 1.3], warm: 0.14, sat: 0.15 })));
+    const roofShade = NEW && shade(vr, { light: [0.7, 1.3], warm: 0.14, sat: 0.15 });   /* the porch roof gets the same shade */
+    houseRoof[b.tint % 2].push(shaded(gable(b.w, b.d, 2.2 + b.d * 0.09).rotateY(b.rot).translate(b.x, b.h, b.z), roofShade));
     /* doors, windows and the driveway from one plan, so no window sits behind a door (owner 2026-12-24) */
     const F = houseFront(b.w, b.h, r() < 0.55);
     doorGeo.push(facePlane(F.door.w, F.door.h, F.door.u, F.door.h / 2, b));
-    if (NEW && vr() < 0.5) {
-      /* a small porch roof over the front door on two white posts */
-      const pw = F.door.w + 1.6, ph = F.door.h + 0.3, [cx, cz] = at(F.door.u, b.front * (b.d / 2 + 0.85));
-      porchGeo.push(box(pw, 0.18, 1.7, cx, ph, cz, b.rot, 4));
-      for (const s of [-1, 1]) { const [qx, qz] = at(F.door.u + s * (pw / 2 - 0.2), b.front * (b.d / 2 + 1.55)); porchGeo.push(box(0.16, ph, 0.16, qx, 0, qz, b.rot, 4)); }
-    }
+    const porch = NEW ? frontPorch(b, F, roofShade) : null;
     const lit = (g) => (wr() < 0.45 ? winLit : winDark).push(g);
     for (const w of F.windows) lit(facePlane(WIN.w, WIN.h, w.u, w.y, b, 0.05));
     for (const w of wallWindows(b.w, b.h)) lit(facePlane(WIN.w, WIN.h, w.u, w.y, { ...b, front: -b.front }, 0.05));
@@ -1119,7 +1169,7 @@ export function buildScene(renderer, graph, town, opts = {}) {
     pathGeo.push(flatRect(px, pz, sn * b.front, c * b.front, len, 1.6, 0.1));
     if (NEW) {
       /* shrubs along the front wall, clear of the door and the garage (lawns stay mowed: no tufts) */
-      const clear = (u, half) => Math.abs(u - F.door.u) > F.door.w / 2 + half + 0.5 && (!F.garage || Math.abs(u - F.garage.u) > F.garage.w / 2 + half + 0.4);
+      const clear = (u, half) => Math.abs(u - F.door.u) > F.door.w / 2 + half + 0.5 && (!F.garage || Math.abs(u - F.garage.u) > F.garage.w / 2 + half + 0.4) && (!porch || Math.abs(u - porch.u) > porch.w / 2 + half + 0.3);
       for (let u = -b.w / 2 + 1; u < b.w / 2 - 0.8; u += 1.5 + pr() * 1.2) if (clear(u, 0.7) && pr() < 0.8) { const [x, z] = at(u, b.front * (b.d / 2 + 0.85)); bushAt.push({ x, z, s: 0.75 + pr() * 0.35, rot: pr() * 6.28 }); }
       /* a white picket fence along some front lot lines, open for the path and the driveway */
       const offDrive = (u, half) => !F.driveway || Math.abs(u - F.driveway.u) > F.driveway.w / 2 + half + 0.2;
@@ -1236,7 +1286,9 @@ export function buildScene(renderer, graph, town, opts = {}) {
   }
   HOUSE.forEach((col, i) => { const m = new THREE.MeshStandardMaterial({ color: col, map: hTex.map, emissiveMap: hTex.emissive, emissive: new THREE.Color("#ffffff"), emissiveIntensity: 0.4, roughness: 0.85 }); if (NEW) m.vertexColors = true; windowMats.push(m); add(houseWall[i], walls(m)); });
   ["#4b525c", "#6e4a3e"].forEach((col, i) => add(houseRoof[i], new THREE.MeshStandardMaterial({ color: col, map: T.roof, roughness: 0.9, side: THREE.DoubleSide, vertexColors: NEW })));
-  if (porchGeo.length) add(porchGeo, new THREE.MeshStandardMaterial({ color: "#efe9de", roughness: 0.7 }));
+  if (porchGeo.length) add(porchGeo, new THREE.MeshStandardMaterial({ color: "#f4f1ea", roughness: 0.6, side: THREE.DoubleSide }));
+  if (porchFloor.length) add(porchFloor, new THREE.MeshStandardMaterial({ color: "#b9b2a6", map: T.conc, roughness: 0.85 }));
+  if (porchStone.length) add(porchStone, new THREE.MeshStandardMaterial({ color: "#c4c0b8", map: T.conc, roughness: 0.95 }));
   const T2 = { rib: ribTex(), door: doorTex(), civic: civicTex() };
   add(doorGeo, new THREE.MeshStandardMaterial({ color: "#2f4a66", roughness: 0.6 }), false, { detail: true });
   add(garageGeo, new THREE.MeshStandardMaterial({ map: T2.door, roughness: 0.6 }), false, { detail: true });
