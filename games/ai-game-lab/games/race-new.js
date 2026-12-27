@@ -14,6 +14,9 @@
    Any finish moves on (kids always progress); won:false only when c.seconds runs out before the finish. */
 (function(){
   "use strict";
+  /* CCS 3D kit phase 3: this copy runs on three.js 0.160 (games/kit3d/three-global.js, ?look=new only). r128 had no
+     color management and the legacy light scale; switching both off here makes the first port look the same as today */
+  THREE.ColorManagement.enabled = false;
   const K = AGM.kit;
   const TYPE = "race";
 
@@ -910,6 +913,7 @@
     /* renderer, scene, camera, kart parts */
     const renderer = new THREE.WebGLRenderer({ canvas, antialias:true, powerPreference:"high-performance" });
     renderer.setPixelRatio(1);
+    renderer.outputColorSpace = THREE.LinearSRGBColorSpace; renderer.useLegacyLights = true;
     const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(64, 1.6, .5, 1400);
     const runBin = Bin(), kit = kartKit(c0, runBin), sparks = Sparks(runBin, kit.dot, 320); scene.add(sparks.obj);
 
@@ -1391,5 +1395,5 @@
     W.bin.dispose(); bin.dispose();
   }
 
-  AGM.games.race = { run, snapshot, supports:{ startAt:true, big:true } };
+  AGM.games.race = { run, snapshot, supports:{ startAt:true, big:true }, look:"new" };
 })();

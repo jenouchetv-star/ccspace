@@ -189,7 +189,11 @@
   let snapR = null;
   function snapRenderer(w, h){
     if (!window.THREE) return null;
-    if (!snapR){ snapR = new THREE.WebGLRenderer({ antialias:true, preserveDrawingBuffer:true }); }
+    if (!snapR){
+      snapR = new THREE.WebGLRenderer({ antialias:true, preserveDrawingBuffer:true });
+      /* on three.js 0.160 (Kart Rally's ?look=new) keep r128's color output and light scale; r128 has neither setting */
+      if ("outputColorSpace" in snapR){ snapR.outputColorSpace = THREE.LinearSRGBColorSpace; snapR.useLegacyLights = true; }
+    }
     snapR.setPixelRatio(1); snapR.setSize(w, h, false); return snapR;
   }
   /** Renders scene+camera once and copies it onto a 2D snapshot canvas. */
