@@ -18,6 +18,7 @@ import { detailFromMap, breakTiling } from "../../kit3d/surface.js";
 import { shade, tint, shiftU } from "../../kit3d/variety.js";
 import { PROPS } from "../../kit3d/props.js";
 import { rippleWater, mistCards, drawMist, makeMist } from "../../kit3d/water.js";
+import { skyTime, bounceDir, raysFor, sunRays, sunRaysCanvas } from "../../kit3d/sky.js";
 
 export const HALF = { street: 5.5, highway: 8, ramp: 4.2 };
 const DECK = 1.3;          /* bridge deck thickness */
@@ -392,9 +393,9 @@ function skyMaterial() {
   return new THREE.ShaderMaterial({
     side: THREE.BackSide, depthWrite: false, fog: false,
     uniforms: { top: { value: new THREE.Color() }, mid: { value: new THREE.Color() }, horizon: { value: new THREE.Color() }, ground: { value: new THREE.Color() },
-      sun: { value: new THREE.Color() }, sunDir: { value: new THREE.Vector3() }, sunSize: { value: 1 }, clouds: { value: 0 }, pano: { value: null }, panoOn: { value: 0 } },
+      sun: { value: new THREE.Color() }, sunDir: { value: new THREE.Vector3() }, sunSize: { value: 1 }, clouds: { value: 0 }, pano: { value: null }, panoOn: { value: 0 }, cloudT: { value: 0 }, cloudTint: { value: 0 } },
     vertexShader: "varying vec3 vDir; void main(){ vDir = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); gl_Position.z = gl_Position.w; }",
-    fragmentShader: `uniform vec3 top, mid, horizon, ground, sun, sunDir; uniform float sunSize, clouds, panoOn; uniform sampler2D pano; varying vec3 vDir;
+    fragmentShader: `uniform vec3 top, mid, horizon, ground, sun, sunDir; uniform float sunSize, clouds, panoOn, cloudT, cloudTint; uniform sampler2D pano; varying vec3 vDir;
       float hash(vec2 p){ vec3 p3 = fract(vec3(p.xyx) * 0.1031); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.x + p3.y) * p3.z); }
       float noise(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
         return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y); }
@@ -410,10 +411,11 @@ function skyMaterial() {
           gl_FragColor = vec4(mix(pc, vec3(0.435, 0.58, 0.741), smoothstep(0.9, 1.0, pv)), 1.0); return;
         }
         if (clouds > 0.0 && h > 0.0) {
-          vec2 uv = dir.xz / (h + 0.25) * 2.2;
+          vec2 uv = dir.xz / (h + 0.25) * 2.2 + vec2(cloudT, cloudT * 0.35);   /* the clouds drift (new look) */
           float n = fbm(uv + vec2(3.0, 1.0)), cov = smoothstep(1.0 - clouds - 0.05, 1.0 - clouds + 0.38, n);
           float thick = fbm(uv * 2.1 + 7.0);
           vec3 cl = mix(vec3(0.78, 0.82, 0.88), vec3(1.0), smoothstep(0.35, 0.75, thick)) + sun * pow(d, 6.0) * 0.25;
+          cl = mix(cl, horizon * 0.9 + sun * pow(d, 3.0) * 0.6, cloudTint);   /* at sunset and night they take the sky's colour */
           c = mix(c, cl, cov * smoothstep(0.0, 0.12, h) * 0.85);
         }
         c += sun * (pow(d, 900.0) * 6.0 * sunSize + pow(d, 24.0) * 0.45 + pow(d, 4.0) * 0.12);
@@ -1964,6 +1966,11 @@ export function buildScene(renderer, graph, town, opts = {}) {
     sky.material.uniforms.pano.value = tex; setTime(time);
   });
   const hemi = new THREE.HemisphereLight(); scene.add(hemi);
+  /* new look, light and sky (kit3d/sky.js): a warm bounce light up from the sunlit ground into the shade, and sun rays
+     round the sun that hills and buildings break up (none on Low) */
+  const bounce = NEW ? new THREE.DirectionalLight() : null, rays = NEW ? sunRays(THREE, { canvas: sunRaysCanvas(document) }) : null;
+  if (bounce) { scene.add(bounce, bounce.target); }
+  if (rays) scene.add(rays.sprite);
   /* real light from the two street lamps nearest the car at dusk and night (owner 2026-12-26: "the surface of the car
      should be affected by the light"): the paint lights up, shines and reflects as it passes under each lamp */
   const lampLights = [0, 1].map(() => { const L = new THREE.PointLight("#ffcf94", 0, 26, 2); L.visible = false; scene.add(L); return L; });
@@ -2002,7 +2009,10 @@ export function buildScene(renderer, graph, town, opts = {}) {
     time = TIMES[t] ? t : "day";
     const P = TIMES[time], u = sky.material.uniforms;
     u.top.value.set(P.top); u.mid.value.set(P.mid); u.horizon.value.set(P.horizon); u.ground.value.set(P.ground); u.sun.value.set(P.sun);
-    u.sunDir.value.set(...P.sunDir).normalize(); u.sunSize.value = time === "night" ? 0.35 : 1; u.clouds.value = P.clouds || 0; u.panoOn.value = P.pano && u.pano.value ? 1 : 0;
+    const K = skyTime(time);
+    u.sunDir.value.set(...P.sunDir).normalize(); u.sunSize.value = time === "night" ? 0.35 : 1; u.clouds.value = NEW ? K.clouds : P.clouds || 0; u.cloudTint.value = NEW ? K.cloudTint : 0;
+    if (bounce) { bounce.color.set(K.bounceColor); bounce.intensity = K.bounce; bounce.visible = K.bounce > 0; }
+    if (rays) rays.set(raysFor(time, quality), P.sunColor); u.panoOn.value = P.pano && u.pano.value ? 1 : 0;
     /* the panorama has its own hills and skyline: the code-drawn ones step aside */
     M.hillsMesh.visible = farMesh.visible = !u.panoOn.value;
     hemi.color.set(P.hemiSky); hemi.groundColor.set(P.hemiGround); hemi.intensity = P.hemiInt;
@@ -2032,6 +2042,7 @@ export function buildScene(renderer, graph, town, opts = {}) {
   let tierNow = TIERS[quality] || TIERS.medium;
   function setQuality(q) {
     quality = q; tierNow = TIERS[q] || TIERS.medium;
+    if (rays) rays.set(raysFor(time, q), TIMES[time].sunColor);
     renderer.setPixelRatio(Math.min(devicePixelRatio || 1, q === "high" ? 1.5 : q === "medium" ? 1.25 : 1));
     renderer.shadowMap.enabled = q !== "low"; sun.castShadow = q !== "low";
     const size = q === "high" ? 2048 : 1024;
@@ -2054,6 +2065,8 @@ export function buildScene(renderer, graph, town, opts = {}) {
       sunOffset.set(...TIMES[time].sunDir).normalize().multiplyScalar(250);
       sun.position.set(car.x + sunOffset.x, car.y + sunOffset.y + 20, car.z + sunOffset.z); sun.target.position.set(car.x, car.y, car.z); sun.target.updateMatrixWorld();
       sky.position.set(car.x, 0, car.z);
+      if (bounce) { const b = bounceDir(TIMES[time].sunDir); bounce.position.set(car.x + b[0] * 100, car.y + b[1] * 100, car.z + b[2] * 100); bounce.target.position.set(car.x, car.y, car.z); bounce.target.updateMatrixWorld(); }
+      if (rays) { rays.place(car, TIMES[time].sunDir); sky.material.uniforms.cloudT.value = performance.now() / 1000 * 0.004; }
       if (lampLights[0].visible && lampGlow.length && (!lampAt || Math.hypot(car.x - lampAt.x, car.z - lampAt.z) > 1.5)) {
         lampAt = { x: car.x, z: car.z };
         let a = null, b = null, da = Infinity, db = Infinity;

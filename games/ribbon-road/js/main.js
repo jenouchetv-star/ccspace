@@ -68,6 +68,10 @@ renderer.toneMapping = THREE.ACESFilmicToneMapping;
 /* new look: the filter whose blur width can be set (sun.shadow.radius, per quality tier) for softer shadow edges */
 renderer.shadowMap.type = NEW_LOOK ? THREE.PCFShadowMap : THREE.PCFSoftShadowMap;
 const world = buildScene(renderer, graph, town, { time: "day", quality: savedQuality, look: flags.look });
+/* new look, the finish: a gentle darkening toward the screen's corners, drawn by the page over the canvas (no extra pass) */
+if (NEW_LOOK) { const vg = document.createElement("div"); vg.setAttribute("aria-hidden", "true");
+  vg.style.cssText = "position:fixed;inset:0;pointer-events:none;background:radial-gradient(ellipse at 50% 46%, rgba(0,0,0,0) 58%, rgba(8,10,20,0.26) 100%)";
+  cv.after(vg); }
 graph.lots = world.stationLots;   /* the Gas & Charge driveways the car can drive into */
 const camera = new THREE.PerspectiveCamera(62, 1, 0.3, 4500);
 
