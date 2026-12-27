@@ -43,7 +43,7 @@ function speckle(g, w, h, n, colors, r, size = 2) {
 /* asphalt for one road kind: u across the road (0..1 = full width), v along it (one tile = 16 m) */
 function asphalt(kind) {
   const W = 512, Hh = 512, c = canvas(W, Hh), g = c.getContext("2d"), r = rng(kind.length * 97);
-  const width = HALF[kind] * 2, px = W / width, m = (x) => x * px;
+  const width = HALF[kind === "ramp2" ? "ramp" : kind] * 2, px = W / width, m = (x) => x * px;
   g.fillStyle = "#34363b"; g.fillRect(0, 0, W, Hh);
   speckle(g, W, Hh, 9000, ["#2a2c30", "#3e4045", "#46484d", "#26282b"], r, 2);
   /* worn darker strips where tyres run */
@@ -63,7 +63,8 @@ function asphalt(kind) {
     for (let y = 0; y < Hh; y += dash[1] * tile) g.fillRect(m(x - w / 2), y, m(w), dash[0] * tile);
   };
   const white = "rgba(236,236,228,.92)", yellow = "rgba(240,190,60,.95)";
-  if (kind === "street") { line(0.35, 0.14, white); line(width - 0.35, 0.14, white); line(width / 2 - 0.14, 0.12, yellow); line(width / 2 + 0.14, 0.12, yellow); }
+  /* a two-way ramp ("ramp2") is painted like a street: white edges and a double yellow centre line */
+  if (kind === "street" || kind === "ramp2") { line(0.35, 0.14, white); line(width - 0.35, 0.14, white); line(width / 2 - 0.14, 0.12, yellow); line(width / 2 + 0.14, 0.12, yellow); }
   else if (kind === "highway") { line(0.4, 0.18, yellow); line(width - 0.4, 0.18, white); line(width / 2 - 0.16, 0.14, yellow); line(width / 2 + 0.16, 0.14, yellow);
     line(width / 4, 0.14, white, [3, 8]); line((width * 3) / 4, 0.14, white, [3, 8]); }
   else { line(0.35, 0.14, white); line(width - 0.35, 0.14, white); }
@@ -438,7 +439,7 @@ export function buildScene(renderer, graph, town, opts = {}) {
   const dr = rng(173), propAt = { bench: [], trashCan: [], hydrant: [], planter: [], fencePanel: [], flowerClump: [], rock: [] };
   const facing = (b) => b.rot + (b.front < 0 ? Math.PI : 0);
   const T = { roads: {}, plain: plainAsphalt(), conc: concrete(3), deck: concrete(4, "#a8a49a", false), plaza: concrete(9, "#8f8b84"), grass: grass(), cross: crosswalk(), roof: roofTex(), glow: glowSprite() };
-  for (const k of Object.keys(HALF)) T.roads[k] = asphalt(k);
+  for (const k of [...Object.keys(HALF), "ramp2"]) T.roads[k] = asphalt(k);
   T.plaza.repeat.set(1, 1);
 
   const M = {
@@ -453,7 +454,7 @@ export function buildScene(renderer, graph, town, opts = {}) {
     trunk: new THREE.MeshStandardMaterial({ color: "#4b3a2c", roughness: 1 }),
     leaves: new THREE.MeshStandardMaterial({ color: "#3d5a2a", roughness: 0.85 }),
   };
-  for (const k of Object.keys(HALF)) M.road[k] = new THREE.MeshStandardMaterial({ map: T.roads[k], roughness: 0.62, metalness: 0.02, polygonOffset: true, polygonOffsetFactor: -1 });
+  for (const k of [...Object.keys(HALF), "ramp2"]) M.road[k] = new THREE.MeshStandardMaterial({ map: T.roads[k], roughness: 0.62, metalness: 0.02, polygonOffset: true, polygonOffsetFactor: -1 });
 
   /* ground: grass everywhere; sidewalks are built with the streets below */
   const xs = [...graph.nodes.values()].map((n) => n.x), zs = [...graph.nodes.values()].map((n) => n.z);
@@ -462,7 +463,7 @@ export function buildScene(renderer, graph, town, opts = {}) {
   if (NEW) {
     /* surface detail: bumps (and on asphalt, shine) drawn from each surface's own picture, so cracks, joints and worn
        tyre tracks sink in and paint and grass blades stand up; grass also gets big soft patches so its tile doesn't repeat */
-    for (const k of Object.keys(HALF)) detailFromMap(THREE, M.road[k], { strength: 3, normalScale: 0.8, rough: [0.42, 0.82] });
+    for (const k of [...Object.keys(HALF), "ramp2"]) detailFromMap(THREE, M.road[k], { strength: 3, normalScale: 0.8, rough: [0.42, 0.82] });
     detailFromMap(THREE, M.plain, { strength: 3, normalScale: 0.8, rough: [0.42, 0.82] });
     detailFromMap(THREE, M.plaza, { strength: 4, normalScale: 0.9 });
     detailFromMap(THREE, M.grass, { strength: 3, normalScale: 0.7 });
@@ -505,7 +506,7 @@ export function buildScene(renderer, graph, town, opts = {}) {
     return need;
   };
 
-  const roadGeo = { street: [], highway: [], ramp: [] }, deckGeo = [], barrierGeo = [], curbGeo = [], crossGeo = [], walkGeo = [], stopGeo = [], flareGeo = [];
+  const roadGeo = { street: [], highway: [], ramp: [], ramp2: [] }, flareLines = { yellow: [], white: [] }, deckGeo = [], barrierGeo = [], curbGeo = [], crossGeo = [], walkGeo = [], stopGeo = [], flareGeo = [];
   const pillars = [], lamps = [], trees = [];
   const nearStreet = (x, z, gap) => { const n = nearestEdge(graph, x, z, 0, 0); return n && n.edge.kind === "street" && n.dist < HALF.street + gap; };
 
@@ -550,8 +551,18 @@ export function buildScene(renderer, graph, town, opts = {}) {
     const raised = e.pts.some((p) => p[1] > 0.05);
     /* the painted road keeps its normal width (its lines stay put); where it flares, the extra width is plain asphalt
        outside the edge line, like a real pull-off (stretching the painted texture pulled the double yellow apart) */
-    roadGeo[e.kind].push(strip(fr, hw, -hw, raised ? 0.02 : 0.03, 16));
-    if (e.flare) flareGeo.push(strip(fr, plus(0), hw, raised ? 0.019 : 0.029, 16), strip(fr, -hw, minus(0), raised ? 0.019 : 0.029, 16));
+    roadGeo[e.kind === "ramp" && !e.oneWay ? "ramp2" : e.kind].push(strip(fr, hw, -hw, raised ? 0.02 : 0.03, 16));
+    if (e.flare) {
+      flareGeo.push(strip(fr, plus(0), hw, raised ? 0.019 : 0.029, 16), strip(fr, -hw, minus(0), raised ? 0.019 : 0.029, 16));
+      /* the edge lines follow the widening out to meet the highway's edge lines (yellow on one side, white on the other,
+         as the highway is painted), so no line starts out of nowhere (owner 2026-12-26: "fix the lines on the road") */
+      const wide = fr.filter((f) => W(f) - hw > 0.05), y = (raised ? 0.02 : 0.03) + 0.002;
+      if (wide.length > 1) {
+        const i0 = fr.indexOf(wide[0]), i1 = fr.indexOf(wide[wide.length - 1]), run = fr.slice(Math.max(0, i0 - 1), i1 + 1);
+        flareLines.yellow.push(strip(run, (f) => W(f) - 0.31, (f) => W(f) - 0.49, y, 4));
+        flareLines.white.push(strip(run, (f) => -W(f) + 0.49, (f) => -W(f) + 0.31, y, 4));
+      }
+    }
     if (raised) {
       /* walls and deck sides only where the deck is really up; where a ramp comes down to the street it ends like a street,
          with curbs and sidewalks that wrap into the corner (trimmed for the corner's angle) */
@@ -678,7 +689,20 @@ export function buildScene(renderer, graph, town, opts = {}) {
   if (NEW && discGeo.length) add(discGeo, M.plain, false);
   if (seamGeo.length) add(seamGeo, M.plain, false);
   for (const k of Object.keys(roadGeo)) add(roadGeo[k], M.road[k], false);
+  /* where two raised roads meet end to end (a ramp running into the highway), a short patch of plain asphalt just under
+     the seam, so no hairline of light shows across the road between the two (owner 2026-12-26: "fix the road") */
+  for (const [id, n] of graph.nodes) {
+    const ends = raisedRoads.filter((e) => e.from === id || e.to === id);
+    if (ends.length !== 2 || (degree.get(id) || 0) !== 2 || (n.y || 0) < 0.45) continue;
+    const e = ends.find((x) => x.kind !== "ramp") || ends[0], atA = e.from === id, P = atA ? e.pts[0] : e.pts[e.pts.length - 1], Q = atA ? e.pts[1] : e.pts[e.pts.length - 2];
+    const L = Math.hypot(P[0] - Q[0], P[2] - Q[2]) || 1, tx = (P[0] - Q[0]) / L, tz = (P[2] - Q[2]) / L, w = Math.max(...ends.map((x) => halfOf(x)));
+    flareGeo.push(strip(frames([[P[0] - tx * 1.5, P[1], P[2] - tz * 1.5], [P[0] + tx * 1.5, P[1], P[2] + tz * 1.5]]), w, -w, 0.012, 4));
+  }
   if (flareGeo.length) add(flareGeo, M.plain, false);
+  if (flareLines.yellow.length) {
+    add(flareLines.yellow, new THREE.MeshStandardMaterial({ color: "#e8b53c", roughness: 0.6 }), false);
+    add(flareLines.white, new THREE.MeshStandardMaterial({ color: "#e4e4dc", roughness: 0.6 }), false);
+  }
   /* sidewalk corner pads where streets meet */
   for (const [id, n] of graph.nodes) {
     if ((degree.get(id) || 0) < 2 || n.y > 0.05) continue;
