@@ -62,10 +62,10 @@ export function makePost(THREE, renderer, { samples = 0 } = {}) {
       void main(){ vec3 c = texture2D(scene, vUv).rgb;
         if (blur > 0.0) {
           float z = texture2D(depth, vUv).r, dist = near * far / (far - z * (far - near));
-          float k = clamp(12.0 / dist, 0.0, 2.6) * smoothstep(1.5, 3.0, dist);   /* the cabin (dashboard, wheel) stays sharp */
+          float k = clamp(12.0 / dist, 0.0, 1.8) * smoothstep(1.5, 3.0, dist);   /* the cabin (dashboard, wheel) stays sharp */
           float car = carR > 0.0 ? smoothstep(carR, carR * 1.45, length((vUv - carUv) * vec2(aspect, 1.0))) : 1.0;
           vec2 d = vUv - center; float r = smoothstep(0.06, 0.55, length(d * vec2(1.6, 1.0)));
-          vec2 st = d * blur * 0.016 * r * k * car;
+          vec2 st = d * blur * 0.008 * r * k * car;
           float j = fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453);   /* a per-pixel offset smooths the steps */
           vec3 acc = vec3(0.0);
           for (int i = 0; i < 8; i++) acc += texture2D(scene, vUv - st * (float(i) + j)).rgb;
