@@ -15,9 +15,10 @@ import * as scatter from "./scatter.js";
 import * as props from "./props.js";
 import * as water from "./water.js";
 import * as cells from "./cells.js";
+import * as kart from "./kart.js";
 
 window.THREE = THREE;
-window.CCS_KIT = { quality, perf, post, sky, shadows, contact, surface, bake, foliage, scatter, props, water, cells };
+window.CCS_KIT = { quality, perf, post, sky, shadows, contact, surface, bake, foliage, scatter, props, water, cells, kart };
 
 const SCRIPTS = ["/games/pad-kit.js", "/games/ai-game-lab/arcade-kit.js", "/games/ai-game-lab/games/race-new.js"];
 const load = (src) => new Promise((ok, bad) => {
