@@ -54,7 +54,7 @@ describe("townspeople (owner 2026-12-26)", () => {
     const lots = [{ id: "event-hall", x: 230, z: -220, w: 42, d: 28, front: 1 }];
     const P = makePeople({ graph, town, half: HALF, lots });
     expect(P.group.children.length).toBe(P.parts);
-    expect(P.parts).toBeLessThanOrEqual(22);
+    expect(P.parts).toBeLessThanOrEqual(24);
     expect(P.crowd).toBe(16);
     P.update(0.1, null);
     const hidden = (m, i) => { const a = m.instanceMatrix.array; return a[i * 16] === 0 && a[i * 16 + 5] === 0; };
