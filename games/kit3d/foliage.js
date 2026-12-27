@@ -104,7 +104,7 @@ export function drawLeaves(makeCanvas, seed = 7) {
     x.bezierCurveTo(wd, len * 0.2, wd * 0.9, len * 0.7, 0, len);
     x.bezierCurveTo(-wd * 0.9, len * 0.7, -wd, len * 0.2, 0, 0);
     /* lit from the top-left: one half of the leaf a little lighter than the other */
-    const gr = x.createLinearGradient(-wd, 0, wd, 0), hue = (rand() - 0.5) * 0.12;
+    const gr = x.createLinearGradient(-wd, 0, wd, 0), hue = (rand() - 0.5) * 0;   /* one green: no tint per leaf (owner 2026-12-26) */
     const c = (l) => "rgb(" + Math.round(255 * l * (0.78 + hue)) + "," + Math.round(255 * l) + "," + Math.round(255 * l * (0.62 - hue * 0.5)) + ")";
     gr.addColorStop(0, c(Math.min(1, light * 1.12))); gr.addColorStop(1, c(light * 0.86));
     x.fillStyle = gr; x.fill();
@@ -115,7 +115,7 @@ export function drawLeaves(makeCanvas, seed = 7) {
   const list = [];
   for (let i = 0; i < 95; i++) {
     const a = rand() * Math.PI * 2, r = Math.pow(rand(), 0.7) * 205, py = S / 2 + Math.sin(a) * r;
-    list.push({ px: S / 2 + Math.cos(a) * r, py, len: 34 + rand() * 30, ang: a - Math.PI / 2 + (rand() - 0.5) * 1.1, light: 0.55 + 0.35 * (1 - py / S) + rand() * 0.12 });
+    list.push({ px: S / 2 + Math.cos(a) * r, py, len: 34 + rand() * 30, ang: a - Math.PI / 2 + (rand() - 0.5) * 1.1, light: 0.68 + 0.2 * (1 - py / S) + rand() * 0.06 });
   }
   list.sort((p, q) => p.light - q.light);
   for (const lf of list) leaf(lf.px, lf.py, lf.len, lf.ang, Math.min(1, lf.light));

@@ -1806,7 +1806,11 @@ export function buildScene(renderer, graph, town, opts = {}) {
       const core = mergeGeometries(BLOBS.map((b, k) => blob(b.r * 0.55, b.x, b.y, b.z, k + 1, 2)));
       const LI = new THREE.InstancedMesh(leafGeo, leafMat, n);
       scene.remove(CI); CI.geometry = core;   /* the inner core replaces the full crown up close */
-      const leafCols = cols.map((c) => c.clone().offsetHSL(0.03, 0.06, 0).multiplyScalar(0.3)),   /* darker green (owner, 2026-12-26) */ coreCols = cols.map((c) => c.clone().multiplyScalar(0.45));
+      /* one leaf color for every tree (owner 2026-12-26), the darker green the owner picked */
+      const ONE = new THREE.Color().setHSL(0.275, 0.45, 0.27);
+      for (let i = 0; i < n; i++) { cols[i].copy(ONE); CF.setColorAt(i, ONE); }
+      /* the core inside the crown takes the leaves' own green (the leaf picture's tint times the leaf color), so a tree reads as one color */
+      const leafCols = cols.map((c) => c.clone().multiplyScalar(0.3)), coreCols = cols.map((c) => c.clone().offsetHSL(0.02, 0, 0).multiplyScalar(0.8));
       const limbs = branches(THREE, mergeGeometries), withLimbs = mergeGeometries([trunk.toNonIndexed(), limbs.index ? limbs.toNonIndexed() : limbs]);
       if (withLimbs) TI.geometry = withLimbs;
       for (let i = 0; i < n; i++) LI.setColorAt(i, leafCols[i]);
