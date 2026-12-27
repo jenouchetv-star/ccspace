@@ -683,7 +683,7 @@ function frame(now) {
   if (orbNext && !orb.popping) { orb.show(orbNext.at, orbNext.id); orbNext = null; }
   world.cull(camera);   /* the new look shows only the cells this camera needs */
   if (NEW_LOOK) setCarEye(camera.position);   /* far traffic turns into its simple version */
-  if (post) post.render(world.scene, camera, world.time, curQ, mode === "drive" ? car.speed : 0); else renderer.render(world.scene, camera);
+  if (post) post.render(world.scene, camera, world.time, curQ, mode === "drive" ? car.speed : 0, car); else renderer.render(world.scene, camera);
   requestAnimationFrame(frame);
 }
 player.sync(car, NONE, 0);
