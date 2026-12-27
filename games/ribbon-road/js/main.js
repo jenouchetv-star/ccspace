@@ -84,9 +84,10 @@ graph.lots = world.stationLots;   /* the Gas & Charge driveways the car can driv
 const camera = new THREE.PerspectiveCamera(62, 1, 0.3, 4500);
 
 const START = { node: "main-1st", heading: Math.PI / 2 };
-/* the start page: the car parked on Lake Drive with the lake and the highway behind it (owner 2026-12-27, scene 8 of 8).
+/* the start page: the car parked at the north end of Lake Drive, by downtown, with the lake, the highway and the city
+   towers behind it (owner 2026-12-27, scene 8 of 8, then "move the car near the city").
    The view opens raised, from in front, then turns and lowers to a low side profile of the car and back, on a loop. */
-const MENU_SPOT = { node: "lake-view", x: 218.25, z: 111.9, heading: -3.1054, cam: 0.9, camEnd: Math.PI / 2, time: "day" };
+const MENU_SPOT = { node: "lake-n", x: 231.02, z: 28.09, heading: 3.5081, cam: Math.PI / 2 - 0.42, camEnd: Math.PI / 2,   /* the opening view sits only a little round to the front, so the lake's edge stays level (owner) */ time: "day" };
 let menuT = 0;
 function menuCar() { const c = makeCar(graph, MENU_SPOT.node, MENU_SPOT.heading); c.x = MENU_SPOT.x; c.z = MENU_SPOT.z; return c; }
 let car = menuCar();
