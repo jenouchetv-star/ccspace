@@ -3,7 +3,10 @@ import { readFileSync } from "node:fs";
 
 vi.mock("three", async () => await import("../assets/vendor/three/0.160.0/three.module.min.js"));
 const { buildGraph } = await import("../games/ribbon-road/js/town.js");
-const { walkStreets, placeWalkers, along, crowdSpots, makePeople, LANE, END_GAP } = await import("../games/ribbon-road/js/people.js");
+const { walkStreets, placeWalkers, along, crowdSpots, makePeople, LANE, END_GAP, TOWN_FILES } = await import("../games/ribbon-road/js/people.js");
+const { parseGLB } = await import("../games/kit3d/people.js");
+const { MeshoptDecoder } = await import("../assets/vendor/three/0.160.0/addons/libs/meshopt_decoder.module.js");
+const glbFile = (n) => { const b = readFileSync(`assets/games/ribbon-road/people/${n}.glb`); return parseGLB(b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength), MeshoptDecoder); };
 
 const town = JSON.parse(readFileSync("games/ribbon-road/data/town.json", "utf8"));
 const graph = buildGraph(town);
@@ -50,17 +53,37 @@ describe("townspeople (owner 2026-12-26)", () => {
       expect([0.15, 0.6]).toContain(c.y);
     }
   });
-  it("all the people together are a handful of draws, and the crowd only shows on party day", () => {
+  it("the Quaternius townspeople: one draw per model, the right height, and the crowd only shows on party day", async () => {
+    await MeshoptDecoder.ready;
+    const glbs = TOWN_FILES.map(glbFile);
     const lots = [{ id: "event-hall", x: 230, z: -220, w: 42, d: 28, front: 1 }];
-    const P = makePeople({ graph, town, half: HALF, lots });
+    const P = makePeople({ graph, town, half: HALF, lots, glbs });
+    await P.ready;
+    expect(P.parts).toBe(TOWN_FILES.length);
     expect(P.group.children.length).toBe(P.parts);
-    expect(P.parts).toBeLessThanOrEqual(24);
     expect(P.crowd).toBe(16);
+    const last = P.people[P.count - 1], mesh = P.group.children.find((m) => m.name === "people-" + TOWN_FILES[last.file]);
+    const scaleOf = () => { const e = new (mesh.instanceMatrix.array.constructor)(mesh.instanceMatrix.array.buffer, last.slot * 64, 16); return Math.hypot(e[0], e[1], e[2]); };
     P.update(0.1, null);
-    const hidden = (m, i) => { const a = m.instanceMatrix.array; return a[i * 16] === 0 && a[i * 16 + 5] === 0; };
-    const torso = P.group.children[7];
-    expect(hidden(torso, P.count - 1)).toBe(true);
+    const drawn = () => P.group.children.reduce((t, m) => t + m.count, 0);
+    expect(scaleOf()).toBe(0);                     /* no crowd yet */
+    expect(drawn()).toBe(P.walkers);               /* and the guests are not even drawn */
     P.cheer(); P.update(0.1, null);
-    expect(hidden(torso, P.count - 1)).toBe(false);
+    expect(scaleOf()).toBeGreaterThan(0.001);      /* Surprise! */
+    expect(drawn()).toBe(P.count);
+    /* every model is drawn with the skeleton-bending attributes */
+    for (const m of P.group.children) expect(m.geometry.getAttribute("aJoint")).toBeTruthy();
+  });
+  it("walkers' legs keep pace: one walk cycle covers a believable stride", async () => {
+    await MeshoptDecoder.ready;
+    const { skinnedModel } = await import("../games/kit3d/crowd.js");
+    const THREE = await import("../assets/vendor/three/0.160.0/three.module.min.js");
+    for (const n of TOWN_FILES) {
+      const m = skinnedModel(THREE, glbFile(n), [{ name: "Walk", frames: 24, loop: true }, { name: "Idle_Neutral", frames: 8, loop: true }]);
+      const s = 1.74 / m.height;
+      expect(m.stride * s, n).toBeGreaterThan(0.9);
+      expect(m.stride * s, n).toBeLessThan(2.4);
+      expect(m.rows).toBe(32);
+    }
   });
 });

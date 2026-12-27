@@ -45,7 +45,7 @@ export function parseGLB(arrayBuffer, decoder) {
 }
 
 /** An accessor as plain float numbers (normalized integers scaled back to -1..1 / 0..1). */
-function read(glb, i) {
+export function read(glb, i) {
   const a = glb.json.accessors[i], v = glb.views[a.bufferView], T = COMP[a.componentType], n = SIZE[a.type];
   const el = T.BYTES_PER_ELEMENT, stride = v.stride || n * el, base = v.bytes.byteOffset + (a.byteOffset || 0);
   const dv = new DataView(v.bytes.buffer), out = new Float32Array(a.count * n), k = a.normalized ? NORM[a.componentType] : 0;
@@ -56,6 +56,32 @@ function read(glb, i) {
     out[j * n + c] = x;
   }
   return out;
+}
+
+/**
+ * Each node's translation / rotation / scale at `time` seconds into `clip` (null: the rest pose). Between keyframes
+ * positions blend in a straight line and turns take the shortest way round; past the last key it holds the last one.
+ */
+export function trsAt(glb, clip, time) {
+  const J = glb.json;
+  const trs = J.nodes.map((n) => ({ t: n.translation ? [...n.translation] : [0, 0, 0], r: n.rotation ? [...n.rotation] : [0, 0, 0, 1], s: n.scale ? [...n.scale] : [1, 1, 1] }));
+  const anim = clip && (J.animations || []).find((a) => a.name === clip);
+  if (anim) for (const ch of anim.channels) {
+    const key = { translation: "t", rotation: "r", scale: "s" }[ch.target.path];
+    if (!key) continue;
+    const s = anim.samplers[ch.sampler], inp = read(glb, s.input), out = read(glb, s.output), n = key === "r" ? 4 : 3, last = inp.length - 1;
+    let i = 0; while (i < last && inp[i + 1] <= time) i++;
+    const j = Math.min(i + 1, last), span = inp[j] - inp[i], u = s.interpolation === "STEP" || span <= 0 ? 0 : Math.min(1, Math.max(0, (time - inp[i]) / span));
+    const a = out.subarray(i * n, i * n + n), b = out.subarray(j * n, j * n + n);
+    let v;
+    if (key === "r") {
+      const d = a[0] * b[0] + a[1] * b[1] + a[2] * b[2] + a[3] * b[3], sg = d < 0 ? -1 : 1;
+      v = [0, 1, 2, 3].map((c) => a[c] * (1 - u) + b[c] * sg * u);
+      const L = Math.hypot(...v) || 1; v = v.map((c) => c / L);
+    } else v = [0, 1, 2].map((c) => a[c] * (1 - u) + b[c] * u);
+    trs[ch.target.node][key] = v;
+  }
+  return trs;
 }
 
 /**
@@ -70,14 +96,7 @@ function read(glb, i) {
 export function bakePose(THREE, glb, { clip = "SitDown", outfit = {}, smooth = true, grip = null } = {}) {
   const J = glb.json, nodes = J.nodes;
   // the pose: each node's TRS, overridden by the clip's last keyframe
-  const trs = nodes.map((n) => ({ t: n.translation ? [...n.translation] : [0, 0, 0], r: n.rotation ? [...n.rotation] : [0, 0, 0, 1], s: n.scale ? [...n.scale] : [1, 1, 1] }));
-  const anim = clip && (J.animations || []).find((a) => a.name === clip);
-  if (anim) for (const ch of anim.channels) {
-    const path = ch.target.path, key = { translation: "t", rotation: "r", scale: "s" }[path];
-    if (!key) continue;
-    const s = anim.samplers[ch.sampler], out = read(glb, s.output), n = key === "r" ? 4 : 3, last = out.length / n - 1;
-    trs[ch.target.node][key] = Array.from(out.subarray(last * n, last * n + n));
-  }
+  const trs = trsAt(glb, clip, Infinity);
   const local = trs.map(({ t, r, s }) => new THREE.Matrix4().compose(new THREE.Vector3(...t), new THREE.Quaternion(...r).normalize(), new THREE.Vector3(...s)));
   const world = nodes.map(() => null), parent = nodes.map(() => -1);
   nodes.forEach((n, i) => (n.children || []).forEach((c) => (parent[c] = i)));
