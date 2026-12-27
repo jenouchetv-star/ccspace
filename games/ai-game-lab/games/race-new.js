@@ -846,9 +846,14 @@
     let oi = i; for (let n = 0; n < N; n++){ const d = Math.abs(hue(K.people.OUTFITS[(i + n) % N].shirt) - kh); if (Math.min(d, 1 - d) > .14){ oi = (i + n) % N; break; } }
     const key = i + ":" + oi + ":" + spec.skin;
     if (!kit.drivers[key]){
-      const g = K.people.bakePose(THREE, glb, { clip:"SitDown", outfit:K.people.driverOutfit(oi, SKINS[spec.skin]) });
-      g.computeBoundingBox(); const bb = g.boundingBox, s = DRIVER_FIT.height / (bb.max.y - bb.min.y);
-      g.translate(-(bb.min.x + bb.max.x) / 2, -bb.min.y, -(bb.min.z + bb.max.z) / 2); g.scale(s, s, s);
+      /* the seated pose sets the fit (size and place); then the hands are moved onto the steering wheel's rim, the wheel's
+         kart-space spot mapped back into the character's own space, and the posed driver is fitted the same way */
+      const outfit = K.people.driverOutfit(oi, SKINS[spec.skin]), sit = K.people.bakePose(THREE, glb, { clip:"SitDown", outfit });
+      sit.computeBoundingBox(); const bb = sit.boundingBox, s = DRIVER_FIT.height / (bb.max.y - bb.min.y), cx = (bb.min.x + bb.max.x) / 2, cz = (bb.min.z + bb.max.z) / 2;
+      const W8 = DRIVER_GRIP, g = K.people.bakePose(THREE, glb, { clip:"SitDown", outfit,
+        grip:{ x:W8.x / s, y:(W8.y - DRIVER_FIT.y) / s + bb.min.y, z:(W8.z - DRIVER_FIT.z) / s + cz } });
+      sit.dispose();
+      g.translate(-cx, -bb.min.y, -cz); g.scale(s, s, s);
       g.rotateY(DRIVER_FIT.turn); g.translate(0, DRIVER_FIT.y, DRIVER_FIT.z);
       kit.drivers[key] = kit.bin.add(g);
       kit.driverMat = kit.driverMat || kit.bin.add(new THREE.MeshStandardMaterial({ vertexColors:true, roughness:.72, metalness:0 }));
@@ -856,6 +861,7 @@
     const m = new THREE.Mesh(kit.drivers[key], kit.driverMat); m.castShadow = true; return m;
   }
   const DRIVER_FIT = { height:1.78, y:.7, z:-.3, turn:0 };
+  const DRIVER_GRIP = { x:.2, y:1.27, z:.35 };   // where the hands hold the slim wheel (kart space): its rim at 4 and 8 o'clock-ish
   function makeKart(kit, spec, scale){
     const { tpl, f, bin } = kit, C = (h) => new THREE.Color(h);
     const root = new THREE.Group(), body = new THREE.Group(); root.rotation.order = "YXZ"; root.add(body);

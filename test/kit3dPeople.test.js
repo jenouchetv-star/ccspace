@@ -42,4 +42,15 @@ describe("3D kit people", () => {
     expect(DRIVER_FILES).toHaveLength(5);
     expect(DRIVER_FILES).not.toContain("Casual2_Male");   // the mohawk driver is out (owner)
   });
+  it("grip: the hands reach forward to the wheel (the body reaches further forward, the seat stays put)", async () => {
+    await MeshoptDecoder.ready;
+    const glb = parseGLB(file("Casual_Male"), MeshoptDecoder), o = driverOutfit(0, "#C68642");
+    const sit = bakePose(THREE, glb, { clip: "SitDown", outfit: o }); sit.computeBoundingBox();
+    const b = sit.boundingBox, h = b.max.y - b.min.y;
+    const grip = { x: h * 0.12, y: b.min.y + h * 0.55, z: b.max.z + h * 0.05 };
+    const held = bakePose(THREE, glb, { clip: "SitDown", outfit: o, grip }); held.computeBoundingBox();
+    expect(held.boundingBox.max.z).toBeGreaterThan(b.max.z + h * 0.02);          // the hands are out in front now
+    expect(held.boundingBox.min.y).toBeCloseTo(b.min.y, 3);                         // legs and seat did not move
+    expect(held.attributes.position.count).toBe(sit.attributes.position.count);
+  });
 });

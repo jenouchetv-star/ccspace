@@ -63,8 +63,11 @@ function read(glb, i) {
  * with position, normals and vertex colors from `outfit` (material name -> color: Skin, Shirt, Pants, Belt, Face, Hair).
  * smooth (default): matching corners of the same color are welded so the shading rolls smoothly over the body (owner
  * 2026-12-27: "make the poly mesh smoother"); edges between colors stay crisp. smooth:false gives the faceted look.
+ * grip {x, y, z}: put both hands on a steering wheel (owner 2026-12-27: "put the drivers' hands on the steering wheel").
+ * Points in the character's own space (as baked, facing +Z): each hand goes to (mid ± x, y, z), mid = between the
+ * shoulders; a two-bone solve bends each elbow down and outward. Out-of-reach targets get as close as the arm allows.
  */
-export function bakePose(THREE, glb, { clip = "SitDown", outfit = {}, smooth = true } = {}) {
+export function bakePose(THREE, glb, { clip = "SitDown", outfit = {}, smooth = true, grip = null } = {}) {
   const J = glb.json, nodes = J.nodes;
   // the pose: each node's TRS, overridden by the clip's last keyframe
   const trs = nodes.map((n) => ({ t: n.translation ? [...n.translation] : [0, 0, 0], r: n.rotation ? [...n.rotation] : [0, 0, 0, 1], s: n.scale ? [...n.scale] : [1, 1, 1] }));
@@ -79,6 +82,30 @@ export function bakePose(THREE, glb, { clip = "SitDown", outfit = {}, smooth = t
   const world = nodes.map(() => null), parent = nodes.map(() => -1);
   nodes.forEach((n, i) => (n.children || []).forEach((c) => (parent[c] = i)));
   const W = (i) => world[i] || (world[i] = parent[i] < 0 ? local[i].clone() : W(parent[i]).clone().multiply(local[i]));
+  if (grip) {
+    const id = (nm) => nodes.findIndex((n) => n.name === nm), P = (i) => new THREE.Vector3().setFromMatrixPosition(W(i));
+    // turn node i (in world space, about its own origin) by the rotation taking direction `from` to `to`
+    const turn = (i, from, to) => {
+      const q = new THREE.Quaternion().setFromUnitVectors(from.clone().normalize(), to.clone().normalize()), o = P(i);
+      const R = new THREE.Matrix4().makeTranslation(o.x, o.y, o.z).multiply(new THREE.Matrix4().makeRotationFromQuaternion(q)).multiply(new THREE.Matrix4().makeTranslation(-o.x, -o.y, -o.z));
+      const want = R.multiply(W(i)), par = parent[i] < 0 ? new THREE.Matrix4() : W(parent[i]).clone().invert();
+      local[i] = par.multiply(want); world.fill(null);
+    };
+    const sides = ["L", "R"].map((sd) => { const u = id("UpperArm." + sd), l = id("LowerArm." + sd); return { u, l, h: (nodes[l] && nodes[l].children || [])[0] }; }).filter((a) => a.u >= 0 && a.l >= 0 && a.h != null);
+    if (sides.length === 2) {
+      const mid = P(sides[0].u).add(P(sides[1].u)).multiplyScalar(0.5);
+      sides.forEach(({ u, l, h }) => {
+        const pu = P(u), a = pu.distanceTo(P(l)), b = P(l).distanceTo(P(h)), reach = a + b, sx = Math.sign(pu.x - mid.x) || 1;
+        const T = new THREE.Vector3(mid.x + sx * grip.x, grip.y, grip.z);
+        const d = Math.min(pu.distanceTo(T), reach * 0.995), dir = T.clone().sub(pu).normalize();
+        const cosA = (a * a + d * d - b * b) / (2 * a * d), sinA = Math.sqrt(Math.max(0, 1 - cosA * cosA));
+        const pole = new THREE.Vector3(sx * 0.6, -1, 0); pole.sub(dir.clone().multiplyScalar(pole.dot(dir))).normalize();   // elbows bend down and out
+        const E = pu.clone().add(dir.clone().multiplyScalar(a * cosA)).add(pole.multiplyScalar(a * sinA));
+        turn(u, P(l).sub(pu), E.clone().sub(pu));
+        turn(l, P(h).sub(P(l)), T.clone().sub(P(l)));
+      });
+    }
+  }
 
   const C = (h) => { const c = new THREE.Color(h); return [c.r, c.g, c.b]; };
   const pos = [], col = [], v = new THREE.Vector3(), acc = new THREE.Vector3(), tmp = new THREE.Vector3();
