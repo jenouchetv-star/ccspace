@@ -1488,7 +1488,7 @@ export function buildScene(renderer, graph, town, opts = {}) {
       add(scope, new THREE.MeshStandardMaterial({ color: "#1273B0", roughness: 0.4, metalness: 0.4 }));
     }
   }
-  const restaurantParts = { wall: [], base: [], roof: [], glass: [], frame: [], trim: [], awning: [], entry: [], gold: [], canopy: [], sconce: [], light: [], step: [], planter: [], shrub: [], signBack: [] };
+  const restaurantParts = { walk: [], wall: [], base: [], roof: [], glass: [], frame: [], trim: [], awning: [], entry: [], gold: [], canopy: [], sconce: [], light: [], step: [], planter: [], shrub: [], signBack: [] };
   /* the restaurants: a paved lot with painted bays, then a low building with a lit glass front, an awning and its name */
   for (const v of venues) {
     const B = v.building, D = v.drive, L = v.lot, y = v.y, ground = y < 0.05, f = -v.back;   /* f: the side the front faces (+1 south) */
@@ -1563,6 +1563,9 @@ export function buildScene(renderer, graph, town, opts = {}) {
     for (const sd of [-1, 1]) R.sconce.push(box(0.26, 0.42, 0.18, B.x + sd * 1.75, y + 2.6, dz + f * 0.1, 0, 1));
     for (const sd of [-1, 1]) R.light.push(box(0.5, 0.04, 0.5, B.x + sd * 1.4, y + 3.92, fz + f * (eD + 1.2), 0, 1));   /* downlights under the canopy */
     R.step.push(box(eW + 1.6, 0.16, 1.6, B.x, y + 0.15, fz + f * (eD + 0.8), 0, 1));
+    /* a walkway from the parking lot straight to the door (owner 2026-12-26) */
+    { const za = fz + f * (eD + 1.5), zb = v.back < 0 ? L.z0 : L.z1, len = Math.abs(zb - za);
+      if (len > 0.3) R.walk.push(box(3.4, 0.16, len + 0.2, B.x, y + 0.05, (za + zb) / 2, 0, 1)); }
     for (const sd of [-1, 1]) { R.planter.push(box(1.0, 0.7, 1.0, B.x + sd * (eW / 2 + 1.1), y + 0.15, fz + f * (eD + 0.9), 0, 1)); R.shrub.push(new THREE.SphereGeometry(0.62, 10, 8).toNonIndexed().scale(1, 0.8, 1).translate(B.x + sd * (eW / 2 + 1.1), y + 1.2, fz + f * (eD + 0.9))); }
     /* the name over the entry */
     const st = signTex(v.name, "#0c2a4e", "#F2B705"), sw = Math.min(eW + 3, 1.3 * st.aspect);
@@ -1578,6 +1581,7 @@ export function buildScene(renderer, graph, town, opts = {}) {
     if (R.wall.length) {
       add(R.wall, walls(S({ color: "#efe3cf", map: T.conc, roughness: 0.9 })));
       add(R.base, S({ color: "#8d8a84", map: T.conc, roughness: 0.95 }), false);
+      add(R.walk, M.plaza, false);
       add(R.roof, M.roof);
       /* the glass: dark and reflective by day, warm dining-room light at dusk and night */
       /* behind the glass at night: a warm dining room, pendant lights near the ceiling, tables and chairs low down */
