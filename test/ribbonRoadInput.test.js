@@ -62,7 +62,7 @@ describe("boost keys", () => {
   it("the game has three camera views, remembered on the device, with a View button", async () => {
     const { readFileSync } = await import("node:fs");
     const main = readFileSync("games/ribbon-road/js/main.js", "utf8"), page = readFileSync("supabase/private-games/ribbon-road.html", "utf8");
-    expect(main).toContain('const VIEWS = ["chase", "high", "inside"]');
+    expect(main).toContain('const VIEWS = ["chase", "high"]');   // the driver's seat view is out (owner)
     expect(main).toContain('localStorage.setItem("ccs-rr-view", view)');
     expect(main).toContain("if (inp.view || viewClick)");
     expect(page).toContain('id="hView"');

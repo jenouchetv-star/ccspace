@@ -253,8 +253,9 @@ addEventListener("resize", resize); resize();
    chase = behind and above the car, lagging a little, wider at speed; high = a top-down three-quarter view from above and behind,
    the car low on the screen and the camera aimed far ahead so a turn shows coming (further at speed); inside = the driver's
    seat, the dashboard and steering wheel in front (cabin.js). A switch eases over. */
-const VIEWS = ["chase", "high", "inside"], VIEW_NAMES = { chase: "Chase view", high: "Top-down view", inside: "Driver's seat" };
-let view = (() => { try { const v = localStorage.getItem("ccs-rr-view"); return v === "hood" ? "inside" : VIEWS.includes(v) ? v : "chase"; } catch (e) { return "chase"; } })();
+/* the driver's-seat view is out (owner 2026-12-27: "remove this view"); a saved inside/hood view opens as the chase view */
+const VIEWS = ["chase", "high"], VIEW_NAMES = { chase: "Chase view", high: "Top-down view" };
+let view = (() => { try { const v = localStorage.getItem("ccs-rr-view"); return VIEWS.includes(v) ? v : "chase"; } catch (e) { return "chase"; } })();
 let viewEase = 0;   /* seconds left of the eased move after a switch */
 function nextView() {
   view = VIEWS[(VIEWS.indexOf(view) + 1) % VIEWS.length]; viewEase = 0.6;
