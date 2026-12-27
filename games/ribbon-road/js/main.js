@@ -84,9 +84,10 @@ graph.lots = world.stationLots;   /* the Gas & Charge driveways the car can driv
 const camera = new THREE.PerspectiveCamera(62, 1, 0.3, 4500);
 
 const START = { node: "main-1st", heading: Math.PI / 2 };
-/* the start page: the car parked on Amadi Street downtown by day, the view looking back down the street between the
-   towers (owner 2026-12-27: "the city with a more dynamic lighting", then "make it daytime") */
-const MENU_SPOT = { node: "main-2nd", x: 185, z: 2.75, heading: Math.PI / 2, cam: -0.45, time: "day" };
+/* the start page: the car parked on Lake Drive with the lake and the highway behind it (owner 2026-12-27, scene 8 of 8).
+   The view opens raised, from in front, then turns and lowers to a low side profile of the car and back, on a loop. */
+const MENU_SPOT = { node: "lake-view", x: 218.25, z: 111.9, heading: -3.1054, cam: 0.9, camEnd: Math.PI / 2, time: "day" };
+let menuT = 0;
 function menuCar() { const c = makeCar(graph, MENU_SPOT.node, MENU_SPOT.heading); c.x = MENU_SPOT.x; c.z = MENU_SPOT.z; return c; }
 let car = menuCar();
 /* errands: the best stars for each one, kept on this device (in the site's save inside a family account) */
@@ -346,9 +347,14 @@ function menuCamera(dt) {
   const R = Math.max(5.5, Math.min(22, Math.max((1.55 * H) / (0.72 * Math.max(120, stageH)), (3.6 * H) / (1.04 * 0.85 * sw))));
   if (Math.abs(camera.fov - 55) > 0.05) { camera.fov = 55; camera.updateProjectionMatrix(); }
   /* sway gently around the car's front three-quarter view, staying over the road ahead so no pole or wall gets between */
-  const fwd = car.heading, a = fwd + MENU_SPOT.cam + 0.4 * Math.sin(orbit * 0.22), fx = Math.sin(a), fz = -Math.cos(a);
-  camera.position.set(car.x + fx * R, car.y + 1.9, car.z + fz * R);
-  camera.lookAt(car.x, car.y + 0.6, car.z);
+  /* a slow loop (owner 2026-12-27): hold the opening view, glide round and down to the low profile (6 s), hold, glide
+     back up to the opening view (6 s), and again; each move eases in and out, never overshooting */
+  menuT += Math.min(dt, 1 / 20);
+  const ph = menuT % 18, ease = (k) => k * k * (3 - 2 * k);
+  const e = ph < 3 ? 0 : ph < 9 ? ease((ph - 3) / 6) : ph < 12 ? 1 : ease(1 - (ph - 12) / 6);
+  const fwd = car.heading, a = fwd + MENU_SPOT.cam + (MENU_SPOT.camEnd - MENU_SPOT.cam) * e, fx = Math.sin(a), fz = -Math.cos(a);
+  camera.position.set(car.x + fx * R, car.y + 1.9 - 1.15 * e, car.z + fz * R);
+  camera.lookAt(car.x, car.y + 0.6 - 0.15 * e, car.z);
   /* move the picture so the car sits in the middle of the stage instead of the middle of the screen */
   camera.setViewOffset(innerWidth, H, innerWidth / 2 - stageX, H / 2 - stageY, innerWidth, H);
 }
@@ -599,7 +605,7 @@ function pause() { if (mode !== "drive") return; mode = "pause"; show("pauseOver
 function resume() { if (mode !== "pause") return; mode = "drive"; show("pauseOver", false); input.clear(); }
 function toMenu() {
   mode = "menu"; show("pauseOver", false); show("doneOver", false); show("hud", false); $("menu").classList.remove("off"); orbNext = null; orb.hide();
-  car = menuCar(); camHeading = car.heading; nextText();
+  car = menuCar(); camHeading = car.heading; menuT = 0; nextText();
   world.setTime(MENU_SPOT.time); $("turnBar").classList.remove("on");
   race = null; raceRun = null; raceUi(false); hideOthers(); voice.stop();
 }
