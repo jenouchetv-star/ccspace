@@ -390,11 +390,19 @@ const SECTIONS = [
   { k: "paint", title: "Paint", kind: "sw" }, { k: "rim", title: "Wheel color", kind: "sw" }, { k: "rimStyle", title: "Wheel style", kind: "pill" },
   { k: "caliper", title: "Brake color", kind: "sw" }, { k: "light", title: "Lights", kind: "pill" }, { k: "tint", title: "Windows", kind: "pill" },
 ];
+/* each car button shows a picture of the car (owner 2026-12-27: "add car thumbnails"): red, all from the same angle,
+   rendered in red (owner) from the real models into assets/games/ribbon-road/cars/thumbs/<id>.webp. The style lives here so the
+   uploaded page does not need to change. */
+if (!document.getElementById("gthumbCss")) {
+  const st = document.createElement("style"); st.id = "gthumbCss";
+  st.textContent = ".gcar .gthumb{ display:block; width:100%; aspect-ratio:2/1; object-fit:contain; margin:-2px 0 4px; pointer-events:none; }";
+  document.head.appendChild(st);
+}
 function garageHTML() {
   let h = '<div class="gsec">Car</div><div class="gcars">' + CARS.map((c) => {
     const locked = c.stars > stars;
     return '<button type="button" class="gcar' + (carLook.car === c.id ? " sel" : "") + (locked ? " locked" : "") + '" data-k="car" data-id="' + c.id + '"'
-      + (locked ? ' aria-disabled="true"' : "") + ' aria-pressed="' + (carLook.car === c.id) + '">' + c.name
+      + (locked ? ' aria-disabled="true"' : "") + ' aria-pressed="' + (carLook.car === c.id) + '"><img class="gthumb" src="/assets/games/ribbon-road/cars/thumbs/' + c.id + '.webp" alt="" width="200" height="100">' + c.name
       + '<small>' + (locked ? "Earn " + c.stars + " stars to unlock" : (c.stars ? "Unlocked" : "Ready to drive")) + "</small></button>";
   }).join("") + "</div>";
   for (const sec of SECTIONS) {
