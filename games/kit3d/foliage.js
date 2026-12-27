@@ -59,7 +59,7 @@ export function leafCrown(THREE, blobs, opts = {}) {
     /* baked shade: deeper and lower cards are darker */
     const depthOut = Math.min(1, Math.hypot(p.x - mid[0], (p.y - mid[1]) / 0.9, p.z - mid[2]) / (Math.max(...blobs.map((x) => x.r)) * 1.15));
     const h = (p.y - lo) / (hi - lo || 1);
-    const shade = Math.max(0.35, Math.min(1, 0.38 + 0.47 * depthOut + 0.25 * h));
+    const shade = Math.max(0.62, Math.min(1, 0.64 + 0.28 * depthOut + 0.15 * h));   /* gentle: one green, a little deeper inside */
     for (let i = 0; i < 6; i++) {
       const [cx, cy] = corners[i], o = c * 18 + i * 3;
       pos[o] = p.x + (a.x * cx + b.x * cy) * w; pos[o + 1] = p.y + (a.y * cx + b.y * cy) * w; pos[o + 2] = p.z + (a.z * cx + b.z * cy) * w;
@@ -128,10 +128,14 @@ export function drawLeaves(makeCanvas, seed = 7) {
  * sway (each tree a little out of step). Call material.userData.tick(seconds) each frame.
  */
 export function leafMaterial(THREE, texture, opts = {}) {
-  const m = new THREE.MeshStandardMaterial({ map: texture, alphaTest: 0.45, alphaToCoverage: !!opts.smooth, side: THREE.DoubleSide, vertexColors: true, roughness: 0.82, metalness: 0, color: opts.color || "#ffffff" });
+  const m = new THREE.MeshStandardMaterial({ map: texture, alphaTest: 0.45, alphaToCoverage: !!opts.smooth, side: THREE.DoubleSide, vertexColors: true, roughness: 1, metalness: 0, envMapIntensity: 0, color: opts.color || "#ffffff" });   /* no sky sheen: it turned sunlit leaves a pale grey-green (owner 2026-12-26) */
   const time = { value: 0 };
   m.onBeforeCompile = (sh) => {
     sh.uniforms.leafTime = time;
+    /* one even green (owner 2026-12-26: "the leaves are 2 different colors"): full sun turned the sun-side leaves a pale
+       sage and left the far side near black, so the crown takes less of the sun and a steady fill of its own color */
+    sh.fragmentShader = sh.fragmentShader.replace("#include <lights_fragment_end>",
+      "#include <lights_fragment_end>\n  reflectedLight.directSpecular *= 0.0;\n  reflectedLight.directDiffuse *= " + (opts.sun ?? 0.18).toFixed(2) + ";\n  reflectedLight.indirectDiffuse += diffuseColor.rgb * " + (opts.fill ?? 0.6).toFixed(2) + ";");
     sh.vertexShader = sh.vertexShader.replace("#include <common>", "#include <common>\nuniform float leafTime;")
       .replace("#include <begin_vertex>", [
         "#include <begin_vertex>",
@@ -145,7 +149,7 @@ export function leafMaterial(THREE, texture, opts = {}) {
         "  transformed.z += cos(leafTime * 1.1 + ph * 1.7) * sway * 0.7;",
       ].join("\n"));
   };
-  m.customProgramCacheKey = () => "ccs-leaves|" + (opts.swayFrom ?? 3) + "|" + (opts.sway ?? 0.018);
+  m.customProgramCacheKey = () => "ccs-leaves|" + (opts.swayFrom ?? 3) + "|" + (opts.sway ?? 0.018) + "|" + (opts.sun ?? 0.18) + "|" + (opts.fill ?? 0.6) + "|nospec";
   m.userData.tick = (t) => { time.value = t; };
   return m;
 }

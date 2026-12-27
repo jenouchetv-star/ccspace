@@ -42,11 +42,11 @@ describe("3D kit foliage", () => {
     let inSum = 0, inN = 0, outSum = 0, outN = 0;
     for (let i = 0; i < p.count; i += 6) {
       const d = Math.hypot(p.getX(i), p.getY(i) - 5, p.getZ(i)), v = c.getX(i);
-      expect(v).toBeGreaterThanOrEqual(0.35); expect(v).toBeLessThanOrEqual(1);
+      expect(v).toBeGreaterThanOrEqual(0.62);   /* gentle shade: one green (owner 2026-12-26) */ expect(v).toBeLessThanOrEqual(1);
       if (d < 1.2 || p.getY(i) < 3.4) { inSum += v; inN++; } else if (d > 2.2 && p.getY(i) > 5.5) { outSum += v; outN++; }
     }
     expect(inN).toBeGreaterThan(5); expect(outN).toBeGreaterThan(5);
-    expect(outSum / outN - inSum / inN).toBeGreaterThan(0.15);
+    expect(outSum / outN - inSum / inN).toBeGreaterThan(0.06);
   });
 
   it("adds a few branches from the top of the trunk into the crown", async () => {
