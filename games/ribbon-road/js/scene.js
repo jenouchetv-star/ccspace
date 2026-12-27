@@ -932,7 +932,7 @@ export function buildScene(renderer, graph, town, opts = {}) {
     const mx = hull0.reduce((a, p) => a + p[0], 0) / (hull0.length || 1), mz = hull0.reduce((a, p) => a + p[1], 0) / (hull0.length || 1);
     const hull = hull0.map(([x, z]) => { const d = Math.hypot(x - mx, z - mz) || 1; return [x + ((x - mx) / d) * 7, z + ((z - mz) / d) * 7]; });
     const inside = (x, z) => { let c = false; for (let i = 0, j = hull.length - 1; i < hull.length; j = i++) { const [xi, zi] = hull[i], [xj, zj] = hull[j]; if (zi > z !== zj > z && x < ((xj - xi) * (z - zi)) / (zj - zi) + xi) c = !c; } return c; };
-    const brick = [], hedge = [], letters = [], goldText = goldLetters(ENTRY_NAME);
+    const brick = [], hedge = [], letters = [], signViews = [], goldText = goldLetters(ENTRY_NAME);
     for (const rd of town.roads) {
       if (rd.kind !== "street" || distOf(rd) !== "maple" || hull.length < 3) continue;
       const outEnd = [rd.from, rd.to].find((n) => [...touch.get(n)].some((d) => d !== "maple" && d !== "harbor") && ![...touch.get(n)].includes("harbor"));
@@ -957,6 +957,7 @@ export function buildScene(renderer, graph, town, opts = {}) {
         const lw = L - 3.2, lh = lw / goldText.aspect, lg = new THREE.PlaneGeometry(lw, lh); lg.rotateY(face); lg.translate(cx + dx * 0.37, 1.8 - 0.12 - lh / 2, cz + dz * 0.37); letters.push(lg);
         for (const list of [lamps, trees]) for (let i = list.length - 1; i >= 0; i--) if (Math.hypot(list[i].x - cx, list[i].z - cz) < L / 2 + 2.5) list.splice(i, 1);
         blockers.push({ x: cx, z: cz, w: L + 2, d: 3, rot: wallRot });
+        signViews.push({ x: cx + dx * 14, z: cz + dz * 14, r: 16 });   /* keep the view of the sign clear of trees */
       }
     }
     function goldLetters(text) {
@@ -990,6 +991,36 @@ export function buildScene(renderer, graph, town, opts = {}) {
         posts.push(box(0.12, 1.75, 0.12, x - (ux * len) / n / 2, 0, z - (uz * len) / n / 2, rot, 1));
         if (k % 1 === 0) bushes.push({ x: x + ox * 1.3, z: z + oz * 1.3, s: 0.85 + r() * 0.35 }, { x: x + ux * 1.1 + ox * 1.4, z: z + uz * 1.1 + oz * 1.4, s: 0.75 + r() * 0.3 });
         for (const list of [lamps, trees]) for (let j = list.length - 1; j >= 0; j--) if (Math.hypot(list[j].x - x, list[j].z - z) < 2.2) list.splice(j, 1);
+      }
+    }
+    /* more trees (owner 2026-12-26): backyards and lake banks inside the fence, a wooded band outside it; never on a
+       street, a sidewalk, a house, a driveway, the water or the fence itself */
+    if (hull.length > 2) {
+      const xs = hull.map((p) => p[0]), zs = hull.map((p) => p[1]);
+      const X0 = Math.min(...xs) - 30, X1 = Math.max(...xs) + 30, Z0 = Math.min(...zs) - 30, Z1 = Math.max(...zs) + 30;
+      const edgeDist = (x, z) => { let m = 1e9; for (let i = 0; i < hull.length; i++) { const [ax, az] = hull[i], [bx, bz] = hull[(i + 1) % hull.length], dx = bx - ax, dz = bz - az, t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz))); m = Math.min(m, Math.hypot(x - ax - dx * t, z - az - dz * t)); } return m; };
+      const okSpot = (x, z) => {
+        const n = nearestEdge(graph, x, z);
+        if (n && n.dist < halfOf(n.edge) + SIDEWALK + 3) return false;
+        if (inWater(town, x, z, 2.5)) return false;
+        if (signViews.some((v) => Math.hypot(x - v.x, z - v.z) < v.r)) return false;
+        for (const list of [houses, placed, sheds, blockers]) for (const b of list) if (Math.hypot(x - b.x, z - b.z) < Math.max(b.w, b.d) / 2 + 3) return false;
+        for (const b of landmarkLots) if (Math.hypot(x - b.x, z - b.z) < Math.max(b.w, b.d) / 2 + 5) return false;
+        if (trees.some((t) => Math.abs(t.x - x) < 5 && Math.abs(t.z - z) < 5)) return false;
+        return true;
+      };
+      let inN = 0, outN = 0;
+      /* small groves: a seed spot, then 2-5 trees around it */
+      const IN_MAX = 480, OUT_MAX = 340;
+      for (let i = 0; i < 4000 && (inN < IN_MAX || outN < OUT_MAX); i++) {
+        const sx = X0 + r() * (X1 - X0), sz = Z0 + r() * (Z1 - Z0), k = 1 + Math.floor(r() * 5);
+        for (let j = 0; j < k; j++) {
+          const x = sx + (j ? (r() - 0.5) * 16 : 0), z = sz + (j ? (r() - 0.5) * 16 : 0), ins = inside(x, z), ed = edgeDist(x, z);
+          if (ed < 4) continue;                                        /* clear of the fence and its bushes */
+          if (ins ? inN >= IN_MAX : (outN >= OUT_MAX || ed > 30)) continue; /* outside: a band up to 30 m wide */
+          if (!okSpot(x, z)) continue;
+          trees.push({ x, z, s: 0.75 + r() * 0.8 }); ins ? inN++ : outN++;
+        }
       }
     }
     function ironTex() {
