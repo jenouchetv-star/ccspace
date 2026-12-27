@@ -22,6 +22,13 @@
   const PLACE_BONUS = [500, 300, 200, 150], STARS = [3, 2, 1, 1];
   const PLAYER = { name:"You", color:"#FF4F6E", skin:3 };
   const RIVALS = [{ name:"Blue", color:"#3D8BFF", skin:0 }, { name:"Mint", color:"#2FD39B", skin:2 }, { name:"Sunny", color:"#FFC23D", skin:1 }];
+  /* the player picks their kart's paint on the start page (c.kartColor); a rival painted the same takes the player's usual pink */
+  const RIVAL_BASE = RIVALS.map((r) => ({ name:r.name, color:r.color })), PLAYER_BASE = PLAYER.color;
+  function paintTeam(col){
+    const pc = /^#[0-9a-f]{6}$/i.test(col || "") ? col : PLAYER_BASE;
+    PLAYER.color = pc;
+    RIVALS.forEach((r, i) => { const same = RIVAL_BASE[i].color.toLowerCase() === pc.toLowerCase(); r.color = same ? PLAYER_BASE : RIVAL_BASE[i].color; r.name = same ? "Rosy" : RIVAL_BASE[i].name; });
+  }
   const SKINS = ["#8D5524", "#C68642", "#F1C27D", "#E0AC69"];
   const RAINBOW = ["#FF5C5C", "#FF9F43", "#FFE45C", "#5CD67A", "#4DA8FF", "#A879FF"];
   const POWER = { zoom:{ color:"#FF9F1C", label:"Zoom!" }, shield:{ color:"#5CF2FF", label:"Shield!" }, magnet:{ color:"#FF5CA8", label:"Magnet!" } };
@@ -893,6 +900,7 @@
 
   /* ======================= the game ======================= */
   function run(c, canvas, hud, onEnd){
+    paintTeam(c.kartColor);
     /* world tour: each track gets its own world config (same settings, another world) */
     const touring = Array.isArray(c.tour) && c.tour.length > 0, cfgs = [];
     const cfgFor = (i) => cfgs[i] || (cfgs[i] = touring ? Object.assign({}, c, { world:STYLE[c.tour[i % c.tour.length]] ? c.tour[i % c.tour.length] : STYLE[c.world] ? c.world : "space" }) : c);
@@ -1376,6 +1384,7 @@
 
   /* ---------- snapshot: the four karts on the start line of the first track ---------- */
   function snapshot(canvas, c){
+    paintTeam(c && c.kartColor);
     if (!window.THREE) return;
     const wn = STYLE[c.world] ? c.world : "space", key = wn + (c.plain ? ":p" : "") + (K.fx(c).calm ? ":c" : "");
     if (!BACK[key] || (BACK[key].wait && !BACK[key].cv)){ let first = true; backdrop(wn, SKY[wn], toner(c), c, key, () => { if (first){ first = false; snapshot(canvas, c); } }); }   // draw again once the painted horizon arrives

@@ -91,6 +91,11 @@
   .cbtn.go{ border:0; }
 /* the pause card's Picture row (new look only, CCS 3D kit) */
 .qrow{ margin:4px 0 16px; }
+.kpaint{ display:inline-flex; flex-wrap:wrap; gap:8px; }
+.kpaint .kc{ width:34px; height:34px; border-radius:999px; border:3px solid #FFF9EF; box-shadow:0 0 0 1px rgba(30,26,58,.25); background:var(--c); cursor:pointer; padding:0; }
+.kpaint .kc:hover{ box-shadow:0 0 0 2px rgba(30,26,58,.45); }
+.kpaint .kc[aria-pressed="true"]{ box-shadow:0 0 0 3px #1273B0; }
+.kpaint .kc:focus-visible{ outline:3px solid #1273B0; outline-offset:3px; }
 .qlabel{ margin:0 0 8px; font-size:13px; font-weight:700; color:var(--soft); }
 .qseg{ display:flex; gap:6px; justify-content:center; }
 .qseg .q{ display:inline-flex; align-items:center; gap:6px; min-height:40px; padding:0 14px; border-radius:999px; border:1px solid var(--line); background:rgba(255,255,255,.06); color:#fff; font-weight:700; cursor:pointer; }
@@ -124,6 +129,7 @@
       <ul class="steps"><li><span class="sic" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 3v18M3 12h18"/><path d="M9 6l3-3 3 3M9 18l3 3 3-3M6 9l-3 3 3 3M18 9l3 3-3 3"/></svg></span><div><b>Drive and steer</b><span class="stx">Use the arrows or WASD. On a phone, use the buttons.</span></div></li><li><span class="sic" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8L12 16.9l-5.2 2.7 1-5.8L3.5 9.7l5.9-.9z"/></svg></span><div><b>Coins and boosts</b><span class="stx">Grab star coins and drive over boost pads.</span></div></li><li><span class="sic" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M13 2.5L5 13.5h6l-1 8 8-11h-6z"/></svg></span><div><b>Power-ups</b><span class="stx">Zoom (Space or the Zoom button), Shield and Magnet.</span></div></li><li><span class="sic" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M5 21V4"/><path d="M5 4h11l-2 4 2 4H5"/></svg></span><div><b>Finish the race</b><span class="stx">Steer around cones and hay bales. Finish to go on to the next track.</span></div></li><li><span class="sic" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M6 11h4M8 9v4"/><path d="M15 12h.01M18 10h.01"/><path d="M17.3 5H6.7a4 4 0 0 0-3.96 3.43l-.81 5.66A2.6 2.6 0 0 0 4.5 17c.9 0 1.7-.45 2.17-1.2L8 14h8l1.33 1.8c.47.75 1.27 1.2 2.17 1.2a2.6 2.6 0 0 0 2.57-2.91l-.81-5.66A4 4 0 0 0 17.3 5z"/></svg></span><div><b>Game controller</b><span class="stx">Steer with the stick. The right trigger drives, the left trigger brakes, the bottom button zooms and Start pauses.</span></div></li></ul>
       <h2 class="lh2">Six levels, a new world each time</h2>
       <div class="levels" id="levels"></div>
+      <div class="lrow"><h2 class="lh2" id="paintLbl">Your kart</h2><div class="kpaint" id="kpaint" role="group" aria-labelledby="paintLbl"></div></div>
       <div class="lrow"><h2 class="lh2" id="speedLbl">Speed</h2><div class="speeds" id="speeds" role="group" aria-labelledby="speedLbl">
         <button type="button" class="sbtn" data-speed="slow" aria-pressed="false">Slow</button>
         <button type="button" class="sbtn" data-speed="medium" aria-pressed="true">Medium</button>
@@ -173,7 +179,7 @@ CCS_RACE_READY.then(function(){
   const FIRST = "hills", i0 = Math.max(0, WORLDS.findIndex((w) => w[0] === FIRST));
   const TOUR = WORLDS.slice(i0).concat(WORLDS.slice(0, i0)).map((w) => w[0]);
   const NAME = Object.fromEntries(WORLDS);
-  let speed = "medium", RUN = null, over = false, from = 0, resumeAt = 0;
+  let speed = "medium", RUN = null, over = false, from = 0, resumeAt = 0, kartColor = "#FF4F6E";
   /* a lost game carries on from the level it ended on, never back to Level 1 (owner, 2026-12-16: "when a player messes up
      in the new games, do not start them from the beginning, or back to level one, make sure they resume where they left
      off"). Kept on this device, so the start page offers it next time too; a won game starts fresh. */
@@ -204,7 +210,7 @@ CCS_RACE_READY.then(function(){
   function config(world){
     const w = world || TOUR[0];
     const c = { type:TYPE, world:w, tour:TOUR.slice(), hero:WORLD_HERO[TOUR[0]] || "explorer", speed, effects:[], item:"star", obstacle:"puff",
-      count:null, seconds:null, levels:TOUR.length, size:1, plain:false, title:TITLE, extras:{ items:true, obstacles:true }, chosen:{} };
+      count:null, seconds:null, levels:TOUR.length, size:1, plain:false, title:TITLE, extras:{ items:true, obstacles:true }, chosen:{}, kartColor };
     if (UNIT_DEF[TYPE] != null) c.count = UNIT_DEF[TYPE];
     else if (TYPE === "dodge") c.seconds = 30;
     else if (TYPE !== "path") c.count = 10;
@@ -253,6 +259,21 @@ CCS_RACE_READY.then(function(){
   function syncQ(){ const t = RUN && RUN.quality; document.querySelectorAll("#qrow .q").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.q === t))); }
   document.querySelectorAll("#qrow .q").forEach((b) => b.addEventListener("click", () => { if (RUN && RUN.setQuality){ RUN.setQuality(b.dataset.q); syncQ(); } }));
 
+  /* the kart's paint: the player's pick, kept on this device */
+  const PAINTS = [["Pink", "#FF4F6E"], ["Red", "#E8333A"], ["Orange", "#FF8A1F"], ["Yellow", "#FFC23D"], ["Mint", "#2FD39B"], ["Teal", "#1E8C8C"],
+    ["Sky blue", "#3D8BFF"], ["CCS blue", "#1273B0"], ["Purple", "#8E5CFF"], ["White", "#F2F3F6"], ["Black", "#2A2A35"]];
+  const PAINT_KEY = "ccs-kart-paint";
+  kartColor = PAINTS[0][1];
+  try { const v = localStorage.getItem(PAINT_KEY); if (PAINTS.some((p) => p[1] === v)) kartColor = v; } catch (e) {}
+  PAINTS.forEach(([name, hex]) => {
+    const b = document.createElement("button"); b.type = "button"; b.className = "kc"; b.style.setProperty("--c", hex);
+    b.setAttribute("aria-label", name); b.title = name; b.setAttribute("aria-pressed", String(hex === kartColor));
+    b.addEventListener("click", () => {
+      kartColor = hex; try { localStorage.setItem(PAINT_KEY, hex); } catch (e) {}
+      $("kpaint").querySelectorAll(".kc").forEach((x) => x.setAttribute("aria-pressed", String(x === b)));
+    });
+    $("kpaint").appendChild(b);
+  });
   $("bPlay").addEventListener("click", () => start(resumeAt));
   $("bFresh").addEventListener("click", () => { keepAt(0); showResume(); start(0); });
   $("bAgain").addEventListener("click", () => start(resumeAt));
