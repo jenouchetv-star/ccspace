@@ -245,18 +245,6 @@ function glowSprite(inner = "rgba(255,226,170,1)", mid = "rgba(255,190,110,.35)"
 
 /* ---------- the other districts (plan Task 7): houses, warehouses, civic buildings, signs, water ---------- */
 /* house siding, one floor (3.8 m) by 12 m per tile: two windows with white frames and shutters; the emissive map lights them at night */
-/* a bamboo roof: golden canes running from the ridge to the eaves, with darker joints */
-function bambooTex() {
-  const W = 256, H = 256, c = canvas(W, H), g = c.getContext("2d"), r = rng(77);
-  g.fillStyle = "#8a6a36"; g.fillRect(0, 0, W, H);
-  for (let x = 0; x < W; x += 8) {
-    const k = r(), col = k < 0.33 ? "#c9a35c" : k < 0.66 ? "#b88f4a" : "#d4b170";
-    const gr = g.createLinearGradient(x, 0, x + 7, 0); gr.addColorStop(0, "#7d5e2c"); gr.addColorStop(0.35, col); gr.addColorStop(0.7, col); gr.addColorStop(1, "#6e5226");
-    g.fillStyle = gr; g.fillRect(x, 0, 7, H);
-    for (let y = r() * 40; y < H; y += 34 + r() * 18) { g.fillStyle = "rgba(70,48,18,.75)"; g.fillRect(x, y, 7, 2); g.fillStyle = "rgba(255,240,200,.25)"; g.fillRect(x, y + 2, 7, 1); }
-  }
-  const t = tex(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; return t;
-}
 /* weathered wooden planks for the piers */
 function deckTex() {
   const W = 128, H = 128, c = canvas(W, H), g = c.getContext("2d"), r = rng(83);
@@ -1149,47 +1137,74 @@ export function buildScene(renderer, graph, town, opts = {}) {
     if (r() < 0.6) { const right = r() < 0.5 && !F.garage; const [tx, tz] = at(b.w * 0.36 * (right ? 1 : -1), b.front * (b.d / 2 + b.set * 0.55)); trees.push({ x: tx, z: tz, s: 0.75 + r() * 0.4 }); }
     if (r() < 0.5) { const [hx, hz] = at(b.w * 0.25, -b.front * b.d * 0.12); chimneyGeo.push(box(0.9, 3, 0.9, hx, b.h + 0.8, hz, b.rot, 4)); }
   }
-  /* lake houses round Pondarosa Lake (owner 2026-12-26): white, a bamboo roof, blue or black shutters, the front
-     facing the water, a wooden pier out from the bank and a boat tied up at some of them */
-  const lakeWall = [], lakeRoof = [], shutter = [[], []], pierDeck = [], pierPost = [], boatHull = [], boatTop = [], boatSeat = [], boatBand = [];
-  for (const w of (town.water || []).filter((x) => x.natural)) {
-    const o = waterOutline(w), n = o.length, cx = o.reduce((a, p) => a + p[0], 0) / n, cz = o.reduce((a, p) => a + p[1], 0) / n;
-    /* the shore point and its outward direction at an angle round the lake */
-    const shoreAt = (ang) => {
-      let best = null;
-      for (let i = 0; i < n; i++) { const a = Math.atan2(o[i][1] - cz, o[i][0] - cx); const d = Math.abs(Math.atan2(Math.sin(a - ang), Math.cos(a - ang))); if (!best || d < best.d) best = { d, p: o[i], i }; }
-      const a = o[(best.i + n - 1) % n], b = o[(best.i + 1) % n], tx = b[0] - a[0], tz = b[1] - a[1], L = Math.hypot(tx, tz) || 1;
-      let nx = tz / L, nz = -tx / L; if (nx * (best.p[0] - cx) + nz * (best.p[1] - cz) < 0) { nx = -nx; nz = -nz; }
-      return { x: best.p[0], z: best.p[1], nx, nz };
+  /* the Far Bank hill's height under (x, z) (defined early so houses on its slope can sit on it) */
+  const hillRoads = town.roads.filter((rd) => rd.hill).map((rd) => graph.edges.get(rd.id + ":f"));
+  const hillFlats = venues.filter((v) => v.y > 0.5);
+  let hillY = () => 0;   /* the ground's height under (x, z): 0 except on the hill (trees use it) */
+  const hillAt = (x, z) => {
+      if (!hillRoads.length) return 0;
+      if (inWater(town, x, z, 3)) return 0;
+      let h = 0;
+      /* level ground under a restaurant and its lot up on the hill, easing down over 50 m */
+      for (const v of hillFlats) {
+        const R = { x0: Math.min(v.lot.x0, v.building.x - v.building.w / 2) - 4, x1: Math.max(v.lot.x1, v.building.x + v.building.w / 2) + 4,
+          z0: Math.min(v.lot.z0, v.building.z - v.building.d / 2) - 4, z1: Math.max(v.lot.z1, v.building.z + v.building.d / 2) + 4 };
+        const d = Math.hypot(Math.max(R.x0 - x, 0, x - R.x1), Math.max(R.z0 - z, 0, z - R.z1)), k = Math.max(0, 1 - d / 50);
+        h = Math.max(h, v.y * k * k * (3 - 2 * k));
+      }
+      for (const e of hillRoads) {
+        const a = e.pts[0], b = e.pts[e.pts.length - 1], dx = b[0] - a[0], dz = b[2] - a[2];
+        const t = Math.max(0, Math.min(1, ((x - a[0]) * dx + (z - a[2]) * dz) / (dx * dx + dz * dz || 1)));
+        const d = Math.hypot(x - a[0] - dx * t, z - a[2] - dz * t), edge = HALF.street + extraHalf(e, t * e.length) + 3;
+        const k = d <= edge ? 1 : Math.max(0, 1 - (d - edge) / 80), top = a[1] + (b[1] - a[1]) * t;
+        h = Math.max(h, top * k * k * (3 - 2 * k));
+      }
+      return h;
     };
-    const COUNT = 9, made = [];
-    for (let k = 0; k < COUNT; k++) {
-      const S = shoreAt((k / COUNT) * Math.PI * 2 + 0.3), hw = 9 + (k % 3), hd = 7.5, hh = 5.6 + (k % 2) * 2.6, set = 8;
-      const b = { x: S.x + S.nx * (set + hd / 2), z: S.z + S.nz * (set + hd / 2), w: hw, d: hd, h: hh, rot: Math.atan2(-S.nx, -S.nz), front: 1 };
-      /* room round it: clear of the street houses, the other lake houses and the roads */
+  /* lake houses along Far Bank Road, facing the river (owner 2026-12-26): white, black roofs, blue or black shutters, a wooden pier out from the bank and a boat tied up at some of them */
+  /* a flat slab between two points (it slopes if they differ in height) */
+  const slab = (A, B, w, t) => {
+    const dx = B[0] - A[0], dy = B[1] - A[1], dz = B[2] - A[2], h = Math.hypot(dx, dz) || 0.01, g = new THREE.BoxGeometry(w, t, Math.hypot(h, dy));
+    g.rotateX(-Math.atan2(dy, h)); g.rotateY(Math.atan2(dx, dz)); g.translate((A[0] + B[0]) / 2, (A[1] + B[1]) / 2 - t / 2, (A[2] + B[2]) / 2); return g;
+  };
+  const lakeWall = [], lakeRoof = [], shutter = [[], []], pierDeck = [], pierPost = [], boatHull = [], boatTop = [], boatSeat = [], boatBand = [];
+  const riverW = (town.water || []).find((w) => w.id === "river"), farBank = town.roads.find((rd) => rd.id === "far-bank");
+  if (riverW && farBank) {
+    const made = [], ZS = farBank.pts.map((q) => q[1]), zTop = Math.max(...ZS) - 18, zEnd = Math.min(...ZS) + 10;
+    for (let k = 0, z = zTop; z > zEnd; k++, z -= 25 + (k % 2) * 4) {
+      const S = { x: riverW.x2, z, nx: 1, nz: 0 }, hw = 10 + (k % 3), hd = 8, hh = 5.6 + (k % 2) * 2.6, set = 9;
+      const b = { x: S.x + S.nx * (set + hd / 2), z: S.z, w: hw, d: hd, h: hh, rot: Math.atan2(-S.nx, -S.nz), front: 1 };
       const near = nearestEdge(graph, b.x, b.z);
       if (near && near.dist < halfOf(near.edge) + SIDEWALK + hd) continue;
-      if (houses.some((h) => Math.hypot(h.x - b.x, h.z - b.z) < (Math.max(h.w, h.d) + Math.max(hw, hd)) / 2 + 3)) continue;
-      if (made.some((m) => Math.hypot(m.x - b.x, m.z - b.z) < 16)) continue;
+      if (blockers.some((q) => Math.abs(q.x - b.x) < q.w / 2 + hw / 2 + 3 && Math.abs(q.z - b.z) < q.d / 2 + hw / 2 + 3)) continue;
+      /* the ground slopes up toward the road: the floor sits at its highest corner, the walls go down to the lowest */
+      const at0 = localAt(b), cornerY = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([u, v]) => { const [x, z2] = at0(u * hw / 2, v * hd / 2); return hillAt(x, z2); });
+      b.base = Math.max(...cornerY); b.low = Math.min(...cornerY) - 0.3;
       made.push(b);
       const at = localAt(b);
-      lakeWall.push(box(hw, hh, hd, b.x, 0, b.z, b.rot, 3.8, "walls", 12));
-      lakeRoof.push(gable(hw, hd, 2.4 + hd * 0.12).rotateY(b.rot).translate(b.x, hh, b.z));
+      const base = b.base;
+      lakeWall.push(box(hw, hh + base - b.low, hd, b.x, b.low, b.z, b.rot, 3.8, "walls", 12));
+      lakeRoof.push(gable(hw, hd, 2.4 + hd * 0.12).rotateY(b.rot).translate(b.x, base + hh, b.z));
       /* windows on the water side and the back, each with a pair of shutters; a glass door onto the water */
       const blue = k % 2 === 0, floors = hh > 7 ? [1.7, 4.3] : [1.7];
-      doorGeo.push(facePlane(1.6, 2.3, 0, 1.15, b));
+      doorGeo.push(facePlane(1.6, 2.3, 0, base + 1.15, b));
       for (const face of [1, -1]) for (const y of floors) for (const u of [-hw / 2 + 1.8, -hw / 4 + 0.3, hw / 4 - 0.3, hw / 2 - 1.8]) {
         if (face === 1 && y < 3 && Math.abs(u) < 1.6) continue;
         const bb = { ...b, front: face };
-        (wr() < 0.45 ? winLit : winDark).push(facePlane(WIN.w, WIN.h, u, y, bb, 0.05));
-        for (const sd of [-1, 1]) { const [sx, sz] = at(u + sd * (WIN.w / 2 + 0.3), face * (hd / 2 + 0.06)); shutter[blue ? 0 : 1].push(box(0.5, WIN.h + 0.1, 0.07, sx, y - WIN.h / 2 - 0.05, sz, b.rot, 4)); }
+        (wr() < 0.45 ? winLit : winDark).push(facePlane(WIN.w, WIN.h, u, base + y, bb, 0.05));
+        for (const sd of [-1, 1]) { const [sx, sz] = at(u + sd * (WIN.w / 2 + 0.3), face * (hd / 2 + 0.06)); shutter[blue ? 0 : 1].push(box(0.5, WIN.h + 0.1, 0.07, sx, base + y - WIN.h / 2 - 0.05, sz, b.rot, 4)); }
       }
       /* the pier: a deck on posts from the bank out over the water */
       const PL = 13, sx0 = S.x + S.nx * 1.5, sz0 = S.z + S.nz * 1.5, mx = sx0 - S.nx * PL / 2, mz = sz0 - S.nz * PL / 2;
       pierDeck.push(box(2.2, 0.22, PL + 1.5, mx, 0.5, mz, b.rot, 4));
       for (let v = -PL / 2; v <= PL / 2 + 0.01; v += 3.2) for (const u of [-1, 1]) { const [px, pz] = [mx - S.nx * v + Math.cos(b.rot) * u, mz - S.nz * v - Math.sin(b.rot) * u]; pierPost.push(box(0.22, 1.5, 0.22, px, -0.6, pz, b.rot, 4)); }
       /* a boardwalk from the water-side door down to the pier */
-      { const [wx, wz] = at(0, hd / 2 + set / 2 + 0.6); pierDeck.push(box(1.5, 0.16, set + 1.6, wx, 0.1, wz, b.rot, 4)); }
+      { const [ax, az] = at(0, hd / 2), [bx0, bz0] = [sx0, sz0]; pierDeck.push(slab([ax, base + 0.1, az], [bx0, 0.6, bz0], 1.5, 0.16)); }
+      /* a driveway up the slope to Far Bank Road */
+      { const [ax, az] = at(0, -hd / 2), rn = nearestEdge(graph, ax, az); if (rn) { const hwR = halfOf(rn.edge) - 0.3, ux = (ax - rn.point[0]) / (rn.dist || 1), uz = (az - rn.point[2]) / (rn.dist || 1); const ex = rn.point[0] + ux * hwR, ez = rn.point[2] + uz * hwR, N = Math.max(2, Math.ceil(Math.hypot(ex - ax, ez - az) / 3));
+        /* in short pieces that follow the hill, so it never sinks into the grass */
+        const ptAt = (i) => { const t = i / N, x = ax + (ex - ax) * t, z = az + (ez - az) * t; return [x, i === 0 ? base + 0.05 : i === N ? rn.point[1] + 0.05 : Math.max(hillAt(x, z), base * (1 - t) + rn.point[1] * t - 0.6) + 0.1, z]; };
+        for (let i = 0; i < N; i++) driveGeo.push(slab(ptAt(i), ptAt(i + 1), 3.2, 0.14)); } }
       /* some piers have a boat tied up alongside */
       if (k % 3 !== 1) {
         const side = k % 2 ? 1 : -1, bx = mx - S.nx * 2 + Math.cos(b.rot) * side * 2.6, bz = mz - S.nz * 2 - Math.sin(b.rot) * side * 2.6;
@@ -1209,7 +1224,7 @@ export function buildScene(renderer, graph, town, opts = {}) {
   }
   if (lakeWall.length) {
     add(lakeWall, new THREE.MeshStandardMaterial({ color: "#fbfaf6", map: hTex.map, roughness: 0.85 }));
-    add(lakeRoof, new THREE.MeshStandardMaterial({ map: bambooTex(), roughness: 0.95, side: THREE.DoubleSide }));
+    add(lakeRoof, new THREE.MeshStandardMaterial({ color: "#232428", map: T.roof, roughness: 0.85, side: THREE.DoubleSide }));   /* black roofs (owner 2026-12-26) */
     add(shutter[0], new THREE.MeshStandardMaterial({ color: "#1f4f86", roughness: 0.6 }), false);
     add(shutter[1], new THREE.MeshStandardMaterial({ color: "#16181c", roughness: 0.6 }), false);
     add(pierDeck, new THREE.MeshStandardMaterial({ map: deckTex(), roughness: 0.9 }));
@@ -1341,29 +1356,9 @@ export function buildScene(renderer, graph, town, opts = {}) {
 
   /* the Far Bank hill: a grassy ridge under each "hill" road, rising with it to its end (the Hilltop Lookout), rounded off
      past the top and falling to the plain over about 50 m on each side; never over water */
-  const hillRoads = town.roads.filter((rd) => rd.hill).map((rd) => graph.edges.get(rd.id + ":f"));
-  let hillY = () => 0;   /* the ground's height under (x, z): 0 except on the hill (trees use it) */
+  /* the Far Bank hill */
   if (hillRoads.length) {
-    const flats = venues.filter((v) => v.y > 0.5);
-    const hillAt = (x, z) => {
-      if (inWater(town, x, z, 3)) return 0;
-      let h = 0;
-      /* level ground under a restaurant and its lot up on the hill, easing down over 50 m */
-      for (const v of flats) {
-        const R = { x0: Math.min(v.lot.x0, v.building.x - v.building.w / 2) - 4, x1: Math.max(v.lot.x1, v.building.x + v.building.w / 2) + 4,
-          z0: Math.min(v.lot.z0, v.building.z - v.building.d / 2) - 4, z1: Math.max(v.lot.z1, v.building.z + v.building.d / 2) + 4 };
-        const d = Math.hypot(Math.max(R.x0 - x, 0, x - R.x1), Math.max(R.z0 - z, 0, z - R.z1)), k = Math.max(0, 1 - d / 50);
-        h = Math.max(h, v.y * k * k * (3 - 2 * k));
-      }
-      for (const e of hillRoads) {
-        const a = e.pts[0], b = e.pts[e.pts.length - 1], dx = b[0] - a[0], dz = b[2] - a[2];
-        const t = Math.max(0, Math.min(1, ((x - a[0]) * dx + (z - a[2]) * dz) / (dx * dx + dz * dz || 1)));
-        const d = Math.hypot(x - a[0] - dx * t, z - a[2] - dz * t), edge = HALF.street + extraHalf(e, t * e.length) + 3;
-        const k = d <= edge ? 1 : Math.max(0, 1 - (d - edge) / 80), top = a[1] + (b[1] - a[1]) * t;
-        h = Math.max(h, top * k * k * (3 - 2 * k));
-      }
-      return h;
-    };
+    const flats = hillFlats;
     let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
     for (const e of hillRoads) for (const q of e.pts) { x0 = Math.min(x0, q[0]); x1 = Math.max(x1, q[0]); z0 = Math.min(z0, q[2]); z1 = Math.max(z1, q[2]); }
     for (const v of flats) { x0 = Math.min(x0, v.lot.x0); x1 = Math.max(x1, v.lot.x1); z0 = Math.min(z0, v.building.z - v.building.d / 2); z1 = Math.max(z1, v.lot.z1); }
