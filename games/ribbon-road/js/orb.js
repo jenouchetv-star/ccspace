@@ -11,7 +11,9 @@ export const ITEM_SCALE = 1.35;   /* the object fills most of the orb */
 /* the object for each stop (landmark id) */
 export const ITEM_FOR = {
   library: "books", grocery: "groceries", school: "lunchbox", harbor: "ticket",
-  park: "kite", bakery: "rolls", museum: "dinosaur", "fire-station": "helmet",
+  park: "kite", bakery: "cake", museum: "dinosaur", "fire-station": "helmet",
+  /* the party story (owner 2026-12-26) */
+  "zech-house": "present", "party-supply": "balloons", "event-hall": "partyhat", "poschi-grill": "cloche",
   /* the scenic lookouts: a camera for the views by the water, binoculars on the hilltop */
   "point-lookout": "camera", "lake-view": "camera", "hilltop-lookout": "binoculars",
 };
@@ -83,6 +85,48 @@ function rolls() {
   });
   return g;
 }
+function cake() {
+  const g = new THREE.Group(), icing = mat(C.white, { roughness: 0.6 }), band = mat(C.blue);
+  const low = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.42, 0.3, 24), icing); low.position.y = -0.2; g.add(low);
+  const top = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.3, 0.24, 24), icing); top.position.y = 0.07; g.add(top);
+  const ring = new THREE.Mesh(new THREE.TorusGeometry(0.42, 0.035, 8, 28), band); ring.rotation.x = Math.PI / 2; ring.position.y = -0.2; g.add(ring);
+  [[-0.12, 0], [0.12, 0], [0, 0.12]].forEach(([x, z]) => {
+    const c = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 0.16, 8), mat(C.yellow)); c.position.set(x, 0.27, z); g.add(c);
+    const f = new THREE.Mesh(new THREE.SphereGeometry(0.035, 8, 6), mat(C.yellow, { emissiveIntensity: 0.8 })); f.scale.y = 1.5; f.position.set(x, 0.38, z); g.add(f);
+  });
+  return g;
+}
+function present() {
+  const g = new THREE.Group(), wrap = mat(C.blue), ribbon = mat(C.yellow);
+  g.add(box(0.62, 0.5, 0.62, wrap));
+  const a = box(0.65, 0.52, 0.1, ribbon), b = box(0.1, 0.52, 0.65, ribbon); g.add(a, b);
+  [-1, 1].forEach((sd) => { const loop = new THREE.Mesh(new THREE.TorusGeometry(0.1, 0.035, 8, 16), ribbon); loop.position.set(sd * 0.09, 0.32, 0); loop.rotation.y = Math.PI / 2; loop.rotation.x = sd * 0.5; g.add(loop); });
+  g.rotation.y = 0.5;
+  return g;
+}
+function balloons() {
+  const g = new THREE.Group(), str = mat(C.white);
+  [[C.blue, -0.2, 0.15], [C.yellow, 0.2, 0.2], [C.red, 0, 0.42]].forEach(([c, x, y]) => {
+    const b = new THREE.Mesh(new THREE.SphereGeometry(0.2, 16, 12), mat(c, { roughness: 0.3 })); b.scale.y = 1.2; b.position.set(x, y, 0); g.add(b);
+    const s = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.008, 0.5, 4), str); s.position.set(x / 2, y - 0.42, 0); s.rotation.z = x * 0.9; g.add(s);
+  });
+  return g;
+}
+function partyhat() {
+  const g = new THREE.Group();
+  const cone = new THREE.Mesh(new THREE.ConeGeometry(0.32, 0.75, 24), mat(C.blue)); g.add(cone);
+  [-0.15, 0.05].forEach((y, i) => { const st = new THREE.Mesh(new THREE.TorusGeometry(0.32 * (0.375 - y) / 0.75 + 0.01, 0.025, 6, 24), mat(i ? C.white : C.yellow)); st.rotation.x = Math.PI / 2; st.position.y = y; g.add(st); });
+  const pom = new THREE.Mesh(new THREE.SphereGeometry(0.08, 12, 8), mat(C.yellow)); pom.position.y = 0.4; g.add(pom);
+  g.rotation.z = 0.15;
+  return g;
+}
+function cloche() {
+  const g = new THREE.Group(), steel = mat("#c9ced4", { metalness: 0.6, roughness: 0.3, emissiveIntensity: 0.12 });
+  const plate = new THREE.Mesh(new THREE.CylinderGeometry(0.48, 0.48, 0.04, 28), mat(C.white)); plate.position.y = -0.2; g.add(plate);
+  const dome = new THREE.Mesh(new THREE.SphereGeometry(0.4, 24, 12, 0, Math.PI * 2, 0, Math.PI / 2), steel); dome.position.y = -0.18; g.add(dome);
+  const knob = new THREE.Mesh(new THREE.SphereGeometry(0.06, 12, 8), steel); knob.position.y = 0.27; g.add(knob);
+  return g;
+}
 function dinosaur() {
   const g = new THREE.Group(), m = mat(C.green), dark = mat(C.dark);
   const body = new THREE.Mesh(new THREE.SphereGeometry(0.32, 16, 12), m); body.scale.set(1.4, 0.85, 0.85); g.add(body);
@@ -129,7 +173,7 @@ function binoculars() {
   g.rotation.set(0.35, -0.6, 0);
   return g;
 }
-const BUILD = { books, groceries, lunchbox, ticket, kite, rolls, dinosaur, helmet, camera, binoculars };
+const BUILD = { books, groceries, lunchbox, ticket, kite, rolls, cake, present, balloons, partyhat, cloche, dinosaur, helmet, camera, binoculars };
 /** Builds the object for a stop (landmark id) or an item name; unknown ones get a yellow star-like gem. */
 export function makeItem(idOrItem) {
   const f = BUILD[ITEM_FOR[idOrItem] || idOrItem];

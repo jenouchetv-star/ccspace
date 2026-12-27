@@ -100,7 +100,7 @@ describe("Ribbon Road whole town (plan Task 7)", () => {
   it("landmarks: the six the plan names plus up to 2 more, each on a different corner", () => {
     const ids = town.landmarks.map((l) => l.id);
     for (const need of ["library", "school", "fire-station", "park", "harbor", "grocery"]) expect(ids).toContain(need);
-    expect(town.landmarks.filter((l) => !l.lookout).length).toBeLessThanOrEqual(8);   /* the three scenic lookouts are extra */
+    expect(town.landmarks.filter((l) => !l.lookout && !l.home && !l.venue).length).toBeLessThanOrEqual(10);   /* lookouts, a friend's home and a restaurant stop have no landmark building; the party story added two (2026-12-26) */
     expect(new Set(town.landmarks.map((l) => l.node)).size).toBe(ids.length);
   });
   it("districtAt names the district of the nearest road", () => {

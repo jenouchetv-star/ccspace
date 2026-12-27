@@ -733,10 +733,15 @@ export function buildScene(renderer, graph, town, opts = {}) {
     grocery: { w: 36, d: 26, h: 7.5, color: "#e3e8ea", kind: "shop", awning: "#1273B0" }, bakery: { w: 18, d: 14, h: 7, color: "#f1e2c2", kind: "shop", awning: "#F2B705" },
     harbor: { w: 20, d: 14, h: 6.5, color: "#dfe9f1", kind: "shop", awning: "#1273B0", lighthouse: true }, park: { w: 20, d: 4, h: 6, kind: "gate" },
     station: { w: 26, d: 22, h: 5.6, kind: "station" },
+    /* the party story (owner 2026-12-26): a party shop and the hall where the party happens */
+    "party-supply": { w: 22, d: 16, h: 7, color: "#f3ecdf", kind: "shop", awning: "#4FB8F0" },
+    "event-hall": { w: 42, d: 28, h: 12, color: "#ece4d4", kind: "civic", cols: true },
   };
   const blockers = [], landmarkLots = [];
   for (const lm of [...(town.landmarks || []), ...(town.stations || []).map((st) => ({ ...st, station: true }))]) {
-    if (lm.lookout) continue;   /* lookouts are pull-offs on the road (drawn with the roads), not buildings */
+    /* lookouts are pull-offs on the road (drawn with the roads); a friend's home is one of the houses; a restaurant stop
+       is its venue's own building: none of these gets a landmark building */
+    if (lm.lookout || lm.home || lm.venue) continue;
     const spec = LM[lm.station ? "station" : lm.id] || { w: 24, d: 18, h: 9, color: "#cfc8bb", kind: "civic" }, n = graph.nodes.get(lm.node), gap = HALF.street + SIDEWALK + 1.5;
     for (const [sx, sz] of [[1, 1], [-1, 1], [1, -1], [-1, -1]]) {
       const b = { x: n.x + sx * (gap + spec.w / 2), z: n.z + sz * (gap + spec.d / 2), w: spec.w, d: spec.d, rot: 0, sx, sz, lm, spec };
@@ -1343,12 +1348,67 @@ export function buildScene(renderer, graph, town, opts = {}) {
     shedTrim.push(box(b.w + 0.4, 0.5, b.d + 0.4, b.x, b.h - 0.3, b.z, b.rot, 4));
     for (let u = -b.w / 2 + 6; u < b.w / 2 - 4; u += 11) rollGeo.push(facePlane(5, 5, u, 2.5, b));
   }
+  /* a business sign over the doors of every warehouse (owner 2026-12-26: "add signage"): one atlas of made-up harbor
+     businesses, so all the signs together are a single draw */
+  {
+    const BIZ = [["Kalico Freight", "#0c2a4e", "#ffffff"], ["Harbor Supply Co.", "#1273B0", "#ffffff"], ["Anchor Storage", "#F2B705", "#0c2a4e"],
+      ["Dockside Lumber", "#2f5d50", "#ffffff"], ["Lighthouse Marine", "#ffffff", "#0c2a4e"], ["Riverside Movers", "#0c2a4e", "#F2B705"],
+      ["Ribbon Shipping", "#1273B0", "#ffffff"], ["Pier Nine Fish Co.", "#ffffff", "#1273B0"], ["Tugboat Parts", "#F2B705", "#0c2a4e"],
+      ["Blue Crate Storage", "#0c2a4e", "#ffffff"], ["Bay Ice House", "#4FB8F0", "#0c2a4e"], ["Kelab Town Printing", "#2f5d50", "#ffffff"]];
+    const RH = 128, CW = 1024, c = canvas(CW, RH * BIZ.length), g = c.getContext("2d"), rects = [];
+    BIZ.forEach(([text, bg, fg], i) => {
+      let fs = RH * 0.6; g.font = `800 ${fs}px system-ui, sans-serif`;
+      let w = g.measureText(text).width + RH * 0.9; if (w > CW) { fs *= CW / w; w = CW; g.font = `800 ${fs}px system-ui, sans-serif`; }
+      const x0 = (CW - w) / 2, y0 = i * RH;
+      g.fillStyle = bg; g.fillRect(x0, y0, w, RH);
+      g.strokeStyle = fg; g.globalAlpha = 0.55; g.lineWidth = RH * 0.04; g.strokeRect(x0 + RH * 0.08, y0 + RH * 0.08, w - RH * 0.16, RH - RH * 0.16); g.globalAlpha = 1;
+      g.fillStyle = fg; g.textAlign = "center"; g.textBaseline = "middle"; g.fillText(text, CW / 2, y0 + RH * 0.54);
+      rects.push({ u0: x0 / CW, u1: (x0 + w) / CW, v0: 1 - (y0 + RH) / (RH * BIZ.length), v1: 1 - y0 / (RH * BIZ.length), aspect: w / RH });
+    });
+    const at = tex(c); at.wrapS = at.wrapT = THREE.ClampToEdgeWrapping; at.anisotropy = 4;
+    const bizGeo = [];
+    sheds.forEach((b, i) => {
+      const R = rects[i % rects.length], hgt = Math.min(1.9, b.h - 6.2); if (hgt < 0.9) return;
+      const wid = Math.min(hgt * R.aspect, b.w * 0.8), hh = wid / R.aspect;
+      const sg = facePlane(wid, hh, 0, Math.min(b.h - 0.9 - hh / 2, 5.6 + hh / 2 + 0.3), b, 0.08), uv = sg.attributes.uv;
+      for (let k = 0; k < uv.count; k++) uv.setXY(k, R.u0 + uv.getX(k) * (R.u1 - R.u0), R.v0 + uv.getY(k) * (R.v1 - R.v0));
+      bizGeo.push(sg);
+    });
+    if (bizGeo.length) add(bizGeo, new THREE.MeshBasicMaterial({ map: at, toneMapped: false }), false);
+  }
   SHED.forEach((col, i) => add(shedWall[i], walls(new THREE.MeshStandardMaterial({ color: col, map: T2.rib, roughness: 0.55, metalness: 0.35 }))));
   add(rollGeo, new THREE.MeshStandardMaterial({ map: T2.door, roughness: 0.6 }), false, { detail: true });
   add(shedTrim, new THREE.MeshStandardMaterial({ color: "#6d7680", roughness: 0.6 }));
 
   /* landmark buildings, each with its name in big letters over the door */
   const signMat = (text, bg, fg) => { const st = signTex(text, bg, fg); return { mat: new THREE.MeshBasicMaterial({ map: st.tex, toneMapped: false }), aspect: st.aspect }; };
+  /* a friend's home (the party story): the house nearest its corner gets a mailbox with the family name and a bunch of
+     party balloons tied to it, so you can tell which house it is when you pull up */
+  for (const lm of town.landmarks || []) {
+    if (!lm.home) continue;
+    const n = graph.nodes.get(lm.node); if (!n) continue;
+    let best = null, bd = 70;
+    for (const h of houses) { const d = Math.hypot(h.x - n.x, h.z - n.z); if (d < bd) { bd = d; best = h; } }
+    if (!best) continue;
+    const at = localAt(best), out = best.front * (best.d / 2 + best.set - 0.9), [mx, mz] = at(-best.w / 2 + 1.2, out), rot = best.rot;
+    const wood = new THREE.MeshStandardMaterial({ color: "#f4f4f0", roughness: 0.7 }), boxMat = new THREE.MeshStandardMaterial({ color: "#14223a", roughness: 0.45, metalness: 0.3 });
+    const post = new THREE.Mesh(new THREE.BoxGeometry(0.12, 1.05, 0.12), wood); post.position.set(mx, 0.52, mz);
+    const mbox = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.3, 0.55), boxMat); mbox.position.set(mx, 1.18, mz); mbox.rotation.y = rot;
+    const name = lm.name.replace(/'s House$/, ""), plate = signMat(name, "#ffffff", "#0c2a4e");
+    const pl = new THREE.Mesh(new THREE.PlaneGeometry(0.34 * plate.aspect, 0.34), plate.mat);
+    pl.position.set(mx, 0.78, mz); pl.rotation.y = rot + (best.front > 0 ? 0 : Math.PI);
+    pl.position.x += Math.sin(pl.rotation.y) * 0.08; pl.position.z += Math.cos(pl.rotation.y) * 0.08;
+    scene.add(post, mbox, pl);
+    const cols = ["#1273B0", "#F2B705", "#4FB8F0", "#ffffff", "#1273B0"], strings = [];
+    cols.forEach((c, i) => {
+      const a = (i / cols.length) * Math.PI * 2, bx = mx + Math.cos(a) * 0.45, bz = mz + Math.sin(a) * 0.45, by = 2.6 + (i % 2) * 0.35;
+      const ball = new THREE.Mesh(new THREE.SphereGeometry(0.32, 16, 12).scale(1, 1.18, 1), new THREE.MeshStandardMaterial({ color: c, roughness: 0.25, metalness: 0.05 }));
+      ball.position.set(bx, by, bz); ball.castShadow = true; scene.add(ball);
+      strings.push(mx, 1.33, mz, bx, by - 0.38, bz);
+    });
+    const sg = new THREE.BufferGeometry(); sg.setAttribute("position", new THREE.Float32BufferAttribute(strings, 3));
+    scene.add(new THREE.LineSegments(sg, new THREE.LineBasicMaterial({ color: "#d8d8d8" })));
+  }
   const stoneMat = walls(new THREE.MeshStandardMaterial({ color: "#d8d2c4", roughness: 0.8 })), stoneGeo = [], lmRoof = [], darkGeo = [], flagGeo = [], poleGeo = [], lmDoors = [];
   let lighthouseAt = null;
   for (const b of landmarkLots) {
@@ -1686,13 +1746,24 @@ export function buildScene(renderer, graph, town, opts = {}) {
     /* the quay: paving between Dock Road and the water, from the Bakery to the Lighthouse Road end */
     /* it starts at the corner where Kalico Bay leaves Dock Road, so it never paves over that road (owner 2026-12-26) */
     const dockW = graph.nodes.get("dock-w"), qx0 = dockW ? dockW.x + HALF.street + SIDEWALK : -240, qx1 = 560, qz0 = HALF.street + SIDEWALK + 430 - 0.5, qz1 = bay.z1 - 1.1;
-    const q = new THREE.PlaneGeometry(qx1 - qx0, qz1 - qz0).rotateX(-Math.PI / 2); tileUv(q, (qx1 - qx0) / 9 * 30 / 30, (qz1 - qz0) / 9);
-    q.translate((qx0 + qx1) / 2, 0.12, (qz0 + qz1) / 2); add([q], M.plaza, false);
+    /* its road edge follows Dock Road, which bows south past the Harbor Way ramp: a straight edge paved over the
+       south lane there (owner 2026-12-26) */
+    const dockPts = []; for (const e of graph.edges.values()) if (e.name === "Dock Road") dockPts.push(...e.pts);
+    const roadZ = (x) => { let best = 430, bd = Infinity; for (let i = 0; i < dockPts.length; i++) { const d = Math.abs(dockPts[i][0] - x); if (d < bd) { bd = d; best = dockPts[i][2]; } }
+      /* between two nearest samples on either side */
+      let lo = null, hi = null; for (const p of dockPts) { if (p[0] <= x && (!lo || p[0] > lo[0])) lo = p; if (p[0] >= x && (!hi || p[0] < hi[0])) hi = p; }
+      return lo && hi && hi[0] > lo[0] ? lo[2] + (hi[2] - lo[2]) * (x - lo[0]) / (hi[0] - lo[0]) : best; };
+    const qShape = new THREE.Shape(); qShape.moveTo(qx0, -qz1); qShape.lineTo(qx1, -qz1);
+    for (let x = qx1; x >= qx0; x -= 2) qShape.lineTo(x, -(roadZ(x) + qz0 - 430));
+    qShape.lineTo(qx0, -(roadZ(qx0) + qz0 - 430));
+    const q = new THREE.ShapeGeometry(qShape).rotateX(-Math.PI / 2), quv = q.attributes.uv;
+    for (let i = 0; i < quv.count; i++) quv.setXY(i, quv.getX(i) / 9, quv.getY(i) / 9);
+    q.translate(0, 0.12, 0); add([q], M.plaza, false);
     /* shipping containers in rows */
     const BOX = ["#1273B0", "#F2B705", "#b8322a", "#2f5d50", "#8a8f96"], boxGeo = BOX.map(() => []);
     for (let x = qx0 + 20; x < qx1 - 20; x += 14) {
       if (r() < 0.35 || landmarkLots.some((l) => Math.abs(x - l.x) < l.w / 2 + 9) || (lighthouseAt && Math.abs(x - lighthouseAt.x) < 14)) continue;
-      for (const zz of [qz0 + 13, qz0 + 26]) { if (zz > qz1 - 3 || r() < 0.3) continue; const k = (r() * BOX.length) | 0; boxGeo[k].push(box(12.2, 2.6, 2.44, x, 0.12, zz, 0, 2.6, null, 4)); if (r() < 0.35) boxGeo[(k + 2) % BOX.length].push(box(12.2, 2.6, 2.44, x, 2.72, zz, 0, 2.6, null, 4)); }
+      for (const zz of [roadZ(x) + qz0 - 430 + 13, roadZ(x) + qz0 - 430 + 26]) { if (zz > qz1 - 3 || r() < 0.3) continue; const k = (r() * BOX.length) | 0; boxGeo[k].push(box(12.2, 2.6, 2.44, x, 0.12, zz, 0, 2.6, null, 4)); if (r() < 0.35) boxGeo[(k + 2) % BOX.length].push(box(12.2, 2.6, 2.44, x, 2.72, zz, 0, 2.6, null, 4)); }
     }
     BOX.forEach((col, i) => add(boxGeo[i], new THREE.MeshStandardMaterial({ color: col, map: T2.rib, roughness: 0.6, metalness: 0.3 })));
     if (lighthouseAt) {
