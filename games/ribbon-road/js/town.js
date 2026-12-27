@@ -33,6 +33,14 @@ export function smoothLine(ctrl, spacing = 6) {
    road's ":f" direction at that end), easing back to its own line over SHIFT_EASE meters, so the exit ramp carries on from
    the outer lanes and the walls and edge lines run on from the highway's instead of two ramps crossing in the middle */
 export const SHIFT_EASE = 45;
+/* a ramp that meets a highway end-on (road.flareFrom / flareTo: extra half width, meters, at that end) widens to the
+   highway's width over FLARE_EASE meters, so the deck, its walls and where the car may drive taper instead of stepping */
+export const FLARE_EASE = 40;
+export function extraHalf(edge, s) {
+  if (!edge || !edge.flare) return 0;
+  const sm = (k) => { k = Math.max(0, Math.min(1, k)); return k * k * (3 - 2 * k); };
+  return edge.flare[0] * sm(1 - s / FLARE_EASE) + edge.flare[1] * sm(1 - (edge.length - s) / FLARE_EASE);
+}
 export function shiftEnds(flat, cum, sA, sB, ease = SHIFT_EASE) {
   if (!sA && !sB) return flat;
   const total = cum[cum.length - 1], smooth = (k) => { k = Math.max(0, Math.min(1, k)); return k * k * (3 - 2 * k); };
@@ -60,7 +68,7 @@ function edgeFrom(road, a, b, mids, id) {
   const along = [0];
   for (let i = 1; i < pts.length; i++) { length += Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1], pts[i][2] - pts[i - 1][2]); along.push(length); }
   return { id, road: road.id, name: road.name, from: a.id, to: b.id, pts, along, length, level: road.level || 0,
-    oneWay: !!road.oneWay, kind: road.kind || "street" };
+    oneWay: !!road.oneWay, kind: road.kind || "street" , flare: road.flareFrom || road.flareTo ? (back ? [road.flareTo || 0, road.flareFrom || 0] : [road.flareFrom || 0, road.flareTo || 0]) : null };
 }
 
 /** The road graph: { nodes: Map<id,node>, edges: Map<id,Edge>, out: Map<nodeId, Edge[]> }. */

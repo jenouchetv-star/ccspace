@@ -4,7 +4,7 @@
 // the fog. Everything is drawn from code (canvas textures), so nothing here is a picture used elsewhere on the site.
 import * as THREE from "three";
 import { mergeGeometries, mergeVertices } from "/assets/vendor/three/0.160.0/addons/utils/BufferGeometryUtils.js";
-import { nearestEdge, inWater, signsFor, waterOutline } from "./town.js";
+import { nearestEdge, inWater, signsFor, waterOutline, extraHalf } from "./town.js";
 import { houseFront, wallWindows, WIN } from "./house.js";
 import { stationLayout, inRect } from "./energy.js";
 import { cellKey, occupancy, makeVisibility, cellRegistry } from "../../kit3d/cells.js";
@@ -324,10 +324,12 @@ function atS(fr, s) {
   return { p, tx, tz, nx: tz, nz: -tx, s };
 }
 /* a strip between offsets o1..o2 from the centerline (o > 0 is to the left), at height y(p)+dy, uv u across, v along/vTile */
-function strip(fr, o1, o2, dy, vTile, flipUp = false) {
+/* an offset is meters left of the line, or a function of the frame (a road that widens) */
+const at = (o, f) => (typeof o === "function" ? o(f) : o);
+function strip(fr, O1, O2, dy, vTile, flipUp = false) {
   const pos = [], uv = [], idx = [];
   fr.forEach((f, i) => {
-    const y = f.p[1] + dy;
+    const y = f.p[1] + dy, o1 = at(O1, f), o2 = at(O2, f);
     pos.push(f.p[0] + f.nx * o1, y, f.p[2] + f.nz * o1, f.p[0] + f.nx * o2, y, f.p[2] + f.nz * o2);
     uv.push(0, f.s / vTile, 1, f.s / vTile);
     if (i) { const k = i * 2; flipUp ? idx.push(k - 2, k, k - 1, k - 1, k, k + 1) : idx.push(k - 2, k - 1, k, k - 1, k + 1, k); }
@@ -337,10 +339,10 @@ function strip(fr, o1, o2, dy, vTile, flipUp = false) {
   g.computeVertexNormals(); return g;
 }
 /* a vertical wall along offset o, from y(p)+y1 to y(p)+y2, facing +normal when face > 0 */
-function wall(fr, o, y1, y2, face, vTile = 4) {
+function wall(fr, O, y1, y2, face, vTile = 4) {
   const pos = [], uv = [], idx = [];
   fr.forEach((f, i) => {
-    const x = f.p[0] + f.nx * o, z = f.p[2] + f.nz * o;
+    const o = at(O, f), x = f.p[0] + f.nx * o, z = f.p[2] + f.nz * o;
     pos.push(x, f.p[1] + y1, z, x, f.p[1] + y2, z); uv.push(f.s / vTile, 0, f.s / vTile, (y2 - y1) / vTile);
     if (i) { const k = i * 2; face > 0 ? idx.push(k - 2, k, k - 1, k - 1, k, k + 1) : idx.push(k - 2, k - 1, k, k - 1, k + 1, k); }
   });
@@ -451,6 +453,33 @@ export function buildScene(renderer, graph, town, opts = {}) {
   const degree = new Map();
   for (const rd of town.roads) for (const n of [rd.from, rd.to]) degree.set(n, (degree.get(n) || 0) + 1);
   const halfOf = (e) => HALF[e.kind] || HALF.street;
+  /* how far back from a corner one side of a road must stop so it stays off the other roads there: two roads meeting
+     at a shallow angle overlap a long way, so their sidewalks, curbs and crosswalks stop further back (meters along the
+     road from the node; at a square corner this is just the other road's half width plus pad). side: +1 left of the :f
+     direction, -1 right. */
+  const groundRoadsAt = new Map();
+  for (const rd of town.roads) { const e = graph.edges.get(rd.id + ":f"); for (const n of [rd.from, rd.to]) { if (!groundRoadsAt.has(n)) groundRoadsAt.set(n, []); groundRoadsAt.get(n).push({ rd, e }); } }
+  const awayDir = (e, atStart) => {
+    const P = atStart ? e.pts : e.pts.slice().reverse(), a = P[0];
+    let b = P[P.length - 1];
+    for (const q of P) if (Math.hypot(q[0] - a[0], q[2] - a[2]) >= 9) { b = q; break; }
+    const dx = b[0] - a[0], dz = b[2] - a[2], L = Math.hypot(dx, dz) || 1; return [dx / L, dz / L];
+  };
+  const cornerTrim = (rd, e, node, side, w, pad, floor) => {
+    const atStart = rd.from === node, [ax, az] = awayDir(e, atStart);
+    /* the left normal of the :f direction, as frames() gives it (nx = tz, nz = -tx); the :f direction is "away" at the from end */
+    const sg = atStart ? 1 : -1, nx = az * sg, nz = -ax * sg;
+    let need = floor;
+    for (const o of groundRoadsAt.get(node) || []) {
+      if (o.rd === rd || o.e.pts.some((p) => p[1] > 0.05) && !(o.rd.from === node ? o.e.pts[0][1] < 0.05 : o.e.pts[o.e.pts.length - 1][1] < 0.05)) continue;
+      const [bx, bz] = awayDir(o.e, o.rd.from === node);
+      if ((bx * nx + bz * nz) * side <= 0) continue;   /* the other road is on the far side */
+      const cos = ax * bx + az * bz, sin = Math.sqrt(Math.max(0, 1 - cos * cos));
+      if (sin < 0.05) { need = Math.max(need, 40); continue; }
+      need = Math.max(need, Math.min(40, (w * Math.max(0, cos) + halfOf(o.e) + pad) / sin));
+    }
+    return need;
+  };
 
   const roadGeo = { street: [], highway: [], ramp: [] }, deckGeo = [], barrierGeo = [], curbGeo = [], crossGeo = [], walkGeo = [], stopGeo = [];
   const pillars = [], lamps = [], trees = [];
@@ -463,11 +492,24 @@ export function buildScene(renderer, graph, town, opts = {}) {
     if (e.road === id) return false;
     for (let i = 1; i < e.pts.length; i++) {
       const a = e.pts[i - 1], b = e.pts[i], dx = b[0] - a[0], dz = b[2] - a[2], k = Math.max(0, Math.min(1, ((x - a[0]) * dx + (z - a[2]) * dz) / (dx * dx + dz * dz || 1)));
-      if (Math.hypot(x - a[0] - dx * k, z - a[2] - dz * k) < halfOf(e) + pad && Math.abs(a[1] + (b[1] - a[1]) * k - y) < 1.5) return true;
+      if (Math.hypot(x - a[0] - dx * k, z - a[2] - dz * k) < halfOf(e) + extraHalf(e, e.along[i - 1] + (e.along[i] - e.along[i - 1]) * k) + pad && Math.abs(a[1] + (b[1] - a[1]) * k - y) < 1.5) return true;
     }
     return false;
   });
 
+  /* meters from (x, z) to the edge of the nearest road at street level (negative = on the asphalt) */
+  const roadGap = (x, z) => {
+    let best = Infinity;
+    for (const rd of town.roads) {
+      const e = graph.edges.get(rd.id + ":f");
+      for (let i = 1; i < e.pts.length; i++) {
+        const a = e.pts[i - 1], b = e.pts[i], dx = b[0] - a[0], dz = b[2] - a[2], k = Math.max(0, Math.min(1, ((x - a[0]) * dx + (z - a[2]) * dz) / (dx * dx + dz * dz || 1)));
+        if (a[1] + (b[1] - a[1]) * k > 0.6) continue;
+        best = Math.min(best, Math.hypot(x - a[0] - dx * k, z - a[2] - dz * k) - halfOf(e) - extraHalf(e, e.along[i - 1] + (e.along[i] - e.along[i - 1]) * k));
+      }
+    }
+    return best;
+  };
   /* true where (x, z) is under a raised deck: a street light or tree there would poke up through the overpass */
   const underDeck = (x, z, pad = 2) => raisedRoads.some((e) => {
     for (let i = 1; i < e.pts.length; i++) {
@@ -479,20 +521,38 @@ export function buildScene(renderer, graph, town, opts = {}) {
 
   for (const rd of town.roads) {
     const e = graph.edges.get(rd.id + ":f"), hw = halfOf(e), fr = frames(e.pts);
+    /* half width here: a ramp that flares out to meet a highway end-on widens over its last stretch (town.js extraHalf) */
+    const W = e.flare ? (f) => hw + extraHalf(e, f.s) : () => hw, plus = (k) => (e.flare ? (f) => W(f) + k : hw + k), minus = (k) => (e.flare ? (f) => -W(f) - k : -hw - k);
     const raised = e.pts.some((p) => p[1] > 0.05);
-    roadGeo[e.kind].push(strip(fr, hw, -hw, raised ? 0.02 : 0.03, 16));
+    roadGeo[e.kind].push(strip(fr, plus(0), minus(0), raised ? 0.02 : 0.03, 16));
     if (raised) {
-      /* deck sides and underside, barriers on both edges */
-      deckGeo.push(wall(fr, hw + 0.6, -DECK, 0.02, 1), wall(fr, -hw - 0.6, -DECK, 0.02, -1), strip(fr, hw + 0.6, -hw - 0.6, -DECK, 8, true));
+      /* walls and deck sides only where the deck is really up; where a ramp comes down to the street it ends like a street,
+         with curbs and sidewalks that wrap into the corner (trimmed for the corner's angle) */
+      const up = fr.filter((f) => f.p[1] >= 0.45), foot = fr.filter((f) => f.p[1] < 0.9);
+      const groundEnd = e.pts[0][1] < 0.05 ? rd.from : e.pts[e.pts.length - 1][1] < 0.05 ? rd.to : null;
+      if (groundEnd && foot.length > 1 && (degree.get(groundEnd) || 0) > 1) {
+        const fp = foot.map((f) => f.p), atA = groundEnd === rd.from;
+        for (const side of [1, -1]) {
+          const t = cornerTrim(rd, e, groundEnd, side, hw + SIDEWALK, SIDEWALK, hw + SIDEWALK), tc = cornerTrim(rd, e, groundEnd, side, hw, 1.5, HALF.street + 1.5);
+          const wcut = trimmed(fp, atA ? t : 0, atA ? 0 : t), ccut = trimmed(fp, atA ? tc : 0, atA ? 0 : tc);
+          if (ccut) { const cf = frames(ccut), o = side * hw; curbGeo.push(wall(cf, o, -0.02, 0.16, -side)); }
+          if (wcut) {
+            const wf = frames(wcut);
+            walkGeo.push(side > 0 ? strip(wf, hw + SIDEWALK, hw + 0.35, 0.15, SIDEWALK) : strip(wf, -hw - 0.35, -hw - SIDEWALK, 0.15, SIDEWALK));
+            curbGeo.push(wall(wf, side * (hw + SIDEWALK), -0.05, 0.15, side));
+          }
+        }
+      }
+      if (up.length > 1) deckGeo.push(wall(up, plus(0.6), -DECK, 0.02, 1), wall(up, minus(0.6), -DECK, 0.02, -1), strip(up, plus(0.6), minus(0.6), -DECK, 8, true));
       /* barriers on both edges, opened where another raised road's deck joins (ramp splits), so the car never meets a wall it may drive through */
       for (const side of [1, -1]) {
-        const o = side * (hw + 0.3), runs = [[]];
-        for (const f of fr) {
-          if (onOtherDeck(f.p[0] + f.nx * o, f.p[1], f.p[2] + f.nz * o, rd.id)) { if (runs[runs.length - 1].length) runs.push([]); }
+        const o = (f) => side * (W(f) + 0.3), runs = [[]];
+        for (const f of up) {
+          if (onOtherDeck(f.p[0] + f.nx * o(f), f.p[1], f.p[2] + f.nz * o(f), rd.id)) { if (runs[runs.length - 1].length) runs.push([]); }
           else runs[runs.length - 1].push(f);
         }
         for (const run of runs) if (run.length > 1)
-          barrierGeo.push(wall(run, o + side * 0.3, 0, 0.95, side), wall(run, o - side * 0.3, 0, 0.95, -side), strip(run, o + 0.3, o - 0.3, 0.95, 4));
+          barrierGeo.push(wall(run, (f) => o(f) + side * 0.3, 0, 0.95, side), wall(run, (f) => o(f) - side * 0.3, 0, 0.95, -side), strip(run, (f) => o(f) + 0.3, (f) => o(f) - 0.3, 0.95, 4));
       }
       /* pillars every 30 m where the deck is high enough, never standing in a street */
       const total = fr[fr.length - 1].s;
@@ -509,31 +569,31 @@ export function buildScene(renderer, graph, town, opts = {}) {
       for (let s = 20; s < total - 10; s += 46) {
         const f = atS(fr, s), side = (Math.round(s / 46) % 2) ? 1 : -1;
         if (onOtherDeck(f.p[0] + f.nx * side * (hw + 0.5), f.p[1], f.p[2] + f.nz * side * (hw + 0.5), rd.id, 1.5)) continue;   /* never in a joining road */
-        lamps.push({ x: f.p[0] + f.nx * side * (hw + 0.5), y: f.p[1], z: f.p[2] + f.nz * side * (hw + 0.5), ax: -f.nx * side, az: -f.nz * side, reach: 3.2 });
+        lamps.push({ x: f.p[0] + f.nx * side * (W(f) + 0.5), y: f.p[1], z: f.p[2] + f.nz * side * (W(f) + 0.5), ax: -f.nx * side, az: -f.nz * side, reach: 3.2 });
       }
     } else {
-      /* curbs, trimmed where other roads meet */
-      const trimA = (degree.get(rd.from) || 0) > 1 ? HALF.street + 1.5 : 0, trimB = (degree.get(rd.to) || 0) > 1 ? HALF.street + 1.5 : 0;
-      const cut = trimmed(e.pts, trimA, trimB);
-      if (cut) {
-        const cf = frames(cut);
-        for (const side of [1, -1]) {
-          const o = side * hw;
-          curbGeo.push(wall(cf, o, -0.02, 0.16, -side), strip(cf, o + (side > 0 ? 0.35 : 0), o - (side > 0 ? 0 : 0.35), 0.16, 4));
+      /* curbs and sidewalks on each side, trimmed where other roads meet: further back on a side where a road joins at a
+         shallow angle, so no sidewalk or curb lies across the other road */
+      const busy = (n) => (degree.get(n) || 0) > 1;
+      for (const side of [1, -1]) {
+        const tA = busy(rd.from) ? cornerTrim(rd, e, rd.from, side, hw, 1.5, HALF.street + 1.5) : 0, tB = busy(rd.to) ? cornerTrim(rd, e, rd.to, side, hw, 1.5, HALF.street + 1.5) : 0;
+        const cut = trimmed(e.pts, tA, tB);
+        if (cut) { const cf = frames(cut), o = side * hw; curbGeo.push(wall(cf, o, -0.02, 0.16, -side), strip(cf, o + (side > 0 ? 0.35 : 0), o - (side > 0 ? 0 : 0.35), 0.16, 4)); }
+        const wA = busy(rd.from) ? cornerTrim(rd, e, rd.from, side, hw + SIDEWALK, SIDEWALK, hw + SIDEWALK) : 0, wB = busy(rd.to) ? cornerTrim(rd, e, rd.to, side, hw + SIDEWALK, SIDEWALK, hw + SIDEWALK) : 0;
+        const wcut = trimmed(e.pts, wA, wB);
+        if (wcut) {
+          const wf = frames(wcut);
+          walkGeo.push(side > 0 ? strip(wf, hw + SIDEWALK, hw + 0.35, 0.15, SIDEWALK) : strip(wf, -hw - 0.35, -hw - SIDEWALK, 0.15, SIDEWALK));
+          curbGeo.push(wall(wf, side * (hw + SIDEWALK), -0.05, 0.15, side));
         }
-      }
-      /* sidewalks on both sides, ending where the corner pads take over */
-      const wA = (degree.get(rd.from) || 0) > 1 ? hw + SIDEWALK : 0, wB = (degree.get(rd.to) || 0) > 1 ? hw + SIDEWALK : 0;
-      const wcut = trimmed(e.pts, wA, wB);
-      if (wcut) {
-        const wf = frames(wcut);
-        walkGeo.push(strip(wf, hw + SIDEWALK, hw + 0.35, 0.15, SIDEWALK), strip(wf, -hw - 0.35, -hw - SIDEWALK, 0.15, SIDEWALK));
-        curbGeo.push(wall(wf, hw + SIDEWALK, -0.05, 0.15, 1), wall(wf, -hw - SIDEWALK, -0.05, 0.15, -1));
       }
       /* crosswalks at busy corners */
       for (const [node, atStart] of [[rd.from, true], [rd.to, false]]) {
         if ((degree.get(node) || 0) < 3 || e.kind !== "street") continue;
-        const f = atStart ? fr[0] : fr[fr.length - 1], dir = atStart ? 1 : -1, d = HALF.street + 2.8;
+        /* the crosswalk sits just clear of the other roads; at a very shallow corner there is no room for one */
+        const clear = Math.max(cornerTrim(rd, e, node, 1, hw, 0.5, 0), cornerTrim(rd, e, node, -1, hw, 0.5, 0));
+        if (clear > 16) continue;
+        const f = atStart ? fr[0] : fr[fr.length - 1], dir = atStart ? 1 : -1, d = Math.max(HALF.street + 2.8, clear + 1.6);
         const cx = f.p[0] + f.tx * d * dir, cz = f.p[2] + f.tz * d * dir;
         const q = new THREE.PlaneGeometry(hw * 2 - 0.6, 3); q.rotateX(-Math.PI / 2); q.rotateY(Math.atan2(f.tx, f.tz));
         q.translate(cx, 0.06, cz); crossGeo.push(q);
@@ -574,8 +634,10 @@ export function buildScene(renderer, graph, town, opts = {}) {
     if ((degree.get(id) || 0) < 2 || n.y > 0.05) continue;
     const d = HALF.street + SIDEWALK / 2;
     for (const [sx, sz] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) {
-      const x = n.x + sx * d, z = n.z + sz * d, near = nearestEdge(graph, x, z, 0, 0);
-      if (near && near.dist < HALF.street + 0.4) continue;
+      const x = n.x + sx * d, z = n.z + sz * d;
+      /* only in a real corner: a pad whose middle is closer than half a sidewalk to any road's edge would sit on the road
+         (roads meeting at a slant or a T leave some diagonals on the asphalt) */
+      if (roadGap(x, z) < SIDEWALK / 2 - 0.3) continue;
       const g = new THREE.BoxGeometry(SIDEWALK + 0.7, 0.2, SIDEWALK + 0.7); g.translate(x - sx * 0.35, 0.05, z - sz * 0.35);
       walkGeo.push(g);
     }

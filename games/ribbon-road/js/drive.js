@@ -2,7 +2,7 @@
 // no damage. Pure (no DOM, no three.js). Meters and seconds; speed in m/s (negative is reverse).
 // The car always stays on a road: past the curb it is pushed back. Its level (0 street, 1 bridge) follows the road it
 // is on and only changes on a ramp, so a car on the bridge never drops to the street below and the other way round.
-import { nearestEdge } from "./town.js";
+import { nearestEdge, extraHalf } from "./town.js";
 
 export const MPS = 0.44704;   /* 1 mph in m/s */
 export const TUNE = { maxMph: 45, highwayMph: 70, accel: 7, brake: 14, reverseMph: 12, steerRate: 2.4, grip: 0.92,
@@ -50,7 +50,7 @@ function settle(car, graph) {
   const e = n.edge;
   car.edge = e.id; car.t = n.t; car.y = n.point[1];
   car.level = e.kind === "ramp" ? (n.point[1] > 3.5 ? 1 : 0) : e.level;
-  const curb = curbOf(e);
+  const curb = curbOf(e) + extraHalf(e, n.t * e.length);   /* wider where a ramp flares out to meet the highway */
   const lot = n.dist > curb - 0.01 ? inLot(car, graph, curb, n) : null;
   car.lot = lot;
   if (lot) {

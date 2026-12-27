@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { readFileSync } from "node:fs";
-import { buildGraph, nearestEdge, pointAt, signsFor, districtAt, inWater, waterOutline } from "../games/ribbon-road/js/town.js";
+import { buildGraph, nearestEdge, pointAt, signsFor, districtAt, inWater, waterOutline, extraHalf, FLARE_EASE } from "../games/ribbon-road/js/town.js";
 
 const town = JSON.parse(readFileSync(new URL("../games/ribbon-road/data/town.json", import.meta.url), "utf8"));
 const g = buildGraph(town);
@@ -82,9 +82,9 @@ describe("Ribbon Road whole town (plan Task 7)", () => {
     for (const r of town.roads) expect(town.districts.some((d) => d.id === r.district), r.id).toBe(true);
     for (const d of town.districts) expect(town.roads.some((r) => r.district === d.id), d.id).toBe(true);
   });
-  it("12 to 20 named streets (four districts; plan said 16)", () => {
+  it("12 to 22 named streets (four districts; plan said 16)", () => {
     const names = new Set(town.roads.filter((r) => r.kind === "street").map((r) => r.name));
-    expect(names.size).toBeGreaterThanOrEqual(12); expect(names.size).toBeLessThanOrEqual(20);
+    expect(names.size).toBeGreaterThanOrEqual(12); expect(names.size).toBeLessThanOrEqual(22);   /* + Summit Drive (owner 2026-12-26) */
   });
   it("at least 2 bridge crossings", () => { expect(crossings().length).toBeGreaterThanOrEqual(2); });
   it("every street has a name and every intersection has a sign entry", () => {
@@ -156,5 +156,24 @@ describe("Ribbon Road whole town (plan Task 7)", () => {
     expect(entry[entry.length - 1][0]).toBeLessThan(297); /* west of the middle: the southbound lanes */
     expect(exit[exit.length - 1][0]).toBeCloseTo(380, 1);     /* the far end stays on its node */
     expect(shiftEnds([[0, 0], [0, -100]], [0, 100], 0, 0)).toEqual([[0, 0], [0, -100]]);
+  });
+  it("the South Ramp widens to the highway's width where it meets it, and runs straight (owner 2026-12-26)", () => {
+    const g = buildGraph(town), f = g.edges.get("south-ramp:f"), b = g.edges.get("south-ramp:b");
+    expect(extraHalf(f, 0)).toBe(0);
+    expect(extraHalf(f, f.length)).toBeCloseTo(3.8, 5);               /* 4.2 + 3.8 = the highway's 8 m half width */
+    expect(extraHalf(f, f.length - FLARE_EASE / 2)).toBeGreaterThan(0);
+    expect(extraHalf(f, f.length - FLARE_EASE / 2)).toBeLessThan(3.8);
+    expect(extraHalf(b, 0)).toBeCloseTo(3.8, 5);                       /* seen the other way, the wide end comes first */
+    expect(extraHalf(g.edges.get("north-exit:f"), 10)).toBe(0);        /* roads without a flare never widen */
+    for (const p of f.pts) expect(Math.abs(p[0] - 300)).toBeLessThan(2.5);
+  });
+  it("the North Exit carries straight on into Summit Drive (owner 2026-12-26)", () => {
+    const sd = town.roads.find((r) => r.id === "summit-drive");
+    expect(sd.from).toBe("ramp-n-exit");
+    expect(sd.district).toBe("riverside");                             /* park road: trees, no towers on it */
+    const g = buildGraph(town), ex = g.edges.get("north-exit:f").pts, s = g.edges.get("summit-drive:f").pts;
+    const a = [ex[ex.length - 1][0] - ex[ex.length - 2][0], ex[ex.length - 1][2] - ex[ex.length - 2][2]], c = [s[1][0] - s[0][0], s[1][2] - s[0][2]];
+    const cos = (a[0] * c[0] + a[1] * c[1]) / Math.hypot(...a) / Math.hypot(...c);
+    expect(cos).toBeGreaterThan(0.85);                                  /* within about 30 degrees of straight on */
   });
 });
