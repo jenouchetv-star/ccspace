@@ -146,4 +146,15 @@ describe("Ribbon Road whole town (plan Task 7)", () => {
     expect(inWater(town, 378, 80)).toBe(false);
     expect(inWater(town, 378, 80, 12)).toBe(true);
   });
+
+  it("the north ramps start on their own side of the highway (exit right of the middle, entrance left), then ease to their line", async () => {
+    const { buildGraph, shiftEnds } = await import("../games/ribbon-road/js/town.js");
+    const { readFileSync } = await import("node:fs");
+    const town = JSON.parse(readFileSync("games/ribbon-road/data/town.json", "utf8")), g = buildGraph(town);
+    const exit = g.edges.get("north-exit:f").pts, entry = g.edges.get("north-entry:f").pts;
+    expect(exit[0][0]).toBeGreaterThan(303);                 /* east of the middle: the northbound lanes */
+    expect(entry[entry.length - 1][0]).toBeLessThan(297); /* west of the middle: the southbound lanes */
+    expect(exit[exit.length - 1][0]).toBeCloseTo(380, 1);     /* the far end stays on its node */
+    expect(shiftEnds([[0, 0], [0, -100]], [0, 100], 0, 0)).toEqual([[0, 0], [0, -100]]);
+  });
 });

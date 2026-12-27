@@ -29,11 +29,31 @@ export function smoothLine(ctrl, spacing = 6) {
   return out;
 }
 
+/* a ramp that leaves or joins a highway starts on its own side of it (road.shiftFrom / shiftTo: meters to the right of the
+   road's ":f" direction at that end), easing back to its own line over SHIFT_EASE meters, so the exit ramp carries on from
+   the outer lanes and the walls and edge lines run on from the highway's instead of two ramps crossing in the middle */
+export const SHIFT_EASE = 45;
+export function shiftEnds(flat, cum, sA, sB, ease = SHIFT_EASE) {
+  if (!sA && !sB) return flat;
+  const total = cum[cum.length - 1], smooth = (k) => { k = Math.max(0, Math.min(1, k)); return k * k * (3 - 2 * k); };
+  return flat.map((p, i) => {
+    const a = flat[Math.max(0, i - 1)], b = flat[Math.min(flat.length - 1, i + 1)], dx = b[0] - a[0], dz = b[1] - a[1], L = Math.hypot(dx, dz) || 1;
+    const o = sA * smooth(1 - cum[i] / ease) + sB * smooth(1 - (total - cum[i]) / ease);
+    return [p[0] - (dz / L) * o, p[1] + (dx / L) * o];
+  });
+}
+
 function edgeFrom(road, a, b, mids, id) {
-  const flat = smoothLine([[a.x, a.z], ...mids, [b.x, b.z]]);
+  let flat = smoothLine([[a.x, a.z], ...mids, [b.x, b.z]]);
   let total = 0;
-  const cum = [0];
+  let cum = [0];
   for (let i = 1; i < flat.length; i++) { total += Math.hypot(flat[i][0] - flat[i - 1][0], flat[i][1] - flat[i - 1][1]); cum.push(total); }
+  const back = id.endsWith(":b");
+  if (road.shiftFrom || road.shiftTo) {
+    flat = shiftEnds(flat, cum, back ? -(road.shiftTo || 0) : road.shiftFrom || 0, back ? -(road.shiftFrom || 0) : road.shiftTo || 0);
+    total = 0; cum = [0];
+    for (let i = 1; i < flat.length; i++) { total += Math.hypot(flat[i][0] - flat[i - 1][0], flat[i][1] - flat[i - 1][1]); cum.push(total); }
+  }
   const ya = a.y || 0, yb = b.y || 0;
   const pts = flat.map(([x, z], i) => [x, total ? ya + (yb - ya) * (cum[i] / total) : ya, z]);
   let length = 0;
