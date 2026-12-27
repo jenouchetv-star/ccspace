@@ -177,7 +177,9 @@ export const CARS = [
   { id: "coupe", name: "CCS Coupe", file: "rear-engine-sports-coupe.glb", stars: 0 },
   { id: "hatch", name: "Ultra ZE5", file: "hot-hatchback.glb", stars: 0 },
   { id: "fastback", name: "Turbo AC", file: "electric-fastback.glb", stars: 0 },
-  { id: "suv", name: "JAS V8", file: "luxury-suv.glb", stars: 0 },
+  /* the JAS V8 is now vinish.dev's Mid-Engine Supercar (owner 2026-12-27: "replace the JAS V8 with another model car thats
+     sporty"), LOD copies and collision shapes stripped; the id stays "suv" so a saved pick still opens this car */
+  { id: "suv", name: "JAS V8", file: "mid-engine-supercar.glb", stars: 0 },
 ];
 /* car paints (owner 2026-12-26: deeper, real-car colours in place of blue, yellow, green, orange and purple) */
 export const PAINTS = [
