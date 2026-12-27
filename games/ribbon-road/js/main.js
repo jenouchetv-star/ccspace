@@ -225,11 +225,22 @@ function nextText() {
 function drawRaceCards() {
   const best = raceBest(), lock = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>';
   $("raceCards").innerHTML = RACES.map((r, i) => {
-    const open = unlocked(progress, r, ERRANDS), line = open ? (best[r.id] ? "Best: " + placeText(best[r.id]) + " place" : r.rivals + " computer cars") : "Finish step " + r.unlockAfterStep + " to open";
+    const open = unlocked(progress, r, ERRANDS), line = open ? (best[r.id] ? "Best: " + placeText(best[r.id]) + " place" : r.rivals + " computer cars") : "Opens after map skill " + r.unlockAfterStep;
     return '<li><button type="button" data-race="' + i + '"' + (open ? "" : ' class="locked" aria-disabled="true"') + ' aria-label="Race ' + (i + 1) + ": " + r.title + ". " + line + '">'
       + '<canvas class="rmap" aria-hidden="true"></canvas><span class="num">' + (i + 1) + "</span>" + (open ? "" : '<span class="lock">' + lock + "</span>")
       + '<span class="sb"><span class="sn">' + r.title + '</span><span class="st">' + line + "</span></span></button></li>";
   }).join("");
+  /* say why a race is locked (owner 2026-12-27: "theres no explaination on the site"): one plain line above the cards,
+     and the locked card's own line stays readable (only its picture is dimmed). Style set here so the uploaded page stays as is. */
+  const shut = RACES.find((r) => !unlocked(progress, r, ERRANDS)), intro = document.querySelector("#paneRaces .next");
+  if (intro) intro.textContent = shut
+    ? "Races open as you finish the map skills. Finish map skill " + shut.unlockAfterStep + " to open " + "Race " + (RACES.indexOf(shut) + 1) + "."
+    : "Race the computer cars through every gate to the flag.";
+  if (!document.getElementById("raceLockCss")) {
+    const st = document.createElement("style"); st.id = "raceLockCss";
+    st.textContent = ".ladder.races button.locked{ opacity:1; } .ladder.races button.locked .rmap{ opacity:.4; } .ladder.races button.locked .sn{ opacity:.7; } .ladder.races button.locked .st{ color:var(--sun); font-weight:700; }";
+    document.head.appendChild(st);
+  }
   $("raceCards").querySelectorAll("button[data-race]").forEach((b) => {
     const r = RACES[+b.dataset.race];
     try { drawRaceMap(b.querySelector(".rmap"), { graph, path: racePath(graph, r), start: r.start, checkpoints: r.checkpoints, locked: b.classList.contains("locked") }); } catch (e) { console.warn("race map", e); }
@@ -529,7 +540,7 @@ function openRaces() {
     const open = unlocked(progress, r, ERRANDS);
     return '<button type="button" class="rbtn' + (open ? "" : " locked") + '" data-race="' + i + '"' + (open ? "" : ' aria-disabled="true"') + '><canvas class="rmap" aria-hidden="true"></canvas><b>Race ' + (i + 1) + ": " + r.title + "</b><small>"
       + (open ? (best[r.id] ? "Your best: " + placeText(best[r.id]) + " place. " : "") + r.rivals + " computer cars"
-        : "Finish every errand up to step " + r.unlockAfterStep + " to open this race") + "</small></button>";
+        : "Opens after you finish map skill " + r.unlockAfterStep) + "</small></button>";
   }).join("");
   show("racesOver", true);
   /* each race's track: its route on a small map of the town */
