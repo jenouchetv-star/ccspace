@@ -739,7 +739,22 @@ export function buildScene(renderer, graph, town, opts = {}) {
      the parked cars are things it bumps off; the restaurant stands at the back of the lot, facing it */
   const venues = town.venues || [], parked = [], PARK_MAX = 14;
   for (const v of venues) {
-    const B = v.building, L = v.lot, D = v.drive, back = B.z < L.z0 ? -1 : 1;   /* -1: the building is north of the lot */
+    const B = v.building, D = v.drive, back = B.z < v.lot.z0 ? -1 : 1;   /* -1: the building is north of the lot */
+    /* the lot stops behind the sidewalk all along its road side, even where the road curves toward it (owner 2026-12-26) */
+    const L = v.lot = { ...v.lot };
+    for (let pass = 0; pass < 6; pass++) {
+      let need = 0; const zr = back < 0 ? L.z1 : L.z0;
+      for (let k = 0; k <= 12; k++) { const x = L.x0 + (L.x1 - L.x0) * k / 12, n = nearestEdge(graph, x, zr, v.level || 0); if (n) need = Math.max(need, halfOf(n.edge) + SIDEWALK + 0.6 - n.dist); }
+      if (need <= 0.05) break;
+      if (back < 0) L.z1 -= need + 0.2; else L.z0 += need + 0.2;
+    }
+    /* the driveway: straight out from the middle of the lot's road side, square to the road; nothing may stand in it */
+    { const cxL = (L.x0 + L.x1) / 2, roadSide = back < 0 ? L.z1 : L.z0, rn = nearestEdge(graph, cxL, roadSide, v.level || 0);
+      if (rn) {
+        const ex = rn.point[0], ez = rn.point[2], dx = cxL - ex, dz = roadSide - ez, dl = Math.hypot(dx, dz) || 1, ux = dx / dl, uz = dz / dl, h = halfOf(rn.edge);
+        v.dw = { ex, ez, ux, uz, h, dl, W: 8 };
+        for (const list of [trees, lamps]) for (let i = list.length - 1; i >= 0; i--) { const t = list[i], px = t.x - ex, pz = t.z - ez, along = px * ux + pz * uz, side = Math.abs(px * uz - pz * ux); if (along > h - 2 && along < dl + 2 && side < 4 + 2) list.splice(i, 1); }
+      } }
     const x0 = Math.min(D.x0, B.x - B.w / 2) - 2, x1 = Math.max(D.x1, B.x + B.w / 2) + 2;
     const z0 = Math.min(L.z0, B.z - B.d / 2) - 2, z1 = Math.max(L.z1, B.z + B.d / 2) + 2;
     blockers.push({ x: (x0 + x1) / 2, z: (z0 + z1) / 2, w: x1 - x0, d: z1 - z0, rot: 0 });
@@ -1483,15 +1498,16 @@ export function buildScene(renderer, graph, town, opts = {}) {
     const roadSide = v.back < 0 ? L.z1 : L.z0, cxL = (L.x0 + L.x1) / 2;
     const lot = new THREE.PlaneGeometry(L.x1 - L.x0, L.z1 - L.z0).rotateX(-Math.PI / 2).translate(cxL, ly, (L.z0 + L.z1) / 2);
     const lotGeo = [lot], curbGeo = [];
-    const rn = nearestEdge(graph, cxL, roadSide, v.level || 0);
-    if (rn) {
-      const ex = rn.point[0], ez = rn.point[2], dx = cxL - ex, dz = roadSide - ez, dl = Math.hypot(dx, dz) || 1, ux = dx / dl, uz = dz / dl;
-      const sx = ex + ux * (halfOf(rn.edge) - 0.2), sz = ez + uz * (halfOf(rn.edge) - 0.2), len = Math.max(0.5, dl - halfOf(rn.edge) + 0.2 + 1.5), DW = 8;
-      const dg = new THREE.PlaneGeometry(DW, len).rotateX(-Math.PI / 2); dg.rotateY(Math.atan2(ux, uz)); dg.translate(sx + ux * len / 2, ly + 0.01, sz + uz * len / 2); lotGeo.push(dg);
+    if (v.dw) {
+      /* the sidewalk carries straight across in concrete (a lowered apron at the curb), then asphalt up to the lot */
+      const { ex, ez, ux, uz, h, dl, W: DW } = v.dw, rot = Math.atan2(ux, uz);
+      const strip = (a, b, w, yy, list) => { const g = new THREE.PlaneGeometry(w, b - a).rotateX(-Math.PI / 2); g.rotateY(rot); g.translate(ex + ux * (a + b) / 2, yy, ez + uz * (a + b) / 2); list.push(g); };
+      const apron = [];
+      strip(h - 0.05, h + SIDEWALK + 0.05, DW + 2.4, ly + 0.012, apron);
+      add(apron, M.plaza, false);
+      strip(h + SIDEWALK, dl + 1.5, DW, ly + 0.01, lotGeo);
       /* a low curb along the road side of the lot, open for the driveway */
-      /* nothing standing in the driveway: no street tree, no lamp */
-      for (const list of [trees, lamps]) for (let i = list.length - 1; i >= 0; i--) { const t = list[i], px = t.x - sx, pz = t.z - sz, along = px * ux + pz * uz, side = Math.abs(px * uz - pz * ux); if (along > -2 && along < len + 1 && side < DW / 2 + 1.5) list.splice(i, 1); }
-      const ox = sx + ux * (len - 1.5);   /* where the driveway meets the lot */
+      const ox = ex + ux * dl;
       for (const [a0, a1] of [[L.x0, Math.min(L.x1, ox - DW / 2)], [Math.max(L.x0, ox + DW / 2), L.x1]]) if (a1 - a0 > 0.5) curbGeo.push(box(a1 - a0, 0.16, 0.3, (a0 + a1) / 2, ly - 0.02, roadSide, 0, 1));
     }
     add(lotGeo, lotMat, false);
