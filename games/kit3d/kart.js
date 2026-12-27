@@ -83,7 +83,9 @@ export function buildKart(THREE, { color = "#FF4F6E", skin = "#C68642", tread = 
   const C = (h) => hexRGB(THREE, h), col = new THREE.Color(color), white = C("#F2F3F6"), carbon = C("#2A2A35"), seat = C("#3A3A58");
   const suit = (() => { const s = col.clone().lerp(new THREE.Color("#FFFFFF"), 0.35); return [s.r, s.g, s.b]; })();
   const full = [1, 1, 1], mid = [0.8, 0.8, 0.8];
-  const RB = (w, h, d, r, x, y, z, s = 3, taper = 1) => at(roundedBox(THREE, w, h, d, r, s, taper), x, y, z);
+  // crisp edges: a thin bevel on the kart's panels (owner 2026-12-27: the rounder karts didn't look good); only the driver stays soft
+  const EDGE = 0.045, RB = (w, h, d, r, x, y, z, s = 3, taper = 1) => at(roundedBox(THREE, w, h, d, Math.min(r, EDGE), s, taper), x, y, z);
+  const SOFT = (w, h, d, r, x, y, z) => at(roundedBox(THREE, w, h, d, r, 3), x, y, z);
 
   // near body: paint (multiplied by the kart color), trim (its own colors), chrome
   const paint = [
@@ -100,7 +102,7 @@ export function buildKart(THREE, { color = "#FF4F6E", skin = "#C68642", tread = 
     [RB(1.05, 0.75, 0.22, 0.09, 0, 1.05, -0.85), seat],               // the seat
     [RB(0.95, 0.1, 0.55, 0.04, 0, 0.9, -0.55, 2), seat],
     [RB(0.06, 0.32, 0.62, 0.025, 0.99, 1.46, -1.35, 2), carbon], [RB(0.06, 0.32, 0.62, 0.025, -0.99, 1.46, -1.35, 2), carbon],
-    [RB(0.62, 0.66, 0.5, 0.24, 0, 1.2, -0.42), suit],                 // the driver: body, arms, wheel
+    [SOFT(0.62, 0.66, 0.5, 0.24, 0, 1.2, -0.42), suit],                 // the driver: body, arms, wheel
     [at(new THREE.CylinderGeometry(0.09, 0.09, 0.7, 10), 0.34, 1.2, 0.12, 1.25), suit],
     [at(new THREE.CylinderGeometry(0.09, 0.09, 0.7, 10), -0.34, 1.2, 0.12, 1.25), suit],
     [at(new THREE.TorusGeometry(0.22, 0.035, 8, 24), 0, 1.25, 0.45, 1.1), carbon],
