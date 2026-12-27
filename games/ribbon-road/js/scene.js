@@ -1340,7 +1340,7 @@ export function buildScene(renderer, graph, town, opts = {}) {
   }
   /* the bay, the river and the pond, with concrete edges; the harbor quay with containers, a pier, a lighthouse and boats */
   const waterMat = new THREE.MeshStandardMaterial({ color: "#2a6a8c", roughness: 0.12, metalness: 0.5, normalMap: waveNormals(), normalScale: new THREE.Vector2(0.5, 0.5) });
-  const waterGeo = [], edgeGeo = [], shoreGeo = [];
+  const waterGeo = [], edgeGeo = [], shoreGeo = [], bankGeo = [];
   const tileUv = (g, sx, sz) => { const uv = g.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * sx / 30, uv.getY(i) * sz / 30); return g; };
   for (const w of town.water || []) {
     if (w.kind === "rect") {
@@ -1353,11 +1353,14 @@ export function buildScene(renderer, graph, town, opts = {}) {
       waterGeo.push(tileUv(flat(o), 1, 1).translate(0, 0.04, 0));
       let area = 0; for (let i = 0; i < n; i++) { const a = o[i], b = o[(i + 1) % n]; area += a[0] * b[1] - b[0] * a[1]; }
       const out = area > 0 ? -1 : 1;
-      const rim = o.map((p, i) => { const a = o[(i + n - 1) % n], b = o[(i + 1) % n], tx = b[0] - a[0], tz = b[1] - a[1], L = Math.hypot(tx, tz) || 1; return [p[0] - (tz / L) * 2.2 * out, p[1] + (tx / L) * 2.2 * out]; });
-      shoreGeo.push(tileUv(flat(rim), 1 / 9 * 30 / 30, 1 / 9 * 30 / 30).translate(0, 0.02, 0));
+      /* a natural lake (Pondarosa Lake): no stone, just a narrow dark mossy bank where the grass meets the water */
+      const wide = w.natural ? 1.2 : 2.2;
+      const rim = o.map((p, i) => { const a = o[(i + n - 1) % n], b = o[(i + 1) % n], tx = b[0] - a[0], tz = b[1] - a[1], L = Math.hypot(tx, tz) || 1; return [p[0] - (tz / L) * wide * out, p[1] + (tx / L) * wide * out]; });
+      (w.natural ? bankGeo : shoreGeo).push(tileUv(flat(rim), 1 / 9 * 30 / 30, 1 / 9 * 30 / 30).translate(0, 0.02, 0));
     } else waterGeo.push(tileUv(new THREE.CircleGeometry(w.r, 48).rotateX(-Math.PI / 2), w.r * 2, w.r * 2).translate(w.x, 0.04, w.z));
   }
   add(waterGeo, waterMat, false);
+  if (bankGeo.length) add(bankGeo, new THREE.MeshStandardMaterial({ color: "#34482c", roughness: 1 }), false);
   /* new look: two drifting wave layers (ripples) and low mist over the water, thickest at sunset */
   let mist = null;
   if (NEW) {
