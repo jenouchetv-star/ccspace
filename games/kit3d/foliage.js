@@ -7,7 +7,7 @@
 // three.js is passed in, so this file stays three-free and testable.
 
 /* how many leaf cards each tier draws (of the crown's total) */
-export const LEAF_CARDS = { low: 170, medium: 300, high: 420 };
+export const LEAF_CARDS = { low: 260, medium: 300, high: 420 };   /* low stays full (owner 2026-12-26: "what happened to the foliage?"); the leafy-tree budget pays for it */
 
 /** tiny seeded random (same crowns every visit) */
 export function rng(seed) {

@@ -1562,15 +1562,22 @@ export function buildScene(renderer, graph, town, opts = {}) {
       for (const m of [TI, CI, CF, LI]) m.frustumCulled = false;   /* the instances move between them, so a kept bounding sphere would be wrong */
       const tierName = (tier) => Object.keys(TIERS).find((k) => TIERS[k] === tier) || "medium";
       let last = null;
+      const dist = new Float32Array(n), LEAFY = { low: 180, medium: 340, high: 520 };
       treeLod = (cam, tier) => {
         if (last && last.tier === tier && Math.hypot(cam.x - last.x, cam.z - last.z) < 4 && Math.abs(cam.y - last.y) < 4) return;
         last = { x: cam.x, y: cam.y, z: cam.z, tier };
         let a = 0, b = 0, c = 0;
+        /* only the nearest trees get the leafy crown (a fixed budget per tier), so adding trees never slows the game
+           down enough to drop the quality tier; the rest keep the plain crown */
+        const near = [];
+        for (let i = 0; i < n; i++) { const t = trees[i], d = Math.hypot(t.x - cam.x, t.z - cam.z); dist[i] = d; if (d <= tier.detailDistance) near.push(i); }
+        const cap = LEAFY[tierName(tier)] || 300;
+        if (near.length > cap) { near.sort((p, q) => dist[p] - dist[q]); for (let k = cap; k < near.length; k++) dist[near[k]] = -dist[near[k]]; }
         for (let i = 0; i < n; i++) {
-          const t = trees[i], d = Math.hypot(t.x - cam.x, t.z - cam.z);
+          const d = Math.abs(dist[i]);
           if (d > tier.drawDistance) continue;
           TI.setMatrixAt(c++, mats[i]);
-          if (d <= tier.detailDistance) { CI.setMatrixAt(a, mats[i]); CI.setColorAt(a, coreCols[i]); LI.setMatrixAt(a, mats[i]); LI.setColorAt(a++, leafCols[i]); } else { CF.setMatrixAt(b, mats[i]); CF.setColorAt(b++, cols[i]); }
+          if (dist[i] >= 0 && d <= tier.detailDistance) { CI.setMatrixAt(a, mats[i]); CI.setColorAt(a, coreCols[i]); LI.setMatrixAt(a, mats[i]); LI.setColorAt(a++, leafCols[i]); } else { CF.setMatrixAt(b, mats[i]); CF.setColorAt(b++, cols[i]); }
         }
         TI.count = c; CI.count = a; LI.count = a; CF.count = b;
         setLeafTier(leafGeo, tierName(tier));
