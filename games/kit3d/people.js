@@ -3,7 +3,8 @@
 // files itself, puts each driver in the last frame of a pose (SitDown), and bakes the result into one plain mesh
 // with the outfit painted on as vertex colors: one draw call per driver, no skeleton at run time. Never a CCS kid.
 
-export const DRIVER_FILES = ["Casual2_Male", "Casual_Female", "Casual3_Male", "Casual2_Female", "Casual_Male", "Casual3_Female"];
+// the mohawk driver (Casual2_Male) is out (owner 2026-12-27: "swap out the mohawk character")
+export const DRIVER_FILES = ["Casual_Male", "Casual_Female", "Casual3_Male", "Casual2_Female", "Casual3_Female"];
 
 /** Bright race-day outfits (owner 2026-12-27: "give the kart race characters colorful clothing"). */
 export const OUTFITS = [

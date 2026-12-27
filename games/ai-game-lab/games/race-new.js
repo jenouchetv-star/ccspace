@@ -832,9 +832,9 @@
   }
   /* a real driver from the CCS 3D kit (people.js, Quaternius CC0) in a bright outfit, posed seated once and shared by
      every kart that uses the same driver; null if the driver files did not load (the kart's built-in driver is used) */
-  const DRIVER_OF = { You:0, Blue:1, Mint:2, Sunny:3, Rosy:5 };
+  const DRIVER_OF = { You:0, Blue:1, Mint:2, Sunny:3, Rosy:4 };
   function seatDriver(kit, spec){
-    const K = window.CCS_KIT, i = DRIVER_OF[spec.name] != null ? DRIVER_OF[spec.name] : 4, glb = K.drivers && K.drivers[i];
+    const K = window.CCS_KIT, i = DRIVER_OF[spec.name] != null ? DRIVER_OF[spec.name] : 0, glb = K.drivers && K.drivers[i];
     if (!glb) return null;
     kit.drivers = kit.drivers || {};
     /* the shirt must stand out from the kart's paint: the first outfit (from this driver's own) whose shirt hue is far from it */

@@ -39,6 +39,7 @@ describe("3D kit people", () => {
   it("every outfit is colorful: bright shirts and pants that differ", () => {
     expect(OUTFITS.length).toBeGreaterThanOrEqual(6);
     for (const o of OUTFITS) { expect(sat(o.shirt)).toBeGreaterThan(0.5); expect(sat(o.pants)).toBeGreaterThan(0.4); expect(o.shirt).not.toBe(o.pants); }
-    expect(DRIVER_FILES).toHaveLength(6);
+    expect(DRIVER_FILES).toHaveLength(5);
+    expect(DRIVER_FILES).not.toContain("Casual2_Male");   // the mohawk driver is out (owner)
   });
 });

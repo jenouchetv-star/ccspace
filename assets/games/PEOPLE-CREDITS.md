@@ -5,7 +5,7 @@ https://creativecommons.org/publicdomain/zero/1.0/). No credit is required; we g
 
 | Folder | Pack | Files |
 |---|---|---|
-| `kart-rally/drivers/` | Ultimate Animated Character Pack (Nov 2019) | Casual, Casual2, Casual3 (male and female) |
+| `kart-rally/drivers/` | Ultimate Animated Character Pack (Nov 2019) | Casual (male and female), Casual2 female, Casual3 (male and female) |
 | `ribbon-road/people/` | Ultimate Modular Men (Feb 2022) | Casual_2, Casual_Hoodie, Farmer, Worker, Suit |
 | `ribbon-road/people/` | Ultimate Modular Women (Apr 2022) | Casual, Formal, Suit |
 
