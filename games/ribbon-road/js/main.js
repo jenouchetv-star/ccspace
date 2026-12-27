@@ -208,6 +208,21 @@ function nextText() {
       + '<span class="sb"><span class="sn">' + STEP_NAMES[n] + '</span><span class="st' + (got === most ? " full" : "") + '">' + star + got + " of " + most + " stars</span></span></button></li>";
   }).join("");
   $("carName").textContent = pick("car").name;
+  drawRaceCards();
+}
+/* the four races as picture cards beside the map skills: each picture is its track on the town map */
+function drawRaceCards() {
+  const best = raceBest(), lock = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>';
+  $("raceCards").innerHTML = RACES.map((r, i) => {
+    const open = unlocked(progress, r, ERRANDS), line = open ? (best[r.id] ? "Best: " + placeText(best[r.id]) + " place" : r.rivals + " computer cars") : "Finish step " + r.unlockAfterStep + " to open";
+    return '<li><button type="button" data-race="' + i + '"' + (open ? "" : ' class="locked" aria-disabled="true"') + ' aria-label="Race ' + (i + 1) + ": " + r.title + ". " + line + '">'
+      + '<canvas class="rmap" aria-hidden="true"></canvas><span class="num">' + (i + 1) + "</span>" + (open ? "" : '<span class="lock">' + lock + "</span>")
+      + '<span class="sb"><span class="sn">' + r.title + '</span><span class="st">' + line + "</span></span></button></li>";
+  }).join("");
+  $("raceCards").querySelectorAll("button[data-race]").forEach((b) => {
+    const r = RACES[+b.dataset.race];
+    try { drawRaceMap(b.querySelector(".rmap"), { graph, path: racePath(graph, r), start: r.start, checkpoints: r.checkpoints, locked: b.classList.contains("locked") }); } catch (e) { console.warn("race map", e); }
+  });
 }
 $("ladder").addEventListener("click", (e) => {
   const b = e.target.closest("button[data-step]"); if (!b || mode !== "menu") return;
@@ -270,19 +285,22 @@ function chase(dt, snap) {
 let orbit = 0;
 /* the start page: the camera goes slowly round your car, framed in the clear space under the title */
 let stageY = 0, stageH = 0;
-function measureStage() { const r = $("stage").getBoundingClientRect(); stageY = r.top + r.height / 2; stageH = r.height; }
+let stageX = 0, stageW = 0;
+function measureStage() { const r = $("stage").getBoundingClientRect(); stageY = r.top + r.height / 2; stageH = r.height; stageX = r.width ? r.left + r.width / 2 : innerWidth / 2; stageW = r.width; }
 addEventListener("resize", measureStage); $("menu").addEventListener("scroll", measureStage, { passive: true });
 function menuCamera(dt) {
   orbit += dt;
   measureStage();   /* cheap, and follows any change in the page layout */
-  const H = innerHeight, R = Math.max(7, Math.min(16, (2.1 * H) / (0.72 * Math.max(120, stageH))));
+  const H = innerHeight, sw = Math.max(160, stageW || innerWidth);
+  /* far enough that the car fits the stage both ways: its height, and (in the narrow middle column) its width */
+  const R = Math.max(7, Math.min(22, Math.max((2.1 * H) / (0.72 * Math.max(120, stageH)), (3.6 * H) / (1.04 * 0.85 * sw))));
   if (Math.abs(camera.fov - 55) > 0.05) { camera.fov = 55; camera.updateProjectionMatrix(); }
   /* sway gently around the car's front three-quarter view, staying over the road ahead so no pole or wall gets between */
   const fwd = car.heading, a = fwd + 0.55 * Math.sin(orbit * 0.22), fx = Math.sin(a), fz = -Math.cos(a);
   camera.position.set(car.x + fx * R, car.y + 1.9, car.z + fz * R);
   camera.lookAt(car.x, car.y + 0.6, car.z);
   /* move the picture so the car sits in the middle of the stage instead of the middle of the screen */
-  camera.setViewOffset(innerWidth, H, 0, H / 2 - stageY, innerWidth, H);
+  camera.setViewOffset(innerWidth, H, innerWidth / 2 - stageX, H / 2 - stageY, innerWidth, H);
 }
 
 /* the garage camera: close to the car, slowly going round it */
@@ -355,6 +373,7 @@ $("bHowClose").addEventListener("click", closeHow);
 $("howOver").addEventListener("click", (e) => { if (e.target === $("howOver")) closeHow(); });
 addEventListener("keydown", (e) => { if (e.key === "Escape") { if (mode === "how") closeHow(); else if (mode === "garage") closeGarage(); else if (mode === "races") closeRaces(); } });
 function startDriving() {
+  menuTab("skills");
   mode = "drive"; $("menu").classList.add("off"); show("hud", true); show("pauseOver", false); show("doneOver", false); show("howOver", false);
   /* start facing down the way to go, so the first GPS line never begins with a U-turn */
   const first = shortestPath(graph, errand.start, destFor(errand.stops[0]).node), e0 = first && first.edges[0];
@@ -380,6 +399,7 @@ function placeGate() {
   gate.set(cp, cp.y > 3.5 ? 19 : 13);   /* wider up on the highway */
 }
 function startRaceRun(r) {
+  menuTab("races");   /* back on the start page after the race, the races tab is open */
   mode = "drive"; $("menu").classList.add("off"); show("hud", true); show("racesOver", false); show("pauseOver", false); show("doneOver", false); show("howOver", false);
   race = r; run = null; errand = errand || ERRANDS[0]; orbNext = null; orb.hide();
   car = makeCar(graph, r.start, 0);
@@ -452,8 +472,25 @@ function openRaces() {
   });
   const first = $("raceBody").querySelector(".rbtn:not(.locked)") || $("bRacesClose"); first.focus();
 }
-function closeRaces() { if (mode !== "races") return; mode = "menu"; show("racesOver", false); $("menu").classList.remove("off"); $("bRaces").focus(); }
-$("bRaces").addEventListener("click", openRaces);
+function closeRaces() { if (mode !== "races") return; mode = "menu"; show("racesOver", false); $("menu").classList.remove("off"); ($("raceCards").querySelector("button:not(.locked)") || $("bPlay")).focus(); }
+/* the right-hand panel's two tabs: the map skills (errands) and the races */
+function menuTab(which) {
+  const races = which === "races";
+  $("tabSkills").setAttribute("aria-selected", String(!races)); $("tabRaces").setAttribute("aria-selected", String(races));
+  $("tabSkills").tabIndex = races ? -1 : 0; $("tabRaces").tabIndex = races ? 0 : -1;
+  $("paneSkills").hidden = races; $("paneRaces").hidden = !races;
+  if (races) drawRaceCards();   /* the track maps need their tab showing to be drawn at size */
+}
+$("tabSkills").addEventListener("click", () => menuTab("skills"));
+$("tabRaces").addEventListener("click", () => menuTab("races"));
+for (const t of [$("tabSkills"), $("tabRaces")]) t.addEventListener("keydown", (e) => {
+  if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return; e.preventDefault();
+  const races = $("tabRaces").getAttribute("aria-selected") !== "true"; menuTab(races ? "races" : "skills"); (races ? $("tabRaces") : $("tabSkills")).focus();
+});
+$("raceCards").addEventListener("click", (e) => {
+  const b = e.target.closest("button[data-race]"); if (!b || b.classList.contains("locked") || mode !== "menu") return;
+  startRaceRun(RACES[+b.dataset.race]);
+});
 $("bRacesClose").addEventListener("click", closeRaces);
 $("racesOver").addEventListener("click", (e) => { if (e.target === $("racesOver")) closeRaces(); });
 $("raceBody").addEventListener("click", (e) => {
@@ -539,7 +576,7 @@ let viewClick = false;
 $("hView")?.addEventListener("click", (e) => { viewClick = true; e.currentTarget.blur(); });   /* missing on a page not yet re-uploaded: V still works */
 document.addEventListener("visibilitychange", () => { if (document.hidden) pause(); });
 if (window.CCSPad) {
-  window.CCSPad.nav({ active: () => mode === "menu", items: () => [$("bPlay"), ...$("ladder").querySelectorAll("button"), $("bGarage"), $("bHow"), $("bRaces")], first: () => $("bPlay") });
+  window.CCSPad.nav({ active: () => mode === "menu", items: () => [$("bPlay"), $("tabSkills"), $("tabRaces"), ...($("paneRaces").hidden ? $("ladder").querySelectorAll("button") : $("raceCards").querySelectorAll("button:not(.locked)")), $("bHow"), $("bGarage")], first: () => $("bPlay") });
   window.CCSPad.nav({ active: () => mode === "races", items: () => [...$("raceBody").querySelectorAll(".rbtn:not(.locked)"), $("bRacesClose")],
     first: () => $("raceBody").querySelector(".rbtn:not(.locked)") || $("bRacesClose"), back: closeRaces, start: closeRaces });
   window.CCSPad.nav({ active: () => mode === "how", items: () => [$("bHowClose")], first: () => $("bHowClose"), back: closeHow, start: closeHow });
