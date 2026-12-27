@@ -111,47 +111,93 @@ export function crowdSpots(lot, n, rand = rng(21)) {
 }
 
 /* ---- the figures ----
-   True human proportions (owner 2026-12-26: "add true anatomy"): an adult is about seven and a half heads tall, the
-   hips at half height, knees a quarter of the way up, shoulders a little wider than the hips. Thighs, shins, upper
-   arms and forearms are tapered and rounded, and bend at the hips, knees, shoulders and elbows as people walk. */
-const H = { hip: 0.86, hipX: 0.09, thigh: 0.4, shin: 0.4, shoulder: 1.405, shoulderX: 0.185, upper: 0.29, fore: 0.25, neck: 1.5, head: 1.645 };
-const PARTS = ["thighL", "thighR", "shinL", "shinR", "footL", "footR", "pelvis", "torso", "shoulderL", "shoulderR",
-  "upperL", "upperR", "foreL", "foreR", "handL", "handR", "neck", "head", "nose", "hair", "hairLong"];
-const SHOES = ["#1d1d1f", "#f4f4f2", "#3a3f47", "#0c2a4e"];
-const V2 = (r, y) => new THREE.Vector2(r, y);
-/* a lathe (a shape turned round its upright axis) from [radius, height] pairs listed bottom to top */
-const lathe = (pts, seg = 14) => new THREE.LatheGeometry(pts.map(([r, y]) => V2(Math.max(0, r), y)), seg);
-/* a limb hanging down from its joint: rounded at both ends, r0 at the top tapering to r1 at the bottom */
-function limb(len, r0, r1) {
-  const pts = [];
-  for (let k = 4; k >= 0; k--) { const a = (Math.PI / 2) * (k / 4); pts.push([r1 * Math.cos(a), -len - r1 * Math.sin(a)]); }
-  for (let k = 0; k <= 4; k++) { const a = (Math.PI / 2) * (k / 4); pts.push([r0 * Math.cos(a), r0 * Math.sin(a)]); }
-  return lathe(pts, 12);
+   True human proportions (owner 2026-12-26: "add true anatomy"; then "they look odd"): an adult is about seven and a
+   half heads tall, hips at about half height. The body is one continuous shape, not balls and sticks: the hips flow
+   into the waist, the chest and the slope of the shoulders up to the neck; the arms start inside the shoulder, with a
+   rounded deltoid; thighs are full at the top and narrow to the knee; the calf swells below the knee and slims to the
+   ankle; forearms taper to the wrist; the head has a jaw, ears, eyes and a nose; shoes have a heel and a toe.
+   All heights are metres for an adult standing on the ground (the whole figure is scaled for each person). */
+const H = { hip: 0.9, hipX: 0.078, thigh: 0.42, shin: 0.41, shoulder: 1.4, shoulderX: 0.152, upper: 0.29, fore: 0.25, head: 1.615 };
+const PARTS = ["thighL", "thighR", "shinL", "shinR", "footL", "footR", "pelvis", "torso",
+  "upperL", "upperR", "foreL", "foreR", "handL", "handR", "neck", "head", "eyes", "hair", "hairLong"];
+const SHOES = ["#1d1d1f", "#f4f4f2", "#3a3f47", "#0c2a4e", "#8a8f96"];
+const lathe = (pts, seg = 16) => new THREE.LatheGeometry(pts.map(([y, r]) => new THREE.Vector2(Math.max(0, r), y)), seg);
+/* a smooth outline through [height, radius] stations, bottom to top, closed at both ends */
+function body(stations, steps = 4) {
+  const out = [[stations[0][0], 0]];
+  for (let i = 0; i < stations.length - 1; i++) {
+    const [y0, r0] = stations[i], [y1, r1] = stations[i + 1];
+    for (let k = 0; k < steps; k++) { const t = k / steps, e = t * t * (3 - 2 * t); out.push([y0 + (y1 - y0) * t, r0 + (r1 - r0) * e]); }
+  }
+  const last = stations[stations.length - 1]; out.push(last, [last[0], 0]);
+  return out;
 }
+/* a limb hanging down from its joint: radii given at fractions of its length (0 = the joint), rounded ends */
+function limb(len, radii) {
+  const st = radii.map(([t, r]) => [-len * t, r]).reverse();
+  const r0 = radii[0][1], r1 = radii[radii.length - 1][1], pts = [];
+  for (let k = 4; k >= 1; k--) { const a = (Math.PI / 2) * (k / 4); pts.push([-len - r1 * Math.sin(a), r1 * Math.cos(a)]); }
+  for (const s of body(st, 3).slice(1, -1)) pts.push(s);
+  for (let k = 1; k <= 4; k++) { const a = (Math.PI / 2) * (k / 4); pts.push([r0 * Math.sin(a), r0 * Math.cos(a)]); }
+  return lathe([[pts[0][0], 0], ...pts], 14);
+}
+/* several shapes in one (same attributes), so a whole face is one draw */
+function merge(geos) {
+  const pos = [], nor = [], idx = []; let base = 0;
+  for (const g of geos) {
+    const P = g.attributes.position.array, N = g.attributes.normal.array;
+    pos.push(...P); nor.push(...N);
+    const I = g.index ? g.index.array : [...Array(P.length / 3).keys()];
+    for (const i of I) idx.push(i + base);
+    base += P.length / 3;
+  }
+  const out = new THREE.BufferGeometry();
+  out.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+  out.setAttribute("normal", new THREE.Float32BufferAttribute(nor, 3));
+  out.setIndex(idx); return out;
+}
+const ball = (rx, ry, rz, x = 0, y = 0, z = 0, w = 14, h = 10) => new THREE.SphereGeometry(1, w, h).scale(rx, ry, rz).translate(x, y, z);
+/* the head as one smooth shape: a rounded skull that narrows through the cheeks into the jaw and chin */
+function headShape() {
+  const g = new THREE.SphereGeometry(1, 24, 18), P = g.attributes.position;
+  for (let i = 0; i < P.count; i++) {
+    let x = P.getX(i), y = P.getY(i), z = P.getZ(i);
+    if (y < 0) { const t = -y; x *= 1 - 0.3 * t * t; z *= 1 - 0.12 * t * t; y *= 1.12; if (z > 0) z += 0.06 * t * t; }   /* jaw and chin */
+    if (z < 0) z *= 1.05;                                                                                                   /* the back of the skull */
+    P.setXYZ(i, x * 0.084, y * 0.106 + 0.008, z * 0.096 - 0.004);
+  }
+  g.computeVertexNormals(); return g;
+}
+/* the hair over the top, sides and back of the head; open at the face, the hairline at the forehead */
+const hairCap = () => new THREE.SphereGeometry(1, 20, 12, 0, Math.PI * 2, 0, Math.PI * 0.56).scale(0.092, 0.11, 0.106).rotateX(-0.42).translate(0, 0.02, -0.012);
 function partGeometry(name) {
   switch (name) {
-    case "thighL": case "thighR": return limb(H.thigh, 0.085, 0.057);
-    case "shinL": case "shinR": return limb(H.shin, 0.056, 0.04);
-    /* the foot: from the ankle, longer to the front */
-    case "footL": case "footR": return new THREE.SphereGeometry(1, 12, 8).scale(0.05, 0.042, 0.125).translate(0, -0.038, 0.055);
-    /* hips (in the trousers) and the torso: chest wider than the waist, rounding into the shoulders; flatter front to back */
-    case "pelvis": return lathe([[0, 0], [0.09, 0.012], [0.135, 0.06], [0.155, 0.14], [0.147, 0.21], [0.132, 0.24]]).scale(1, 1, 0.72);
-    case "torso": return lathe([[0.128, 0], [0.126, 0.1], [0.14, 0.2], [0.163, 0.3], [0.17, 0.37], [0.158, 0.43], [0.11, 0.48], [0.05, 0.505], [0, 0.512]]).scale(1, 1, 0.62);
-    case "shoulderL": case "shoulderR": return new THREE.SphereGeometry(0.056, 12, 8);
-    case "upperL": case "upperR": return limb(H.upper, 0.05, 0.041);
-    case "foreL": case "foreR": return limb(H.fore, 0.04, 0.031);
-    case "handL": case "handR": return new THREE.SphereGeometry(1, 10, 8).scale(0.033, 0.085, 0.05).translate(0, -0.075, 0.005);
-    case "neck": return new THREE.CylinderGeometry(0.05, 0.057, 0.12, 10);
-    case "head": return new THREE.SphereGeometry(1, 18, 14).scale(0.094, 0.118, 0.106);
-    case "nose": return new THREE.SphereGeometry(1, 8, 6).scale(0.017, 0.026, 0.022).translate(0, -0.01, 0.1);
-    /* short hair: a cap over the top and back of the head; long hair falls behind to the shoulders */
-    case "hair": return new THREE.SphereGeometry(1, 18, 10, 0, Math.PI * 2, 0, Math.PI * 0.56).scale(0.1, 0.124, 0.114).rotateX(-0.38).translate(0, 0.006, -0.006);
-    case "hairLong": return new THREE.SphereGeometry(1, 14, 10).scale(0.098, 0.15, 0.055).translate(0, -0.1, -0.062);
+    /* thigh: full at the top, narrowing to the knee; shin: the calf swells just below the knee, slim at the ankle */
+    case "thighL": case "thighR": return limb(H.thigh, [[0, 0.088], [0.2, 0.082], [0.55, 0.066], [0.85, 0.053], [1, 0.048]]);
+    case "shinL": case "shinR": return limb(H.shin, [[0, 0.047], [0.12, 0.05], [0.3, 0.054], [0.6, 0.042], [0.9, 0.032], [1, 0.03]]);
+    /* a shoe: rounded toe, lower and wider at the front, a heel under the ankle */
+    case "footL": case "footR": return merge([ball(0.046, 0.036, 0.085, 0, -0.045, 0.06), ball(0.042, 0.04, 0.06, 0, -0.04, -0.005)]);
+    /* hips and seat (in the trousers), then the shirt: waist, ribcage and chest, the shoulders sloping to the neck */
+    case "pelvis": return lathe(body([[0.83, 0.05], [0.87, 0.118], [0.93, 0.146], [0.98, 0.148], [1.03, 0.138]])).scale(1, 1, 0.66);
+    case "torso": return lathe(body([[0.97, 0.156], [1.0, 0.152], [1.07, 0.132], [1.16, 0.14], [1.26, 0.158], [1.35, 0.165], [1.41, 0.156], [1.46, 0.128], [1.5, 0.09], [1.525, 0.065]])).scale(1.06, 1, 0.68);
+    /* upper arm: the rounded deltoid at the top, the biceps, narrowing to the elbow; forearm tapers to the wrist */
+    case "upperL": case "upperR": return limb(H.upper, [[0, 0.048], [0.15, 0.05], [0.4, 0.045], [0.7, 0.042], [1, 0.036]]);
+    case "foreL": case "foreR": return limb(H.fore, [[0, 0.036], [0.25, 0.04], [0.6, 0.034], [1, 0.026]]);
+    /* hand: a flat palm with the fingers together, the thumb along the front */
+    case "handL": case "handR": return merge([ball(0.022, 0.05, 0.042, 0, -0.05, 0), ball(0.017, 0.04, 0.034, 0, -0.11, 0.004), ball(0.013, 0.03, 0.013, 0, -0.045, 0.04)]);
+    case "neck": return lathe(body([[1.47, 0.062], [1.52, 0.056], [1.57, 0.054]])).scale(1, 1, 0.92);
+    /* the head: the skull, a narrower jaw and chin, ears at the sides, and a nose; centred on H.head */
+    case "head": return merge([headShape(),
+      ball(0.011, 0.026, 0.017, 0.085, -0.004, -0.01), ball(0.011, 0.026, 0.017, -0.085, -0.004, -0.01), ball(0.0095, 0.017, 0.012, 0, -0.016, 0.09, 10, 8)]);
+    case "eyes": return merge([ball(0.0075, 0.0085, 0.004, 0.031, 0.012, 0.093, 8, 6), ball(0.0075, 0.0085, 0.004, -0.031, 0.012, 0.093, 8, 6)]);
+    /* short hair: over the top and back of the head, the hairline above the forehead; long hair falls to the shoulders */
+    case "hair": return hairCap();
+    case "hairLong": return merge([ball(0.088, 0.13, 0.05, 0, -0.07, -0.066), hairCap()]);
   }
 }
 const colorOf = (name, c) => name.startsWith("thigh") || name.startsWith("shin") || name === "pelvis" ? c.pants
-  : name.startsWith("foot") ? c.shoes : name === "torso" || name.startsWith("shoulder") || name.startsWith("upper") ? c.shirt
-  : name.startsWith("fore") ? (c.sleeves ? c.shirt : c.skin) : name.startsWith("hair") ? c.hair : c.skin;
+  : name.startsWith("foot") ? c.shoes : name === "torso" || name.startsWith("upper") ? c.shirt
+  : name.startsWith("fore") ? (c.sleeves ? c.shirt : c.skin) : name.startsWith("hair") ? c.hair : name === "eyes" ? "#1b1712" : c.skin;
 
 /**
  * makePeople({ graph, town, half, lots }) → { group, update(dt, car), setCrowd(on), cheer(), setVisible(on) }
@@ -199,20 +245,21 @@ export function makePeople({ graph, town, half = 5.5, lots = [], walkers = 46, c
       join(A, M, sd * H.hipX * b, H.hip, 0, g.thigh[k]); put("thigh" + sfx, i, A);
       join(B, A, 0, -H.thigh, 0, g.knee[k]); put("shin" + sfx, i, B);
       /* the foot stays about level with the ground */
-      join(Cm, B, 0, -H.shin, 0, -(g.thigh[k] + g.knee[k]) * 0.85); put("foot" + sfx, i, Cm);
+      join(Cm, B, 0, -H.shin, 0, -(g.thigh[k] + g.knee[k]) * 0.9); put("foot" + sfx, i, Cm);
     }
-    join(A, M, 0, 0.8, 0, 0, 0, b, 1, b); put("pelvis", i, A);
-    join(B, M, 0, 0.98, 0, g.lean, 0, b, 1, 1); put("torso", i, B);
+    join(A, M, 0, 0, 0, 0, 0, b, 1, b); put("pelvis", i, A);
+    /* the upper body leans a touch forward when walking, pivoting at the waist */
+    join(Cm, M, 0, 1.0, 0, g.lean, 0, b, 1, 1); join(B, Cm, 0, -1.0, 0); put("torso", i, B);
     for (const [k, sd, sfx] of [[0, 1, "L"], [1, -1, "R"]]) {
-      join(A, M, sd * H.shoulderX * b, H.shoulder, 0); put("shoulder" + sfx, i, A);
-      join(A, M, sd * H.shoulderX * b, H.shoulder, 0, g.arm[k], sd * g.out[k]); put("upper" + sfx, i, A);
+      join(A, Cm, sd * H.shoulderX * b, H.shoulder - 1.0, 0, g.arm[k], sd * g.out[k]); put("upper" + sfx, i, A);
       join(B, A, 0, -H.upper, 0, g.elbow[k]); put("fore" + sfx, i, B);
-      join(Cm, B, 0, -H.fore, 0); put("hand" + sfx, i, Cm);
+      join(A, B, 0, -H.fore, 0, 0.1); put("hand" + sfx, i, A);
     }
-    join(A, M, 0, H.neck, 0); put("neck", i, A);
-    const hs = p.headScale;
-    join(A, M, 0, H.head + (hs - 1) * 0.1, 0, 0, 0, hs, hs, hs);
-    put("head", i, A); put("nose", i, A); put("hair", i, A); put("hairLong", i, p.longHair ? A : HID);
+    join(A, Cm, 0, -1.0, 0); put("neck", i, A);
+    const hs = p.headScale * 1.1;
+    join(A, Cm, 0, H.head - 1.0 + (hs - 1) * 0.1, 0, -g.lean * 0.6, 0, hs, hs, hs);
+    put("head", i, A); put("eyes", i, A);
+    put("hair", i, p.longHair ? HID : A); put("hairLong", i, p.longHair ? A : HID);
   }
   const hide = (i) => { for (const name of PARTS) meshes[name].setMatrixAt(i, HID); };
   const pair = (l, r) => [l, r];
@@ -242,7 +289,7 @@ export function makePeople({ graph, town, half = 5.5, lots = [], walkers = 46, c
           const th = 0.42 * go;
           pose(i, p, a.x, a.y + 0.15, a.z, Math.atan2(a.tx * w.dir, a.tz * w.dir), {
             thigh: pair(-th * sn, th * sn), knee: pair(0.05 + 0.75 * go * Math.max(0, cs), 0.05 + 0.75 * go * Math.max(0, -cs)),
-            arm: pair(0.32 * go * sn, -0.32 * go * sn), out: pair(0.06, 0.06), elbow: pair(-0.22 - 0.25 * go * Math.max(0, -sn), -0.22 - 0.25 * go * Math.max(0, sn)),
+            arm: pair(0.32 * go * sn, -0.32 * go * sn), out: pair(0.03, 0.03), elbow: pair(-0.22 - 0.25 * go * Math.max(0, -sn), -0.22 - 0.25 * go * Math.max(0, sn)),
             lift: 0.022 * go * Math.abs(cs), lean: 0.04 * go,
           });
         } else {
@@ -256,7 +303,7 @@ export function makePeople({ graph, town, half = 5.5, lots = [], walkers = 46, c
             arm: pair(Math.PI - 0.2, Math.PI - 0.2), out: pair(0.35 + wave * 0.3, 0.35 - wave * 0.3), elbow: pair(-0.25, -0.25),
             lift: 0.2 * hop * fade, lean: 0,
           } : {
-            thigh: pair(0, 0), knee: pair(0.04, 0.04), arm: pair(0.05, 0.05), out: pair(0.07, 0.07), elbow: pair(-0.18, -0.18), lift: 0, lean: 0,
+            thigh: pair(0, 0), knee: pair(0.04, 0.04), arm: pair(0.05, 0.05), out: pair(0.035, 0.035), elbow: pair(-0.18, -0.18), lift: 0, lean: 0,
           });
         }
       });
