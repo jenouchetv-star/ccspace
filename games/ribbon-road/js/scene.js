@@ -1405,6 +1405,29 @@ export function buildScene(renderer, graph, town, opts = {}) {
   add(shedTrim, new THREE.MeshStandardMaterial({ color: "#6d7680", roughness: 0.6 }));
 
   /* landmark buildings, each with its name in big letters over the door */
+  /* the Gas & Charge logo (owner 2026-12-27): a blue badge, a white fuel drop with a yellow charge bolt through it,
+     drawn here in code; on the canopy at each corner and over the shop door */
+  const stationLogo = (() => {
+    const c = document.createElement("canvas"); c.width = c.height = 256; const g = c.getContext("2d");
+    g.fillStyle = "#ffffff"; g.beginPath(); g.arc(128, 128, 124, 0, Math.PI * 2); g.fill();
+    g.fillStyle = "#1273B0"; g.beginPath(); g.arc(128, 128, 112, 0, Math.PI * 2); g.fill();
+    g.fillStyle = "#ffffff"; g.beginPath(); g.moveTo(128, 34);
+    g.bezierCurveTo(150, 74, 192, 118, 192, 156); g.bezierCurveTo(192, 194, 163, 222, 128, 222);
+    g.bezierCurveTo(93, 222, 64, 194, 64, 156); g.bezierCurveTo(64, 118, 106, 74, 128, 34); g.fill();
+    g.fillStyle = "#F2B705"; g.strokeStyle = "#0b3d66"; g.lineWidth = 5; g.lineJoin = "round"; g.beginPath();
+    g.moveTo(140, 92); g.lineTo(100, 162); g.lineTo(126, 162); g.lineTo(114, 206); g.lineTo(158, 132); g.lineTo(131, 132); g.lineTo(146, 92); g.closePath(); g.fill(); g.stroke();
+    const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8;
+    return new THREE.MeshBasicMaterial({ map: t, transparent: true, alphaTest: 0.5, toneMapped: false });
+  })();
+  /* the pumps' power cells: a stack of glowing green bars on each lane side of every pump (owner 2026-12-27) */
+  const cellMat = new THREE.MeshStandardMaterial({ color: "#0fa844", emissive: new THREE.Color("#0bd84e"), emissiveIntensity: 1.1, roughness: 0.3 });
+  /* a soft halo round each stack of cells, stronger at night */
+  M.pumpHalo = new THREE.MeshBasicMaterial({ color: "#2bff77", transparent: true, opacity: 0.2, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false });
+  const cellGeo = [], haloGeo = [], logoGeo = [], shopGlass = [], shopFrame = [], shopEntry = [];
+  const pumpMat = new THREE.MeshStandardMaterial({ color: "#1273B0", roughness: 0.45 });
+  const shopGlassMat = new THREE.MeshStandardMaterial({ color: "#2a3d4f", roughness: 0.08, metalness: 0.5, emissive: new THREE.Color("#ffd7a0"), emissiveIntensity: 0 });
+  M.shopGlass = shopGlassMat;
+  const logoAt = (size, x, y, z, f) => { const g = new THREE.PlaneGeometry(size, size); if (f < 0) g.rotateY(Math.PI); logoGeo.push(g.translate(x, y, z)); };
   const signMat = (text, bg, fg) => { const st = signTex(text, bg, fg); return { mat: new THREE.MeshBasicMaterial({ map: st.tex, toneMapped: false }), aspect: st.aspect }; };
   /* a friend's home (the party story): the house nearest its corner gets a mailbox with the family name and a bunch of
      party balloons tied to it, so you can tell which house it is when you pull up */
@@ -1449,15 +1472,35 @@ export function buildScene(renderer, graph, town, opts = {}) {
         const list = isl.kind === "fuel" ? pumps : chargers;
         stoneGeo.push(box(1.6, 0.2, 3.6, isl.x, 0.1, cz, 0, 2));
         list.push(box(1.0, 1.9, 0.7, isl.x, 0.3, cz, 0, 2));
+        for (const sd of [-1, 1]) {
+          for (let i = 0; i < 4; i++) cellGeo.push(box(0.04, 0.2, 0.42, isl.x + sd * 0.515, 0.62 + i * 0.3, cz, 0, 1));
+          haloGeo.push(box(0.12, 1.3, 0.62, isl.x + sd * 0.53, 0.5, cz, 0, 1));
+        }
         for (const uz of [-1.45, 1.45]) stoneGeo.push(new THREE.CylinderGeometry(0.22, 0.22, cy, 10).translate(isl.x, cy / 2, cz + uz));
       }
-      add(pumps, new THREE.MeshStandardMaterial({ color: "#F2B705", roughness: 0.5 }), true, { detail: true });
-      add(chargers, new THREE.MeshStandardMaterial({ color: "#1273B0", roughness: 0.5 }), true, { detail: true });
+      /* every pump the same blue, so the green power cells read the same on all of them (owner 2026-12-27) */
+      add([...pumps, ...chargers], pumpMat, true, { detail: true });
       const shopZ = b.z - f * (S.d / 2 - 4);
       add([box(S.w * 0.55, 4.2, 6, b.x, 0, shopZ, 0, 4)], new THREE.MeshStandardMaterial({ color: "#e3e8ea", map: T2.civic, roughness: 0.8 }));
-      lmDoors.push(facePlane(2.4, 2.6, 0, 1.3, { ...fb, x: b.x, z: shopZ, d: 6 }));
+      /* the shop front (owner 2026-12-27): big windows either side, white frames, and a navy entry that steps out with
+         glass double doors, a white canopy over them and the logo on top, so the way in is plain to see */
+      const fz = shopZ + f * 3, half = S.w * 0.275, pane = (w, h, x, y, z) => { const g = new THREE.PlaneGeometry(w, h); if (f < 0) g.rotateY(Math.PI); return g.translate(x, y, z); };
+      for (const sd of [-1, 1]) {
+        const x0 = 2.3, x1 = half - 0.7, wx = b.x + sd * (x0 + x1) / 2, ww = x1 - x0;
+        shopGlass.push(pane(ww, 1.9, wx, 1.65, fz + f * 0.03));
+        shopFrame.push(box(ww + 0.3, 0.16, 0.14, wx, 0.55, fz, 0, 1), box(ww + 0.3, 0.16, 0.14, wx, 2.6, fz, 0, 1));
+        for (const k of [-0.5, 0, 0.5]) shopFrame.push(box(0.12, 2.1, 0.12, wx + k * ww, 0.6, fz, 0, 1));
+      }
+      shopEntry.push(box(3.6, 3.9, 1.0, b.x, 0, fz + f * 0.5, 0, 1));
+      shopGlass.push(pane(2.3, 2.4, b.x, 1.25, fz + f * 1.02));
+      shopFrame.push(box(0.1, 2.45, 0.06, b.x, 0.05, fz + f * 1.02, 0, 1), box(2.5, 0.12, 0.08, b.x, 2.45, fz + f * 1.02, 0, 1));
+      for (const sd of [-1, 1]) shopFrame.push(box(0.1, 2.5, 0.08, b.x + sd * 1.2, 0, fz + f * 1.02, 0, 1), box(0.05, 0.5, 0.08, b.x + sd * 0.28, 1.0, fz + f * 1.06, 0, 1));
+      shopFrame.push(box(3.4, 0.16, 1.4, b.x, 2.75, fz + f * 1.6, 0, 1));
+      stoneGeo.push(box(3.0, 0.06, 1.6, b.x, 0, fz + f * 1.75, 0, 1));
+      logoAt(1.0, b.x, 3.3, fz + f * 1.03, f);
       const sw = Math.min(S.w * 0.7, 0.75 * sign.aspect), sg = new THREE.PlaneGeometry(sw, sw / sign.aspect);
       if (f < 0) sg.rotateY(Math.PI); sg.translate(b.x, cy + 0.45, cz + f * 6.05); add([sg], sign.mat, false);
+      for (const sd of [-1, 1]) { logoAt(0.86, b.x + sd * (S.w / 2 - 0.75), cy + 0.45, cz + f * 6.05, f); logoAt(0.86, b.x + sd * (S.w / 2 - 0.75), cy + 0.45, cz - f * 6.05, -f); }
       continue;
     }
     if (S.kind === "gate") {
@@ -1501,6 +1544,9 @@ export function buildScene(renderer, graph, town, opts = {}) {
     if (S.lighthouse) lighthouseAt = { x: b.x + 24, z: 485 };
   }
   add(stoneGeo, stoneMat); add(lmRoof, M.roof);
+  if (cellGeo.length) { add(cellGeo, cellMat, false); add(haloGeo, M.pumpHalo, false); }
+  if (shopGlass.length) { add(shopGlass, shopGlassMat, false); add(shopFrame, new THREE.MeshStandardMaterial({ color: "#f4f6f8", roughness: 0.5 })); add(shopEntry, new THREE.MeshStandardMaterial({ color: "#1d3a5f", roughness: 0.6 })); }
+  if (logoGeo.length) add(logoGeo, stationLogo, false);
   add(lmDoors, new THREE.MeshStandardMaterial({ map: T2.door, color: "#9aa6b2", roughness: 0.6 }), false);
   add(poleGeo, M.pole); add(flagGeo, new THREE.MeshStandardMaterial({ color: "#1273B0", roughness: 0.8, side: THREE.DoubleSide }), false);
 
@@ -2138,6 +2184,8 @@ export function buildScene(renderer, graph, town, opts = {}) {
     for (const m of windowMats) m.emissiveIntensity = P.windows;
     for (const L of lampLights) { L.intensity = 1000 * P.lamps; L.visible = P.lamps > 0; }
     M.lampHead.emissiveIntensity = 0.6 + 2.4 * P.lamps;
+    if (M.shopGlass) M.shopGlass.emissiveIntensity = 0.32 * P.windows;
+    if (M.pumpHalo) M.pumpHalo.opacity = 0.12 + 0.4 * P.lamps;
     if (M.glowPts) M.glowPts.opacity = 0.35 + 0.65 * P.lamps;
     if (M.pool) M.pool.opacity = P.glow;
     if (M.spill) { M.spill.opacity = P.spill || 0; M.spill.visible = !!P.spill; }
