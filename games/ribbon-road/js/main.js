@@ -84,9 +84,20 @@ graph.lots = world.stationLots;   /* the Gas & Charge driveways the car can driv
 const camera = new THREE.PerspectiveCamera(62, 1, 0.3, 4500);
 
 const START = { node: "main-1st", heading: Math.PI / 2 };
-/* the start page: the car parked on Kalico Bay, the shore road along the open bay, in the lane nearest the water
-   (owner 2026-12-27: "change the landing scene to where the body of water is"); the view looks past it over the bay */
-const MENU_SPOT = { node: "pt-lookout", x: -318, z: 470.7, heading: headingOf(5.83, -0.057), cam: -0.95 };   /* the road centre is z 467.9 here; the lane centre 2.75 m south of it */
+/* the start page: the car parked on Amadi Street downtown by day, the view looking back down the street between the
+   towers (owner 2026-12-27: "the city with a more dynamic lighting", then "make it daytime") */
+const MENU_SPOT = { node: "main-2nd", x: 185, z: 2.75, heading: Math.PI / 2, cam: -0.45, time: "day" };
+/* a soft photo light on the car on the start page and in the garage, from beside the camera, so its paint colour reads
+   clearly even in shade (owner 2026-12-27: "not too dark, the user needs to see the color of the car"); off while
+   driving */
+const showLight = new THREE.SpotLight("#fff4e8", 0, 40, 0.3, 0.8, 1.2);
+world.scene.add(showLight, showLight.target);
+function lightCar(on) {
+  showLight.intensity = on ? 120 : 0;   /* a gentle fill: the sun does the rest */
+  if (!on) return;
+  showLight.position.set(camera.position.x, camera.position.y + 2.5, camera.position.z);
+  showLight.target.position.set(car.x, car.y + 0.5, car.z); showLight.target.updateMatrixWorld();
+}
 function menuCar() { const c = makeCar(graph, MENU_SPOT.node, MENU_SPOT.heading); c.x = MENU_SPOT.x; c.z = MENU_SPOT.z; return c; }
 let car = menuCar();
 /* errands: the best stars for each one, kept on this device (in the site's save inside a family account) */
@@ -600,7 +611,7 @@ function resume() { if (mode !== "pause") return; mode = "drive"; show("pauseOve
 function toMenu() {
   mode = "menu"; show("pauseOver", false); show("doneOver", false); show("hud", false); $("menu").classList.remove("off"); orbNext = null; orb.hide();
   car = menuCar(); camHeading = car.heading; nextText();
-  world.setTime("day"); $("turnBar").classList.remove("on");
+  world.setTime(MENU_SPOT.time); $("turnBar").classList.remove("on");
   race = null; raceRun = null; raceUi(false); hideOthers(); voice.stop();
 }
 $("bPlay").addEventListener("click", startDriving);
@@ -767,6 +778,7 @@ function frame(now) {
   } else if (mode === "garage") { player.sync(car, NONE, dt); garageCamera(dt); }
   else if (mode === "menu" || mode === "how" || mode === "races") { player.sync(car, NONE, dt); menuCamera(dt); }
   if (mode === "drive" && camera.view && camera.view.enabled) camera.clearViewOffset();   /* the start page's framing never follows you onto the road */
+  lightCar(mode === "garage" || mode === "menu" || mode === "how" || mode === "races");
   world.update(car);
   if (people) people.update(dt, mode === "drive" ? car : null);
   orb.update(dt, camera);
