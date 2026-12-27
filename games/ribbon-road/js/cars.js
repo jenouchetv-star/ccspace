@@ -179,11 +179,14 @@ export const CARS = [
   { id: "fastback", name: "Turbo AC", file: "electric-fastback.glb", stars: 0 },
   { id: "suv", name: "JAS V8", file: "luxury-suv.glb", stars: 0 },
 ];
+/* car paints (owner 2026-12-26: deeper, real-car colours in place of blue, yellow, green, orange and purple) */
 export const PAINTS = [
-  { id: "blue", name: "Blue", hex: "#1273B0" }, { id: "yellow", name: "Yellow", hex: "#F2B705" }, { id: "red", name: "Red", hex: "#C8323C" },
-  { id: "green", name: "Green", hex: "#2E8B57" }, { id: "orange", name: "Orange", hex: "#E8742A" }, { id: "purple", name: "Purple", hex: "#6B4BA8" },
+  { id: "dark-blue", name: "Dark blue", hex: "#1B3A6B" }, { id: "grey-blue", name: "Greyish blue", hex: "#6A7F96" }, { id: "red", name: "Red", hex: "#C8323C" },
+  { id: "dark-teal", name: "Dark teal", hex: "#1E5257" }, { id: "silver", name: "Silver", hex: "#B9BEC4" }, { id: "grey", name: "Grey", hex: "#6E737A" },
   { id: "white", name: "White", hex: "#EDEDED" }, { id: "black", name: "Black", hex: "#1B1C20" },
 ];
+/* a paint saved before the change opens as the colour that took its place */
+export const OLD_PAINTS = { blue: "dark-blue", yellow: "grey-blue", green: "dark-teal", orange: "silver", purple: "grey" };
 export const RIMS = [
   { id: "silver", name: "Silver", hex: "#C9CDD3", metal: 1, rough: 0.25 }, { id: "gunmetal", name: "Gunmetal", hex: "#4A4F57", metal: 1, rough: 0.35 },
   { id: "black", name: "Black", hex: "#16171A", metal: 0.6, rough: 0.45 }, { id: "gold", name: "Gold", hex: "#C9A23F", metal: 1, rough: 0.3 },

@@ -4,7 +4,7 @@ import { buildGraph, headingOf, districtAt } from "./town.js";
 import { makeCar, step, backOnRoad, mph, MPS } from "./drive.js";
 import { makeTank, drain, fill, isLow, isEmpty, nearestStation, inRect, EMPTY_MPH } from "./energy.js";
 import { buildScene } from "./scene.js";
-import { makeModelCar, makeOtherCar, makeGate, setCarEye, CARS, PAINTS, RIMS, RIM_STYLES, CALIPERS, LIGHTS, TINTS, TRAFFIC_PAINTS, RIVAL_PAINTS } from "./cars.js";
+import { makeModelCar, makeOtherCar, makeGate, setCarEye, CARS, PAINTS, OLD_PAINTS, RIMS, RIM_STYLES, CALIPERS, LIGHTS, TINTS, TRAFFIC_PAINTS, RIVAL_PAINTS } from "./cars.js";
 import { findSeat, dressCabin } from "./cabin.js";
 import { makeInput, NONE } from "./input.js";
 import { routeFromCar, shortestPath, turnList, sayTurn, milesText, compassOf } from "./route.js";
@@ -79,7 +79,8 @@ let stars = totalStars(progress);
 /* the garage: the car and its look, remembered on this device; cars unlock with stars */
 const OPTS = { car: CARS, paint: PAINTS, rim: RIMS, rimStyle: RIM_STYLES, caliper: CALIPERS, light: LIGHTS, tint: TINTS };
 const carLook = (() => {
-  const saved = save.car && typeof save.car === "object" ? save.car : {};
+  const saved = save.car && typeof save.car === "object" ? { ...save.car } : {};
+  if (OLD_PAINTS[saved.paint]) saved.paint = OLD_PAINTS[saved.paint];
   const out = {};
   for (const k in OPTS) out[k] = (OPTS[k].find((o) => o.id === saved[k]) || OPTS[k][0]).id;
   const c = CARS.find((o) => o.id === out.car);
