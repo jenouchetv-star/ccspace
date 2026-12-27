@@ -651,6 +651,22 @@ export function buildScene(renderer, graph, town, opts = {}) {
     disc.rotation.x = -Math.PI / 2; disc.position.set(n.x, 0.045, n.z); disc.receiveShadow = true;
     if (NEW) { disc.updateMatrix(); discGeo.push(disc.geometry.applyMatrix4(disc.matrix)); } else scene.add(disc);
   }
+  /* a "through" point (a lookout part way along a road) joins two road pieces at a slight bend: each piece ends square,
+     so the outside of the bend leaves a thin wedge where the grass showed through. An asphalt disc just under the road
+     surface fills it without covering the lane lines. */
+  const seamGeo = [];
+  for (const n of town.nodes) {
+    if (!n.through || (n.y || 0) > 0.05) continue;
+    seamGeo.push(new THREE.CircleGeometry(HALF.street + 0.6, 24).rotateX(-Math.PI / 2).translate(n.x, 0.015, n.z));
+    /* the sidewalks on either side bend there too: a short patch on each side, just under their top, lined up with the
+       road (the mean of the two pieces' directions), fills their wedge the same way */
+    const outs = graph.out.get(n.id) || [];
+    let dx = 0, dz = 0;
+    outs.forEach((e, i) => { const a = e.pts[0], b = e.pts[1]; const L = Math.hypot(b[0] - a[0], b[2] - a[2]) || 1, k = i % 2 ? -1 : 1; dx += k * (b[0] - a[0]) / L; dz += k * (b[2] - a[2]) / L; });
+    if (!dx && !dz) continue;
+    const yaw = Math.atan2(dx, dz), mid = HALF.street + (0.35 + SIDEWALK) / 2;
+    for (const side of [-1, 1]) walkGeo.push(new THREE.BoxGeometry(SIDEWALK - 0.35, 0.02, 3).translate(side * mid, 0.14, 0).rotateY(yaw).translate(n.x, 0, n.z));
+  }
   const addWhole = (geos, mat, shadow = true) => { if (!geos.length) return null; const m = new THREE.Mesh(mergeGeometries(geos), mat); m.receiveShadow = true; m.castShadow = shadow; scene.add(m); return m; };
   /* new look: pieces wait in buckets and are drawn per cell at the end (flushCells) */
   const pending = [];
@@ -660,6 +676,7 @@ export function buildScene(renderer, graph, town, opts = {}) {
     return null;
   };
   if (NEW && discGeo.length) add(discGeo, M.plain, false);
+  if (seamGeo.length) add(seamGeo, M.plain, false);
   for (const k of Object.keys(roadGeo)) add(roadGeo[k], M.road[k], false);
   if (flareGeo.length) add(flareGeo, M.plain, false);
   /* sidewalk corner pads where streets meet */
