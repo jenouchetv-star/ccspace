@@ -510,7 +510,7 @@ const perf = flags.perf ? mountPerf(renderer) : null;
 $("bMenu").addEventListener("click", toMenu);
 $("hPause").addEventListener("click", pause);
 let viewClick = false;
-$("hView").addEventListener("click", (e) => { viewClick = true; e.currentTarget.blur(); });
+$("hView")?.addEventListener("click", (e) => { viewClick = true; e.currentTarget.blur(); });   /* missing on a page not yet re-uploaded: V still works */
 document.addEventListener("visibilitychange", () => { if (document.hidden) pause(); });
 if (window.CCSPad) {
   window.CCSPad.nav({ active: () => mode === "menu", items: () => [$("bPlay"), ...$("ladder").querySelectorAll("button"), $("bGarage"), $("bHow"), $("bRaces")], first: () => $("bPlay") });
