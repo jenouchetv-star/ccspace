@@ -60,9 +60,11 @@ function read(glb, i) {
 
 /**
  * Poses a skinned character at the end of `clip` (null: the file's rest pose) and returns a non-indexed BufferGeometry
- * with position, flat normals and vertex colors from `outfit` (material name -> color: Skin, Shirt, Pants, Belt, Face, Hair).
+ * with position, normals and vertex colors from `outfit` (material name -> color: Skin, Shirt, Pants, Belt, Face, Hair).
+ * smooth (default): matching corners of the same color are welded so the shading rolls smoothly over the body (owner
+ * 2026-12-27: "make the poly mesh smoother"); edges between colors stay crisp. smooth:false gives the faceted look.
  */
-export function bakePose(THREE, glb, { clip = "SitDown", outfit = {} } = {}) {
+export function bakePose(THREE, glb, { clip = "SitDown", outfit = {}, smooth = true } = {}) {
   const J = glb.json, nodes = J.nodes;
   // the pose: each node's TRS, overridden by the clip's last keyframe
   const trs = nodes.map((n) => ({ t: n.translation ? [...n.translation] : [0, 0, 0], r: n.rotation ? [...n.rotation] : [0, 0, 0, 1], s: n.scale ? [...n.scale] : [1, 1, 1] }));
@@ -109,9 +111,22 @@ export function bakePose(THREE, glb, { clip = "SitDown", outfit = {} } = {}) {
     }
   });
   const g = new THREE.BufferGeometry();
-  g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
-  g.setAttribute("color", new THREE.Float32BufferAttribute(col, 3));
-  g.computeVertexNormals();   // non-indexed: flat, faceted normals, the low-poly look
+  if (smooth) {
+    const map = new Map(), P2 = [], C2 = [], idx = [], q = (x) => Math.round(x * 1e4);
+    for (let i = 0; i < pos.length / 3; i++) {
+      const key = q(pos[i * 3]) + "," + q(pos[i * 3 + 1]) + "," + q(pos[i * 3 + 2]) + "," + q(col[i * 3]) + "," + q(col[i * 3 + 1]) + "," + q(col[i * 3 + 2]);
+      let k = map.get(key);
+      if (k === undefined) { k = P2.length / 3; map.set(key, k); P2.push(pos[i * 3], pos[i * 3 + 1], pos[i * 3 + 2]); C2.push(col[i * 3], col[i * 3 + 1], col[i * 3 + 2]); }
+      idx.push(k);
+    }
+    g.setAttribute("position", new THREE.Float32BufferAttribute(P2, 3));
+    g.setAttribute("color", new THREE.Float32BufferAttribute(C2, 3));
+    g.setIndex(idx);
+  } else {
+    g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+    g.setAttribute("color", new THREE.Float32BufferAttribute(col, 3));
+  }
+  g.computeVertexNormals();   // indexed: smooth normals; non-indexed: flat, faceted
   return g;
 }
 
