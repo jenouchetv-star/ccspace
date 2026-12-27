@@ -286,7 +286,7 @@ let orbit = 0;
 /* the start page: the camera goes slowly round your car, framed in the clear space under the title */
 let stageY = 0, stageH = 0;
 let stageX = 0, stageW = 0;
-function measureStage() { const r = $("stage").getBoundingClientRect(); stageY = r.top + r.height / 2; stageH = r.height; stageX = r.width ? r.left + r.width / 2 : innerWidth / 2; stageW = r.width; }
+function measureStage() { const r = $("stage").getBoundingClientRect(); stageY = r.top + r.height * 0.45;   /* the car sits in the upper part of its space, clear of the dark fade behind the cards */ stageH = r.height; stageX = r.width ? r.left + r.width / 2 : innerWidth / 2; stageW = r.width; }
 addEventListener("resize", measureStage); $("menu").addEventListener("scroll", measureStage, { passive: true });
 function menuCamera(dt) {
   orbit += dt;
