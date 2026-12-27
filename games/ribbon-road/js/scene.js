@@ -17,6 +17,7 @@ import { useSoftShadows } from "../../kit3d/shadows.js";
 import { detailFromMap, breakTiling } from "../../kit3d/surface.js";
 import { shade, tint, shiftU } from "../../kit3d/variety.js";
 import { PROPS } from "../../kit3d/props.js";
+import { rippleWater, mistCards, drawMist, makeMist } from "../../kit3d/water.js";
 
 export const HALF = { street: 5.5, highway: 8, ramp: 4.2 };
 const DECK = 1.3;          /* bridge deck thickness */
@@ -1000,6 +1001,22 @@ export function buildScene(renderer, graph, town, opts = {}) {
     } else waterGeo.push(tileUv(new THREE.CircleGeometry(w.r, 48).rotateX(-Math.PI / 2), w.r * 2, w.r * 2).translate(w.x, 0.04, w.z));
   }
   add(waterGeo, waterMat, false);
+  /* new look: two drifting wave layers (ripples) and low mist over the water, thickest at sunset */
+  let mist = null;
+  if (NEW) {
+    rippleWater(waterMat);
+    const ws = town.water || [], xs = [], zs = [];
+    for (const w of ws) {
+      if (w.kind === "rect") { xs.push(w.x1, w.x2); zs.push(w.z1, w.z2); }
+      else if (w.kind === "circle") { xs.push(w.x - w.r, w.x + w.r); zs.push(w.z - w.r, w.z + w.r); }
+      else for (const [x, z] of waterOutline(w)) { xs.push(x); zs.push(z); }
+    }
+    if (xs.length) {
+      const cards = mistCards([Math.min(...xs), Math.min(...zs), Math.max(...xs), Math.max(...zs)], (x, z, pad) => inWater(town, x, z, -pad));
+      const mt = new THREE.CanvasTexture(drawMist(canvas, 4)); mt.colorSpace = THREE.SRGBColorSpace;
+      mist = makeMist(THREE, cards, mt); scene.add(mist.mesh);
+    }
+  }
   if (shoreGeo.length) add(shoreGeo, M.plaza, false);
   const bay = (town.water || []).find((w) => w.id === "bay"), river = (town.water || []).find((w) => w.id === "river"), pond = (town.water || []).find((w) => w.id === "pond");
   if (bay) {
@@ -1329,6 +1346,7 @@ export function buildScene(renderer, graph, town, opts = {}) {
     if (M.glowPts) M.glowPts.opacity = 0.35 + 0.65 * P.lamps;
     if (M.pool) M.pool.opacity = P.glow;
     if (M.spill) { M.spill.opacity = P.spill || 0; M.spill.visible = !!P.spill; }
+    if (mist) mist.setTime(time, new THREE.Color(P.fog).lerp(new THREE.Color("#ffffff"), time === "night" ? 0.25 : 0.5));
     M.hills.color.set(P.hills || (time === "night" ? "#0c0e1c" : "#5b4458"));
     renderer.toneMappingExposure = P.exposure;
     envSun.position.set(...P.sunDir).normalize().multiplyScalar(85);
@@ -1368,7 +1386,9 @@ export function buildScene(renderer, graph, town, opts = {}) {
       sunOffset.set(...TIMES[time].sunDir).normalize().multiplyScalar(250);
       sun.position.set(car.x + sunOffset.x, car.y + sunOffset.y + 20, car.z + sunOffset.z); sun.target.position.set(car.x, car.y, car.z); sun.target.updateMatrixWorld();
       sky.position.set(car.x, 0, car.z);
-      const t = performance.now() / 1000; waterMat.normalMap.offset.set(t * 0.012, t * 0.007);
+      const t = performance.now() / 1000;
+      if (waterMat.userData.tick) waterMat.userData.tick(t); else waterMat.normalMap.offset.set(t * 0.012, t * 0.007);
+      if (mist) mist.update(t, quality, car);
     },
     setTime, setQuality,
     /* new look: show the cells and trees this camera needs (call before each render); nothing on the old look */
