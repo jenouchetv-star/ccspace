@@ -143,10 +143,10 @@ function limb(len, radii) {
 }
 /* several shapes in one (same attributes), so a whole face is one draw */
 function merge(geos) {
-  const pos = [], nor = [], idx = []; let base = 0;
+  const pos = [], nor = [], uvs = [], idx = []; let base = 0;
   for (const g of geos) {
-    const P = g.attributes.position.array, N = g.attributes.normal.array;
-    pos.push(...P); nor.push(...N);
+    const P = g.attributes.position.array, N = g.attributes.normal.array, U = g.attributes.uv ? g.attributes.uv.array : new Float32Array((P.length / 3) * 2);
+    pos.push(...P); nor.push(...N); uvs.push(...U);
     const I = g.index ? g.index.array : [...Array(P.length / 3).keys()];
     for (const i of I) idx.push(i + base);
     base += P.length / 3;
@@ -154,6 +154,7 @@ function merge(geos) {
   const out = new THREE.BufferGeometry();
   out.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
   out.setAttribute("normal", new THREE.Float32BufferAttribute(nor, 3));
+  out.setAttribute("uv", new THREE.Float32BufferAttribute(uvs, 2));
   out.setIndex(idx); return out;
 }
 const ball = (rx, ry, rz, x = 0, y = 0, z = 0, w = 14, h = 10) => new THREE.SphereGeometry(1, w, h).scale(rx, ry, rz).translate(x, y, z);
@@ -199,6 +200,58 @@ const colorOf = (name, c) => name.startsWith("thigh") || name.startsWith("shin")
   : name.startsWith("foot") ? c.shoes : name === "torso" || name.startsWith("upper") ? c.shirt
   : name.startsWith("fore") ? (c.sleeves ? c.shirt : c.skin) : name.startsWith("hair") ? c.hair : name === "eyes" ? "#1b1712" : c.skin;
 
+/* ---- what they are made of (owner 2026-12-27, from their notes on skin, cloth and hair). All drawn here in code:
+   no downloaded textures. Each person's own colours still come from the per-person tint. ---- */
+/* a tiling normal map from a height function, drawn on a canvas */
+function normalMapFrom(size, height, strength) {
+  if (typeof document === "undefined") return null;
+  const c = document.createElement("canvas"); c.width = c.height = size;
+  const g = c.getContext("2d"), img = g.createImageData(size, size), H = new Float32Array(size * size);
+  for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) H[y * size + x] = height(x, y);
+  const at = (x, y) => H[((y + size) % size) * size + ((x + size) % size)];
+  for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
+    const dx = (at(x + 1, y) - at(x - 1, y)) * strength, dy = (at(x, y + 1) - at(x, y - 1)) * strength, l = Math.hypot(dx, dy, 1), i = (y * size + x) * 4;
+    img.data[i] = (-dx / l * 0.5 + 0.5) * 255; img.data[i + 1] = (-dy / l * 0.5 + 0.5) * 255; img.data[i + 2] = (1 / l * 0.5 + 0.5) * 255; img.data[i + 3] = 255;
+  }
+  g.putImageData(img, 0, 0);
+  const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; return t;
+}
+export function peopleMaterials() {
+  const r = rng(77);
+  /* skin: fine pores; cloth: a woven criss-cross */
+  const pores = normalMapFrom(128, () => r() * 0.6 + (r() < 0.04 ? -1.2 : 0), 1.2);
+  const weave = normalMapFrom(64, (x, y) => Math.sin((x / 64) * Math.PI * 32) * (((y >> 1) & 1) ? 1 : -1) * 0.5 + Math.sin((y / 64) * Math.PI * 32) * 0.5, 0.9);
+  if (pores) pores.repeat.set(6, 6);
+  if (weave) weave.repeat.set(22, 22);
+  const skin = new THREE.MeshPhysicalMaterial({ color: "#ffffff", roughness: 0.55, sheen: 0.12, sheenRoughness: 0.7, sheenColor: new THREE.Color("#ffd2c0"),
+    specularIntensity: 0.5, normalMap: pores, normalScale: new THREE.Vector2(0.18, 0.18) });
+  /* light passing through thin skin (ears, nose, edges of the face and hands) comes out warm and reddish: a soft rim
+     added after the lights, stronger where the surface turns away from us and on the side away from the sun */
+  skin.onBeforeCompile = (sh) => {
+    sh.fragmentShader = sh.fragmentShader.replace("#include <lights_fragment_end>", `#include <lights_fragment_end>
+      {
+        float rim = pow(1.0 - saturate(dot(normal, normalize(vViewPosition) * -1.0)), 2.5);
+        vec3 scatter = diffuseColor.rgb * vec3(1.0, 0.55, 0.45);
+        reflectedLight.indirectDiffuse += scatter * rim * 0.1;
+        #if NUM_DIR_LIGHTS > 0
+          float back = saturate(dot(-normal, directionalLights[0].direction));
+          reflectedLight.directDiffuse += scatter * directionalLights[0].color * back * 0.05;
+        #endif
+      }`);
+  };
+  const cloth = new THREE.MeshPhysicalMaterial({ color: "#ffffff", roughness: 0.85, sheen: 1, sheenRoughness: 0.8, sheenColor: new THREE.Color("#d8d8d8"),
+    normalMap: weave, normalScale: new THREE.Vector2(0.14, 0.14) });
+  /* hair: the highlight stretched along the strands (anisotropy) */
+  const hair = new THREE.MeshPhysicalMaterial({ color: "#ffffff", roughness: 0.42, anisotropy: 0.85, anisotropyRotation: Math.PI / 2, sheen: 0.4, sheenRoughness: 0.5, sheenColor: new THREE.Color("#8a7a6a") });
+  /* shoes: leather with a light polish; eyes: wet and glossy */
+  const shoes = new THREE.MeshPhysicalMaterial({ color: "#ffffff", roughness: 0.5, clearcoat: 0.6, clearcoatRoughness: 0.25 });
+  const eyes = new THREE.MeshPhysicalMaterial({ color: "#ffffff", roughness: 0.15, clearcoat: 1, clearcoatRoughness: 0.02 });
+  return { skin, cloth, hair, shoes, eyes };
+}
+const materialOf = (name, M, c) => name.startsWith("hair") ? M.hair : name.startsWith("foot") ? M.shoes : name === "eyes" ? M.eyes
+  : name === "torso" || name === "pelvis" || name.startsWith("thigh") || name.startsWith("shin") || name.startsWith("upper") ? M.cloth
+  : name.startsWith("fore") ? (c && c.sleeves ? M.cloth : M.skin) : M.skin;
+
 /**
  * makePeople({ graph, town, half, lots }) → { group, update(dt, car), setCrowd(on), cheer(), setVisible(on) }
  * lots: the landmark lots from the scene ({ id, x, z, w, d, front }); the crowd stands at "event-hall".
@@ -221,12 +274,15 @@ export function makePeople({ graph, town, half = 5.5, lots = [], walkers = 46, c
     p.headScale = p.kid ? 1.22 : 1;                                   /* children's heads are bigger for their size */
   });
   const n = people.length, group = new THREE.Group(); group.name = "people";
-  const mat = new THREE.MeshStandardMaterial({ color: "#ffffff", roughness: 0.72 });
+  const MAT = peopleMaterials();
   const meshes = {}, col = new THREE.Color();
-  for (const name of PARTS) {
-    const m = new THREE.InstancedMesh(partGeometry(name), mat, n);
+  /* forearms are bare on some people and in sleeves on others: two meshes, each shows only its own people */
+  const DRAW = PARTS.flatMap((name) => name.startsWith("fore") ? [name, name + "Sleeve"] : [name]);
+  for (const name of DRAW) {
+    const base = name.replace("Sleeve", ""), sleeve = name.endsWith("Sleeve");
+    const m = new THREE.InstancedMesh(partGeometry(base), base.startsWith("fore") ? (sleeve ? MAT.cloth : MAT.skin) : materialOf(base, MAT), n);
     m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); m.castShadow = true; m.receiveShadow = false; m.frustumCulled = false;
-    people.forEach((p, i) => m.setColorAt(i, col.set(colorOf(name, p.colors))));
+    people.forEach((p, i) => m.setColorAt(i, col.set(base.startsWith("fore") ? (sleeve ? p.colors.shirt : p.colors.skin) : colorOf(base, p.colors))));
     meshes[name] = m; group.add(m);
   }
   let crowdOn = false, cheerT = 0, t = 0;
@@ -252,7 +308,7 @@ export function makePeople({ graph, town, half = 5.5, lots = [], walkers = 46, c
     join(Cm, M, 0, 1.0, 0, g.lean, 0, b, 1, 1); join(B, Cm, 0, -1.0, 0); put("torso", i, B);
     for (const [k, sd, sfx] of [[0, 1, "L"], [1, -1, "R"]]) {
       join(A, Cm, sd * H.shoulderX * b, H.shoulder - 1.0, 0, g.arm[k], sd * g.out[k]); put("upper" + sfx, i, A);
-      join(B, A, 0, -H.upper, 0, g.elbow[k]); put("fore" + sfx, i, B);
+      join(B, A, 0, -H.upper, 0, g.elbow[k]); put("fore" + sfx + (p.colors.sleeves ? "Sleeve" : ""), i, B); put("fore" + sfx + (p.colors.sleeves ? "" : "Sleeve"), i, HID);
       join(A, B, 0, -H.fore, 0, 0.1); put("hand" + sfx, i, A);
     }
     join(A, Cm, 0, -1.0, 0); put("neck", i, A);
@@ -261,11 +317,11 @@ export function makePeople({ graph, town, half = 5.5, lots = [], walkers = 46, c
     put("head", i, A); put("eyes", i, A);
     put("hair", i, p.longHair ? HID : A); put("hairLong", i, p.longHair ? A : HID);
   }
-  const hide = (i) => { for (const name of PARTS) meshes[name].setMatrixAt(i, HID); };
+  const hide = (i) => { for (const name of DRAW) meshes[name].setMatrixAt(i, HID); };
   const pair = (l, r) => [l, r];
 
   return {
-    group, count: n, walkers: W.length, crowd: C.length, parts: PARTS.length,
+    group, count: n, walkers: W.length, crowd: C.length, parts: DRAW.length,
     setCrowd(on) { crowdOn = !!on; },
     /* the party crowd jumps and waves for a few seconds */
     cheer() { crowdOn = true; cheerT = 5; },
@@ -307,7 +363,7 @@ export function makePeople({ graph, town, half = 5.5, lots = [], walkers = 46, c
           });
         }
       });
-      for (const name of PARTS) meshes[name].instanceMatrix.needsUpdate = true;
+      for (const name of DRAW) meshes[name].instanceMatrix.needsUpdate = true;
     },
   };
 }
