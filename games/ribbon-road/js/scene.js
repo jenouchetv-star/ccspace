@@ -758,7 +758,7 @@ export function buildScene(renderer, graph, town, opts = {}) {
     const x0 = Math.min(D.x0, B.x - B.w / 2) - 2, x1 = Math.max(D.x1, B.x + B.w / 2) + 2;
     const z0 = Math.min(L.z0, B.z - B.d / 2) - 2, z1 = Math.max(L.z1, B.z + B.d / 2) + 2;
     blockers.push({ x: (x0 + x1) / 2, z: (z0 + z1) / 2, w: x1 - x0, d: z1 - z0, rot: 0 });
-    for (const list of [lamps, trees]) for (let i = list.length - 1; i >= 0; i--) if (inRect({ x0, x1, z0, z1 }, list[i].x, list[i].z)) list.splice(i, 1);
+    for (const list of [lamps, trees]) for (let i = list.length - 1; i >= 0; i--) if (inRect({ x0: Math.min(x0, L.x0 - 4), x1: Math.max(x1, L.x1 + 4), z0: Math.min(z0, L.z0 - 4), z1: Math.max(z1, L.z1 + 4) }, list[i].x, list[i].z)) list.splice(i, 1);
     /* three rows of bays like a real lot: one nose-in along the building, then a back-to-back pair across the
        first aisle; a second aisle runs along the street side. At most PARK_MAX cars (the game shows that many). */
     const edge = back < 0 ? L.z0 : L.z1, inward = -back, islands = [];
@@ -1509,9 +1509,16 @@ export function buildScene(renderer, graph, town, opts = {}) {
       strip(h + SIDEWALK, dl + 1.5, DW, ly + 0.01, lotGeo);
       /* a low curb along the road side of the lot, open for the driveway */
       const ox = ex + ux * dl;
-      for (const [a0, a1] of [[L.x0, Math.min(L.x1, ox - DW / 2)], [Math.max(L.x0, ox + DW / 2), L.x1]]) if (a1 - a0 > 0.5) curbGeo.push(box(a1 - a0, 0.16, 0.3, (a0 + a1) / 2, ly - 0.02, roadSide, 0, 1));
+      v.gap = ox;
     }
     add(lotGeo, lotMat, false);
+    /* a sidewalk all round the lot (owner 2026-12-26), open where the driveway comes in */
+    { const SW = 2.4, rs = v.back < 0 ? 1 : -1, zr = v.back < 0 ? L.z1 : L.z0, zb = v.back < 0 ? L.z0 : L.z1, X0 = L.x0 - SW, X1 = L.x1 + SW;
+      const run = (a0, a1, zc) => { if (a1 - a0 > 0.4) curbGeo.push(box(a1 - a0, 0.16, SW, (a0 + a1) / 2, ly - 0.02, zc, 0, 1)); };
+      if (v.gap != null) { run(X0, v.gap - 4, zr + rs * SW / 2); run(v.gap + 4, X1, zr + rs * SW / 2); } else run(X0, X1, zr + rs * SW / 2);
+      run(X0, X1, zb - rs * SW / 2);
+      for (const xc of [L.x0 - SW / 2, L.x1 + SW / 2]) curbGeo.push(box(SW, 0.16, L.z1 - L.z0, xc, ly - 0.02, (L.z0 + L.z1) / 2, 0, 1));
+    }
     if (curbGeo.length) add(curbGeo, M.plaza, false);
     const lines = [];
     for (const row of v.rows) for (const x of [...v.bays.map((bx) => bx - 1.65), v.bays[v.bays.length - 1] + 1.65]) {
@@ -1574,7 +1581,7 @@ export function buildScene(renderer, graph, town, opts = {}) {
     R.signBack.push(box(sw + 0.3, sw / st.aspect + 0.25, 0.2, B.x, y + eH - 0.08, fz + f * (eD - 0.08), 0, 1));
     /* a sidewalk along the front, and lamps at the lot's corners */
     add([box(B.w + 2, 0.15, 3, B.x, y, fz + f * 1.5, 0, 4)], M.plaza, false);
-    for (const lx of [L.x0 + 1, L.x1 - 1]) lamps.push({ x: lx, y, z: v.back < 0 ? L.z1 - 1 : L.z0 + 1, ax: 0, az: v.back, reach: 3.2 });
+    for (const [lx, ax] of [[L.x0 - 1.2, 1], [L.x1 + 1.2, -1]]) lamps.push({ x: lx, y, z: v.back < 0 ? L.z1 - 1 : L.z0 + 1, ax, az: 0, reach: 3.2 });   /* on the sidewalk, arms over the lot */
   }
   {
     const R = restaurantParts, S = (o) => new THREE.MeshStandardMaterial(o);
