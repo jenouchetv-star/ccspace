@@ -245,6 +245,25 @@ function glowSprite(inner = "rgba(255,226,170,1)", mid = "rgba(255,190,110,.35)"
 
 /* ---------- the other districts (plan Task 7): houses, warehouses, civic buildings, signs, water ---------- */
 /* house siding, one floor (3.8 m) by 12 m per tile: two windows with white frames and shutters; the emissive map lights them at night */
+/* a bamboo roof: golden canes running from the ridge to the eaves, with darker joints */
+function bambooTex() {
+  const W = 256, H = 256, c = canvas(W, H), g = c.getContext("2d"), r = rng(77);
+  g.fillStyle = "#8a6a36"; g.fillRect(0, 0, W, H);
+  for (let x = 0; x < W; x += 8) {
+    const k = r(), col = k < 0.33 ? "#c9a35c" : k < 0.66 ? "#b88f4a" : "#d4b170";
+    const gr = g.createLinearGradient(x, 0, x + 7, 0); gr.addColorStop(0, "#7d5e2c"); gr.addColorStop(0.35, col); gr.addColorStop(0.7, col); gr.addColorStop(1, "#6e5226");
+    g.fillStyle = gr; g.fillRect(x, 0, 7, H);
+    for (let y = r() * 40; y < H; y += 34 + r() * 18) { g.fillStyle = "rgba(70,48,18,.75)"; g.fillRect(x, y, 7, 2); g.fillStyle = "rgba(255,240,200,.25)"; g.fillRect(x, y + 2, 7, 1); }
+  }
+  const t = tex(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; return t;
+}
+/* weathered wooden planks for the piers */
+function deckTex() {
+  const W = 128, H = 128, c = canvas(W, H), g = c.getContext("2d"), r = rng(83);
+  g.fillStyle = "#3e2f22"; g.fillRect(0, 0, W, H);
+  for (let x = 0; x < W; x += 16) { const k = r(); g.fillStyle = k < 0.5 ? "#9a7b57" : "#8a6c4b"; g.fillRect(x + 1, 0, 14, H); for (let i = 0; i < 6; i++) { g.fillStyle = "rgba(60,40,20,.25)"; g.fillRect(x + 2 + r() * 11, 0, 1, H); } }
+  const t = tex(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; return t;
+}
 function houseTex(seed) {
   const W = 384, H = 122, c = canvas(W, H), g = c.getContext("2d"), e = canvas(W, H), ge = e.getContext("2d"), r = rng(seed);
   g.fillStyle = "#f4f1ea"; g.fillRect(0, 0, W, H);
@@ -1129,6 +1148,76 @@ export function buildScene(renderer, graph, town, opts = {}) {
     /* the yard tree stands on the lawn, never on the driveway */
     if (r() < 0.6) { const right = r() < 0.5 && !F.garage; const [tx, tz] = at(b.w * 0.36 * (right ? 1 : -1), b.front * (b.d / 2 + b.set * 0.55)); trees.push({ x: tx, z: tz, s: 0.75 + r() * 0.4 }); }
     if (r() < 0.5) { const [hx, hz] = at(b.w * 0.25, -b.front * b.d * 0.12); chimneyGeo.push(box(0.9, 3, 0.9, hx, b.h + 0.8, hz, b.rot, 4)); }
+  }
+  /* lake houses round Pondarosa Lake (owner 2026-12-26): white, a bamboo roof, blue or black shutters, the front
+     facing the water, a wooden pier out from the bank and a boat tied up at some of them */
+  const lakeWall = [], lakeRoof = [], shutter = [[], []], pierDeck = [], pierPost = [], boatHull = [], boatTop = [], boatSeat = [], boatBand = [];
+  for (const w of (town.water || []).filter((x) => x.natural)) {
+    const o = waterOutline(w), n = o.length, cx = o.reduce((a, p) => a + p[0], 0) / n, cz = o.reduce((a, p) => a + p[1], 0) / n;
+    /* the shore point and its outward direction at an angle round the lake */
+    const shoreAt = (ang) => {
+      let best = null;
+      for (let i = 0; i < n; i++) { const a = Math.atan2(o[i][1] - cz, o[i][0] - cx); const d = Math.abs(Math.atan2(Math.sin(a - ang), Math.cos(a - ang))); if (!best || d < best.d) best = { d, p: o[i], i }; }
+      const a = o[(best.i + n - 1) % n], b = o[(best.i + 1) % n], tx = b[0] - a[0], tz = b[1] - a[1], L = Math.hypot(tx, tz) || 1;
+      let nx = tz / L, nz = -tx / L; if (nx * (best.p[0] - cx) + nz * (best.p[1] - cz) < 0) { nx = -nx; nz = -nz; }
+      return { x: best.p[0], z: best.p[1], nx, nz };
+    };
+    const COUNT = 9, made = [];
+    for (let k = 0; k < COUNT; k++) {
+      const S = shoreAt((k / COUNT) * Math.PI * 2 + 0.3), hw = 9 + (k % 3), hd = 7.5, hh = 5.6 + (k % 2) * 2.6, set = 8;
+      const b = { x: S.x + S.nx * (set + hd / 2), z: S.z + S.nz * (set + hd / 2), w: hw, d: hd, h: hh, rot: Math.atan2(-S.nx, -S.nz), front: 1 };
+      /* room round it: clear of the street houses, the other lake houses and the roads */
+      const near = nearestEdge(graph, b.x, b.z);
+      if (near && near.dist < halfOf(near.edge) + SIDEWALK + hd) continue;
+      if (houses.some((h) => Math.hypot(h.x - b.x, h.z - b.z) < (Math.max(h.w, h.d) + Math.max(hw, hd)) / 2 + 3)) continue;
+      if (made.some((m) => Math.hypot(m.x - b.x, m.z - b.z) < 16)) continue;
+      made.push(b);
+      const at = localAt(b);
+      lakeWall.push(box(hw, hh, hd, b.x, 0, b.z, b.rot, 3.8, "walls", 12));
+      lakeRoof.push(gable(hw, hd, 2.4 + hd * 0.12).rotateY(b.rot).translate(b.x, hh, b.z));
+      /* windows on the water side and the back, each with a pair of shutters; a glass door onto the water */
+      const blue = k % 2 === 0, floors = hh > 7 ? [1.7, 4.3] : [1.7];
+      doorGeo.push(facePlane(1.6, 2.3, 0, 1.15, b));
+      for (const face of [1, -1]) for (const y of floors) for (const u of [-hw / 2 + 1.8, -hw / 4 + 0.3, hw / 4 - 0.3, hw / 2 - 1.8]) {
+        if (face === 1 && y < 3 && Math.abs(u) < 1.6) continue;
+        const bb = { ...b, front: face };
+        (wr() < 0.45 ? winLit : winDark).push(facePlane(WIN.w, WIN.h, u, y, bb, 0.05));
+        for (const sd of [-1, 1]) { const [sx, sz] = at(u + sd * (WIN.w / 2 + 0.3), face * (hd / 2 + 0.06)); shutter[blue ? 0 : 1].push(box(0.5, WIN.h + 0.1, 0.07, sx, y - WIN.h / 2 - 0.05, sz, b.rot, 4)); }
+      }
+      /* the pier: a deck on posts from the bank out over the water */
+      const PL = 13, sx0 = S.x + S.nx * 1.5, sz0 = S.z + S.nz * 1.5, mx = sx0 - S.nx * PL / 2, mz = sz0 - S.nz * PL / 2;
+      pierDeck.push(box(2.2, 0.22, PL + 1.5, mx, 0.5, mz, b.rot, 4));
+      for (let v = -PL / 2; v <= PL / 2 + 0.01; v += 3.2) for (const u of [-1, 1]) { const [px, pz] = [mx - S.nx * v + Math.cos(b.rot) * u, mz - S.nz * v - Math.sin(b.rot) * u]; pierPost.push(box(0.22, 1.5, 0.22, px, -0.6, pz, b.rot, 4)); }
+      /* a boardwalk from the water-side door down to the pier */
+      { const [wx, wz] = at(0, hd / 2 + set / 2 + 0.6); pierDeck.push(box(1.5, 0.16, set + 1.6, wx, 0.1, wz, b.rot, 4)); }
+      /* some piers have a boat tied up alongside */
+      if (k % 3 !== 1) {
+        const side = k % 2 ? 1 : -1, bx = mx - S.nx * 2 + Math.cos(b.rot) * side * 2.6, bz = mz - S.nz * 2 - Math.sin(b.rot) * side * 2.6;
+        const hull = new THREE.Shape(); hull.moveTo(-0.95, -2.6); hull.lineTo(0.95, -2.6); hull.lineTo(1.05, 1.2); hull.quadraticCurveTo(0.9, 2.6, 0, 3.2); hull.quadraticCurveTo(-0.9, 2.6, -1.05, 1.2); hull.closePath();
+        const hg = new THREE.ExtrudeGeometry(hull, { depth: 0.9, bevelEnabled: true, bevelThickness: 0.08, bevelSize: 0.08, bevelSegments: 2, curveSegments: 8 });
+        hg.rotateX(-Math.PI / 2); hg.rotateY(Math.PI); hg.translate(0, -0.25, 0); hg.rotateY(b.rot); hg.translate(bx, 0, bz); boatHull.push(hg);   /* bow toward the open water */
+        const band = new THREE.ExtrudeGeometry(hull, { depth: 0.16, bevelEnabled: false, curveSegments: 8 });
+        band.scale(1.1, 1.04, 1); band.rotateX(-Math.PI / 2); band.rotateY(Math.PI); band.translate(0, 0.38, 0); band.rotateY(b.rot); band.translate(bx, 0, bz); boatBand.push(band);
+        const [cx2, cz2] = [bx, bz];
+        const top = new THREE.BoxGeometry(1.6, 0.12, 3.4); top.translate(0, 0.72, -0.4); top.rotateY(b.rot); top.translate(cx2, 0, cz2); boatTop.push(top);
+        const seat = new THREE.BoxGeometry(1.5, 0.45, 0.5); seat.translate(0, 0.98, -0.2); seat.rotateY(b.rot); seat.translate(cx2, 0, cz2); boatSeat.push(seat);
+      }
+      /* no trees, lamps or bushes inside the house, on the pier or on the path down to it */
+      for (let i = trees.length - 1; i >= 0; i--) { const t = trees[i]; if (Math.hypot(t.x - b.x, t.z - b.z) < Math.max(hw, hd) / 2 + 3.5 || Math.hypot(t.x - S.x, t.z - S.z) < 6) trees.splice(i, 1); }
+      blockers.push({ x: b.x, z: b.z, w: hw, d: hd, rot: b.rot });
+    }
+  }
+  if (lakeWall.length) {
+    add(lakeWall, new THREE.MeshStandardMaterial({ color: "#fbfaf6", map: hTex.map, roughness: 0.85 }));
+    add(lakeRoof, new THREE.MeshStandardMaterial({ map: bambooTex(), roughness: 0.95, side: THREE.DoubleSide }));
+    add(shutter[0], new THREE.MeshStandardMaterial({ color: "#1f4f86", roughness: 0.6 }), false);
+    add(shutter[1], new THREE.MeshStandardMaterial({ color: "#16181c", roughness: 0.6 }), false);
+    add(pierDeck, new THREE.MeshStandardMaterial({ map: deckTex(), roughness: 0.9 }));
+    add(pierPost, new THREE.MeshStandardMaterial({ color: "#5b4636", roughness: 0.95 }), false);
+    add(boatHull, new THREE.MeshStandardMaterial({ color: "#f4f4f0", roughness: 0.4 }));
+    add(boatTop, new THREE.MeshStandardMaterial({ color: "#c9b28a", roughness: 0.8 }), false);
+    add(boatBand, new THREE.MeshStandardMaterial({ color: "#1d3557", roughness: 0.5 }), false);
+    add(boatSeat, new THREE.MeshStandardMaterial({ color: "#1273B0", roughness: 0.6 }), false);
   }
   HOUSE.forEach((col, i) => { const m = new THREE.MeshStandardMaterial({ color: col, map: hTex.map, emissiveMap: hTex.emissive, emissive: new THREE.Color("#ffffff"), emissiveIntensity: 0.4, roughness: 0.85 }); if (NEW) m.vertexColors = true; windowMats.push(m); add(houseWall[i], walls(m)); });
   ["#4b525c", "#6e4a3e"].forEach((col, i) => add(houseRoof[i], new THREE.MeshStandardMaterial({ color: col, map: T.roof, roughness: 0.9, side: THREE.DoubleSide, vertexColors: NEW })));
