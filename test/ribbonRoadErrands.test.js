@@ -148,6 +148,13 @@ describe("all the errands (plan Task 7)", () => {
       expect(run.shortestMeters, e.id).toBeLessThan(1.5 * 1609.34);
     }
   });
+  it("step 7 errands each take Ribbon Highway on one leg (owner 2026-12-26: use the bridge in the missions)", () => {
+    for (const e of data.errands.filter((x) => x.step === 7)) {
+      let at = e.start, over = false;
+      for (const s of e.stops) { const p = shortestPath(graph, at, nodeOf(s)); over = over || p.edges.some((x) => x.level === 1); at = nodeOf(s); }
+      expect(over, e.id).toBe(true);
+    }
+  });
   it("step 6 errands cross a bridge", () => {
     for (const e of data.errands.filter((x) => x.step === 6)) {
       const p = shortestPath(graph, e.start, nodeOf(e.stops[0]));

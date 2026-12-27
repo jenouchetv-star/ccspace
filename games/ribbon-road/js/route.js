@@ -3,7 +3,11 @@ import { pointAt, nearestEdge } from "./town.js";
 
 const METERS_PER_MILE = 1609.34;
 
-/** Shortest route between two nodes: { edges, meters }, or null when there is none. One-way roads are only driven forward. */
+/* the GPS picks the quickest way, like a real one: the highway and its ramps (70 mph) cost less per meter than the streets (45) */
+const SPEED = { street: 45, highway: 70, ramp: 70 };
+const costOf = (e) => e.length * (SPEED.street / (SPEED[e.kind] || SPEED.street));
+
+/** Quickest route between two nodes: { edges, meters }, or null when there is none. One-way roads are only driven forward. */
 export function shortestPath(graph, from, to) {
   if (!graph.nodes.has(from) || !graph.nodes.has(to)) return null;
   const dist = new Map([[from, 0]]), prev = new Map(), done = new Set();
@@ -14,13 +18,13 @@ export function shortestPath(graph, from, to) {
     if (u === to) break;
     done.add(u);
     for (const e of graph.out.get(u) || []) {
-      const nd = du + e.length;
+      const nd = du + costOf(e);
       if (nd < (dist.has(e.to) ? dist.get(e.to) : Infinity) - 1e-9) { dist.set(e.to, nd); prev.set(e.to, e); }
     }
   }
   const edges = [];
   for (let n = to; n !== from; n = prev.get(n).from) edges.unshift(prev.get(n));
-  return { edges, meters: dist.get(to) };
+  return { edges, meters: edges.reduce((m, e) => m + e.length, 0) };
 }
 
 /** Meters to miles, to one decimal. */
