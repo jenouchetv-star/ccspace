@@ -1477,9 +1477,25 @@ export function buildScene(renderer, graph, town, opts = {}) {
   for (const v of venues) {
     const B = v.building, D = v.drive, L = v.lot, y = v.y, ground = y < 0.05, f = -v.back;   /* f: the side the front faces (+1 south) */
     /* paving from the back of the lot to the road's edge (across the sidewalk on a street) */
-    const pz0 = Math.min(L.z0, D.z0), pz1 = v.back < 0 ? D.z1 - HALF.street + 0.2 : L.z1, pzA = v.back < 0 ? pz0 : D.z0 + HALF.street - 0.2;
-    const lot = new THREE.PlaneGeometry(L.x1 - L.x0, pz1 - pzA).rotateX(-Math.PI / 2).translate((L.x0 + L.x1) / 2, y + (ground ? 0.17 : 0.04), (pzA + pz1) / 2);
-    add([lot], new THREE.MeshStandardMaterial({ color: "#55595e", roughness: 0.92 }), false);
+    /* the lot itself, edged with a curb, and a driveway straight out to the road, square to it, crossing the sidewalk
+       (owner 2026-12-26: a lot stretched to a curving road cut across the sidewalk at a slant) */
+    const lotMat = new THREE.MeshStandardMaterial({ color: "#55595e", roughness: 0.92 }), ly = y + (ground ? 0.17 : 0.04);
+    const roadSide = v.back < 0 ? L.z1 : L.z0, cxL = (L.x0 + L.x1) / 2;
+    const lot = new THREE.PlaneGeometry(L.x1 - L.x0, L.z1 - L.z0).rotateX(-Math.PI / 2).translate(cxL, ly, (L.z0 + L.z1) / 2);
+    const lotGeo = [lot], curbGeo = [];
+    const rn = nearestEdge(graph, cxL, roadSide, v.level || 0);
+    if (rn) {
+      const ex = rn.point[0], ez = rn.point[2], dx = cxL - ex, dz = roadSide - ez, dl = Math.hypot(dx, dz) || 1, ux = dx / dl, uz = dz / dl;
+      const sx = ex + ux * (halfOf(rn.edge) - 0.2), sz = ez + uz * (halfOf(rn.edge) - 0.2), len = Math.max(0.5, dl - halfOf(rn.edge) + 0.2 + 1.5), DW = 8;
+      const dg = new THREE.PlaneGeometry(DW, len).rotateX(-Math.PI / 2); dg.rotateY(Math.atan2(ux, uz)); dg.translate(sx + ux * len / 2, ly + 0.01, sz + uz * len / 2); lotGeo.push(dg);
+      /* a low curb along the road side of the lot, open for the driveway */
+      /* nothing standing in the driveway: no street tree, no lamp */
+      for (const list of [trees, lamps]) for (let i = list.length - 1; i >= 0; i--) { const t = list[i], px = t.x - sx, pz = t.z - sz, along = px * ux + pz * uz, side = Math.abs(px * uz - pz * ux); if (along > -2 && along < len + 1 && side < DW / 2 + 1.5) list.splice(i, 1); }
+      const ox = sx + ux * (len - 1.5);   /* where the driveway meets the lot */
+      for (const [a0, a1] of [[L.x0, Math.min(L.x1, ox - DW / 2)], [Math.max(L.x0, ox + DW / 2), L.x1]]) if (a1 - a0 > 0.5) curbGeo.push(box(a1 - a0, 0.16, 0.3, (a0 + a1) / 2, ly - 0.02, roadSide, 0, 1));
+    }
+    add(lotGeo, lotMat, false);
+    if (curbGeo.length) add(curbGeo, M.plaza, false);
     const lines = [];
     for (const row of v.rows) for (const x of [...v.bays.map((bx) => bx - 1.65), v.bays[v.bays.length - 1] + 1.65]) {
       const g = new THREE.PlaneGeometry(0.14, 5.2).rotateX(-Math.PI / 2); g.translate(x, y + (ground ? 0.19 : 0.06), row.z); lines.push(g);
@@ -1550,7 +1566,8 @@ export function buildScene(renderer, graph, town, opts = {}) {
     const segs = river ? [[-1500, river.x1], [river.x2, 1800]] : [[-1500, 1800]];
     for (const [a, b2] of segs) edgeGeo.push(box(b2 - a, 0.75, 1.4, (a + b2) / 2, -0.25, bay.z1 - 0.5, 0, 4));
     /* the quay: paving between Dock Road and the water, from the Bakery to the Lighthouse Road end */
-    const qx0 = -240, qx1 = 560, qz0 = HALF.street + SIDEWALK + 430 - 0.5, qz1 = bay.z1 - 1.1;
+    /* it starts at the corner where Kalico Bay leaves Dock Road, so it never paves over that road (owner 2026-12-26) */
+    const dockW = graph.nodes.get("dock-w"), qx0 = dockW ? dockW.x + HALF.street + SIDEWALK : -240, qx1 = 560, qz0 = HALF.street + SIDEWALK + 430 - 0.5, qz1 = bay.z1 - 1.1;
     const q = new THREE.PlaneGeometry(qx1 - qx0, qz1 - qz0).rotateX(-Math.PI / 2); tileUv(q, (qx1 - qx0) / 9 * 30 / 30, (qz1 - qz0) / 9);
     q.translate((qx0 + qx1) / 2, 0.12, (qz0 + qz1) / 2); add([q], M.plaza, false);
     /* shipping containers in rows */
