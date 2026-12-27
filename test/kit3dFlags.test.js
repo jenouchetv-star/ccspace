@@ -12,7 +12,9 @@ describe("3D kit flags", () => {
     expect(readFlags({ CCS_FLAGS: { look: "new" }, location: { search: "" } })).toEqual({ look: "new", perf: false });
     expect(readFlags({ location: { search: "?look=new&perf=1" } })).toEqual({ look: "new", perf: true });
     expect(readFlags({ location: { search: "?look=old" } })).toEqual({ look: "old", perf: false });
-    expect(readFlags({ location: { search: "" } })).toEqual({ look: "old", perf: false });
+    expect(readFlags({ location: { search: "" } })).toEqual({ look: "new", perf: false });   // on for everyone (owner, 2026-12-27)
+    expect(readFlags({ CCS_FLAGS: { perf: true }, location: { search: "" } })).toEqual({ look: "new", perf: true });
+    expect(readFlags({ CCS_FLAGS: { look: "old" }, location: { search: "" } })).toEqual({ look: "old", perf: false });
   });
   it("withFlags adds nothing without flags and strips a stale tag", () => {
     const page = "<!doctype html><html><head><title>x</title></head></html>";
