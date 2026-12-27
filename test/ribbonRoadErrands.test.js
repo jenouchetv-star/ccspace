@@ -131,15 +131,15 @@ describe("errands", () => {
 
 describe("all the errands (plan Task 7)", () => {
   const data = JSON.parse(readFileSync(new URL("../games/ribbon-road/data/errands.json", import.meta.url), "utf8"));
-  it("14 errands, 2 per step, each with its step's help", () => {
-    expect(data.errands.length).toBe(14);
+  it("2 or 3 errands per step (scenic lookouts in steps 5 and 6), each with its step's help", () => {
+    expect(data.errands.length).toBe(16);
     const HELP = { 1: "line", 2: "turns", 3: "map", 4: "compass", 5: "landmarks", 6: "overpass", 7: "none" };
     for (let st = 1; st <= 7; st++) {
       const list = data.errands.filter((e) => e.step === st);
-      expect(list.length, "step " + st).toBe(2);
+      expect(list.length, "step " + st).toBeGreaterThanOrEqual(2); expect(list.length, "step " + st).toBeLessThanOrEqual(3);
       for (const e of list) expect(e.help).toBe(HELP[st]);
     }
-    expect(new Set(data.errands.map((e) => e.id)).size).toBe(14);
+    expect(new Set(data.errands.map((e) => e.id)).size).toBe(16);
   });
   it("every errand stop is reachable and its shortest route is 0.2 to 1.5 mi", () => {
     for (const e of data.errands) {

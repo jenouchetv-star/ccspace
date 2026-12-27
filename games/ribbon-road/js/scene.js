@@ -452,6 +452,8 @@ export function buildScene(renderer, graph, town, opts = {}) {
   /* node degree (how many roads meet), for intersection patches, crosswalks and trims */
   const degree = new Map();
   for (const rd of town.roads) for (const n of [rd.from, rd.to]) degree.set(n, (degree.get(n) || 0) + 1);
+  /* "through" nodes (a lookout part way along a road) are not corners: sidewalks and curbs run on, no corner pads */
+  for (const n of town.nodes) if (n.through) degree.set(n.id, 1);
   const halfOf = (e) => HALF[e.kind] || HALF.street;
   /* how far back from a corner one side of a road must stop so it stays off the other roads there: two roads meeting
      at a shallow angle overlap a long way, so their sidewalks, curbs and crosswalks stop further back (meters along the
@@ -481,7 +483,7 @@ export function buildScene(renderer, graph, town, opts = {}) {
     return need;
   };
 
-  const roadGeo = { street: [], highway: [], ramp: [] }, deckGeo = [], barrierGeo = [], curbGeo = [], crossGeo = [], walkGeo = [], stopGeo = [];
+  const roadGeo = { street: [], highway: [], ramp: [] }, deckGeo = [], barrierGeo = [], curbGeo = [], crossGeo = [], walkGeo = [], stopGeo = [], flareGeo = [];
   const pillars = [], lamps = [], trees = [];
   const nearStreet = (x, z, gap) => { const n = nearestEdge(graph, x, z, 0, 0); return n && n.edge.kind === "street" && n.dist < HALF.street + gap; };
 
@@ -524,7 +526,10 @@ export function buildScene(renderer, graph, town, opts = {}) {
     /* half width here: a ramp that flares out to meet a highway end-on widens over its last stretch (town.js extraHalf) */
     const W = e.flare ? (f) => hw + extraHalf(e, f.s) : () => hw, plus = (k) => (e.flare ? (f) => W(f) + k : hw + k), minus = (k) => (e.flare ? (f) => -W(f) - k : -hw - k);
     const raised = e.pts.some((p) => p[1] > 0.05);
-    roadGeo[e.kind].push(strip(fr, plus(0), minus(0), raised ? 0.02 : 0.03, 16));
+    /* the painted road keeps its normal width (its lines stay put); where it flares, the extra width is plain asphalt
+       outside the edge line, like a real pull-off (stretching the painted texture pulled the double yellow apart) */
+    roadGeo[e.kind].push(strip(fr, hw, -hw, raised ? 0.02 : 0.03, 16));
+    if (e.flare) flareGeo.push(strip(fr, plus(0), hw, raised ? 0.019 : 0.029, 16), strip(fr, -hw, minus(0), raised ? 0.019 : 0.029, 16));
     if (raised) {
       /* walls and deck sides only where the deck is really up; where a ramp comes down to the street it ends like a street,
          with curbs and sidewalks that wrap into the corner (trimmed for the corner's angle) */
@@ -543,9 +548,9 @@ export function buildScene(renderer, graph, town, opts = {}) {
           }
         }
       }
-      if (up.length > 1) deckGeo.push(wall(up, plus(0.6), -DECK, 0.02, 1), wall(up, minus(0.6), -DECK, 0.02, -1), strip(up, plus(0.6), minus(0.6), -DECK, 8, true));
+      if (up.length > 1 && !rd.hill) deckGeo.push(wall(up, plus(0.6), -DECK, 0.02, 1), wall(up, minus(0.6), -DECK, 0.02, -1), strip(up, plus(0.6), minus(0.6), -DECK, 8, true));
       /* barriers on both edges, opened where another raised road's deck joins (ramp splits), so the car never meets a wall it may drive through */
-      for (const side of [1, -1]) {
+      for (const side of rd.hill ? [] : [1, -1]) {
         const o = (f) => side * (W(f) + 0.3), runs = [[]];
         for (const f of up) {
           if (onOtherDeck(f.p[0] + f.nx * o(f), f.p[1], f.p[2] + f.nz * o(f), rd.id)) { if (runs[runs.length - 1].length) runs.push([]); }
@@ -556,7 +561,7 @@ export function buildScene(renderer, graph, town, opts = {}) {
       }
       /* pillars every 30 m where the deck is high enough, never standing in a street */
       const total = fr[fr.length - 1].s;
-      for (let s = 15; s < total - 5; s += 30) {
+      for (let s = 15; s < total - 5 && !rd.hill; s += 30) {
         const f = atS(fr, s);
         if (f.p[1] < 2.6) continue;
         for (const o of e.kind === "ramp" ? [0] : [-hw * 0.55, hw * 0.55]) {
@@ -578,13 +583,18 @@ export function buildScene(renderer, graph, town, opts = {}) {
       for (const side of [1, -1]) {
         const tA = busy(rd.from) ? cornerTrim(rd, e, rd.from, side, hw, 1.5, HALF.street + 1.5) : 0, tB = busy(rd.to) ? cornerTrim(rd, e, rd.to, side, hw, 1.5, HALF.street + 1.5) : 0;
         const cut = trimmed(e.pts, tA, tB);
-        if (cut) { const cf = frames(cut), o = side * hw; curbGeo.push(wall(cf, o, -0.02, 0.16, -side), strip(cf, o + (side > 0 ? 0.35 : 0), o - (side > 0 ? 0 : 0.35), 0.16, 4)); }
+        /* half width at a frame of a trimmed piece that starts "base" meters along the road (wider where the road flares) */
+        const hwAt = (base) => (e.flare ? (f) => hw + extraHalf(e, f.s + base) : () => hw), at0 = (fn, k) => (e.flare ? (f) => fn(f) + k : fn() + k);
+        if (cut) {
+          const cf = frames(cut), H0 = hwAt(tA), o = (k) => at0((f) => side * H0(f), k);
+          curbGeo.push(wall(cf, o(0), -0.02, 0.16, -side), strip(cf, o(side > 0 ? 0.35 : 0), o(side > 0 ? 0 : -0.35), 0.16, 4));
+        }
         const wA = busy(rd.from) ? cornerTrim(rd, e, rd.from, side, hw + SIDEWALK, SIDEWALK, hw + SIDEWALK) : 0, wB = busy(rd.to) ? cornerTrim(rd, e, rd.to, side, hw + SIDEWALK, SIDEWALK, hw + SIDEWALK) : 0;
         const wcut = trimmed(e.pts, wA, wB);
         if (wcut) {
-          const wf = frames(wcut);
-          walkGeo.push(side > 0 ? strip(wf, hw + SIDEWALK, hw + 0.35, 0.15, SIDEWALK) : strip(wf, -hw - 0.35, -hw - SIDEWALK, 0.15, SIDEWALK));
-          curbGeo.push(wall(wf, side * (hw + SIDEWALK), -0.05, 0.15, side));
+          const wf = frames(wcut), H1 = hwAt(wA), o = (k) => at0((f) => side * (H1(f) + k), 0);
+          walkGeo.push(side > 0 ? strip(wf, o(SIDEWALK), o(0.35), 0.15, SIDEWALK) : strip(wf, o(0.35), o(SIDEWALK), 0.15, SIDEWALK));
+          curbGeo.push(wall(wf, o(SIDEWALK), -0.05, 0.15, side));
         }
       }
       /* crosswalks at busy corners */
@@ -607,7 +617,7 @@ export function buildScene(renderer, graph, town, opts = {}) {
         const f = atS(fr, s), side = k % 2 ? 1 : -1, o = side * (hw + 1.1);
         if (!onOtherDeck(f.p[0] + f.nx * o, 0, f.p[2] + f.nz * o, rd.id, 1.5) && !underDeck(f.p[0] + f.nx * o, f.p[2] + f.nz * o, 3.5)) lamps.push({ x: f.p[0] + f.nx * o, y: 0, z: f.p[2] + f.nz * o, ax: -f.nx * side, az: -f.nz * side, reach: 2.4 });
         const t = side * -1 * (hw + 2.6);
-        if (s + 15 < total - 12) { const g = atS(fr, s + 15); if (!onOtherDeck(g.p[0] + g.nx * t, 0, g.p[2] + g.nz * t, rd.id, 2) && !underDeck(g.p[0] + g.nx * t, g.p[2] + g.nz * t, 3)) trees.push({ x: g.p[0] + g.nx * t, z: g.p[2] + g.nz * t, s: 0.8 + r() * 0.4 }); }
+        if (s + 15 < total - 12) { const g = atS(fr, s + 15); if (!onOtherDeck(g.p[0] + g.nx * t, 0, g.p[2] + g.nz * t, rd.id, 2) && !underDeck(g.p[0] + g.nx * t, g.p[2] + g.nz * t, 3)) trees.push({ x: g.p[0] + g.nx * t, z: g.p[2] + g.nz * t, pit: 0.15, s: 0.8 + r() * 0.4 }); }
       }
     }
   }
@@ -629,6 +639,7 @@ export function buildScene(renderer, graph, town, opts = {}) {
   };
   if (NEW && discGeo.length) add(discGeo, M.plain, false);
   for (const k of Object.keys(roadGeo)) add(roadGeo[k], M.road[k], false);
+  if (flareGeo.length) add(flareGeo, M.plain, false);
   /* sidewalk corner pads where streets meet */
   for (const [id, n] of graph.nodes) {
     if ((degree.get(id) || 0) < 2 || n.y > 0.05) continue;
@@ -686,6 +697,7 @@ export function buildScene(renderer, graph, town, opts = {}) {
   };
   const blockers = [], landmarkLots = [];
   for (const lm of [...(town.landmarks || []), ...(town.stations || []).map((st) => ({ ...st, station: true }))]) {
+    if (lm.lookout) continue;   /* lookouts are pull-offs on the road (drawn with the roads), not buildings */
     const spec = LM[lm.station ? "station" : lm.id] || { w: 24, d: 18, h: 9, color: "#cfc8bb", kind: "civic" }, n = graph.nodes.get(lm.node), gap = HALF.street + SIDEWALK + 1.5;
     for (const [sx, sz] of [[1, 1], [-1, 1], [1, -1], [-1, -1]]) {
       const b = { x: n.x + sx * (gap + spec.w / 2), z: n.z + sz * (gap + spec.d / 2), w: spec.w, d: spec.d, rot: 0, sx, sz, lm, spec };
@@ -702,6 +714,38 @@ export function buildScene(renderer, graph, town, opts = {}) {
     stationLots.push({ id: b.lm.id, station: b.lm, drive: L.drive, canopy: L.canopy, islands: L.islands, y: 0.15, edge: front.edge.id, t: front.t });
     const clear = { x0: L.drive.x0 - 2, x1: L.drive.x1 + 2, z0: Math.min(L.apron.z0, L.drive.z0) - 1, z1: Math.max(L.apron.z1, L.drive.z1) + 1 };
     for (const list of [lamps, trees]) for (let i = list.length - 1; i >= 0; i--) if (inRect(clear, list[i].x, list[i].z)) list.splice(i, 1);
+  }
+  /* restaurants with parking lots (town.venues): the lot is a driveway the car can pull into, like Gas & Charge, and
+     the parked cars are things it bumps off; the restaurant stands at the back of the lot, facing it */
+  const venues = town.venues || [], parked = [], PARK_MAX = 14;
+  for (const v of venues) {
+    const B = v.building, L = v.lot, D = v.drive, back = B.z < L.z0 ? -1 : 1;   /* -1: the building is north of the lot */
+    const x0 = Math.min(D.x0, B.x - B.w / 2) - 2, x1 = Math.max(D.x1, B.x + B.w / 2) + 2;
+    const z0 = Math.min(L.z0, B.z - B.d / 2) - 2, z1 = Math.max(L.z1, B.z + B.d / 2) + 2;
+    blockers.push({ x: (x0 + x1) / 2, z: (z0 + z1) / 2, w: x1 - x0, d: z1 - z0, rot: 0 });
+    for (const list of [lamps, trees]) for (let i = list.length - 1; i >= 0; i--) if (inRect({ x0, x1, z0, z1 }, list[i].x, list[i].z)) list.splice(i, 1);
+    /* three rows of bays like a real lot: one nose-in along the building, then a back-to-back pair across the
+       first aisle; a second aisle runs along the street side. At most PARK_MAX cars (the game shows that many). */
+    const edge = back < 0 ? L.z0 : L.z1, inward = -back, islands = [];
+    v.lotRect = { x0, x1, z0, z1 };
+    v.rows = [{ z: edge + inward * 2.8, face: back }, { z: edge + inward * 15.4, face: -back }, { z: edge + inward * 22.6, face: back }];
+    /* a raised planter strip with small trees between the back-to-back rows (solid: the car goes round it) */
+    v.planter = { x0: L.x0 + 2, x1: L.x1 - 2, z: edge + inward * 19 };
+    islands.push({ x0: v.planter.x0, x1: v.planter.x1, z0: v.planter.z - 1.3, z1: v.planter.z + 1.3 });
+    const top = v.y + (v.y < 0.05 ? 0.17 : 0.04) + 0.4;
+    for (let x = v.planter.x0 + 3; x <= v.planter.x1 - 2; x += 6.6) trees.push({ x, z: v.planter.z, y: top, pit: top, s: 0.55 + r() * 0.15 });
+    v.bays = [];
+    for (let x = L.x0 + 3; x <= L.x1 - 2.9; x += 3.3) v.bays.push(x);
+    v.back = back;
+    const spots = [];
+    for (const row of v.rows) for (const x of v.bays) spots.push({ x, row });
+    for (let i = spots.length - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [spots[i], spots[j]] = [spots[j], spots[i]]; }
+    for (const { x, row } of spots.slice(0, PARK_MAX)) {
+      parked.push({ x, y: v.y, z: row.z, heading: row.face < 0 ? 0 : Math.PI, speed: 0, venue: v.id });
+      islands.push({ x0: x - 1.05, x1: x + 1.05, z0: row.z - 2.35, z1: row.z + 2.35 });
+    }
+    const front = nearestEdge(graph, (D.x0 + D.x1) / 2, back < 0 ? D.z1 : D.z0, v.level || 0);
+    stationLots.push({ id: v.id, venue: v, drive: D, islands, y: v.y + 0.04, level: v.level || 0, edge: front.edge.id, t: front.t });
   }
   for (const rd of town.roads) {
     if (rd.kind !== "street" || (rd.district || "downtown") !== "downtown") continue;
@@ -724,8 +768,12 @@ export function buildScene(renderer, graph, town, opts = {}) {
     }
   }
   /* Maple Neighborhood: houses behind front lawns. The Harbor: warehouses on the land side of the streets */
-  const houses = [], sheds = [];
+  const houses = [], sheds = [], buffer = [];
   const taken = (b) => [placed, blockers, houses, sheds].some((list) => list.some((p) => overlaps(p, b)));
+  /* homes keep well away from the city: at least CITY_GAP of open ground to any downtown building or harbor warehouse
+     (owner 2026-12-26: the neighborhood was too close to the city). The strip between gets trees. */
+  const CITY_GAP = 60, gapTo = (a, b) => Math.hypot(a.x - b.x, a.z - b.z) - (Math.max(a.w, a.d) + Math.max(b.w, b.d)) / 2;
+  const nearCity = (b) => [...placed, ...sheds].some((p) => gapTo(p, b) < CITY_GAP);
   for (const rd of town.roads) {
     const dist = rd.district || "downtown";
     if (rd.kind !== "street" || (dist !== "maple" && dist !== "harbor")) continue;
@@ -737,11 +785,19 @@ export function buildScene(renderer, graph, town, opts = {}) {
         const b = { x: f.p[0] + f.nx * off, z: f.p[2] + f.nz * off, w, d, rot: Math.atan2(-f.tz, f.tx), front: side, set };
         s += w + (home ? 7 + r() * 6 : 3 + r() * 6);
         if (!clearOfRoads(b) || inWater(town, b.x, b.z, Math.max(w, d) / 2 + 6) || taken(b)) continue;
+        if (home && nearCity(b)) { buffer.push(b); continue; }
         b.h = home ? (r() < 0.45 ? 7.6 : 3.8) : 8 + r() * 5;
         b.tint = (r() * 5) | 0;
         (home ? houses : sheds).push(b);
       }
     }
+  }
+  /* a warehouse placed after a house (roads run in town order): that house goes, and its spot joins the green strip */
+  for (let i = houses.length - 1; i >= 0; i--) if (sheds.some((p) => gapTo(p, houses[i]) < CITY_GAP)) buffer.push(...houses.splice(i, 1));
+  /* the green strip between the city and the homes: a few trees where each skipped house would have stood */
+  for (const b of buffer) for (let k = 0; k < 2; k++) {
+    const x = b.x + (r() - 0.5) * b.w, z = b.z + (r() - 0.5) * b.d;
+    if (!lamps.some((l) => Math.hypot(l.x - x, l.z - z) < 3)) trees.push({ x, z, s: 0.9 + r() * 0.6 });
   }
   /* every building stands on a paved lot that meets the sidewalk, never on grass (houses have lawns) */
   const lotGeo = [];
@@ -1043,6 +1099,125 @@ export function buildScene(renderer, graph, town, opts = {}) {
   add(postGeo, M.pole, true, { detail: true });
   for (const [name, geos] of bladeGeo) { const st = signTex(name, "#1d6b45", "#ffffff", 64); add(geos, new THREE.MeshBasicMaterial({ map: st.tex, toneMapped: false, side: THREE.FrontSide }), false); }
 
+  /* the Far Bank hill: a grassy ridge under each "hill" road, rising with it to its end (the Hilltop Lookout), rounded off
+     past the top and falling to the plain over about 50 m on each side; never over water */
+  const hillRoads = town.roads.filter((rd) => rd.hill).map((rd) => graph.edges.get(rd.id + ":f"));
+  let hillY = () => 0;   /* the ground's height under (x, z): 0 except on the hill (trees use it) */
+  if (hillRoads.length) {
+    const flats = venues.filter((v) => v.y > 0.5);
+    const hillAt = (x, z) => {
+      if (inWater(town, x, z, 3)) return 0;
+      let h = 0;
+      /* level ground under a restaurant and its lot up on the hill, easing down over 50 m */
+      for (const v of flats) {
+        const R = { x0: Math.min(v.lot.x0, v.building.x - v.building.w / 2) - 4, x1: Math.max(v.lot.x1, v.building.x + v.building.w / 2) + 4,
+          z0: Math.min(v.lot.z0, v.building.z - v.building.d / 2) - 4, z1: Math.max(v.lot.z1, v.building.z + v.building.d / 2) + 4 };
+        const d = Math.hypot(Math.max(R.x0 - x, 0, x - R.x1), Math.max(R.z0 - z, 0, z - R.z1)), k = Math.max(0, 1 - d / 50);
+        h = Math.max(h, v.y * k * k * (3 - 2 * k));
+      }
+      for (const e of hillRoads) {
+        const a = e.pts[0], b = e.pts[e.pts.length - 1], dx = b[0] - a[0], dz = b[2] - a[2];
+        const t = Math.max(0, Math.min(1, ((x - a[0]) * dx + (z - a[2]) * dz) / (dx * dx + dz * dz || 1)));
+        const d = Math.hypot(x - a[0] - dx * t, z - a[2] - dz * t), edge = HALF.street + extraHalf(e, t * e.length) + 3;
+        const k = d <= edge ? 1 : Math.max(0, 1 - (d - edge) / 80), top = a[1] + (b[1] - a[1]) * t;
+        h = Math.max(h, top * k * k * (3 - 2 * k));
+      }
+      return h;
+    };
+    let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
+    for (const e of hillRoads) for (const q of e.pts) { x0 = Math.min(x0, q[0]); x1 = Math.max(x1, q[0]); z0 = Math.min(z0, q[2]); z1 = Math.max(z1, q[2]); }
+    for (const v of flats) { x0 = Math.min(x0, v.lot.x0); x1 = Math.max(x1, v.lot.x1); z0 = Math.min(z0, v.building.z - v.building.d / 2); z1 = Math.max(z1, v.lot.z1); }
+    x0 -= 100; x1 += 100; z0 -= 100; z1 += 100;
+    const hg = new THREE.PlaneGeometry(x1 - x0, z1 - z0, Math.ceil((x1 - x0) / 3), Math.ceil((z1 - z0) / 3));
+    hg.rotateX(-Math.PI / 2); hg.translate((x0 + x1) / 2, 0, (z0 + z1) / 2);
+    const hp = hg.attributes.position, huv = hg.attributes.uv;
+    /* the same grass tiling as the ground (6000 m plane), so the hill's grass meets the plain's without a seam */
+    for (let i = 0; i < hp.count; i++) { const x = hp.getX(i), z = hp.getZ(i); hp.setY(i, hillAt(x, z) - 0.08); huv.setXY(i, (x + 3000) / 6000, (3000 - z) / 6000); }
+    hg.computeVertexNormals();
+    const hill = new THREE.Mesh(hg, M.grass); hill.receiveShadow = true; hill.castShadow = true; scene.add(hill);
+    hillY = hillAt;
+    /* a round paved turnaround at the top of each hill road (the lookout) */
+    for (const e of hillRoads) {
+      const top = e.pts[e.pts.length - 1], rad = HALF.street + extraHalf(e, e.length) + 2.5;
+      const pad = new THREE.CircleGeometry(rad, 40).rotateX(-Math.PI / 2); pad.translate(top[0], top[1] + 0.02, top[2]); add([pad], M.plain, false);
+    }
+    /* a grove on the slopes, clear of the road */
+    for (let i = 0; i < 140; i++) {
+      const x = x0 + r() * (x1 - x0), z = z0 + r() * (z1 - z0), h = hillAt(x, z), near = nearestEdge(graph, x, z);
+      if (h < 1.5 || (near && near.dist < HALF.street + 9) || inWater(town, x, z, 6) || blockers.some((b) => Math.abs(x - b.x) < b.w / 2 + 3 && Math.abs(z - b.z) < b.d / 2 + 3)) continue;
+      trees.push({ x, z, y: h - 0.3, s: 0.9 + r() * 0.8 });
+    }
+  }
+  /* lookouts: a railing on the view side (the water, or for the hilltop the town), two benches and a coin telescope */
+  {
+    const rail = [], seat = [], scope = [];
+    for (const lm of town.landmarks || []) {
+      if (!lm.lookout) continue;
+      const n = graph.nodes.get(lm.node), outs = graph.out.get(lm.node) || [], e = outs[0];
+      const q0 = e.pts[0], q1 = e.pts[Math.min(4, e.pts.length - 1)];
+      let tx = q1[0] - q0[0], tz = q1[2] - q0[2]; const L = Math.hypot(tx, tz) || 1; tx /= L; tz /= L;
+      const nx = tz, nz = -tx, dead = outs.length === 1, half = HALF.street + extraHalf(e, 0);
+      const toTown = (sd) => Math.hypot(n.x + nx * sd * 30 - 300, n.z + nz * sd * 30);
+      const side = inWater(town, n.x + nx * 30, n.z + nz * 30, 0) ? 1 : inWater(town, n.x - nx * 30, n.z - nz * 30, 0) ? -1 : toTown(1) < toTown(-1) ? 1 : -1;
+      const ground = n.y < 0.05, y = ground ? 0.15 : n.y;
+      /* ground lookouts: along the outer edge of the sidewalk; the hilltop (a dead end): across the end, past the turnaround */
+      const out = ground ? half + SIDEWALK - 0.35 : half + 2.5;
+      const P = (along, off) => [n.x + tx * along + nx * side * off, n.z + tz * along + nz * side * off];
+      const rot = Math.atan2(tx, tz), span = dead ? half + 2 : 13;
+      const railAt = (cx, cz, r, len) => {
+        rail.push(box(0.08, 0.09, len, cx, y + 1.0, cz, r, 4), box(0.06, 0.06, len, cx, y + 0.55, cz, r, 4));
+        const ux = Math.sin(r), uz = Math.cos(r);
+        for (let k = -len / 2; k <= len / 2 + 0.01; k += 2) rail.push(box(0.1, 1.05, 0.1, cx + ux * k, y, cz + uz * k, r, 4));
+      };
+      { const [cx, cz] = P(dead ? 2 : 0, out); railAt(cx, cz, rot, dead ? 16 : span * 2); }
+      /* benches facing the view and a telescope at the rail */
+      for (const along of [-5, 5]) {
+        const [bx, bz] = P(along * (dead ? 0.6 : 1) + (dead ? 2 : 0), out - 1.4);
+        const br = rot + (side > 0 ? -Math.PI / 2 : Math.PI / 2);
+        seat.push(box(1.9, 0.08, 0.5, bx, y + 0.42, bz, br, 4), box(0.08, 0.42, 0.4, bx + Math.cos(br) * 0.85, y, bz - Math.sin(br) * 0.85, br, 4),
+          box(0.08, 0.42, 0.4, bx - Math.cos(br) * 0.85, y, bz + Math.sin(br) * 0.85, br, 4));
+      }
+      const [sx, sz] = P(dead ? 2 : 0, out - 0.8);
+      scope.push(box(0.16, 1.15, 0.16, sx, y, sz, rot, 4), box(0.34, 0.34, 0.8, sx, y + 1.15, sz, rot + Math.PI / 2, 4));
+    }
+    if (rail.length) {
+      add(rail, new THREE.MeshStandardMaterial({ color: "#3c4650", roughness: 0.5, metalness: 0.6 }));
+      add(seat, new THREE.MeshStandardMaterial({ color: "#4a525c", roughness: 0.6, metalness: 0.3 }));
+      add(scope, new THREE.MeshStandardMaterial({ color: "#1273B0", roughness: 0.4, metalness: 0.4 }));
+    }
+  }
+  /* the restaurants: a paved lot with painted bays, then a low building with a lit glass front, an awning and its name */
+  for (const v of venues) {
+    const B = v.building, D = v.drive, L = v.lot, y = v.y, ground = y < 0.05, f = -v.back;   /* f: the side the front faces (+1 south) */
+    /* paving from the back of the lot to the road's edge (across the sidewalk on a street) */
+    const pz0 = Math.min(L.z0, D.z0), pz1 = v.back < 0 ? D.z1 - HALF.street + 0.2 : L.z1, pzA = v.back < 0 ? pz0 : D.z0 + HALF.street - 0.2;
+    const lot = new THREE.PlaneGeometry(L.x1 - L.x0, pz1 - pzA).rotateX(-Math.PI / 2).translate((L.x0 + L.x1) / 2, y + (ground ? 0.17 : 0.04), (pzA + pz1) / 2);
+    add([lot], new THREE.MeshStandardMaterial({ color: "#55595e", roughness: 0.92 }), false);
+    const lines = [];
+    for (const row of v.rows) for (const x of [...v.bays.map((bx) => bx - 1.65), v.bays[v.bays.length - 1] + 1.65]) {
+      const g = new THREE.PlaneGeometry(0.14, 5.2).rotateX(-Math.PI / 2); g.translate(x, y + (ground ? 0.19 : 0.06), row.z); lines.push(g);
+    }
+    add(lines, new THREE.MeshBasicMaterial({ color: "#e9ece8" }), false);
+    const pl = v.planter, pw = pl.x1 - pl.x0, py = y + (ground ? 0.17 : 0.04);
+    /* a concrete curb box filled with grass: the trees grow out of the grass, never out of the concrete */
+    add([box(pw, 0.4, 2.6, (pl.x0 + pl.x1) / 2, py, pl.z, 0, 1)], M.plaza, false);
+    const turf = new THREE.PlaneGeometry(pw - 0.6, 2.0).rotateX(-Math.PI / 2); turf.translate((pl.x0 + pl.x1) / 2, py + 0.41, pl.z);
+    add([turf], M.grass, false);
+    /* the building: storefront walls all round (lit at night), a flat roof with a parapet, a blue awning and the name */
+    const H = 5.6, fz = B.z + f * (B.d / 2);
+    add([box(B.w, H, B.d, B.x, y, B.z, 0, 5, "walls", 8)], shopMat);   /* shopMat already has the corner shading: never wrap it twice */
+    add([box(B.w, H, B.d, B.x, y, B.z, 0, 5, "top"), box(B.w + 0.6, 0.7, B.d + 0.6, B.x, y + H - 0.1, B.z, 0, 4)], M.roof);
+    const ag = new THREE.PlaneGeometry(B.w * 0.9, 2.6); ag.rotateX(-Math.PI / 2); ag.rotateX(0.36); if (f < 0) ag.rotateY(Math.PI);
+    ag.translate(B.x, y + 3.6, fz + f * 1.2);
+    add([ag], new THREE.MeshStandardMaterial({ map: awningTex("#1273B0"), roughness: 0.85, side: THREE.DoubleSide }));
+    /* the name on the roof's edge, facing the lot */
+    const st = signTex(v.name, "#0c2a4e", "#F2B705"), sw = Math.min(B.w * 0.8, 1.4 * st.aspect);
+    const sg = new THREE.PlaneGeometry(sw, sw / st.aspect); if (f < 0) sg.rotateY(Math.PI); sg.translate(B.x, y + H + 0.9, fz + f * 0.36);
+    add([sg], new THREE.MeshBasicMaterial({ map: st.tex, toneMapped: false }), false);
+    /* a sidewalk along the front, and lamps at the lot's corners */
+    add([box(B.w + 2, 0.15, 3, B.x, y, fz + f * 1.5, 0, 4)], M.plaza, false);
+    for (const lx of [L.x0 + 1, L.x1 - 1]) lamps.push({ x: lx, y, z: v.back < 0 ? L.z1 - 1 : L.z0 + 1, ax: 0, az: v.back, reach: 3.2 });
+  }
   /* the bay, the river and the pond, with concrete edges; the harbor quay with containers, a pier, a lighthouse and boats */
   const waterMat = new THREE.MeshStandardMaterial({ color: "#2a6a8c", roughness: 0.12, metalness: 0.5, normalMap: waveNormals(), normalScale: new THREE.Vector2(0.5, 0.5) });
   const waterGeo = [], edgeGeo = [], shoreGeo = [];
@@ -1180,8 +1355,22 @@ export function buildScene(renderer, graph, town, opts = {}) {
   for (let i = 0; i < 260; i++) {
     const a = r() * Math.PI * 2, d = span + 120 + r() * 600, x = cx + Math.cos(a) * d, z = cz + Math.sin(a) * d;
     const n = nearestEdge(graph, x, z); if (n && n.dist < 20) continue;
-    if (inWater(town, x, z, 6)) continue;
+    if (inWater(town, x, z, 6) || venues.some((v) => inRect(v.lotRect, x, z, 3))) continue;
     trees.push({ x, z, s: 1 + r() * 0.9 });
+  }
+  /* every tree that stands in paving gets a bed of soil with a stone edge around its trunk */
+  {
+    const soil = [], rim = [];
+    for (const t of trees) {
+      if (t.pit === undefined) continue;
+      const y = t.pit;
+      const g = new THREE.CircleGeometry(1.1, 24).rotateX(-Math.PI / 2); g.translate(t.x, y + 0.06, t.z); soil.push(g);
+      const ring = new THREE.RingGeometry(1.1, 1.32, 24).rotateX(-Math.PI / 2); ring.translate(t.x, y + 0.065, t.z); rim.push(ring);
+    }
+    if (soil.length) {
+      add(soil, new THREE.MeshStandardMaterial({ color: "#3a3127", roughness: 1 }), false);
+      add(rim, new THREE.MeshStandardMaterial({ color: "#8f9296", roughness: 0.9 }), false);
+    }
   }
   if (trees.length) {
     const trunk = new THREE.CylinderGeometry(0.18, 0.26, 3, 6); trunk.translate(0, 1.5, 0);
@@ -1190,7 +1379,7 @@ export function buildScene(renderer, graph, town, opts = {}) {
       gg.computeVertexNormals(); gg.translate(x, y, z); return gg; };
     const crown = mergeGeometries([blob(2.1, 0, 4.3, 0, 1), blob(1.6, 0.9, 5.4, 0.4, 2), blob(1.5, -0.8, 5.1, -0.5, 3), blob(1.3, 0.2, 6.3, -0.2, 4)]);
     const TI = new THREE.InstancedMesh(trunk, M.trunk, trees.length), CI = new THREE.InstancedMesh(crown, M.leaves, trees.length), o = new THREE.Object3D(), col = new THREE.Color();
-    trees.forEach((t, i) => { o.position.set(t.x, 0, t.z); o.rotation.set(0, r() * 6.28, 0); o.scale.setScalar(t.s); o.updateMatrix(); TI.setMatrixAt(i, o.matrix); CI.setMatrixAt(i, o.matrix); CI.setColorAt(i, col.setHSL(0.24 + r() * 0.07, 0.35 + r() * 0.2, 0.22 + r() * 0.1)); });
+    trees.forEach((t, i) => { o.position.set(t.x, t.y || 0, t.z); o.rotation.set(0, r() * 6.28, 0); o.scale.setScalar(t.s); o.updateMatrix(); TI.setMatrixAt(i, o.matrix); CI.setMatrixAt(i, o.matrix); CI.setColorAt(i, col.setHSL(0.24 + r() * 0.07, 0.35 + r() * 0.2, 0.22 + r() * 0.1)); });
     TI.castShadow = CI.castShadow = true;
     if (!NEW) scene.add(TI, CI);
     else {
@@ -1441,7 +1630,7 @@ export function buildScene(renderer, graph, town, opts = {}) {
 
   const sunOffset = new THREE.Vector3();
   return {
-    scene, sun, stationLots, stats: () => ({ ...stats, placed: placed.length }),
+    scene, sun, stationLots, parked, stats: () => ({ ...stats, placed: placed.length }),
     get time() { return time; },
     update(car) {
       /* the sun's shadow box follows the car */

@@ -12,6 +12,8 @@ export const ITEM_SCALE = 1.35;   /* the object fills most of the orb */
 export const ITEM_FOR = {
   library: "books", grocery: "groceries", school: "lunchbox", harbor: "ticket",
   park: "kite", bakery: "rolls", museum: "dinosaur", "fire-station": "helmet",
+  /* the scenic lookouts: a camera for the views by the water, binoculars on the hilltop */
+  "point-lookout": "camera", "lake-view": "camera", "hilltop-lookout": "binoculars",
 };
 
 /* CCS palette */
@@ -104,7 +106,30 @@ function helmet() {
   g.position.y = -0.18; g.scale.setScalar(1.25);
   return g;
 }
-const BUILD = { books, groceries, lunchbox, ticket, kite, rolls, dinosaur, helmet };
+function camera() {
+  const g = new THREE.Group(), dark = mat(C.dark, { roughness: 0.45 }), blue = mat(C.blue, { roughness: 0.3, metalness: 0.3 });
+  g.add(box(0.9, 0.56, 0.34, dark));
+  const grip = box(0.18, 0.5, 0.4, dark); grip.position.set(-0.38, -0.02, 0.02); g.add(grip);
+  const hump = box(0.32, 0.14, 0.3, dark); hump.position.set(0.05, 0.34, 0); g.add(hump);
+  const lens = new THREE.Mesh(new THREE.CylinderGeometry(0.21, 0.23, 0.32, 24), dark); lens.rotation.x = Math.PI / 2; lens.position.set(0.08, -0.02, 0.32); g.add(lens);
+  const glass = new THREE.Mesh(new THREE.CircleGeometry(0.16, 24), blue); glass.position.set(0.08, -0.02, 0.485); g.add(glass);
+  const button = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 0.06, 12), mat(C.yellow)); button.position.set(-0.3, 0.31, 0); g.add(button);
+  g.rotation.y = -0.5;
+  return g;
+}
+function binoculars() {
+  const g = new THREE.Group(), dark = mat(C.dark, { roughness: 0.45 }), blue = mat(C.blue, { roughness: 0.3, metalness: 0.3 });
+  for (const x of [-0.22, 0.22]) {
+    const tube = new THREE.Mesh(new THREE.CylinderGeometry(0.17, 0.2, 0.7, 20), dark); tube.rotation.x = Math.PI / 2; tube.position.set(x, 0, 0); g.add(tube);
+    const eye = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.13, 0.16, 16), dark); eye.rotation.x = Math.PI / 2; eye.position.set(x, 0, -0.42); g.add(eye);
+    const glass = new THREE.Mesh(new THREE.CircleGeometry(0.15, 20), blue); glass.position.set(x, 0, 0.352); g.add(glass);
+  }
+  const bridge = box(0.3, 0.12, 0.3, dark); g.add(bridge);
+  const knob = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 0.1, 12), mat(C.yellow)); knob.position.set(0, 0.11, -0.12); g.add(knob);
+  g.rotation.set(0.35, -0.6, 0);
+  return g;
+}
+const BUILD = { books, groceries, lunchbox, ticket, kite, rolls, dinosaur, helmet, camera, binoculars };
 /** Builds the object for a stop (landmark id) or an item name; unknown ones get a yellow star-like gem. */
 export function makeItem(idOrItem) {
   const f = BUILD[ITEM_FOR[idOrItem] || idOrItem];

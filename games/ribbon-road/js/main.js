@@ -120,9 +120,21 @@ function goFuel() {
   const words = tank.kind === "battery" ? "Low battery." : "Low fuel.";
   fuelStop = STATION_DEST(st); dest = fuelStop; routeAge = 1; toast(words + " The GPS is taking you to Gas & Charge. Drive in under the roof and stop by a pump.");
 }
+/* the parked cars follow the player from lot to lot: the nearest restaurant within 300 m gets them, the rest are empty */
+let parkedCars = [], parkedAt = null, parkAge = 1;
+function parkTick(dt) {
+  if ((parkAge += dt) < 0.5 || !parkedCars.length) return;
+  parkAge = 0;
+  let best = null, bd = 300;
+  for (const v of town.venues || []) { const d = Math.hypot(v.building.x - car.x, v.building.z - car.z); if (d < bd) { bd = d; best = v.id; } }
+  if (best === parkedAt) return;
+  parkedAt = best;
+  const spots = world.parked.filter((p) => p.venue === best);
+  parkedCars.forEach((m, i) => { const p = spots[i]; m.show(!!p); if (p) m.place(p, 0, true); });
+}
 /* at the pumps: under a station's canopy (drive in from the street) */
 function atStation() {
-  const L = (graph.lots || []).find((l) => car.level === 0 && inRect(l.canopy, car.x, car.z));
+  const L = (graph.lots || []).find((l) => l.canopy && car.level === 0 && inRect(l.canopy, car.x, car.z));
   return L ? L.station : null;
 }
 function fuelTick(dt, metersDriven) {
@@ -158,6 +170,8 @@ let orbNext = null;
 function ensureCars() {
   if (trafficCars.length) return;
   trafficCars = Array.from({ length: trafficN() }, (_, i) => makeOtherCar(world.scene, CARS[i % CARS.length], TRAFFIC_PAINTS[i % TRAFFIC_PAINTS.length], { merge: NEW_LOOK }));
+  /* parked cars at the restaurants: a few models, set out at whichever lot is nearest the player (within 300 m) */
+  parkedCars = Array.from({ length: Math.min(14, world.parked.length) }, (_, i) => makeOtherCar(world.scene, CARS[(i + 2) % CARS.length], TRAFFIC_PAINTS[(i * 3 + 1) % TRAFFIC_PAINTS.length], { merge: NEW_LOOK }));
   rivalCars = RACES.length ? Array.from({ length: 5 }, (_, i) => makeOtherCar(world.scene, CARS[(i + 1) % CARS.length], RIVAL_PAINTS[i], { merge: NEW_LOOK })) : [];
   gate = makeGate(world.scene);
 }
@@ -628,6 +642,7 @@ function frame(now) {
       trafficTick(traffic, graph, car, dt);
       softBump(car, traffic);
       traffic.forEach((t, i) => trafficCars[i].place(t, dt, false, world.time === "night"));
+      parkTick(dt);
       const m0 = run.meters, ev0 = tick(run, car, graph);
       fuelTick(dt, run.meters - m0);
       for (const ev of ev0) {

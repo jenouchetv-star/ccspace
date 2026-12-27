@@ -33,8 +33,9 @@ export const mph = (car) => Math.abs(car.speed) / MPS;
 const CAR_R = 1.1;
 const inside = (r, x, z) => x >= r.x0 && x <= r.x1 && z >= r.z0 && z <= r.z1;
 function inLot(car, graph, curb, n) {
-  if (!graph.lots || car.level !== 0) return null;
-  let lot = graph.lots.find((L) => inside(L.drive, car.x, car.z));
+  if (!graph.lots) return null;
+  /* a lot opens onto a road at its own level (the Hilltop Diner's is up on the hill road) */
+  let lot = graph.lots.find((L) => (L.level || 0) === car.level && inside(L.drive, car.x, car.z));
   if (!lot && car.lot) {
     /* it was in a driveway and tried to leave it somewhere other than the street: keep it in */
     const L = car.lot, nx = Math.min(L.drive.x1, Math.max(L.drive.x0, car.x)), nz = Math.min(L.drive.z1, Math.max(L.drive.z0, car.z));

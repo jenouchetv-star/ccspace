@@ -84,7 +84,7 @@ describe("Ribbon Road whole town (plan Task 7)", () => {
   });
   it("12 to 22 named streets (four districts; plan said 16)", () => {
     const names = new Set(town.roads.filter((r) => r.kind === "street").map((r) => r.name));
-    expect(names.size).toBeGreaterThanOrEqual(12); expect(names.size).toBeLessThanOrEqual(22);   /* + Summit Drive (owner 2026-12-26) */
+    expect(names.size).toBeGreaterThanOrEqual(12); expect(names.size).toBeLessThanOrEqual(26);   /* + Summit Drive, Kalico Bay, Lake Drive, River Bridge, Far Bank Road (owner 2026-12-26) */
   });
   it("at least 2 bridge crossings", () => { expect(crossings().length).toBeGreaterThanOrEqual(2); });
   it("every street has a name and every intersection has a sign entry", () => {
@@ -100,7 +100,7 @@ describe("Ribbon Road whole town (plan Task 7)", () => {
   it("landmarks: the six the plan names plus up to 2 more, each on a different corner", () => {
     const ids = town.landmarks.map((l) => l.id);
     for (const need of ["library", "school", "fire-station", "park", "harbor", "grocery"]) expect(ids).toContain(need);
-    expect(ids.length).toBeLessThanOrEqual(8);
+    expect(town.landmarks.filter((l) => !l.lookout).length).toBeLessThanOrEqual(8);   /* the three scenic lookouts are extra */
     expect(new Set(town.landmarks.map((l) => l.node)).size).toBe(ids.length);
   });
   it("districtAt names the district of the nearest road", () => {
@@ -119,7 +119,7 @@ describe("Ribbon Road whole town (plan Task 7)", () => {
   });
   it("no street runs through the water (only the highway crosses it, up on its bridge)", () => {
     for (const e of g.edges.values()) for (const p of e.pts) {
-      if (p[1] > 6) continue;   /* the bridge deck, high above the lake */
+      if (p[1] > 4.5) continue;   /* bridge decks: the highway over the lake, the River Bridge over the river */
       expect(inWater(town, p[0], p[2], 6), e.id).toBe(false);
     }
     expect(inWater(town, 0, 900)).toBe(true);
@@ -175,5 +175,30 @@ describe("Ribbon Road whole town (plan Task 7)", () => {
     const a = [ex[ex.length - 1][0] - ex[ex.length - 2][0], ex[ex.length - 1][2] - ex[ex.length - 2][2]], c = [s[1][0] - s[0][0], s[1][2] - s[0][2]];
     const cos = (a[0] * c[0] + a[1] * c[1]) / Math.hypot(...a) / Math.hypot(...c);
     expect(cos).toBeGreaterThan(0.85);                                  /* within about 30 degrees of straight on */
+  });
+  it("Scenic Drive: three lookouts on through-corners, the River Bridge raised over the river, Far Bank Road on its hill (owner 2026-12-26)", () => {
+    const look = town.landmarks.filter((l) => l.lookout).map((l) => l.id).sort();
+    expect(look).toEqual(["hilltop-lookout", "lake-view", "point-lookout"]);
+    for (const id of ["pt-lookout", "lake-view"]) expect(node(id).through, id).toBe(true);
+    for (const id of ["river-bridge-a", "river-bridge-b", "river-bridge-c"]) expect(town.roads.find((r) => r.id === id).level).toBe(1);
+    expect(node("rb-w").y).toBeGreaterThan(4.5); expect(node("rb-e").y).toBeGreaterThan(4.5);
+    const fb = town.roads.find((r) => r.id === "far-bank"); expect(fb.hill).toBe(true); expect(node("hilltop").y).toBe(22);
+    expect(town.roads.filter((r) => r.id.startsWith("bayside")).every((r) => r.name === "Kalico Bay")).toBe(true);
+  });
+  it("no road dead-ends into nothing: each dead end opens into a restaurant parking lot (owner 2026-12-26)", () => {
+    const deg = new Map(); for (const r of town.roads) for (const n of [r.from, r.to]) deg.set(n, (deg.get(n) || 0) + 1);
+    const venues = town.venues || [];
+    expect(venues.length).toBeGreaterThanOrEqual(3);
+    for (const [id, d] of deg) {
+      if (d !== 1) continue;
+      const n = node(id), lot = venues.find((v) => n.x >= v.drive.x0 - 25 && n.x <= v.drive.x1 + 25 && n.z >= v.drive.z0 - 25 && n.z <= v.drive.z1 + 25);
+      if (town.roads.some((r) => (r.from === id || r.to === id) && r.kind !== "street")) continue;   /* highway ends meet the map edge */
+      expect(lot, id).toBeTruthy();
+    }
+    for (const v of venues) {
+      const near = nearestEdge(g, (v.drive.x0 + v.drive.x1) / 2, (v.drive.z0 + v.drive.z1) / 2, v.level || 0);
+      expect(near.edge.road, v.id).toBe(v.road);
+      expect(inWater(town, v.building.x, v.building.z, 2), v.id).toBe(false);
+    }
   });
 });

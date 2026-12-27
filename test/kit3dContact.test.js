@@ -25,4 +25,13 @@ describe("3D kit ground-contact shading", () => {
     expect(sh.fragmentShader.indexOf("gc * gc;")).toBeLessThan(sh.fragmentShader.indexOf("#include <emissivemap_fragment>"));
     expect(m.customProgramCacheKey()).toBe("x|ground:2.8:0.68");
   });
+
+  it("wraps a material only once, so a second call cannot declare vGroundY twice", () => {
+    const m = new THREE.MeshStandardMaterial();
+    groundContact(m); groundContact(m);
+    const sh = { vertexShader: THREE.ShaderLib.standard.vertexShader, fragmentShader: THREE.ShaderLib.standard.fragmentShader, uniforms: {} };
+    m.onBeforeCompile(sh);
+    expect(sh.vertexShader.split("varying float vGroundY;").length - 1).toBe(1);
+    expect(sh.fragmentShader.split("varying float vGroundY;").length - 1).toBe(1);
+  });
 });

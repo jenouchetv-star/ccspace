@@ -17,6 +17,9 @@ export function contactShade(y, { height = 2.8, strength = 0.68 } = {}) {
  * @returns the same material
  */
 export function groundContact(material, { height = 2.8, strength = 0.68 } = {}) {
+  /* once only: wrapping twice would declare vGroundY twice and the shader would fail to compile (walls vanish) */
+  if (material.userData.groundContact) return material;
+  material.userData.groundContact = true;
   const before = material.onBeforeCompile, key = material.customProgramCacheKey;
   material.onBeforeCompile = (sh, r) => {
     if (before) before.call(material, sh, r);

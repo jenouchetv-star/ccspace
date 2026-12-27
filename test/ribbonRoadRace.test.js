@@ -16,8 +16,8 @@ const carAt = (node) => makeCar(graph, node, 0);
 const put = (car, node) => { const n = graph.nodes.get(node); car.x = n.x; car.y = n.y; car.z = n.z; };
 
 describe("race data", () => {
-  it("has 3 races that open after steps 2, 4 and 6", () => {
-    expect(RACES.map((r) => r.unlockAfterStep)).toEqual([2, 4, 6]);
+  it("has 4 races that open after steps 2, 4, 6 and 7 (the Scenic Loop last)", () => {
+    expect(RACES.map((r) => r.unlockAfterStep)).toEqual([2, 4, 6, 7]);
     for (const r of RACES) {
       expect(r.rivals).toBeGreaterThanOrEqual(3); expect(r.rivals).toBeLessThanOrEqual(5);
       expect(graph.nodes.has(r.start)).toBe(true);

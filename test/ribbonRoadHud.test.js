@@ -36,7 +36,7 @@ describe("Ribbon Road HUD", () => {
     const car = makeCar(g, "main-1st", Math.PI / 2);
     car.x = 100;
     const r = routeFromCar(g, car, "main-3rd");
-    expect(r.edges.map((e) => e.road)).toEqual(["main-a", "main-b"]);
+    expect(r.edges.map((e) => e.road)).toEqual(["main-a", "main-b", "main-b2"]);   /* Main Street splits where Lake Drive leaves it */
     expect(r.meters).toBeCloseTo(300, 0);
     expect(r.points[0]).toEqual([100, 0, 0]);
   });
