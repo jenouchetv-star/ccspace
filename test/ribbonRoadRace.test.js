@@ -16,18 +16,14 @@ const carAt = (node) => makeCar(graph, node, 0);
 const put = (car, node) => { const n = graph.nodes.get(node); car.x = n.x; car.y = n.y; car.z = n.z; };
 
 describe("race data", () => {
-  it("has 4 races that open after steps 2, 4, 6 and 7 (the Scenic Loop last)", () => {
-    expect(RACES.map((r) => r.unlockAfterStep)).toEqual([2, 4, 6, 7]);
+  it("has 4 races, all open from the start (owner 2026-12-27: open all races)", () => {
+    expect(RACES.map((r) => r.unlockAfterStep)).toEqual([0, 0, 0, 0]);
+    for (const r of RACES) expect(unlocked({ best: {} }, r, data.errands)).toBe(true);   /* open on a brand new device */
     for (const r of RACES) {
       expect(r.rivals).toBeGreaterThanOrEqual(3); expect(r.rivals).toBeLessThanOrEqual(5);
       expect(graph.nodes.has(r.start)).toBe(true);
       for (const c of r.checkpoints) expect(graph.nodes.has(c)).toBe(true);
     }
-  });
-  it("race 1 opens when the step 1 and 2 errands are done, whatever the stars", () => {
-    const best = Object.fromEntries(data.errands.filter((e) => e.step <= 2).map((e) => [e.id, 1]));
-    expect(unlocked({ best }, RACES[0], data.errands)).toBe(true);
-    expect(unlocked({ best }, RACES[1], data.errands)).toBe(false);
   });
 });
 
