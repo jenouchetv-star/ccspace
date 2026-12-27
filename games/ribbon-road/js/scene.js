@@ -80,10 +80,23 @@ function concrete(seed, base = "#9a978f", tile = true) {
 }
 function grass() {
   const c = canvas(256, 256), g = c.getContext("2d"), r = rng(11);
-  g.fillStyle = "#567a2e"; g.fillRect(0, 0, 256, 256);
+  /* golf-course green: deep and cool, not lime (owner 2026-12-26) */
+  g.fillStyle = "#3d6b34"; g.fillRect(0, 0, 256, 256);
   for (let i = 0; i < 40; i++) { const x = r() * 256, y = r() * 256, rad = 20 + r() * 50, gr = g.createRadialGradient(x, y, 0, x, y, rad);
-    gr.addColorStop(0, r() > 0.5 ? "rgba(120,150,60,.35)" : "rgba(50,80,30,.35)"); gr.addColorStop(1, "rgba(0,0,0,0)"); g.fillStyle = gr; g.fillRect(0, 0, 256, 256); }
-  speckle(g, 256, 256, 14000, ["#4a6b28", "#6a8f3a", "#7a9a44", "#55772e", "#8aa34c", "#3f5c22"], r, 2);
+    gr.addColorStop(0, r() > 0.5 ? "rgba(84,128,72,.3)" : "rgba(34,66,34,.3)"); gr.addColorStop(1, "rgba(0,0,0,0)"); g.fillStyle = gr; g.fillRect(0, 0, 256, 256); }
+  speckle(g, 256, 256, 14000, ["#35602f", "#467a3c", "#4f8443", "#3b6a34", "#5a8c4a", "#2c5228"], r, 2);
+  return tex(c);
+}
+/* white brick (owner 2026-12-26) with grey mortar: one tile is 2 m wide and 1 m tall (128 px a meter), courses in running bond */
+function brickTex() {
+  const c = canvas(256, 128), g = c.getContext("2d"), r = rng(23);
+  g.fillStyle = "#a9a7a2"; g.fillRect(0, 0, 256, 128);
+  const ch = 128 / 13, bw = 28;
+  for (let row = 0; row < 13; row++) for (let x = (row % 2) * -bw / 2; x < 256; x += bw) {
+    const k = r(), col = k < 0.35 ? "#f2f0eb" : k < 0.65 ? "#e9e6df" : k < 0.88 ? "#f7f6f2" : "#dedad2";
+    g.fillStyle = col; g.fillRect(x + 1.2, row * ch + 1.1, bw - 2.4, ch - 2.2);
+  }
+  speckle(g, 256, 128, 2500, ["#cfcac0", "#ffffff", "#d8d3ca"], r, 1.5);
   return tex(c);
 }
 function crosswalk() {
@@ -902,6 +915,113 @@ export function buildScene(renderer, graph, town, opts = {}) {
   const windowMats = [];
   /* new look: walls fade darker where they meet the ground (corner shading) */
   const walls = (m) => (NEW ? groundContact(m) : m);
+  /* Pondarosa Lane (owner 2026-12-26): the homes sit inside a black iron fence with bushes along its outside; where a
+     street from another district crosses the fence there is an all-brick entrance with gold letters on both sides */
+  {
+    const ENTRY_NAME = "Pondarosa Lane";
+    const distOf = (rd) => rd.district || "downtown", touch = new Map();
+    for (const rd of town.roads) for (const n of [rd.from, rd.to]) { if (!touch.has(n)) touch.set(n, new Set()); touch.get(n).add(distOf(rd)); }
+    /* the fence line: the outline (convex hull) around every house, pushed 7 m out */
+    const pts = [];
+    for (const h of houses) { const k = Math.max(h.w, h.d) / 2 + 1; pts.push([h.x - k, h.z - k], [h.x + k, h.z - k], [h.x - k, h.z + k], [h.x + k, h.z + k]); }
+    pts.sort((p, q) => p[0] - q[0] || p[1] - q[1]);
+    const cross = (o, a, b) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]), lo = [], up = [];
+    for (const p of pts) { while (lo.length > 1 && cross(lo[lo.length - 2], lo[lo.length - 1], p) <= 0) lo.pop(); lo.push(p); }
+    for (const p of [...pts].reverse()) { while (up.length > 1 && cross(up[up.length - 2], up[up.length - 1], p) <= 0) up.pop(); up.push(p); }
+    const hull0 = pts.length > 2 ? lo.slice(0, -1).concat(up.slice(0, -1)) : [];
+    const mx = hull0.reduce((a, p) => a + p[0], 0) / (hull0.length || 1), mz = hull0.reduce((a, p) => a + p[1], 0) / (hull0.length || 1);
+    const hull = hull0.map(([x, z]) => { const d = Math.hypot(x - mx, z - mz) || 1; return [x + ((x - mx) / d) * 7, z + ((z - mz) / d) * 7]; });
+    const inside = (x, z) => { let c = false; for (let i = 0, j = hull.length - 1; i < hull.length; j = i++) { const [xi, zi] = hull[i], [xj, zj] = hull[j]; if (zi > z !== zj > z && x < ((xj - xi) * (z - zi)) / (zj - zi) + xi) c = !c; } return c; };
+    const brick = [], hedge = [], letters = [], goldText = goldLetters(ENTRY_NAME);
+    for (const rd of town.roads) {
+      if (rd.kind !== "street" || distOf(rd) !== "maple" || hull.length < 3) continue;
+      const outEnd = [rd.from, rd.to].find((n) => [...touch.get(n)].some((d) => d !== "maple" && d !== "harbor") && ![...touch.get(n)].includes("harbor"));
+      if (!outEnd) continue;
+      const e = graph.edges.get(rd.id + ":f"), fr = frames(e.pts), total = fr[fr.length - 1].s, hw = halfOf(e);
+      const fromStart = outEnd === rd.from, sAt = (u) => (fromStart ? u : total - u);
+      /* walk in from the city end to where the street crosses the fence */
+      let u0 = null;
+      for (let u = 4; u < total - 4; u += 1) { const f = atS(fr, sAt(u)); if (inside(f.p[0], f.p[2])) { u0 = u; break; } }
+      if (u0 === null) continue;
+      const f = atS(fr, sAt(Math.max(8, u0))), dx = fromStart ? -f.tx : f.tx, dz = fromStart ? -f.tz : f.tz;   /* (dx, dz): toward the city */
+      const wallRot = Math.atan2(-f.nz, f.nx), face = Math.atan2(dx, dz), L = 10;
+      for (const side of [1, -1]) {
+        const o = side * (hw + SIDEWALK + 0.8 + L / 2), cx = f.p[0] + f.nx * o, cz = f.p[2] + f.nz * o;
+        /* all brick: the wall, a brick coping, tall pillars with stepped brick caps */
+        brick.push(box(L, 1.8, 0.7, cx, 0, cz, wallRot, 1, null, 2), box(L + 0.2, 0.16, 0.86, cx, 1.8, cz, wallRot, 1, null, 2));
+        for (const k of [-1, 1]) {
+          const px = cx + f.nx * k * (L / 2), pz = cz + f.nz * k * (L / 2);
+          brick.push(box(1.2, 2.8, 1.2, px, 0, pz, wallRot, 1, null, 2), box(1.45, 0.2, 1.45, px, 2.8, pz, wallRot, 1, null, 2), box(0.9, 0.3, 0.9, px, 3.0, pz, wallRot, 1, null, 2));
+        }
+        hedge.push({ x: cx + dx * 1.2, z: cz + dz * 1.2, rot: wallRot, len: L - 2 });
+        const lw = L - 3.2, lh = lw / goldText.aspect, lg = new THREE.PlaneGeometry(lw, lh); lg.rotateY(face); lg.translate(cx + dx * 0.37, 1.8 - 0.12 - lh / 2, cz + dz * 0.37); letters.push(lg);
+        for (const list of [lamps, trees]) for (let i = list.length - 1; i >= 0; i--) if (Math.hypot(list[i].x - cx, list[i].z - cz) < L / 2 + 2.5) list.splice(i, 1);
+        blockers.push({ x: cx, z: cz, w: L + 2, d: 3, rot: wallRot });
+      }
+    }
+    function goldLetters(text) {
+      const h = 128, probe = canvas(8, 8).getContext("2d"); probe.font = `700 ${h * 0.62}px Georgia, "Times New Roman", serif`;
+      const w = Math.ceil(probe.measureText(text).width + h * 0.6), c = canvas(w, h), g = c.getContext("2d");
+      g.font = probe.font; g.textAlign = "center"; g.textBaseline = "middle";
+      g.fillStyle = "rgba(40,24,8,.55)"; g.fillText(text, w / 2 + 3, h / 2 + 4);
+      const gr = g.createLinearGradient(0, h * 0.2, 0, h * 0.8); gr.addColorStop(0, "#fbe38a"); gr.addColorStop(0.5, "#d9a92b"); gr.addColorStop(1, "#a8761a");
+      g.fillStyle = gr; g.fillText(text, w / 2, h / 2);
+      const t = tex(c); t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping; return { tex: t, aspect: w / h };
+    }
+    /* the fence: an iron panel every 2.4 m along the outline, with an opening wherever a street, a lot, a building or
+       the water is in the way; bushes run along its outside */
+    const panels = [], posts = [], bushes = [];
+    const clearAt = (x, z) => {
+      const n = nearestEdge(graph, x, z);
+      if (n && n.dist < halfOf(n.edge) + SIDEWALK + 1.2) return false;
+      if (inWater(town, x, z, 2)) return false;
+      for (const list of [placed, sheds, blockers, houses]) for (const b of list) if (Math.abs(x - b.x) < b.w / 2 + 3 && Math.abs(z - b.z) < b.d / 2 + 3 && Math.hypot(x - b.x, z - b.z) < Math.max(b.w, b.d) / 2 + 3) return false;
+      for (const b of landmarkLots) if (Math.hypot(x - b.x, z - b.z) < Math.max(b.w, b.d) / 2 + 4) return false;
+      return true;
+    };
+    for (let i = 0; i < hull.length; i++) {
+      const [ax, az] = hull[i], [bx, bz] = hull[(i + 1) % hull.length], len = Math.hypot(bx - ax, bz - az), n = Math.max(1, Math.round(len / 2.4));
+      const ux = (bx - ax) / len, uz = (bz - az) / len, rot = Math.atan2(-uz, ux);
+      let ox = uz, oz = -ux; if ((ax + ox - mx) ** 2 + (az + oz - mz) ** 2 < (ax - mx) ** 2 + (az - mz) ** 2) { ox = -ox; oz = -oz; }   /* (ox, oz): outward */
+      for (let k = 0; k < n; k++) {
+        const x = ax + (bx - ax) * (k + 0.5) / n, z = az + (bz - az) * (k + 0.5) / n;
+        if (!clearAt(x, z)) continue;
+        const pg = new THREE.PlaneGeometry(len / n, 1.6); pg.rotateY(rot); pg.translate(x, 0.8, z); panels.push(pg);
+        posts.push(box(0.12, 1.75, 0.12, x - (ux * len) / n / 2, 0, z - (uz * len) / n / 2, rot, 1));
+        if (k % 1 === 0) bushes.push({ x: x + ox * 1.3, z: z + oz * 1.3, s: 0.85 + r() * 0.35 }, { x: x + ux * 1.1 + ox * 1.4, z: z + uz * 1.1 + oz * 1.4, s: 0.75 + r() * 0.3 });
+        for (const list of [lamps, trees]) for (let j = list.length - 1; j >= 0; j--) if (Math.hypot(list[j].x - x, list[j].z - z) < 2.2) list.splice(j, 1);
+      }
+    }
+    function ironTex() {
+      const c = canvas(256, 160), g = c.getContext("2d");
+      g.clearRect(0, 0, 256, 160); g.fillStyle = "#141619";
+      g.fillRect(0, 22, 256, 7); g.fillRect(0, 136, 256, 7); g.fillRect(0, 118, 256, 4);
+      for (let x = 8; x < 256; x += 16) {
+        g.fillRect(x - 2, 10, 4, 146);
+        g.beginPath(); g.moveTo(x, 0); g.lineTo(x + 5, 10); g.lineTo(x, 16); g.lineTo(x - 5, 10); g.closePath(); g.fill();   /* spear tops */
+      }
+      const t = tex(c); return t;
+    }
+    if (brick.length || panels.length) {
+      const brickMat = walls(new THREE.MeshStandardMaterial({ map: brickTex(), roughness: 0.92 }));
+      if (brick.length) add(brick, brickMat);
+      if (letters.length) add(letters, new THREE.MeshStandardMaterial({ map: goldText.tex, transparent: true, alphaTest: 0.4, metalness: 0.75, roughness: 0.3, emissive: new THREE.Color("#3a2a08"), emissiveMap: goldText.tex, side: THREE.DoubleSide }), false);
+      if (panels.length) add(panels, new THREE.MeshStandardMaterial({ map: ironTex(), transparent: true, alphaTest: 0.5, roughness: 0.5, metalness: 0.4, side: THREE.DoubleSide }), false);
+      if (posts.length) add(posts, new THREE.MeshStandardMaterial({ color: "#141619", roughness: 0.5, metalness: 0.4 }), false);
+      /* bushes: soft lumpy rounds, instanced (one draw call), plus the hedges in front of each entrance wall */
+      for (const h of hedge) for (let u = -h.len / 2 + 0.7; u <= h.len / 2 - 0.6; u += 1.3) bushes.push({ x: h.x + Math.cos(h.rot) * u, z: h.z - Math.sin(h.rot) * u, s: 0.5 });   /* low, under the letters */
+      if (bushes.length) {
+        const gi = new THREE.IcosahedronGeometry(0.85, 2); gi.deleteAttribute("uv"); gi.deleteAttribute("normal");
+        const g0 = mergeVertices(gi), ps = g0.attributes.position, rb = rng(31);   /* shared corners: smooth shading, not facets */
+        for (let i = 0; i < ps.count; i++) { const k = 1 + (rb() - 0.5) * 0.25; ps.setXYZ(i, ps.getX(i) * k, ps.getY(i) * k * 0.8, ps.getZ(i) * k); }
+        g0.computeVertexNormals(); g0.translate(0, 0.55, 0);
+        const IM = new THREE.InstancedMesh(g0, new THREE.MeshStandardMaterial({ color: "#2f5a2c", roughness: 1 }), bushes.length), o = new THREE.Object3D();
+        bushes.forEach((b, i) => { o.position.set(b.x, 0, b.z); o.rotation.set(0, r() * 6.28, 0); o.scale.setScalar(b.s); o.updateMatrix(); IM.setMatrixAt(i, o.matrix); });
+        IM.castShadow = true; IM.receiveShadow = true; scene.add(IM);
+      }
+    }
+  }
+
   const shopTex = storefront(77);
   const shopMat = new THREE.MeshStandardMaterial({ map: shopTex.map, emissiveMap: shopTex.emissive, normalMap: shopTex.normal, emissive: new THREE.Color("#ffffff"), emissiveIntensity: 0.6, roughness: 0.5, metalness: 0.1 });
   windowMats.push(shopMat); add(shopGeos, walls(shopMat));
