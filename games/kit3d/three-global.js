@@ -16,9 +16,11 @@ import * as props from "./props.js";
 import * as water from "./water.js";
 import * as cells from "./cells.js";
 import * as kart from "./kart.js";
+import * as people from "./people.js";
+import { MeshoptDecoder } from "/assets/vendor/three/0.160.0/addons/libs/meshopt_decoder.module.js";
 
 window.THREE = THREE;
-window.CCS_KIT = { quality, perf, post, sky, shadows, contact, surface, bake, foliage, scatter, props, water, cells, kart };
+window.CCS_KIT = { quality, perf, post, sky, shadows, contact, surface, bake, foliage, scatter, props, water, cells, kart, people, drivers: [] };
 
 const SCRIPTS = ["/games/pad-kit.js", "/games/ai-game-lab/arcade-kit.js", "/games/ai-game-lab/games/race-new.js"];
 const load = (src) => new Promise((ok, bad) => {
@@ -26,7 +28,10 @@ const load = (src) => new Promise((ok, bad) => {
   s.onload = ok; s.onerror = () => bad(new Error("could not load " + src));
   document.head.appendChild(s);
 });
+/* the drivers (Quaternius, CC0) load alongside the scripts; the race seats them once they are in */
+const drivers = people.loadDrivers(MeshoptDecoder).then((d) => (window.CCS_KIT.drivers = d)).catch(() => []);
 (async () => {
   for (const src of SCRIPTS) await load(src);
+  await drivers;
   if (window.CCS_RACE_DONE) window.CCS_RACE_DONE();
 })().catch((e) => console.error(e));

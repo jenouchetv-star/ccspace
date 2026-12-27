@@ -79,7 +79,8 @@ const at = (g, x, y, z, rx = 0, ry = 0, rz = 0) => { if (rx) g.rotateX(rx); if (
  * buildKart(THREE, { color, skin, tread }) -> { root, body, wheels, steer, paintMesh, setPaint(clearcoat), setLOD(level), dispose() }
  * color: the kart's paint; skin: the driver's skin color; tread: an optional normal-map texture (treadCanvas).
  */
-export function buildKart(THREE, { color = "#FF4F6E", skin = "#C68642", tread = null } = {}) {
+export function buildKart(THREE, { color = "#FF4F6E", skin = "#C68642", tread = null, driver = true } = {}) {
+  const D = (...parts) => (driver ? parts : []);   // the built-in helmeted driver; off when the game seats a real one (people.js)
   const C = (h) => hexRGB(THREE, h), col = new THREE.Color(color), white = C("#F2F3F6"), carbon = C("#2A2A35"), seat = C("#3A3A58");
   const suit = (() => { const s = col.clone().lerp(new THREE.Color("#FFFFFF"), 0.35); return [s.r, s.g, s.b]; })();
   const full = [1, 1, 1], mid = [0.8, 0.8, 0.8];
@@ -93,7 +94,7 @@ export function buildKart(THREE, { color = "#FF4F6E", skin = "#C68642", tread = 
     [RB(1.25, 0.36, 0.95, 0.15, 0, 0.57, 1.38, 3, 0.78), full],      // the nose, narrowing to the front
     [RB(0.34, 0.34, 1.05, 0.13, 0.98, 0.5, 0), mid], [RB(0.34, 0.34, 1.05, 0.13, -0.98, 0.5, 0), mid],   // side pods
     [RB(1.95, 0.12, 0.55, 0.05, 0, 1.5, -1.35), full],               // the rear wing
-    [at(new THREE.SphereGeometry(0.412, 20, 10, Math.PI * 0.44, Math.PI * 0.12, 0, Math.PI * 0.62), 0, 1.74, -0.36), full],   // helmet stripe
+    ...D([at(new THREE.SphereGeometry(0.412, 20, 10, Math.PI * 0.44, Math.PI * 0.12, 0, Math.PI * 0.62), 0, 1.74, -0.36), full]),   // helmet stripe
   ];
   const trim = [
     [RB(1.62, 0.08, 3.3, 0.03, 0, 0.36, 0, 2), carbon],               // floor tray
@@ -102,13 +103,13 @@ export function buildKart(THREE, { color = "#FF4F6E", skin = "#C68642", tread = 
     [RB(1.05, 0.75, 0.22, 0.09, 0, 1.05, -0.85), seat],               // the seat
     [RB(0.95, 0.1, 0.55, 0.04, 0, 0.9, -0.55, 2), seat],
     [RB(0.06, 0.32, 0.62, 0.025, 0.99, 1.46, -1.35, 2), carbon], [RB(0.06, 0.32, 0.62, 0.025, -0.99, 1.46, -1.35, 2), carbon],
-    [SOFT(0.62, 0.66, 0.5, 0.24, 0, 1.2, -0.42), suit],                 // the driver: body, arms, wheel
-    [at(new THREE.CylinderGeometry(0.09, 0.09, 0.7, 10), 0.34, 1.2, 0.12, 1.25), suit],
-    [at(new THREE.CylinderGeometry(0.09, 0.09, 0.7, 10), -0.34, 1.2, 0.12, 1.25), suit],
+    ...D([SOFT(0.62, 0.66, 0.5, 0.24, 0, 1.2, -0.42), suit],                 // the driver: body, arms
+      [at(new THREE.CylinderGeometry(0.09, 0.09, 0.7, 10), 0.34, 1.2, 0.12, 1.25), suit],
+      [at(new THREE.CylinderGeometry(0.09, 0.09, 0.7, 10), -0.34, 1.2, 0.12, 1.25), suit]),
     [at(new THREE.TorusGeometry(0.22, 0.035, 8, 24), 0, 1.25, 0.45, 1.1), carbon],
-    [at(new THREE.CylinderGeometry(0.13, 0.15, 0.2, 12), 0, 1.5, -0.38), C(skin)],   // neck
-    [at(new THREE.SphereGeometry(0.4, 24, 16), 0, 1.74, -0.36), white],   // full-face helmet
-    [at(new THREE.SphereGeometry(0.406, 24, 8, Math.PI * 0.2, Math.PI * 0.6, Math.PI * 0.33, Math.PI * 0.25), 0, 1.74, -0.36), C("#16203A")],   // dark visor across the front
+    ...D([at(new THREE.CylinderGeometry(0.13, 0.15, 0.2, 12), 0, 1.5, -0.38), C(skin)],   // neck
+      [at(new THREE.SphereGeometry(0.4, 24, 16), 0, 1.74, -0.36), white],   // full-face helmet
+      [at(new THREE.SphereGeometry(0.406, 24, 8, Math.PI * 0.2, Math.PI * 0.6, Math.PI * 0.33, Math.PI * 0.25), 0, 1.74, -0.36), C("#16203A")]),   // dark visor
     // racing stripes along the nose and the tub, and a number disc on the nose
     [RB(0.14, 0.02, 0.98, 0.01, 0.22, 0.755, 1.36, 1), white], [RB(0.14, 0.02, 0.98, 0.01, -0.22, 0.755, 1.36, 1), white],
     [RB(0.14, 0.02, 1.2, 0.01, 0.22, 0.875, 0.45, 1), white], [RB(0.14, 0.02, 1.2, 0.01, -0.22, 0.875, 0.45, 1), white],
@@ -141,8 +142,8 @@ export function buildKart(THREE, { color = "#FF4F6E", skin = "#C68642", tread = 
   const farMesh = new THREE.Mesh(mergeParts(THREE, [
     [LB(1.7, 0.5, 2.5, 0.2, 0, 0.62, -0.1), pc], [LB(1.25, 0.36, 0.95, 0.15, 0, 0.57, 1.38, 0.78), pc],
     [LB(2.3, 0.3, 0.9, 0.12, 0, 0.5, 0), pc], [LB(1.95, 0.12, 0.55, 0.05, 0, 1.5, -1.35), pc],
-    [LB(1.95, 0.28, 0.3, 0.12, 0, 0.46, 0), white], [LB(0.62, 0.66, 0.5, 0.24, 0, 1.2, -0.42), suit],
-    [at(new THREE.SphereGeometry(0.4, 8, 6), 0, 1.74, -0.36), white],
+    [LB(1.95, 0.28, 0.3, 0.12, 0, 0.46, 0), white],
+    ...D([LB(0.62, 0.66, 0.5, 0.24, 0, 1.2, -0.42), suit], [at(new THREE.SphereGeometry(0.4, 8, 6), 0, 1.74, -0.36), white]),
   ]), mats.far);
   farMesh.visible = false; body.add(farMesh);
 

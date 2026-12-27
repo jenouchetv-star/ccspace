@@ -830,10 +830,34 @@
       magMat:bin.add(new THREE.MeshBasicMaterial({ color:POWER.magnet.color, transparent:true, opacity:.7, blending:THREE.AdditiveBlending, depthWrite:false })),
     };
   }
+  /* a real driver from the CCS 3D kit (people.js, Quaternius CC0) in a bright outfit, posed seated once and shared by
+     every kart that uses the same driver; null if the driver files did not load (the kart's built-in driver is used) */
+  const DRIVER_OF = { You:0, Blue:1, Mint:2, Sunny:3, Rosy:5 };
+  function seatDriver(kit, spec){
+    const K = window.CCS_KIT, i = DRIVER_OF[spec.name] != null ? DRIVER_OF[spec.name] : 4, glb = K.drivers && K.drivers[i];
+    if (!glb) return null;
+    kit.drivers = kit.drivers || {};
+    /* the shirt must stand out from the kart's paint: the first outfit (from this driver's own) whose shirt hue is far from it */
+    const hue = (h) => { const o = {}; new THREE.Color(h).getHSL(o); return o.h; }, kh = hue(spec.color), N = K.people.OUTFITS.length;
+    let oi = i; for (let n = 0; n < N; n++){ const d = Math.abs(hue(K.people.OUTFITS[(i + n) % N].shirt) - kh); if (Math.min(d, 1 - d) > .14){ oi = (i + n) % N; break; } }
+    const key = i + ":" + oi + ":" + spec.skin;
+    if (!kit.drivers[key]){
+      const g = K.people.bakePose(THREE, glb, { clip:"SitDown", outfit:K.people.driverOutfit(oi, SKINS[spec.skin]) });
+      g.computeBoundingBox(); const bb = g.boundingBox, s = DRIVER_FIT.height / (bb.max.y - bb.min.y);
+      g.translate(-(bb.min.x + bb.max.x) / 2, -bb.min.y, -(bb.min.z + bb.max.z) / 2); g.scale(s, s, s);
+      g.rotateY(DRIVER_FIT.turn); g.translate(0, DRIVER_FIT.y, DRIVER_FIT.z);
+      kit.drivers[key] = kit.bin.add(g);
+      kit.driverMat = kit.driverMat || kit.bin.add(new THREE.MeshStandardMaterial({ vertexColors:true, roughness:.72, metalness:0 }));
+    }
+    const m = new THREE.Mesh(kit.drivers[key], kit.driverMat); m.castShadow = true; return m;
+  }
+  const DRIVER_FIT = { height:1.78, y:.7, z:-.3, turn:0 };
   function buildKartKit(kit, spec){
     const KM = window.CCS_KIT.kart;
     if (!kit.tread){ kit.tread = kit.bin.add(new THREE.CanvasTexture(KM.treadCanvas())); kit.tread.wrapS = kit.tread.wrapT = THREE.RepeatWrapping; }
-    const KK = KM.buildKart(THREE, { color:spec.color, skin:SKINS[spec.skin], tread:kit.tread });
+    const seated = seatDriver(kit, spec);
+    const KK = KM.buildKart(THREE, { color:spec.color, skin:SKINS[spec.skin], tread:kit.tread, driver:!seated });
+    if (seated) KK.body.add(seated);
     const env = kit.mat.envMap;
     for (const m of [KK.materials.paint, KK.materials.coat, KK.materials.chrome, KK.materials.far]){ m.envMap = env; m.envMapIntensity = m === KK.materials.chrome ? 1 : .55; }
     kit.bin.add({ dispose(){ KK.dispose(); } });
