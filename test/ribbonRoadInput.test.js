@@ -48,4 +48,23 @@ describe("boost keys", () => {
     expect(mergeInput(NONE, { ...NONE, boost: true }).boost).toBe(true);
     expect(NONE.boost).toBe(false);
   });
+
+  it("V (or C), the controller's X button and merging all switch the camera view", () => {
+    expect(keyInput(new Set(), new Set(["KeyV"])).view).toBe(true);
+    expect(keyInput(new Set(), new Set(["KeyC"])).view).toBe(true);
+    expect(keyInput(new Set(["KeyV"]), new Set()).view).toBe(false);
+    expect(padInput(pad({ hit: (b) => b === 2 })).view).toBe(true);
+    expect(padInput(pad({ hit: (b) => b === 3 })).view).toBe(false);
+    expect(mergeInput(NONE, { ...NONE, view: true }).view).toBe(true);
+    expect(NONE.view).toBe(false);
+  });
+
+  it("the game has three camera views, remembered on the device, with a View button", async () => {
+    const { readFileSync } = await import("node:fs");
+    const main = readFileSync("games/ribbon-road/js/main.js", "utf8"), page = readFileSync("supabase/private-games/ribbon-road.html", "utf8");
+    expect(main).toContain('const VIEWS = ["chase", "high", "inside"]');
+    expect(main).toContain('localStorage.setItem("ccs-rr-view", view)');
+    expect(main).toContain("if (inp.view || viewClick)");
+    expect(page).toContain('id="hView"');
+  });
 });

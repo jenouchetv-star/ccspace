@@ -5,6 +5,7 @@ import { makeCar, step, backOnRoad, mph, MPS } from "./drive.js";
 import { makeTank, drain, fill, isLow, isEmpty, nearestStation, inRect, EMPTY_MPH } from "./energy.js";
 import { buildScene } from "./scene.js";
 import { makeModelCar, makeOtherCar, makeGate, setCarEye, CARS, PAINTS, RIMS, RIM_STYLES, CALIPERS, LIGHTS, TINTS, TRAFFIC_PAINTS, RIVAL_PAINTS } from "./cars.js";
+import { findSeat, dressCabin } from "./cabin.js";
 import { makeInput, NONE } from "./input.js";
 import { routeFromCar, shortestPath, turnList, sayTurn, milesText, compassOf } from "./route.js";
 import { drawSpeedo, drawGps, drawCompass, drawTank, drawPositions, markerLabel } from "./hud.js";
@@ -87,9 +88,13 @@ const carLook = (() => {
 })();
 const pick = (k) => OPTS[k].find((o) => o.id === carLook[k]);
 const player = makeModelCar(world.scene, { paint: pick("paint"), rim: pick("rim"), merge: NEW_LOOK });
+let seat = null, cabin = null;
 function dressCar() {
   player.setPaint(pick("paint")); player.setRim(pick("rim")); player.setRimStyle(carLook.rimStyle);
   player.setCaliper(pick("caliper")); player.setLight(pick("light")); player.setTint(pick("tint"));
+  /* the driver's seat for the inside view, found from this car's gauges, and its glowing dashboard */
+  seat = findSeat(THREE, player.mesh); cabin = dressCabin(THREE, player.mesh, (w, h) => Object.assign(document.createElement("canvas"), { width: w, height: h }));
+  cabin.setInside(view === "inside", world.time === "night");
 }
 let modelLoading = player.setModel(pick("car")).then(dressCar).catch((e) => console.warn("car model", e));
 /* fuel (a battery in the electric car): one level per car, kept in the save */
@@ -196,19 +201,46 @@ function resize() {
 }
 addEventListener("resize", resize); resize();
 
-/* chase camera: behind and above the car, lagging a little, wider at speed */
+/* the driving camera, three views (V, the controller's X button or the View button switch them; remembered on this device):
+   chase = behind and above the car, lagging a little, wider at speed; high = a top-down three-quarter view from above and behind,
+   the car low on the screen and the camera aimed far ahead so a turn shows coming (further at speed); inside = the driver's
+   seat, the dashboard and steering wheel in front (cabin.js). A switch eases over. */
+const VIEWS = ["chase", "high", "inside"], VIEW_NAMES = { chase: "Chase view", high: "Top-down view", inside: "Driver's seat" };
+let view = (() => { try { const v = localStorage.getItem("ccs-rr-view"); return v === "hood" ? "inside" : VIEWS.includes(v) ? v : "chase"; } catch (e) { return "chase"; } })();
+let viewEase = 0;   /* seconds left of the eased move after a switch */
+function nextView() {
+  view = VIEWS[(VIEWS.indexOf(view) + 1) % VIEWS.length]; viewEase = 0.6;
+  if (hasStorage) { try { localStorage.setItem("ccs-rr-view", view); } catch (e) { /* this visit only */ } }
+  toast(VIEW_NAMES[view]);
+  if (cabin) cabin.setInside(view === "inside", world.time === "night");
+}
 const camPos = new THREE.Vector3(), camLook = new THREE.Vector3(), want = new THREE.Vector3(), look = new THREE.Vector3();
 let camHeading = car.heading;
 function chase(dt, snap) {
-  const fwdHeading = car.speed < -1 ? car.heading : car.heading;
-  camHeading += Math.atan2(Math.sin(fwdHeading - camHeading), Math.cos(fwdHeading - camHeading)) * (snap ? 1 : Math.min(1, dt * 4));
-  const fx = Math.sin(camHeading), fz = -Math.cos(camHeading), back = 6.4 + Math.min(1.6, mph(car) / 40);
-  want.set(car.x - fx * back, car.y + 2.35, car.z - fz * back);
-  look.set(car.x + fx * 5, car.y + 1.1, car.z + fz * 5);
-  if (snap) { camPos.copy(want); camLook.copy(look); }
-  else { camPos.lerp(want, 1 - Math.exp(-dt * 7)); camLook.lerp(look, 1 - Math.exp(-dt * 10)); }
+  const turn = view === "high" ? 2.5 : 4;
+  camHeading += Math.atan2(Math.sin(car.heading - camHeading), Math.cos(car.heading - camHeading)) * (snap ? 1 : Math.min(1, dt * turn));
+  const fx = Math.sin(camHeading), fz = -Math.cos(camHeading), fast = Math.min(1, mph(car) / 70);
+  let fov;
+  if (view === "high") {
+    const back = 12 + 2 * fast, ahead = 19 + 12 * fast;
+    want.set(car.x - fx * back, car.y + 12.5 + 2 * fast, car.z - fz * back);
+    look.set(car.x + fx * ahead, car.y, car.z + fz * ahead); fov = 55;
+  } else if (view === "inside" && seat) {
+    /* rides with the car's body (its lean and pitch too) */
+    player.mesh.updateMatrixWorld(true);
+    want.copy(seat.eye).applyMatrix4(player.mesh.matrixWorld); look.copy(seat.at).applyMatrix4(player.mesh.matrixWorld); fov = 72;
+  } else {
+    const back = 6.4 + Math.min(1.6, mph(car) / 40);
+    want.set(car.x - fx * back, car.y + 2.35, car.z - fz * back);
+    look.set(car.x + fx * 5, car.y + 1.1, car.z + fz * 5); fov = 60 + 12 * fast;
+  }
+  viewEase = Math.max(0, viewEase - dt);
+  /* the inside view rides on the car (no lag, or it would slide through the seat); the others trail behind it */
+  const rides = view === "inside" && seat;
+  const follow = viewEase > 0 ? 6 : rides ? 1e4 : 7, aim = viewEase > 0 ? 6 : rides ? 1e4 : 10;
+  if (snap) { camPos.copy(want); camLook.copy(look); viewEase = 0; }
+  else { camPos.lerp(want, 1 - Math.exp(-dt * follow)); camLook.lerp(look, 1 - Math.exp(-dt * aim)); }
   camera.position.copy(camPos); camera.lookAt(camLook);
-  const fov = 60 + 12 * Math.min(1, mph(car) / 70);
   if (Math.abs(camera.fov - fov) > 0.05) { camera.fov += (fov - camera.fov) * Math.min(1, dt * 3); camera.updateProjectionMatrix(); }
 }
 
@@ -476,6 +508,8 @@ let startMeter = NEW_LOOK && !save.qualityPicked ? frameMeter({ seconds: 1.5 }) 
 const perf = flags.perf ? mountPerf(renderer) : null;
 $("bMenu").addEventListener("click", toMenu);
 $("hPause").addEventListener("click", pause);
+let viewClick = false;
+$("hView").addEventListener("click", (e) => { viewClick = true; e.currentTarget.blur(); });
 document.addEventListener("visibilitychange", () => { if (document.hidden) pause(); });
 if (window.CCSPad) {
   window.CCSPad.nav({ active: () => mode === "menu", items: () => [$("bPlay"), ...$("ladder").querySelectorAll("button"), $("bGarage"), $("bHow"), $("bRaces")], first: () => $("bPlay") });
@@ -579,6 +613,7 @@ function frame(now) {
     else {
       if (inp.reset) backOnRoad(car, graph);
       if (inp.map || mapClick) { mapClick = false; setFullMap(!fullMap); }
+      if (inp.view || viewClick) { viewClick = false; nextView(); }
       /* the full map pauses the game (owner 2026-12-24): the car, traffic, rivals, the race clock and the fuel all wait */
       if (!fullMap) {
       const held = raceRun && raceRun.countdown > 0;
