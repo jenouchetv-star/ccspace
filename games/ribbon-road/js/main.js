@@ -334,45 +334,17 @@ function carReflections() {
   carEnv.rt.texture.needsPMREMUpdate = true;
 }
 
-/* The start page: the car drives slowly round the block (race 1's loop, in its own lane), and we watch it side-on
-   (owner 2026-12-27: "show a profile of the car driving on the landing page"). The loop starts and ends at the start
-   corner, so it goes round for ever with no jump. */
-const SHOW = { path: null, s: 0, speed: 7.5, camYaw: null };
-function showPoint(s) {
-  const P = SHOW.path, L = P.length; s = ((s % L) + L) % L;
-  let i = 0; while (i < P.edges.length - 1 && P.edges[i + 1].s0 <= s) i++;
-  const e = P.edges[i].edge, pts = e.pts; let left = s - P.edges[i].s0, k = 1;
-  for (; k < pts.length - 1; k++) { const d = Math.hypot(pts[k][0] - pts[k - 1][0], pts[k][2] - pts[k - 1][2]); if (left <= d) break; left -= d; }
-  const a = pts[k - 1], b = pts[k], d = Math.hypot(b[0] - a[0], b[2] - a[2]) || 1, t = Math.min(1, left / d), dx = (b[0] - a[0]) / d, dz = (b[2] - a[2]) / d;
-  /* the right-hand lane: 2.75 m right of the centre line */
-  return { x: a[0] + (b[0] - a[0]) * t - dz * 2.75, y: a[1] + (b[1] - a[1]) * t, z: a[2] + (b[2] - a[2]) * t + dx * 2.75 };
-}
-function menuDrive(dt) {
-  if (!SHOW.path) { try { SHOW.path = racePath(graph, RACES[0]); } catch (e) { SHOW.path = false; } }
-  if (!SHOW.path) return;
-  SHOW.s += SHOW.speed * dt;
-  /* corners are rounded by averaging the lane a few metres either side, so the car turns smoothly */
-  const A = showPoint(SHOW.s - 4), B = showPoint(SHOW.s), C = showPoint(SHOW.s + 4), ah = showPoint(SHOW.s + 3), bh = showPoint(SHOW.s - 3);
-  car.x = (A.x + B.x * 2 + C.x) / 4; car.z = (A.z + B.z * 2 + C.z) / 4; car.y = B.y;
-  car.heading = headingOf(ah.x - bh.x, ah.z - bh.z); car.speed = SHOW.speed;
-}
 function menuCamera(dt) {
   orbit += dt;
   measureStage();   /* cheap, and follows any change in the page layout */
   const H = innerHeight, sw = Math.max(160, stageW || innerWidth);
-  /* far enough that the whole car fits the stage: its height, and its length across the stage */
-  const R = Math.max(6, Math.min(24, Math.max((1.55 * H) / (0.72 * Math.max(120, stageH)), (4.6 * H) / (1.04 * 0.85 * sw))));
+  /* far enough that the car fits the stage both ways: its height, and (in the narrow middle column) its width */
+  const R = Math.max(5.5, Math.min(22, Math.max((1.55 * H) / (0.72 * Math.max(120, stageH)), (3.6 * H) / (1.04 * 0.85 * sw))));
   if (Math.abs(camera.fov - 55) > 0.05) { camera.fov = 55; camera.updateProjectionMatrix(); }
-  /* a raised three-quarter view of the car driving (owner 2026-12-27: "3/4 top angle of the car driving"): from in
-     front and to its left, over the road so no tree or lamp gets between, looking down at about 28 degrees; the view
-     turns smoothly with the car round the corners */
-  const want = car.heading - Math.PI / 2 + 0.8;
-  if (SHOW.camYaw === null) SHOW.camYaw = want;
-  let dYaw = want - SHOW.camYaw; dYaw = Math.atan2(Math.sin(dYaw), Math.cos(dYaw));
-  SHOW.camYaw += dYaw * Math.min(1, dt * 2.2);
-  const fx = Math.sin(SHOW.camYaw), fz = -Math.cos(SHOW.camYaw);
-  camera.position.set(car.x + fx * R * 0.88, car.y + R * 0.47, car.z + fz * R * 0.88);
-  camera.lookAt(car.x, car.y + 0.45, car.z);
+  /* sway gently around the car's front three-quarter view, staying over the road ahead so no pole or wall gets between */
+  const fwd = car.heading, a = fwd + 0.55 * Math.sin(orbit * 0.22), fx = Math.sin(a), fz = -Math.cos(a);
+  camera.position.set(car.x + fx * R, car.y + 1.9, car.z + fz * R);
+  camera.lookAt(car.x, car.y + 0.6, car.z);
   /* move the picture so the car sits in the middle of the stage instead of the middle of the screen */
   camera.setViewOffset(innerWidth, H, innerWidth / 2 - stageX, H / 2 - stageY, innerWidth, H);
 }
@@ -788,8 +760,8 @@ function frame(now) {
         gates: raceRun ? raceRun.checkpoints.map((c, i) => ({ x: c.x, z: c.z, passed: i < raceRun.player.next })) : null, others: raceRun ? raceRun.rivals : null });
       placePin(route ? route.meters : null);
     }
-  } else if (mode === "garage") { car.speed = 0; player.sync(car, NONE, dt); garageCamera(dt); }
-  else if (mode === "menu" || mode === "how" || mode === "races") { menuDrive(dt); player.sync(car, NONE, dt); menuCamera(dt); }
+  } else if (mode === "garage") { player.sync(car, NONE, dt); garageCamera(dt); }
+  else if (mode === "menu" || mode === "how" || mode === "races") { player.sync(car, NONE, dt); menuCamera(dt); }
   if (mode === "drive" && camera.view && camera.view.enabled) camera.clearViewOffset();   /* the start page's framing never follows you onto the road */
   world.update(car);
   if (people) people.update(dt, mode === "drive" ? car : null);
@@ -807,4 +779,4 @@ $("bPlay").disabled = false;
 nextText();
 
 /* for checking in the browser */
-window.RR = { people, SHOW, renderer, camera, world, post, voice, get raceRun() { return raceRun; }, get traffic() { return traffic; }, startRaceRun, RACES, get tank() { return tank; }, get dest() { return dest; }, get run() { return run; }, get errand() { return errand; }, get progress() { return progress; }, finish, player, carLook, CARS, PAINTS, RIMS, RIM_STYLES, CALIPERS, LIGHTS, TINTS, get car() { return car; }, graph, world, renderer, camera, teleport(node, heading = 0) { car = makeCar(graph, node, heading); camHeading = heading; chase(0, true); } };
+window.RR = { people, renderer, camera, world, post, voice, get raceRun() { return raceRun; }, get traffic() { return traffic; }, startRaceRun, RACES, get tank() { return tank; }, get dest() { return dest; }, get run() { return run; }, get errand() { return errand; }, get progress() { return progress; }, finish, player, carLook, CARS, PAINTS, RIMS, RIM_STYLES, CALIPERS, LIGHTS, TINTS, get car() { return car; }, graph, world, renderer, camera, teleport(node, heading = 0) { car = makeCar(graph, node, heading); camHeading = heading; chase(0, true); } };
