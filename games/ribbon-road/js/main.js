@@ -84,7 +84,11 @@ graph.lots = world.stationLots;   /* the Gas & Charge driveways the car can driv
 const camera = new THREE.PerspectiveCamera(62, 1, 0.3, 4500);
 
 const START = { node: "main-1st", heading: Math.PI / 2 };
-let car = makeCar(graph, START.node, START.heading);
+/* the start page: the car parked on Kalico Bay, the shore road along the open bay, in the lane nearest the water
+   (owner 2026-12-27: "change the landing scene to where the body of water is"); the view looks past it over the bay */
+const MENU_SPOT = { node: "pt-lookout", x: -318, z: 470.7, heading: headingOf(5.83, -0.057), cam: -0.95 };   /* the road centre is z 467.9 here; the lane centre 2.75 m south of it */
+function menuCar() { const c = makeCar(graph, MENU_SPOT.node, MENU_SPOT.heading); c.x = MENU_SPOT.x; c.z = MENU_SPOT.z; return c; }
+let car = menuCar();
 /* errands: the best stars for each one, kept on this device (in the site's save inside a family account) */
 let progress = { best: bestStars(save) };   /* a bad entry in the save is dropped, never crashes the start page */
 let stars = totalStars(progress);
@@ -342,7 +346,7 @@ function menuCamera(dt) {
   const R = Math.max(5.5, Math.min(22, Math.max((1.55 * H) / (0.72 * Math.max(120, stageH)), (3.6 * H) / (1.04 * 0.85 * sw))));
   if (Math.abs(camera.fov - 55) > 0.05) { camera.fov = 55; camera.updateProjectionMatrix(); }
   /* sway gently around the car's front three-quarter view, staying over the road ahead so no pole or wall gets between */
-  const fwd = car.heading, a = fwd + 0.55 * Math.sin(orbit * 0.22), fx = Math.sin(a), fz = -Math.cos(a);
+  const fwd = car.heading, a = fwd + MENU_SPOT.cam + 0.4 * Math.sin(orbit * 0.22), fx = Math.sin(a), fz = -Math.cos(a);
   camera.position.set(car.x + fx * R, car.y + 1.9, car.z + fz * R);
   camera.lookAt(car.x, car.y + 0.6, car.z);
   /* move the picture so the car sits in the middle of the stage instead of the middle of the screen */
@@ -595,7 +599,7 @@ function pause() { if (mode !== "drive") return; mode = "pause"; show("pauseOver
 function resume() { if (mode !== "pause") return; mode = "drive"; show("pauseOver", false); input.clear(); }
 function toMenu() {
   mode = "menu"; show("pauseOver", false); show("doneOver", false); show("hud", false); $("menu").classList.remove("off"); orbNext = null; orb.hide();
-  car = makeCar(graph, START.node, START.heading); camHeading = car.heading; nextText();
+  car = menuCar(); camHeading = car.heading; nextText();
   world.setTime("day"); $("turnBar").classList.remove("on");
   race = null; raceRun = null; raceUi(false); hideOthers(); voice.stop();
 }
