@@ -39,4 +39,14 @@ describe("3D kit kart", () => {
   it("is the same every time", () => {
     expect(tris(buildKart(THREE, spec).root)).toBe(tris(buildKart(THREE, spec).root));
   });
+  it("the enhanced wheel: tread, stripe and spokes; radius 0.46 round the x axle; a light far version", async () => {
+    const { wheelGeometry } = await import("../games/kit3d/kart.js");
+    const near = wheelGeometry(THREE), far = wheelGeometry(THREE, { radial: 9, detail: false });
+    near.computeBoundingBox();
+    const b = near.boundingBox;
+    expect(b.max.y).toBeGreaterThan(0.46); expect(b.max.y).toBeLessThan(0.5);   // tread blocks stand just proud of the tire
+    expect(b.max.x).toBeLessThan(0.26);                                         // no wider than the old wheel plus the cap
+    expect(near.attributes.color).toBeTruthy();
+    expect(far.attributes.position.count).toBeLessThan(near.attributes.position.count / 4);
+  });
 });

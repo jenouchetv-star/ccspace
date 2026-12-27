@@ -76,6 +76,45 @@ function mergeParts(THREE, parts) {
 const at = (g, x, y, z, rx = 0, ry = 0, rz = 0) => { if (rx) g.rotateX(rx); if (ry) g.rotateY(ry); if (rz) g.rotateZ(rz); return g.translate(x, y, z); };
 
 /**
+ * One kart wheel (owner 2026-12-27: "enhance the kart wheels/tires"), centered on its axle (x), radius 0.46, 0.42 wide:
+ * a rounded tire with raised chevron tread blocks and a thin yellow sidewall stripe, and on each side a silver rim:
+ * dark dish, bright lip, six spokes, five lug nuts and a chrome cap. detail:false is the light far-away wheel.
+ * One geometry with vertex colors (use a vertexColors material; the tread normal map from treadCanvas fits its UVs).
+ */
+export function wheelGeometry(THREE, { radial = 32, detail = true } = {}) {
+  const C = (h) => hexRGB(THREE, h);
+  const flat = (g) => { const uv = g.attributes.uv; if (uv) for (let i = 0; i < uv.count; i++) uv.setXY(i, 0.92, 0.5); return g; };
+  const parts = [[tireGeometry(THREE, radial), C("#1C1C22")]];
+  for (const sd of [-1, 1]) {
+    parts.push(
+      [flat(at(new THREE.CircleGeometry(0.29, radial), sd * 0.186, 0, 0, 0, sd * Math.PI / 2)), C("#4E545C")],            // dark dish
+      [flat(at(new THREE.TorusGeometry(0.29, 0.03, 6, radial), sd * 0.196, 0, 0, 0, Math.PI / 2)), C("#EEF1F5")],          // bright lip
+    );
+    if (!detail) continue;
+    parts.push(
+      [flat(at(new THREE.TorusGeometry(0.385, 0.011, 4, radial), sd * 0.214, 0, 0, 0, Math.PI / 2)), C("#F2B705")],        // sidewall stripe
+      [flat(at(new THREE.CylinderGeometry(0.075, 0.09, 0.06, 16), sd * 0.215, 0, 0, 0, 0, sd * Math.PI / 2)), C("#F4F6F9")],   // chrome cap
+    );
+    for (let i = 0; i < 6; i++) {   // spokes: tapered, from the hub to the lip
+      const a = (i / 6) * Math.PI * 2;
+      parts.push([flat(new THREE.CylinderGeometry(0.022, 0.034, 0.21, 6).translate(0, 0.17, 0).rotateX(a).translate(sd * 0.198, 0, 0)), C("#D9DEE4")]);
+    }
+    for (let i = 0; i < 5; i++) {   // lug nuts
+      const a = (i / 5) * Math.PI * 2 + 0.3;
+      parts.push([flat(new THREE.CylinderGeometry(0.016, 0.016, 0.03, 6).rotateZ(Math.PI / 2).translate(sd * 0.236, Math.cos(a) * 0.115, Math.sin(a) * 0.115)), C("#9AA1AA")]);
+    }
+  }
+  if (detail) for (let i = 0; i < 22; i++) {   // raised tread blocks, two staggered rows, slanted into a chevron
+    const a = (i / 22) * Math.PI * 2;
+    for (const side of [-1, 1]) {
+      const g = new THREE.BoxGeometry(0.15, 0.035, 0.085).rotateY(side * 0.35).translate(side * 0.085, 0.468, 0).rotateX(a + (side > 0 ? Math.PI / 22 : 0));
+      parts.push([flat(g), C("#222229")]);
+    }
+  }
+  return mergeParts(THREE, parts);
+}
+
+/**
  * buildKart(THREE, { color, skin, tread }) -> { root, body, wheels, steer, paintMesh, setPaint(clearcoat), setLOD(level), dispose() }
  * color: the kart's paint; skin: the driver's skin color; tread: an optional normal-map texture (treadCanvas).
  */

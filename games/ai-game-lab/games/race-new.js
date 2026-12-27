@@ -815,7 +815,11 @@
     wg.add(tpl.cyl, 0, 0, 0, 0, .1, .5, .1, white, 0, Math.PI / 2, KR.metal);
     return {
       f, th, tpl, dot, bin,
-      wheel:bin.add(wg.build()),
+      /* the enhanced wheel (owner 2026-12-27: "enhance the kart wheels/tires"): raised chevron tread, a yellow sidewall
+         stripe, six-spoke silver rims with lug nuts and a chrome cap (kit3d/kart.js); the old textured wheel if the kit is missing */
+      wheel:bin.add(window.CCS_KIT && CCS_KIT.kart && CCS_KIT.kart.wheelGeometry ? CCS_KIT.kart.wheelGeometry(THREE) : wg.build()),
+      wheelMat:window.CCS_KIT && CCS_KIT.kart && CCS_KIT.kart.wheelGeometry ? bin.add(new THREE.MeshPhongMaterial({ vertexColors:true, specular:0x8a8a8a, shininess:60,
+        envMap:bin.add(envCube(tone(sk.top), tone(sk.hor), tone(sk.haze), tone(sk.ground))), combine:THREE.AddOperation, reflectivity:.18 })) : null,
       /* one shared glossy material for every kart: painted sheet × each part's color, a shine map, and the world's sky reflected in it */
       mat:bin.add(new THREE.MeshPhongMaterial({ vertexColors:true, map:bin.add(tex(kartArt(), false, 4)), specularMap:bin.add(tex(kartSpecArt())), specular:0x9a9a9a, shininess:70,
         envMap:bin.add(envCube(tone(sk.top), tone(sk.hor), tone(sk.haze), tone(sk.ground))), combine:THREE.AddOperation, reflectivity:.24, alphaTest:.5 })),
@@ -896,7 +900,7 @@
     if (seated) body.add(seated);
     const wheels = [], steer = [];
     [[.98, .9, 1], [-.98, .9, 1], [.98, -.95, 0], [-.98, -.95, 0]].forEach(([x, z, front]) => {
-      const w = new THREE.Mesh(kit.wheel, kit.mat); wheels.push(w);
+      const w = new THREE.Mesh(kit.wheel, kit.wheelMat || kit.mat); w.castShadow = true; wheels.push(w);
       if (front){ const p = new THREE.Group(); p.position.set(x, .46, z); p.add(w); body.add(p); steer.push(p); } else { w.position.set(x, .46, z); body.add(w); }
     });
     if (f.glow){ const E = Geo(), ec = C("#FFFFFF"); [[.86, .87, -.1, .07, .07, 2.5], [-.86, .87, -.1, .07, .07, 2.5], [0, .77, 1.82, 1.25, .07, .07], [0, 1.57, -1.35, 1.95, .06, .06]].forEach(([x, y, z, a, b, d]) => E.add(tpl.box, x, y, z, 0, a, b, d, ec)); body.add(new THREE.Mesh(bin.add(E.build()), kit.edge)); }
