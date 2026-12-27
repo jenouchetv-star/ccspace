@@ -87,17 +87,6 @@ const START = { node: "main-1st", heading: Math.PI / 2 };
 /* the start page: the car parked on Amadi Street downtown by day, the view looking back down the street between the
    towers (owner 2026-12-27: "the city with a more dynamic lighting", then "make it daytime") */
 const MENU_SPOT = { node: "main-2nd", x: 185, z: 2.75, heading: Math.PI / 2, cam: -0.45, time: "day" };
-/* a soft photo light on the car on the start page and in the garage, from beside the camera, so its paint colour reads
-   clearly even in shade (owner 2026-12-27: "not too dark, the user needs to see the color of the car"); off while
-   driving */
-const showLight = new THREE.SpotLight("#fff4e8", 0, 40, 0.3, 0.8, 1.2);
-world.scene.add(showLight, showLight.target);
-function lightCar(on) {
-  showLight.intensity = on ? 120 : 0;   /* a gentle fill: the sun does the rest */
-  if (!on) return;
-  showLight.position.set(camera.position.x, camera.position.y + 2.5, camera.position.z);
-  showLight.target.position.set(car.x, car.y + 0.5, car.z); showLight.target.updateMatrixWorld();
-}
 function menuCar() { const c = makeCar(graph, MENU_SPOT.node, MENU_SPOT.heading); c.x = MENU_SPOT.x; c.z = MENU_SPOT.z; return c; }
 let car = menuCar();
 /* errands: the best stars for each one, kept on this device (in the site's save inside a family account) */
@@ -778,7 +767,6 @@ function frame(now) {
   } else if (mode === "garage") { player.sync(car, NONE, dt); garageCamera(dt); }
   else if (mode === "menu" || mode === "how" || mode === "races") { player.sync(car, NONE, dt); menuCamera(dt); }
   if (mode === "drive" && camera.view && camera.view.enabled) camera.clearViewOffset();   /* the start page's framing never follows you onto the road */
-  lightCar(mode === "garage" || mode === "menu" || mode === "how" || mode === "races");
   world.update(car);
   if (people) people.update(dt, mode === "drive" ? car : null);
   orb.update(dt, camera);
@@ -795,4 +783,4 @@ $("bPlay").disabled = false;
 nextText();
 
 /* for checking in the browser */
-window.RR = { people, renderer, camera, world, post, voice, get raceRun() { return raceRun; }, get traffic() { return traffic; }, startRaceRun, RACES, get tank() { return tank; }, get dest() { return dest; }, get run() { return run; }, get errand() { return errand; }, get progress() { return progress; }, finish, player, carLook, CARS, PAINTS, RIMS, RIM_STYLES, CALIPERS, LIGHTS, TINTS, get car() { return car; }, graph, world, renderer, camera, teleport(node, heading = 0) { car = makeCar(graph, node, heading); camHeading = heading; chase(0, true); } };
+window.RR = { MENU_SPOT, people, renderer, camera, world, post, voice, get raceRun() { return raceRun; }, get traffic() { return traffic; }, startRaceRun, RACES, get tank() { return tank; }, get dest() { return dest; }, get run() { return run; }, get errand() { return errand; }, get progress() { return progress; }, finish, player, carLook, CARS, PAINTS, RIMS, RIM_STYLES, CALIPERS, LIGHTS, TINTS, get car() { return car; }, graph, world, renderer, camera, teleport(node, heading = 0) { car = makeCar(graph, node, heading); camHeading = heading; chase(0, true); } };
