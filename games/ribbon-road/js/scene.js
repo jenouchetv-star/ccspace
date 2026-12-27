@@ -1488,6 +1488,7 @@ export function buildScene(renderer, graph, town, opts = {}) {
       add(scope, new THREE.MeshStandardMaterial({ color: "#1273B0", roughness: 0.4, metalness: 0.4 }));
     }
   }
+  const restaurantParts = { wall: [], base: [], roof: [], glass: [], frame: [], trim: [], awning: [], entry: [], gold: [], canopy: [], sconce: [], light: [], step: [], planter: [], shrub: [], signBack: [] };
   /* the restaurants: a paved lot with painted bays, then a low building with a lit glass front, an awning and its name */
   for (const v of venues) {
     const B = v.building, D = v.drive, L = v.lot, y = v.y, ground = y < 0.05, f = -v.back;   /* f: the side the front faces (+1 south) */
@@ -1522,20 +1523,81 @@ export function buildScene(renderer, graph, town, opts = {}) {
     add([box(pw, 0.4, 2.6, (pl.x0 + pl.x1) / 2, py, pl.z, 0, 1)], M.plaza, false);
     const turf = new THREE.PlaneGeometry(pw - 0.6, 2.0).rotateX(-Math.PI / 2); turf.translate((pl.x0 + pl.x1) / 2, py + 0.41, pl.z);
     add([turf], M.grass, false);
-    /* the building: storefront walls all round (lit at night), a flat roof with a parapet, a blue awning and the name */
-    const H = 5.6, fz = B.z + f * (B.d / 2);
-    add([box(B.w, H, B.d, B.x, y, B.z, 0, 5, "walls", 8)], shopMat);   /* shopMat already has the corner shading: never wrap it twice */
-    add([box(B.w, H, B.d, B.x, y, B.z, 0, 5, "top"), box(B.w + 0.6, 0.7, B.d + 0.6, B.x, y + H - 0.1, B.z, 0, 4)], M.roof);
-    const ag = new THREE.PlaneGeometry(B.w * 0.9, 2.6); ag.rotateX(-Math.PI / 2); ag.rotateX(0.36); if (f < 0) ag.rotateY(Math.PI);
-    ag.translate(B.x, y + 3.6, fz + f * 1.2);
-    add([ag], new THREE.MeshStandardMaterial({ map: awningTex("#1273B0"), roughness: 0.85, side: THREE.DoubleSide }));
-    /* the name on the roof's edge, facing the lot */
-    const st = signTex(v.name, "#0c2a4e", "#F2B705"), sw = Math.min(B.w * 0.8, 1.4 * st.aspect);
-    const sg = new THREE.PlaneGeometry(sw, sw / st.aspect); if (f < 0) sg.rotateY(Math.PI); sg.translate(B.x, y + H + 0.9, fz + f * 0.36);
+    /* the building (owner 2026-12-26: better windows, an obvious way in): cream stucco on a stone base, big framed picture
+       windows lit warm at night, and a navy entry that steps out from the front with glass double doors, a canopy, two
+       wall lights and the name above it; a striped awning over each run of windows */
+    const H = 5.6, fz = B.z + f * (B.d / 2), R = restaurantParts;
+    R.wall.push(box(B.w, H, B.d, B.x, y, B.z, 0, 5, "walls", 8));
+    R.base.push(box(B.w + 0.12, 0.75, B.d + 0.12, B.x, y, B.z, 0, 1));
+    R.roof.push(box(B.w, H, B.d, B.x, y, B.z, 0, 5, "top"), box(B.w + 0.6, 0.7, B.d + 0.6, B.x, y + H - 0.1, B.z, 0, 4));
+    const pane = (w, h, cx, cy, cz, rot) => { const g = new THREE.PlaneGeometry(w, h); g.rotateY(rot); g.translate(cx, cy, cz); R.glass.push(g); };
+    const frame = (w, h, cx, cy, cz, rot, bars) => {   /* outer frame, a sill, and vertical bars */
+      const fr = (fw, fh, ox, oy) => { const g = new THREE.BoxGeometry(fw, fh, 0.14); g.rotateY(rot); g.translate(cx + Math.cos(rot) * ox, cy + oy, cz - Math.sin(rot) * ox); R.frame.push(g); };
+      fr(w + 0.24, 0.16, 0, h / 2 + 0.04); fr(w + 0.24, 0.16, 0, -h / 2 - 0.04); fr(0.16, h + 0.2, -w / 2 - 0.04, 0); fr(0.16, h + 0.2, w / 2 + 0.04, 0);
+      for (let i = 1; i < bars; i++) fr(0.08, h, -w / 2 + (w * i) / bars, 0);
+      const sill = new THREE.BoxGeometry(w + 0.5, 0.1, 0.3); sill.rotateY(rot); sill.translate(cx + Math.sin(rot) * 0.1, cy - h / 2 - 0.12, cz + Math.cos(rot) * 0.1); R.trim.push(sill);
+    };
+    const fRot = f > 0 ? 0 : Math.PI, eW = 4.6, eD = 1.8, eH = H + 0.9;
+    /* picture windows either side of the entry */
+    const runW = (B.w - eW) / 2 - 1.2, nWin = Math.max(1, Math.round(runW / 3.4)), wW = runW / nWin - 0.5;
+    for (const sd of [-1, 1]) {
+      const c0 = B.x + sd * (eW / 2 + 0.6 + runW / 2);
+      for (let i = 0; i < nWin; i++) { const cx = c0 - runW / 2 + (runW / nWin) * (i + 0.5); pane(wW, 2.7, cx, y + 2.3, fz + f * 0.03, fRot); frame(wW, 2.7, cx, y + 2.3, fz + f * 0.07, fRot, 2); }
+      const ag = new THREE.PlaneGeometry(runW + 0.4, 1.9); ag.rotateX(-Math.PI / 2); ag.rotateX(0.42); if (f < 0) ag.rotateY(Math.PI);
+      ag.translate(c0, y + 4.25, fz + f * 0.85); R.awning.push(ag);
+    }
+    /* windows down each side */
+    for (const sd of [-1, 1]) {
+      const sx = B.x + sd * (B.w / 2), sRot = sd * Math.PI / 2, n = Math.max(1, Math.floor((B.d - 2) / 4));
+      for (let i = 0; i < n; i++) { const cz = B.z - B.d / 2 + 1 + ((B.d - 2) / n) * (i + 0.5); pane(2.4, 2.2, sx + sd * 0.03, y + 2.4, cz, sRot); frame(2.4, 2.2, sx + sd * 0.07, y + 2.4, cz, sRot, 2); }
+    }
+    /* the entry: a navy bay stepping out, gold band at the top, glass double doors with a transom, a canopy and wall lights */
+    const ez = fz + f * eD / 2;
+    R.entry.push(box(eW, eH, eD, B.x, y, ez, 0, 4));
+    R.gold.push(box(eW + 0.1, 0.22, eD + 0.1, B.x, y + eH - 0.6, ez, 0, 1));
+    const dz = fz + f * (eD + 0.03);
+    pane(2.4, 2.7, B.x, y + 1.5, dz, fRot); frame(2.4, 2.7, B.x, y + 1.5, dz + f * 0.04, fRot, 2);
+    pane(2.4, 0.7, B.x, y + 3.35, dz, fRot); frame(2.4, 0.7, B.x, y + 3.35, dz + f * 0.04, fRot, 1);
+    for (const sd of [-0.18, 0.18]) R.trim.push(box(0.06, 1.1, 0.1, B.x + sd, y + 0.95, dz + f * 0.1, 0, 1));   /* door pulls */
+    R.canopy.push(box(eW + 1.2, 0.22, 2.0, B.x, y + 3.95, fz + f * (eD + 0.95), 0, 1));
+    for (const sd of [-1, 1]) R.sconce.push(box(0.26, 0.42, 0.18, B.x + sd * 1.75, y + 2.6, dz + f * 0.1, 0, 1));
+    for (const sd of [-1, 1]) R.light.push(box(0.5, 0.04, 0.5, B.x + sd * 1.4, y + 3.92, fz + f * (eD + 1.2), 0, 1));   /* downlights under the canopy */
+    R.step.push(box(eW + 1.6, 0.16, 1.6, B.x, y + 0.15, fz + f * (eD + 0.8), 0, 1));
+    for (const sd of [-1, 1]) { R.planter.push(box(1.0, 0.7, 1.0, B.x + sd * (eW / 2 + 1.1), y + 0.15, fz + f * (eD + 0.9), 0, 1)); R.shrub.push(new THREE.SphereGeometry(0.62, 10, 8).toNonIndexed().scale(1, 0.8, 1).translate(B.x + sd * (eW / 2 + 1.1), y + 1.2, fz + f * (eD + 0.9))); }
+    /* the name over the entry */
+    const st = signTex(v.name, "#0c2a4e", "#F2B705"), sw = Math.min(eW + 3, 1.3 * st.aspect);
+    const sg = new THREE.PlaneGeometry(sw, sw / st.aspect); if (f < 0) sg.rotateY(Math.PI); sg.translate(B.x, y + eH + 0.05 + sw / st.aspect / 2, fz + f * (eD + 0.04));
     add([sg], new THREE.MeshBasicMaterial({ map: st.tex, toneMapped: false }), false);
+    R.signBack.push(box(sw + 0.3, sw / st.aspect + 0.25, 0.2, B.x, y + eH - 0.08, fz + f * (eD - 0.08), 0, 1));
     /* a sidewalk along the front, and lamps at the lot's corners */
     add([box(B.w + 2, 0.15, 3, B.x, y, fz + f * 1.5, 0, 4)], M.plaza, false);
     for (const lx of [L.x0 + 1, L.x1 - 1]) lamps.push({ x: lx, y, z: v.back < 0 ? L.z1 - 1 : L.z0 + 1, ax: 0, az: v.back, reach: 3.2 });
+  }
+  {
+    const R = restaurantParts, S = (o) => new THREE.MeshStandardMaterial(o);
+    if (R.wall.length) {
+      add(R.wall, walls(S({ color: "#efe3cf", map: T.conc, roughness: 0.9 })));
+      add(R.base, S({ color: "#8d8a84", map: T.conc, roughness: 0.95 }), false);
+      add(R.roof, M.roof);
+      /* the glass: dark and reflective by day, warm dining-room light at dusk and night */
+      /* behind the glass at night: a warm dining room, pendant lights near the ceiling, tables and chairs low down */
+      const ic = document.createElement("canvas"); ic.width = 128; ic.height = 128; const x = ic.getContext("2d");
+      const gr = x.createLinearGradient(0, 0, 0, 128); gr.addColorStop(0, "#f6d39a"); gr.addColorStop(0.55, "#c98b4e"); gr.addColorStop(1, "#5a3a22");
+      x.fillStyle = gr; x.fillRect(0, 0, 128, 128);
+      for (const px of [22, 64, 106]) { x.fillStyle = "#3a2a1c"; x.fillRect(px - 0.5, 0, 1, 26); const l = x.createRadialGradient(px, 30, 0, px, 30, 16); l.addColorStop(0, "#fff6e0"); l.addColorStop(1, "rgba(255,230,180,0)"); x.fillStyle = l; x.fillRect(px - 16, 14, 32, 32); }
+      x.fillStyle = "#3b2616"; for (const px of [22, 64, 106]) { x.fillRect(px - 14, 86, 28, 5); x.fillRect(px - 2, 91, 4, 26); x.fillRect(px - 22, 96, 6, 22); x.fillRect(px + 16, 96, 6, 22); }
+      const iTex = new THREE.CanvasTexture(ic); iTex.colorSpace = THREE.SRGBColorSpace;
+      const glass = S({ color: "#7d8a96", map: iTex, roughness: 0.08, metalness: 0.45, emissive: new THREE.Color("#ffffff"), emissiveMap: iTex, emissiveIntensity: 0 });
+      windowMats.push(glass); add(R.glass, glass, false);
+      add(R.frame, S({ color: "#24272b", roughness: 0.45, metalness: 0.4 }), false, { detail: true });
+      add([...R.trim, ...R.step, ...R.planter], S({ color: "#f3f1ec", map: T.conc, roughness: 0.7 }), false, { detail: true });
+      add(R.awning, S({ map: awningTex("#1273B0"), roughness: 0.85, side: THREE.DoubleSide }));
+      add([...R.entry, ...R.signBack], S({ color: "#0c2a4e", roughness: 0.6 }));
+      add([...R.gold, ...R.canopy], S({ color: "#d9a514", roughness: 0.45, metalness: 0.35 }));
+      const glow = S({ color: "#fff4dc", emissive: new THREE.Color("#ffd08a"), emissiveIntensity: 0.3, roughness: 0.5 });
+      windowMats.push(glow); add([...R.sconce, ...R.light], glow, false);
+      add(R.shrub, S({ color: "#2f5a2c", roughness: 0.95 }), false, { detail: true });
+    }
   }
   /* the bay, the river and the pond, with concrete edges; the harbor quay with containers, a pier, a lighthouse and boats */
   const waterMat = new THREE.MeshStandardMaterial({ color: "#2a6a8c", roughness: 0.12, metalness: 0.5, normalMap: waveNormals(), normalScale: new THREE.Vector2(0.5, 0.5) });
