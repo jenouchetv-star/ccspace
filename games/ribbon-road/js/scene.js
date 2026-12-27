@@ -778,11 +778,12 @@ export function buildScene(renderer, graph, town, opts = {}) {
     for (const row of v.rows) for (const x of v.bays) spots.push({ x, row });
     for (let i = spots.length - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [spots[i], spots[j]] = [spots[j], spots[i]]; }
     for (const { x, row } of spots.slice(0, PARK_MAX)) {
-      parked.push({ x, y: v.y, z: row.z, heading: row.face < 0 ? 0 : Math.PI, speed: 0, venue: v.id });
+      parked.push({ x, y: v.y + (v.y < 0.05 ? 0.17 : 0.04), z: row.z,   /* on the lot surface (a ground lot is raised 17 cm), not sunk into it */
+        heading: row.face < 0 ? 0 : Math.PI, speed: 0, venue: v.id });
       islands.push({ x0: x - 1.05, x1: x + 1.05, z0: row.z - 2.35, z1: row.z + 2.35 });
     }
     const front = nearestEdge(graph, (D.x0 + D.x1) / 2, back < 0 ? D.z1 : D.z0, v.level || 0);
-    stationLots.push({ id: v.id, venue: v, drive: D, islands, y: v.y + 0.04, level: v.level || 0, edge: front.edge.id, t: front.t });
+    stationLots.push({ id: v.id, venue: v, drive: D, islands, y: v.y + (v.y < 0.05 ? 0.17 : 0.04), level: v.level || 0, edge: front.edge.id, t: front.t });
   }
   for (const rd of town.roads) {
     if (rd.kind !== "street" || (rd.district || "downtown") !== "downtown") continue;
