@@ -13,9 +13,11 @@ describe("arcade game pages with a controller", () => {
   for (const p of PAGES){
     it(p, () => {
       const s = read(p);
-      const kit = s.indexOf('<script src="/games/pad-kit.js"></script>');
+      /* a page may write its scripts with document.write (Kart Rally picks the old or the new look), where they read <\/script> */
+      const at = (src) => { const i = s.indexOf(`<script src="${src}"></script>`); return i > 0 ? i : s.indexOf(`<script src="${src}"><\\/script>`); };
+      const kit = at("/games/pad-kit.js");
       expect(kit, "loads pad-kit").toBeGreaterThan(0);
-      expect(kit, "before the arcade kit").toBeLessThan(s.indexOf('<script src="/games/ai-game-lab/arcade-kit.js"></script>'));
+      expect(kit, "before the arcade kit").toBeLessThan(at("/games/ai-game-lab/arcade-kit.js"));
       expect(s).toContain("CCSPad.nav(");
       expect(s).toContain("s.hit(9)");
       /* the menu highlight only works while no game is running (the start page or a card is showing) */
