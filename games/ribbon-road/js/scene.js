@@ -1488,7 +1488,13 @@ export function buildScene(renderer, graph, town, opts = {}) {
       add(scope, new THREE.MeshStandardMaterial({ color: "#1273B0", roughness: 0.4, metalness: 0.4 }));
     }
   }
-  const restaurantParts = { walk: [], wall: [], base: [], roof: [], glass: [], frame: [], trim: [], awning: [], entry: [], gold: [], canopy: [], sconce: [], light: [], step: [], planter: [], shrub: [], signBack: [] };
+  /* each restaurant's look: the cafe in CCS navy and gold; "upscale" (Poschi Grill, owner 2026-12-26) in charcoal, black and brass */
+  const RESTAURANT_LOOKS = {
+    cafe: { wall: "#efe3cf", base: "#8d8a84", entry: "#0c2a4e", gold: "#d9a514", awning: "#1273B0", frame: "#24272b", trim: "#f3f1ec", sign: ["#0c2a4e", "#F2B705"] },
+    upscale: { wall: "#34353a", base: "#1a1b1e", entry: "#141518", gold: "#b8925a", awning: null, awningColor: "#202125", frame: "#0e0f10", trim: "#d9d3c7", sign: ["#121315", "#d8b885"] },
+  };
+  const restaurantParts = {};
+  const partsFor = (style) => restaurantParts[style] || (restaurantParts[style] = { walk: [], wall: [], base: [], roof: [], glass: [], frame: [], trim: [], awning: [], entry: [], gold: [], canopy: [], sconce: [], light: [], step: [], planter: [], shrub: [], signBack: [] });
   /* the restaurants: a paved lot with painted bays, then a low building with a lit glass front, an awning and its name */
   for (const v of venues) {
     const B = v.building, D = v.drive, L = v.lot, y = v.y, ground = y < 0.05, f = -v.back;   /* f: the side the front faces (+1 south) */
@@ -1533,7 +1539,7 @@ export function buildScene(renderer, graph, town, opts = {}) {
     /* the building (owner 2026-12-26: better windows, an obvious way in): cream stucco on a stone base, big framed picture
        windows lit warm at night, and a navy entry that steps out from the front with glass double doors, a canopy, two
        wall lights and the name above it; a striped awning over each run of windows */
-    const H = 5.6, fz = B.z + f * (B.d / 2), R = restaurantParts;
+    const look = RESTAURANT_LOOKS[v.style] ? v.style : "cafe", H = 5.6, fz = B.z + f * (B.d / 2), R = partsFor(look);
     R.wall.push(box(B.w, H, B.d, B.x, y, B.z, 0, 5, "walls", 8));
     R.base.push(box(B.w + 0.12, 0.75, B.d + 0.12, B.x, y, B.z, 0, 1));
     R.roof.push(box(B.w, H, B.d, B.x, y, B.z, 0, 5, "top"), box(B.w + 0.6, 0.7, B.d + 0.6, B.x, y + H - 0.1, B.z, 0, 4));
@@ -1575,7 +1581,7 @@ export function buildScene(renderer, graph, town, opts = {}) {
       if (len > 0.3) R.walk.push(box(3.4, 0.16, len + 0.2, B.x, y + 0.05, (za + zb) / 2, 0, 1)); }
     for (const sd of [-1, 1]) { R.planter.push(box(1.0, 0.7, 1.0, B.x + sd * (eW / 2 + 1.1), y + 0.15, fz + f * (eD + 0.9), 0, 1)); R.shrub.push(new THREE.SphereGeometry(0.62, 10, 8).toNonIndexed().scale(1, 0.8, 1).translate(B.x + sd * (eW / 2 + 1.1), y + 1.2, fz + f * (eD + 0.9))); }
     /* the name over the entry */
-    const st = signTex(v.name, "#0c2a4e", "#F2B705"), sw = Math.min(eW + 3, 1.3 * st.aspect);
+    const st = signTex(v.name, ...RESTAURANT_LOOKS[look].sign), sw = Math.min(eW + 3, 1.3 * st.aspect);
     const sg = new THREE.PlaneGeometry(sw, sw / st.aspect); if (f < 0) sg.rotateY(Math.PI); sg.translate(B.x, y + eH + 0.05 + sw / st.aspect / 2, fz + f * (eD + 0.04));
     add([sg], new THREE.MeshBasicMaterial({ map: st.tex, toneMapped: false }), false);
     R.signBack.push(box(sw + 0.3, sw / st.aspect + 0.25, 0.2, B.x, y + eH - 0.08, fz + f * (eD - 0.08), 0, 1));
@@ -1584,29 +1590,32 @@ export function buildScene(renderer, graph, town, opts = {}) {
     for (const [lx, ax] of [[L.x0 - 1.2, 1], [L.x1 + 1.2, -1]]) lamps.push({ x: lx, y, z: v.back < 0 ? L.z1 - 1 : L.z0 + 1, ax, az: 0, reach: 3.2 });   /* on the sidewalk, arms over the lot */
   }
   {
-    const R = restaurantParts, S = (o) => new THREE.MeshStandardMaterial(o);
-    if (R.wall.length) {
-      add(R.wall, walls(S({ color: "#efe3cf", map: T.conc, roughness: 0.9 })));
-      add(R.base, S({ color: "#8d8a84", map: T.conc, roughness: 0.95 }), false);
+    const S = (o) => new THREE.MeshStandardMaterial(o);
+    /* behind the glass at night: a warm dining room, pendant lights near the ceiling, tables and chairs low down */
+    const ic = document.createElement("canvas"); ic.width = 128; ic.height = 128; const x = ic.getContext("2d");
+    const gr = x.createLinearGradient(0, 0, 0, 128); gr.addColorStop(0, "#f6d39a"); gr.addColorStop(0.55, "#c98b4e"); gr.addColorStop(1, "#5a3a22");
+    x.fillStyle = gr; x.fillRect(0, 0, 128, 128);
+    for (const px of [22, 64, 106]) { x.fillStyle = "#3a2a1c"; x.fillRect(px - 0.5, 0, 1, 26); const l = x.createRadialGradient(px, 30, 0, px, 30, 16); l.addColorStop(0, "#fff6e0"); l.addColorStop(1, "rgba(255,230,180,0)"); x.fillStyle = l; x.fillRect(px - 16, 14, 32, 32); }
+    x.fillStyle = "#3b2616"; for (const px of [22, 64, 106]) { x.fillRect(px - 14, 86, 28, 5); x.fillRect(px - 2, 91, 4, 26); x.fillRect(px - 22, 96, 6, 22); x.fillRect(px + 16, 96, 6, 22); }
+    const iTex = new THREE.CanvasTexture(ic); iTex.colorSpace = THREE.SRGBColorSpace;
+    /* the glass: the room shows faintly through the reflection by day, warm dining-room light at dusk and night */
+    const glass = S({ color: "#7d8a96", map: iTex, roughness: 0.08, metalness: 0.45, emissive: new THREE.Color("#ffffff"), emissiveMap: iTex, emissiveIntensity: 0 });
+    windowMats.push(glass);
+    const glow = S({ color: "#fff4dc", emissive: new THREE.Color("#ffd08a"), emissiveIntensity: 0.3, roughness: 0.5 });
+    windowMats.push(glow);
+    for (const [look, R] of Object.entries(restaurantParts)) {
+      const C = RESTAURANT_LOOKS[look], up = look === "upscale";
+      add(R.wall, walls(S({ color: C.wall, map: T.conc, roughness: up ? 0.7 : 0.9 })));
+      add(R.base, S({ color: C.base, map: T.conc, roughness: 0.6 }), false);
       add(R.walk, M.plaza, false);
       add(R.roof, M.roof);
-      /* the glass: dark and reflective by day, warm dining-room light at dusk and night */
-      /* behind the glass at night: a warm dining room, pendant lights near the ceiling, tables and chairs low down */
-      const ic = document.createElement("canvas"); ic.width = 128; ic.height = 128; const x = ic.getContext("2d");
-      const gr = x.createLinearGradient(0, 0, 0, 128); gr.addColorStop(0, "#f6d39a"); gr.addColorStop(0.55, "#c98b4e"); gr.addColorStop(1, "#5a3a22");
-      x.fillStyle = gr; x.fillRect(0, 0, 128, 128);
-      for (const px of [22, 64, 106]) { x.fillStyle = "#3a2a1c"; x.fillRect(px - 0.5, 0, 1, 26); const l = x.createRadialGradient(px, 30, 0, px, 30, 16); l.addColorStop(0, "#fff6e0"); l.addColorStop(1, "rgba(255,230,180,0)"); x.fillStyle = l; x.fillRect(px - 16, 14, 32, 32); }
-      x.fillStyle = "#3b2616"; for (const px of [22, 64, 106]) { x.fillRect(px - 14, 86, 28, 5); x.fillRect(px - 2, 91, 4, 26); x.fillRect(px - 22, 96, 6, 22); x.fillRect(px + 16, 96, 6, 22); }
-      const iTex = new THREE.CanvasTexture(ic); iTex.colorSpace = THREE.SRGBColorSpace;
-      const glass = S({ color: "#7d8a96", map: iTex, roughness: 0.08, metalness: 0.45, emissive: new THREE.Color("#ffffff"), emissiveMap: iTex, emissiveIntensity: 0 });
-      windowMats.push(glass); add(R.glass, glass, false);
-      add(R.frame, S({ color: "#24272b", roughness: 0.45, metalness: 0.4 }), false, { detail: true });
-      add([...R.trim, ...R.step, ...R.planter], S({ color: "#f3f1ec", map: T.conc, roughness: 0.7 }), false, { detail: true });
-      add(R.awning, S({ map: awningTex("#1273B0"), roughness: 0.85, side: THREE.DoubleSide }));
-      add([...R.entry, ...R.signBack], S({ color: "#0c2a4e", roughness: 0.6 }));
-      add([...R.gold, ...R.canopy], S({ color: "#d9a514", roughness: 0.45, metalness: 0.35 }));
-      const glow = S({ color: "#fff4dc", emissive: new THREE.Color("#ffd08a"), emissiveIntensity: 0.3, roughness: 0.5 });
-      windowMats.push(glow); add([...R.sconce, ...R.light], glow, false);
+      add(R.glass, glass, false);
+      add(R.frame, S({ color: C.frame, roughness: 0.35, metalness: up ? 0.6 : 0.4 }), false, { detail: true });
+      add([...R.trim, ...R.step, ...R.planter], S({ color: C.trim, map: T.conc, roughness: 0.7 }), false, { detail: true });
+      add(R.awning, C.awning ? S({ map: awningTex(C.awning), roughness: 0.85, side: THREE.DoubleSide }) : S({ color: C.awningColor, roughness: 0.8, side: THREE.DoubleSide }));
+      add([...R.entry, ...R.signBack], S({ color: C.entry, roughness: up ? 0.35 : 0.6, metalness: up ? 0.2 : 0 }));
+      add([...R.gold, ...R.canopy], S({ color: C.gold, roughness: up ? 0.28 : 0.45, metalness: up ? 0.75 : 0.35 }));
+      add([...R.sconce, ...R.light], glow, false);
       add(R.shrub, S({ color: "#2f5a2c", roughness: 0.95 }), false, { detail: true });
     }
   }
