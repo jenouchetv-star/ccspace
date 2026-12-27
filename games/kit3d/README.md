@@ -16,6 +16,7 @@ Plain ES modules with no three.js import of their own (three.js parts are passed
 | `bake.js` | Corner shading (ambient occlusion) baked into vertex colors. Built, not applied yet (phase 2: it changes the look). |
 | `atlas.js` | Trim-sheet packing and wrapped atlas sampling for repeating facade textures. Built, not applied yet (phase 2). |
 | `sky.js` | Light and sky: bounce fill from the sunlit ground, sun rays round the sun (one additive card, hidden by what stands in front; none on Low), cloud cover, drift and tint per time of day. |
+| `post.js` | The finish (Medium and High): a soft glow round bright lights (strongest at night) and a gentle color grade per time of day, drawn from an off-screen picture of the scene; Low draws straight to the screen. |
 
 ## Flags
 

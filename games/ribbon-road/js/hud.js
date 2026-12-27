@@ -331,3 +331,40 @@ export function drawPositions(el, rows) {
   const html = rows.map((r) => '<li' + (r.isPlayer ? ' class="me"' : "") + '><b>' + r.place + "</b>" + r.name + "</li>").join("");
   if (el.dataset.html !== html) { el.dataset.html = html; el.innerHTML = html; }
 }
+
+/** A race's track map for the Races menu: the town's streets faint, the race route in yellow, a white start dot and
+    the gates numbered in order (the last one is the finish flag). path = racePath(); checkpoints = node ids in order. */
+export function drawRaceMap(cv, { graph, path, start, checkpoints, locked }) {
+  const dpr = Math.min(2, window.devicePixelRatio || 1), W = cv.clientWidth, H = cv.clientHeight;
+  if (!W || !H) return;
+  cv.width = W * dpr; cv.height = H * dpr;
+  const g = cv.getContext("2d"); g.setTransform(dpr, 0, 0, dpr, 0, 0);
+  const bg = g.createLinearGradient(0, 0, 0, H); bg.addColorStop(0, "#0c2a4e"); bg.addColorStop(1, "#071a33"); g.fillStyle = bg; g.fillRect(0, 0, W, H);
+  /* frame the route with room around it, the same scale both ways */
+  let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
+  for (const { edge } of path.edges) for (const p of edge.pts) { x0 = Math.min(x0, p[0]); x1 = Math.max(x1, p[0]); z0 = Math.min(z0, p[2]); z1 = Math.max(z1, p[2]); }
+  const pad = 0.16, w = (x1 - x0) * (1 + 2 * pad) || 100, h = (z1 - z0) * (1 + 2 * pad) + 40 || 100;   /* + room for the finish flag */
+  const k = Math.min(W / w, H / h), cx = (x0 + x1) / 2, cz = (z0 + z1) / 2;
+  const X = (x) => W / 2 + (x - cx) * k, Z = (z) => H / 2 + 7 + (z - cz) * k;
+  const line = (pts) => { g.beginPath(); pts.forEach((p, i) => (i ? g.lineTo(X(p[0]), Z(p[2])) : g.moveTo(X(p[0]), Z(p[2])))); g.stroke(); };
+  g.lineCap = g.lineJoin = "round";
+  g.strokeStyle = "rgba(160,205,240,.28)"; g.lineWidth = 2;
+  for (const e of graph.edges.values()) line(e.pts);
+  g.strokeStyle = locked ? "rgba(242,183,5,.45)" : "#F2B705"; g.lineWidth = 4;
+  g.shadowColor = "rgba(242,183,5,.55)"; g.shadowBlur = locked ? 0 : 6;
+  for (const { edge } of path.edges) line(edge.pts);
+  g.shadowBlur = 0;
+  const dot = (id, fill, text) => {
+    const n = graph.nodes.get(id); if (!n) return;
+    g.beginPath(); g.arc(X(n.x), Z(n.z), 8, 0, Math.PI * 2); g.fillStyle = fill; g.fill(); g.lineWidth = 2; g.strokeStyle = "#0c1220"; g.stroke();
+    if (text) { g.fillStyle = "#0c1220"; g.font = '800 10px "Plus Jakarta Sans", system-ui, sans-serif'; g.textAlign = "center"; g.textBaseline = "middle"; g.fillText(text, X(n.x), Z(n.z) + 0.5); }
+  };
+  checkpoints.forEach((id, i) => { if (i < checkpoints.length - 1) dot(id, "#F2B705", String(i + 1)); });
+  const fin = graph.nodes.get(checkpoints[checkpoints.length - 1]);
+  if (fin) {   /* the finish: a small checkered flag */
+    const fx = X(fin.x), fz = Z(fin.z);
+    g.fillStyle = "#0c1220"; g.fillRect(fx - 1, fz - 16, 2, 16);
+    for (let r = 0; r < 2; r++) for (let c = 0; c < 3; c++) { g.fillStyle = (r + c) % 2 ? "#0c1220" : "#ffffff"; g.fillRect(fx + 1 + c * 4, fz - 16 + r * 4, 4, 4); }
+  }
+  if (start !== checkpoints[checkpoints.length - 1]) dot(start, "#ffffff", "");
+}

@@ -8,9 +8,9 @@ import { makeModelCar, makeOtherCar, makeGate, setCarEye, CARS, PAINTS, OLD_PAIN
 import { findSeat, dressCabin } from "./cabin.js";
 import { makeInput, NONE } from "./input.js";
 import { routeFromCar, shortestPath, turnList, sayTurn, milesText, compassOf } from "./route.js";
-import { drawSpeedo, drawGps, drawCompass, drawTank, drawPositions, markerLabel } from "./hud.js";
+import { drawSpeedo, drawGps, drawCompass, drawTank, drawPositions, markerLabel, drawRaceMap } from "./hud.js";
 import { startErrand, tick, useHint, starsFor, recordStars, totalStars, nextErrand, planFuelStop, unlocked } from "./errands.js";
-import { startRace, raceTick, standings, placeText } from "./race.js";
+import { startRace, raceTick, standings, placeText, racePath } from "./race.js";
 import { makeTraffic, trafficTick, softBump } from "./traffic.js";
 import { clipsFor, errandClip, raceClip, arriveClip } from "./lines.js";
 import { makeGoalOrb } from "./orb.js";
@@ -21,6 +21,7 @@ import { qualityGovernor } from "./quality.js";
 import { readFlags } from "../../kit3d/flags.js";
 import { frameMeter, pickStartTier } from "../../kit3d/quality.js";
 import { mountPerf } from "../../kit3d/perf.js";
+import { makePost } from "../../kit3d/post.js";
 
 const $ = (id) => document.getElementById(id);
 /* Saves on this device. A family-account game runs in the site's sealed frame, which has no storage of its own, so
@@ -72,6 +73,8 @@ const world = buildScene(renderer, graph, town, { time: "day", quality: savedQua
 if (NEW_LOOK) { const vg = document.createElement("div"); vg.setAttribute("aria-hidden", "true");
   vg.style.cssText = "position:fixed;inset:0;pointer-events:none;background:radial-gradient(ellipse at 50% 46%, rgba(0,0,0,0) 58%, rgba(8,10,20,0.26) 100%)";
   cv.after(vg); }
+/* new look, the finish: a soft glow round bright lights and a color grade per time of day (Medium and High; Low draws straight) */
+const post = NEW_LOOK ? makePost(THREE, renderer, { samples: renderer.getContextAttributes()?.antialias ? 4 : 0 }) : null;
 graph.lots = world.stationLots;   /* the Gas & Charge driveways the car can drive into */
 const camera = new THREE.PerspectiveCamera(62, 1, 0.3, 4500);
 
@@ -437,11 +440,16 @@ function openRaces() {
   const best = raceBest();
   $("raceBody").innerHTML = RACES.map((r, i) => {
     const open = unlocked(progress, r, ERRANDS);
-    return '<button type="button" class="rbtn' + (open ? "" : " locked") + '" data-race="' + i + '"' + (open ? "" : ' aria-disabled="true"') + "><b>Race " + (i + 1) + ": " + r.title + "</b><small>"
+    return '<button type="button" class="rbtn' + (open ? "" : " locked") + '" data-race="' + i + '"' + (open ? "" : ' aria-disabled="true"') + '><canvas class="rmap" aria-hidden="true"></canvas><b>Race ' + (i + 1) + ": " + r.title + "</b><small>"
       + (open ? (best[r.id] ? "Your best: " + placeText(best[r.id]) + " place. " : "") + r.rivals + " computer cars"
         : "Finish every errand up to step " + r.unlockAfterStep + " to open this race") + "</small></button>";
   }).join("");
   show("racesOver", true);
+  /* each race's track: its route on a small map of the town */
+  $("raceBody").querySelectorAll(".rbtn").forEach((b) => {
+    const r = RACES[+b.dataset.race];
+    try { drawRaceMap(b.querySelector(".rmap"), { graph, path: racePath(graph, r), start: r.start, checkpoints: r.checkpoints, locked: b.classList.contains("locked") }); } catch (e) { console.warn("race map", e); }
+  });
   const first = $("raceBody").querySelector(".rbtn:not(.locked)") || $("bRacesClose"); first.focus();
 }
 function closeRaces() { if (mode !== "races") return; mode = "menu"; show("racesOver", false); $("menu").classList.remove("off"); $("bRaces").focus(); }
@@ -675,7 +683,7 @@ function frame(now) {
   if (orbNext && !orb.popping) { orb.show(orbNext.at, orbNext.id); orbNext = null; }
   world.cull(camera);   /* the new look shows only the cells this camera needs */
   if (NEW_LOOK) setCarEye(camera.position);   /* far traffic turns into its simple version */
-  renderer.render(world.scene, camera);
+  if (post) post.render(world.scene, camera, world.time, curQ); else renderer.render(world.scene, camera);
   requestAnimationFrame(frame);
 }
 player.sync(car, NONE, 0);
@@ -684,4 +692,4 @@ $("bPlay").disabled = false;
 nextText();
 
 /* for checking in the browser */
-window.RR = { renderer, camera, world, voice, get raceRun() { return raceRun; }, get traffic() { return traffic; }, startRaceRun, RACES, get tank() { return tank; }, get dest() { return dest; }, get run() { return run; }, get errand() { return errand; }, get progress() { return progress; }, finish, player, carLook, CARS, PAINTS, RIMS, RIM_STYLES, CALIPERS, LIGHTS, TINTS, get car() { return car; }, graph, world, renderer, camera, teleport(node, heading = 0) { car = makeCar(graph, node, heading); camHeading = heading; chase(0, true); } };
+window.RR = { renderer, camera, world, post, voice, get raceRun() { return raceRun; }, get traffic() { return traffic; }, startRaceRun, RACES, get tank() { return tank; }, get dest() { return dest; }, get run() { return run; }, get errand() { return errand; }, get progress() { return progress; }, finish, player, carLook, CARS, PAINTS, RIMS, RIM_STYLES, CALIPERS, LIGHTS, TINTS, get car() { return car; }, graph, world, renderer, camera, teleport(node, heading = 0) { car = makeCar(graph, node, heading); camHeading = heading; chase(0, true); } };
