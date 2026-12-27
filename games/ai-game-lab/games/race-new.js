@@ -915,6 +915,45 @@
     renderer.setPixelRatio(1);
     renderer.outputColorSpace = THREE.LinearSRGBColorSpace; renderer.useLegacyLights = true;
     const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(64, 1.6, .5, 1400);
+
+    /* picture quality (CCS 3D kit): Low / Medium / High from the kit's tiers. The first countdown measures this device
+       (a weak computer starts on Low, so it never lags while the governor catches up); the governor drops a step when
+       it lags and never rises by itself; a pick on the pause card's Picture row is remembered on this device. The later
+       parts of the look register in tierHooks and are switched with the tier. ?perf=1 shows the frame counter. */
+    const KIT = window.CCS_KIT || {}, KQ = KIT.quality, tierHooks = [], QKEY = "ccs-kart-quality";
+    let savedQ = null; try { savedQ = JSON.parse(localStorage.getItem("ccs-kart-quality") || "null"); } catch (e) { savedQ = null; }
+    const perfOn = /[?&]perf=1(&|$)/.test(location.search) || !!(window.CCS_FLAGS && window.CCS_FLAGS.perf);
+    const perfBox = perfOn && KIT.perf ? KIT.perf.mountPerf(renderer) : null;
+    let tier = null, gov = null, meter = null;
+    function setQuality(t, picked){
+      if (!KQ || !KQ.TIERS[t]) return;
+      if (picked){ try { localStorage.setItem(QKEY, JSON.stringify({ tier:t, picked:true })); } catch (e) { /* a sealed frame may not keep it */ } gov = KQ.qualityGovernor({ startAt:t }); meter = null; }
+      if (t === tier) return;
+      tier = t;
+      const v = renderer.getSize(new THREE.Vector2());
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, KQ.TIERS[t].pixelRatio)); renderer.setSize(v.x, v.y, false);
+      if (!KQ.TIERS[t].shadows && renderer.shadowMap.enabled){   // Low has no live shadow map: free it
+        renderer.shadowMap.enabled = false;
+        scene.traverse((o) => { if (o.isLight && o.shadow && o.shadow.map){ o.shadow.map.dispose(); o.shadow.map = null; } });
+      }
+      tierHooks.forEach((fn) => fn(t));
+      if (perfBox) perfBox.tier = t;
+    }
+    if (KQ){
+      const keep = savedQ && savedQ.picked && KQ.TIERS[savedQ.tier];
+      setQuality(keep ? savedQ.tier : "medium");
+      gov = KQ.qualityGovernor({ startAt:tier }); meter = keep ? null : KQ.frameMeter();
+    }
+    function qualityFrame(raw){
+      if (perfBox) perfBox.frame(raw);
+      if (!KQ || st.paused) return;
+      if (meter){
+        if (!meter.frame(raw)) return;
+        const t = KQ.pickStartTier({ saved:savedQ && savedQ.tier, picked:false, avgFps:meter.avgFps }); meter = null;
+        setQuality(t); gov = KQ.qualityGovernor({ startAt:t });
+        try { localStorage.setItem(QKEY, JSON.stringify({ tier:t, picked:false })); } catch (e) { /* sealed frame */ }
+      } else if (gov){ const g = gov.frame(raw); if (g !== tier) setQuality(g); }
+    }
     const runBin = Bin(), kit = kartKit(c0, runBin), sparks = Sparks(runBin, kit.dot, 320); scene.add(sparks.obj);
 
     /* the 2D overlay (score, combo meter, power-up timers, minimap, pop-ups, star rating) + touch buttons */
@@ -1351,7 +1390,8 @@
     function frame(now){
       if (!alive) return;
       raf = requestAnimationFrame(frame);
-      const dt = Math.min(.05, Math.max(0, (now - last) / 1000)); last = now;
+      const raw = Math.max(0, (now - last) / 1000), dt = Math.min(.05, raw); last = now;
+      qualityFrame(raw);
       if (!st.paused) update(dt);
       updateCam(st.paused ? 0 : dt);
       for (let i = 1; i < 4; i++){ const d2 = camera.position.distanceToSquared(karts[i].root.position); karts[i].label.visible = d2 > 160; karts[i].body.visible = d2 > 26; }   // no giant name tag or kart in your face
@@ -1373,9 +1413,11 @@
       canvas.removeEventListener("pointerdown", cvDown); canvas.removeEventListener("pointermove", cvMove); canvas.removeEventListener("pointerup", cvUp); canvas.removeEventListener("pointercancel", cvUp);
       dom.forEach((e) => e.remove());
       if (world){ scene.remove(world.group); world.bin.dispose(); world = null; }
+      if (perfBox) perfBox.remove();
       runBin.dispose(); renderer.dispose(); renderer.forceContextLoss();
     }
-    return { st, stop, pause(p){ st.paused = !!p; last = performance.now(); } };
+    return { st, stop, pause(p){ st.paused = !!p; last = performance.now(); },
+      setQuality(t){ setQuality(t, true); }, get quality(){ return tier; } };
   }
 
   /* ---------- snapshot: the four karts on the start line of the first track ---------- */

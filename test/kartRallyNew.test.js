@@ -23,3 +23,25 @@ describe("Kart Rally new engine: faithful port", () => {
     for (const m of src.matchAll(/THREE\.([A-Z][A-Za-z0-9]*)/g)) expect(KIT_THREE_NAMES, m[1]).toContain(m[1]);
   });
 });
+
+const page = readFileSync("games/kart-rally.html", "utf8");
+const pauseCard = page.slice(page.indexOf('id="pauseOver"'), page.indexOf('id="endOver"'));
+const setQ = src.slice(src.indexOf("function setQuality("), src.indexOf("function setQuality(") + 1400);
+
+describe("Kart Rally new engine: picture quality", () => {
+  it("starts from the device check and the remembered pick, and drops a step when slow", () => {
+    expect(src).toContain("pickStartTier(");
+    expect(src).toContain("qualityGovernor(");
+    expect(src).toContain('localStorage.getItem("ccs-kart-quality")');
+  });
+  it("the pause card has the Picture row, shown only in the new look", () => {
+    for (const id of ["qLow", "qMed", "qHigh"]) expect(pauseCard).toContain('id="' + id + '"');
+    expect(page).toMatch(/CCS_RACE_LOOK === "new"[^\n]*qrow|qrow[^\n]*CCS_RACE_LOOK === "new"/);
+  });
+  it("setQuality does nothing for the same tier and frees the shadow map on Low", () => {
+    expect(setQ).toMatch(/if \(t === tier\) return/);
+    expect(setQ).toContain("dispose()");
+    expect(setQ).toContain("tierHooks.forEach(");
+  });
+});
+
