@@ -184,7 +184,7 @@ const svg = (vb, inner, attrs) => '<svg viewBox="' + vb + '" aria-hidden="true"'
 const PAINT = { red:"#E53935", yellow:"#FDD835", blue:"#1E88E5", orange:"#FB8C00", green:"#43A047", purple:"#8E24AA", white:"#FFFFFF", black:"#1E2226" };
 const cap = s => s[0].toUpperCase() + s.slice(1);
 const BLOB = "M18 30c-6-14 8-24 22-20 6-8 22-8 28 0 14-4 24 8 18 18 8 8 2 22-10 22-4 8-20 10-26 4-10 6-26 2-28-8-10-2-12-12-4-16z";
-const blob = (name) => '<div class="blob">' + svg("0 0 96 64", '<path d="' + BLOB + '" ' + S + '/>' + (name ? '<circle cx="80" cy="12" r="6" fill="' + PAINT[name] + '" stroke="' + INK + '" stroke-width="1.5"/>' : ""))
+const blob = (name) => '<div class="blob">' + svg("0 0 96 64", '<image href="/assets/worksheets/art/frostingbowl.png" x="8" y="1" width="74" height="62" preserveAspectRatio="xMidYMid meet"/>' + (name ? '<circle cx="80" cy="12" r="6" fill="' + PAINT[name] + '" stroke="' + INK + '" stroke-width="1.5"/>' : ""))
   + (name ? "<small>" + cap(name) + "</small>" : '<span class="wl"></span>') + "</div>";
 const recipe = (a, b, c) => '<div class="rec">' + blob(a) + '<span class="op">+</span>' + blob(b) + '<span class="op">=</span>' + blob(c) + "</div>";
 const chips = (names) => '<div class="chips">' + names.map(n => '<div><i style="background:' + PAINT[n] + '"></i>' + cap(n) + "</div>").join("") + "</div>";
@@ -211,6 +211,10 @@ const ART = {
   cake: '<path d="M26 44h68v42H26z" ' + S + '/><path d="M26 58h68M26 72h68" ' + T + '/><path d="M26 44c0-6 4-8 8-8h52c4 0 8 2 8 8" ' + S + '/><circle cx="60" cy="28" r="6" ' + S + '/>',
   heart: '<path d="M60 84C30 64 18 48 22 34c4-14 24-18 38-4 14-14 34-10 38 4 4 14-8 30-38 50z" ' + S + '/>',
 };
+/* print-friendly line art replaces the drawn pictures (owner, 2026-12-28); the cupcake, cookie and cake stay blank outlines to decorate */
+"strawberry banana grapes leaf pumpkin flower sun fallleaf snowflake apple carrot blueberries".split(" ").forEach(n => { ART[n] = '<image href="/assets/worksheets/art/' + n + '.png" x="3" y="2" width="114" height="92" preserveAspectRatio="xMidYMid meet"/>'; });
+/* round two (owner: "anything that is illustrated should have the same quality"): plain outlines to decorate */
+[["cupcake", "cupcakecherry"], ["cookie", "cookieplain"]].forEach(([k, n]) => { ART[k] = '<image href="/assets/worksheets/art/' + n + '.png" x="3" y="2" width="114" height="92" preserveAspectRatio="xMidYMid meet"/>'; });
 const card = (name, label, line) => '<div class="card">' + svg("0 0 120 96", ART[name]) + (label ? "<b>" + label + "</b>" : "") + (line ? '<span class="wl"></span>' : "") + "</div>";
 
 /* a color wheel: n slices from the top, clockwise; labels {index: "name"} are written outside, blanks get a line */
@@ -257,7 +261,7 @@ const wl = (w) => '<span class="wl"' + (w ? ' style="min-width:' + w + 'px"' : "
 
 /* ---------- the six worksheets (a kitchen and baking theme, like the lesson; owner 2026-12-20: "No paint involved") ---------- */
 const cupRow = (n, w) => '<div class="cards" style="grid-template-columns:repeat(' + n + ',1fr);gap:8px">' + Array.from({ length: n }, (_, i) => '<div class="card" style="padding:6px 4px 4px">' + svg("0 0 120 96", ART.cupcake, ' style="height:' + (w || 84) + 'px"') + '<b style="font-size:18px">' + (i + 1) + "</b></div>").join("") + "</div>";
-const layerCake = (n) => { let t = ""; const h = 240 / n; for (let i = 0; i < n; i++) t += '<rect x="150" y="' + (60 + i * h).toFixed(1) + '" width="300" height="' + h.toFixed(1) + '" ' + S + '/>'; return svg("0 0 600 330", '<path d="M110 306h380" ' + T + '/><path d="M130 300h340l-20 10H150z" ' + S + '/>' + t + '<circle cx="300" cy="44" r="12" ' + S + '/>', ' preserveAspectRatio="xMidYMid meet"'); };
+const layerCake = () => svg("0 0 600 330", '<image href="/assets/worksheets/art/layercake5.png" x="130" y="6" width="340" height="318" preserveAspectRatio="xMidYMid meet"/>', ' preserveAspectRatio="xMidYMid meet"');
 const SHEETS = [
   /* K: Kiyah's Rainbow Cupcakes */
   () => page(1, top("Kiyah's Rainbow Cupcakes") + nameLine
@@ -370,6 +374,8 @@ document.getElementById("pdfBtn").addEventListener("click", async () => {
     await document.fonts.ready;
     const pages = [...sheets.querySelectorAll(".page")];
     await Promise.all([...sheets.querySelectorAll("img")].map(img => img.complete ? null : new Promise(r => { img.onload = img.onerror = r; })));
+    /* html2canvas draws an svg as a standalone image, which cannot fetch files: put the line art inside it as data */
+    await Promise.all([...sheets.querySelectorAll("svg image")].map(async im => { const src = im.getAttribute("href"); if (!src || src.startsWith("data:")) return; const b = await (await fetch(src)).blob(); im.setAttribute("href", await new Promise(ok => { const fr = new FileReader(); fr.onload = () => ok(fr.result); fr.readAsDataURL(b); })); }));
     const jpegs = [];
     for (const pg of pages){
       const canvas = await html2canvas(pg, { scale: 2, backgroundColor: "#FFFFFF", logging: false, width: 816, height: 1056, windowWidth: 816 });

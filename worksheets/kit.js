@@ -46,6 +46,12 @@ export const table = (head, rows) => '<table class="tbl"><tr>' + head.map(h => "
 /* a card: an svg picture (inner markup in a 120x96 box), a label, an optional write-on line */
 export const card = (art, label, line, h) => '<div class="card">' + (art ? svg("0 0 120 96", art, h ? ' style="height:' + h + 'px"' : "") : "") + (label ? "<b>" + label + "</b>" : "") + (line ? '<span class="wl"></span>' : "") + "</div>";
 export const cards = (n, inner) => '<div class="cards c' + n + '">' + inner + "</div>";
+/* print-friendly black and white line art (Higgsfield Seedream, 2026-12-28), one PNG per object in /assets/worksheets/art.
+   pic(name) is svg inner markup for the same 120x96 box the drawn ART uses, so it drops in anywhere an ART entry goes. */
+const ART_DIR = "/assets/worksheets/art/";
+export const pic = (name) => '<image href="' + ART_DIR + name + '.png" x="3" y="2" width="114" height="92" preserveAspectRatio="xMidYMid meet"/>';
+/* swap a worksheet's drawn ART entries for line art: "cat dog bear=teddy" (key, or key=picture name) */
+export const usePics = (art, list) => { list.trim().split(/\s+/).forEach(w => { const [key, name] = w.split("="); art[key] = pic(name || key); }); return art; };
 
 /* ---------- the lesson's page parts ---------- */
 export function kit(o){
@@ -108,6 +114,14 @@ export function mount(o){
       await loadScript("/assets/vendor/html2canvas.min.js");
       await document.fonts.ready;
       await Promise.all([...sheets.querySelectorAll("img")].map(img => img.complete ? null : new Promise(r => { img.onload = img.onerror = r; })));
+      /* html2canvas draws an svg as a standalone image, which cannot fetch files: put the line art inside it as data */
+      const urls = {};
+      await Promise.all([...sheets.querySelectorAll("svg image")].map(async im => {
+        const src = im.getAttribute("href");
+        if (!src || src.startsWith("data:")) return;
+        urls[src] = urls[src] || fetch(src).then(r => r.blob()).then(b => new Promise(ok => { const fr = new FileReader(); fr.onload = () => ok(fr.result); fr.readAsDataURL(b); }));
+        im.setAttribute("href", await urls[src]);
+      }));
       const jpegs = [];
       for (const pg of sheets.querySelectorAll(".page")){
         const canvas = await window.html2canvas(pg, { scale: 2, backgroundColor: "#FFFFFF", logging: false, width: 816, height: 1056, windowWidth: 816 });
