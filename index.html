@@ -6382,6 +6382,27 @@ body.cp-dragging #app{ transition:none !important; pointer-events:none; }
 .pphoto{ display:flex; gap:8px; align-items:center; }
 .pphoto img{ width:56px; height:56px; object-fit:cover; border-radius:8px; border:1px solid var(--admin-border); flex:none; }
 .pphoto .admin-input{ flex:1; min-width:0; }
+/* Grown-Ups > Worksheets (2026-12-28): subject and grade filters, then one row per lesson */
+.wsf{ display:grid; gap:12px; padding-bottom:6px; margin-bottom:8px; }
+.wsf__row{ display:flex; gap:14px; align-items:center; flex-wrap:wrap; }
+.wsf__lab{ font-weight:800; min-width:70px; }
+.wslist{ display:grid; }
+.ws-group{ margin-bottom:24px; box-shadow:none !important; } /* a still panel has no shadow */
+.ws-group .eyebrow{ margin-bottom:4px; }
+.ws-group .wsrow:last-child{ border-bottom:0; padding-bottom:0; }
+.wsrow{ display:grid; grid-template-columns:minmax(0, 1fr) auto auto; gap:14px; align-items:center; padding:14px 0; border-bottom:2px solid rgba(30,34,38,.10); }
+.wsrow__t{ font-size:1.05rem; margin:0; }
+@media (max-width:700px){ .wsrow{ grid-template-columns:1fr 1fr; } .wsrow > div:first-child{ grid-column:1 / -1; } }
+/* Help and support: one panel per group of questions */
+.help-group{ margin-bottom:24px; box-shadow:none !important; } /* a still panel has no shadow */
+/* inside the group panel each question is a plain row, no box of its own (owner: "remove the container") */
+.help-group details.more{ background:none; border:0; border-radius:0; border-bottom:2px solid rgba(30,34,38,.10); box-shadow:none !important; }
+.help-group details.more:last-child{ border-bottom:0; }
+.help-group details.more > summary, .help-group details.more > .more__body{ padding-left:0; padding-right:0; }
+/* keep the arrow full size: room on the right so the turned square isn't cut off, and it never shrinks for long questions */
+.help-group details.more > summary{ padding-right:8px; }
+.help-group details.more > summary::after{ flex:none; }
+.help-group .stack{ gap:0 !important; }
 </style>
 </head>
 <body>
@@ -10330,6 +10351,7 @@ const AppState = {
   createFilter: { type:"", access:"", collection:"", q:"", page:1 },
   /* News & Articles: the search, the page, and cards or a list (the last one is remembered on this device) */
   articlesFilter: { q:"", page:1, kind:"" },
+  wsFilter: { subject:"", grade:null },
   /* "Most read" on News & Articles: [{ id, views }] from the most-read-articles function, fetched once per visit */
   mostRead: null,
   /* { "/page/path": shares } for the counts on Share buttons, from share_counts(), fetched once per visit */
@@ -10791,6 +10813,7 @@ const GROWNUP_NAV = [
   { hash:"#/grown-ups",          sub:"",         label:"Parent & Teacher Guide" },
   { hash:"#/grown-ups/members",  sub:"members",  label:"Family account" },
   { hash:"#/grown-ups/articles", sub:"articles", label:"News & Articles" },
+  { hash:"#/grown-ups/worksheets", sub:"worksheets", label:"Worksheets" },
   { hash:"#/grown-ups/printables", sub:"printables", label:"Free Printables" },
   { hash:"#/grown-ups/help",     sub:"help",     label:"Help and Support" },
   { hash:"#/grown-ups/contact",  sub:"contact",  label:"Contact Us" }
@@ -16658,7 +16681,8 @@ function viewGrownUps(sub){
       "Answers on ages, materials, printables, safety, classroom use, and accounts and data.");
     const helpRec = pageRec("grown-ups/help");
     const helpId = helpRec ? helpRec.id : null;
-    body = faqsToGroups(pageListItems("grown-ups/help", "faqs")).map(group => '<div style="margin-bottom:34px">'
+    /* each group of questions sits in its own panel (owner, 2026-12-29: "place each section in a single container") */
+    body = faqsToGroups(pageListItems("grown-ups/help", "faqs")).map(group => '<div class="panel help-group">'
         + '<span class="eyebrow">' + E(group.g) + '</span>'
         + '<div class="stack" style="gap:12px;margin-top:6px">'
         + group.items.map(qa => quEditable("faq", helpId, '<details class="more">'
@@ -16824,6 +16848,44 @@ function viewGrownUps(sub){
           text:"Setting up, cleaning up, what to say when a project goes wrong, and how to stretch one activity into a week of learning.",
           items:["Setup and clean-up plans","What to say when it goes wrong","Ways to extend the learning"] })
       + '</div>';
+  }
+  else if (sub === "worksheets"){
+    /* Worksheets by subject and grade (owner, 2026-12-28: "a separate page for teachers to download printable by subject
+       and grade level"). Every live lesson with a worksheet, K to 5, 2 pages a grade. Downloading follows the lesson
+       page's rule: a family account (or an admin) opens worksheets/<id>.html?grade=N; anyone else gets the Join box.
+       Grown-up page, so no character pictures. */
+    const WS_SUBJECTS = { math:"Math", science:"Science", art:"Art", reading:"Reading" };
+    const gradeName = g => g === 0 ? "Kindergarten" : "Grade " + g;
+    const wf = AppState.wsFilter;
+    const all = LESSONS.filter(l => LESSONS_READY.indexOf(l.id) >= 0 && typeof l.worksheet === "string" && WS_SUBJECTS[l.subject]);
+    const subjects = Object.keys(WS_SUBJECTS).filter(k => all.some(l => l.subject === k));
+    const subject = subjects.indexOf(wf.subject) >= 0 ? wf.subject : "";
+    const grade = Number.isInteger(wf.grade) && wf.grade >= 0 && wf.grade <= 5 ? wf.grade : null;
+    const shown = all.filter(l => !subject || l.subject === subject);
+    const pill = (attrs, label, on, n) => '<button type="button" class="opt opt--sm" ' + attrs + ' aria-pressed="' + on + '">' + E(label)
+      + (n != null ? ' <span class="opt__n">' + n + '</span>' : "") + '</button>';
+    head = cmsHeader("grown-ups/worksheets", "Grown-Ups", 'Worksheets by <span class="hl-cyan">subject and grade</span>.',
+      "Every lesson has a paper version for kindergarten through 5th grade: 2 pages that practice the lesson's skill away from the screen. Choose a subject and a grade, then download.");
+    body = '<div class="wsf">'
+      + '<div class="wsf__row"><span class="wsf__lab">Subject</span><div class="row" style="gap:8px;flex-wrap:wrap">'
+      + pill('data-act="ws-filter" data-subject=""', "All", subject === "", all.length)
+      + subjects.map(k => pill('data-act="ws-filter" data-subject="' + k + '"', WS_SUBJECTS[k], subject === k, all.filter(l => l.subject === k).length)).join("")
+      + '</div></div>'
+      + '<div class="wsf__row"><span class="wsf__lab">Grade</span><div class="row" style="gap:8px;flex-wrap:wrap">'
+      + [0,1,2,3,4,5].map(g => pill('data-act="ws-filter" data-grade="' + g + '"', g === 0 ? "K" : String(g), grade === g)).join("")
+      + '</div></div></div>'
+      + (grade === null ? '<p class="mute" style="margin:6px 0 18px">Pick a grade to download its worksheets.</p>' : "")
+      /* one panel per subject (owner, 2026-12-29: "place this inside a container separated by subjects") */
+      + subjects.filter(k => !subject || k === subject).map(k => '<div class="panel ws-group"><span class="eyebrow">' + E(WS_SUBJECTS[k]) + '</span>'
+      + '<div class="wslist">' + shown.filter(l => l.subject === k).map(l => '<div class="wsrow">'
+          + '<div><h3 class="wsrow__t">' + E(l.title) + '</h3><p class="tiny mute" style="margin:2px 0 0">' + E(l.blurb || "") + '</p></div>'
+          + '<a class="btn btn--paper btn--sm" href="#/lessons/' + E(l.subject) + '/' + E(l.id) + '">Open the lesson</a>'
+          + (grade === null
+              ? '<button type="button" class="btn btn--cyan btn--sm" disabled>Download</button>'
+              : '<button type="button" class="btn btn--cyan btn--sm" data-act="ws-download" data-lesson="' + E(l.id) + '" data-grade="' + grade + '">'
+                + ic("download") + ' ' + E(gradeName(grade)) + '</button>')
+          + '</div>').join("") + '</div></div>').join("")
+      + '<p class="tiny mute" style="margin-top:18px">Downloading needs a free family account. Printing for a whole class will come with a Classroom plan.</p>';
   }
   else if (sub === "contact"){
     head = cmsHeader("grown-ups/contact", "Grown-Ups", '<span class="hl-cyan">Contact</span> us.',
@@ -35761,6 +35823,24 @@ const ACTIONS = {
     restoreFocusAfter(() => rerender(), "#art-search");
   },
   /* the topic buttons over Latest: All, News, Research, ... */
+  "ws-filter": (el) => {
+    const f = Object.assign({}, AppState.wsFilter);
+    if (el.hasAttribute("data-subject")) f.subject = el.getAttribute("data-subject") || "";
+    if (el.hasAttribute("data-grade")){ const g = Number(el.getAttribute("data-grade")); f.grade = f.grade === g ? null : g; }
+    AppState.wsFilter = f;
+    AppState.keepScroll = true;
+    rerender();
+  },
+  /* the Worksheets page's Download: same rule as a lesson's worksheet link (a family account or an admin) */
+  "ws-download": (el) => {
+    const l = LESSONS.find(x => x.id === el.getAttribute("data-lesson")), g = Number(el.getAttribute("data-grade"));
+    if (!l || typeof l.worksheet !== "string" || !/^worksheets\/[a-z0-9-]+\.html$/.test(l.worksheet) || !Number.isInteger(g) || g < 0 || g > 5) return;
+    if (!portalHasAccess()){ ACTIONS["open-mailing-list"](null); return; }
+    const url = "/" + l.worksheet + "?grade=" + g;
+    const win = window.open(url, "_blank");
+    if (win){ try { win.opener = null; } catch(_e){ /* already on its own */ } }
+    else location.href = url;
+  },
   "art-kind": (el) => {
     AppState.articlesFilter = { q: AppState.articlesFilter.q || "", page:1, kind: el.getAttribute("data-kind") || "" };
     AppState.keepScroll = true;
