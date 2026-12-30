@@ -962,9 +962,9 @@
       let thrBox = null;
       if (c.rise){
         thrBox = document.createElement("div"); thrBox.setAttribute("role", "group"); thrBox.setAttribute("aria-label", "Speed");
-        thrBox.style.cssText = "position:absolute;right:12px;top:50%;transform:translateY(-50%);z-index:2;display:flex;flex-direction:column;align-items:center;gap:8px";
+        thrBox.style.cssText = "--u:1;position:absolute;right:calc(26px * var(--u));bottom:calc(26px * var(--u));width:calc(166px * var(--u));z-index:2;display:flex;flex-direction:row-reverse;justify-content:space-between";   // a row under the speed dial
         const mk = (label, aria, key) => { const b = document.createElement("button"); b.type = "button"; b.textContent = label; b.setAttribute("aria-label", aria);
-          b.style.cssText = "width:52px;height:52px;border-radius:999px;border:2px solid rgba(255,255,255,.75);background:rgba(10,6,30,.55);color:#fff;font:800 28px/1 'Plus Jakarta Sans',sans-serif;cursor:pointer;touch-action:none;user-select:none;-webkit-user-select:none";
+          b.style.cssText = "width:calc(70px * var(--u));height:calc(40px * var(--u));border-radius:999px;border:2px solid rgba(255,255,255,.35);background:linear-gradient(180deg,#1C8AD0,#1273B0);box-shadow:0 4px 0 #0A4A75;color:#fff;font:400 calc(22px * var(--u))/1 'Bungee','Plus Jakarta Sans',sans-serif;cursor:pointer;touch-action:none;user-select:none;-webkit-user-select:none";
           const on = (e) => { e.preventDefault(); e.stopPropagation(); thr[key] = true; try { b.setPointerCapture(e.pointerId); } catch(err){} };
           const off = () => { thr[key] = false; };
           b.addEventListener("pointerdown", on); b.addEventListener("pointerup", off); b.addEventListener("pointercancel", off); b.addEventListener("lostpointercapture", off);
@@ -1253,40 +1253,94 @@
 
       /* ----- the in-canvas HUD: combo meter (bottom-left), power-up timers (bottom-right), progress bar (bottom) ----- */
       function rr(x, y, w, h, r){ octx.beginPath(); octx.moveTo(x + r, y); octx.arcTo(x + w, y, x + w, y + h, r); octx.arcTo(x + w, y + h, x, y + h, r); octx.arcTo(x, y + h, x, y, r); octx.arcTo(x, y, x + w, y, r); octx.closePath(); }
+      /* arcade HUD (new look, owner 2026-12-30: "the UI looks basic and doesn't have the arcade quality CCS is aiming
+         for"; mockup docs/mockups/sky-hoops-hud approved): a score plate on top, a timer ring, a combo badge with arrow
+         segments, a course track with a jet riding to the checkered flag, a speed dial over the + and - buttons, and
+         power-up chips with draining rings. Drawn on the overlay canvas; sizes are CSS pixels times u (screen size). */
+      const HUDC = { cyan:"#1273B0", sky:"#3FA9E6", sun:"#F2C230", mango:"#C4661A", berry:"#BC3229", ink:"#0B1530", pale:"#CFE3FF" };
+      let hudU = 0;
+      function plate(x, y, w, h, r){
+        const g = octx.createLinearGradient(0, y, 0, y + h); g.addColorStop(0, "rgba(24,40,86,.92)"); g.addColorStop(1, "rgba(9,16,40,.92)");
+        octx.fillStyle = g; rr(x, y, w, h, r); octx.fill();
+        octx.lineWidth = Math.max(1, h * .014 + 1); octx.strokeStyle = "rgba(255,255,255,.22)"; octx.stroke();
+        octx.save(); rr(x, y, w, h, r); octx.clip(); octx.fillStyle = "rgba(255,255,255,.1)"; octx.fillRect(x, y, w, Math.max(2, h * .04)); octx.restore();
+      }
+      function bold(text, x, y, size, fill, k){ const c = octx; c.font = Math.round(size) + "px " + K.FONT; c.lineJoin = "round"; c.lineWidth = size * .2; c.strokeStyle = HUDC.ink; c.strokeText(text, x, y + k * 2); c.strokeText(text, x, y); c.fillStyle = fill; c.fillText(text, x, y); }
       function drawHud(){
-        const Wd = ovFit.W, H = ovFit.H, s = Math.max(.9 * Math.min(2, devicePixelRatio || 1), Math.min(Wd / 720, H / 450)), x = octx;
+        const Wd = ovFit.W, H = ovFit.H, x = octx, k = Math.min(2, devicePixelRatio || 1), cw = Wd / k, ch = H / k;
+        const narrow = cw < 640, u = narrow ? .78 : Math.max(.72, Math.min(1.15, Math.min(cw / 1100, ch / 660))), s = k * u;   // phones: the score drops under the buttons, the track rides above the combo
         x.clearRect(0, 0, Wd, H); if (!L) return;
-        // progress to the finish, with a little plane dot and a checkered flag
-        const bw = Math.min(Wd * .42, 360 * s), bx = (Wd - bw) / 2, by = H - 16 * s, f = clamp(st.z / st.finishZ, 0, 1);
-        x.fillStyle = "rgba(10,6,30,.5)"; rr(bx, by, bw, 6 * s, 3 * s); x.fill();
-        x.fillStyle = P.hoop; rr(bx, by, Math.max(6 * s, bw * f), 6 * s, 3 * s); x.fill();
-        for (let i = 0; i < 2; i++) for (let j = 0; j < 2; j++){ x.fillStyle = (i + j) % 2 ? "#fff" : "#16112E"; x.fillRect(bx + bw + 4 * s + i * 4 * s, by - 1 * s + j * 4 * s, 4 * s, 4 * s); }
-        x.fillStyle = "#fff"; x.beginPath(); x.arc(bx + bw * f, by + 3 * s, 5 * s, 0, 7); x.fill();
-        // "Hurry!" softly fades in and out when time is short
-        if (st.state === "fly" && st.time < 8){ x.save(); x.globalAlpha = .55 + .35 * Math.sin(t * 3); x.font = Math.round(16 * s) + "px " + K.FONT; x.textAlign = "center"; x.fillStyle = "#FFE45C"; x.strokeStyle = "rgba(10,6,30,.85)"; x.lineWidth = 4 * s; x.strokeText("Hurry!", Wd / 2, by - 10 * s); x.fillText("Hurry!", Wd / 2, by - 10 * s); x.restore(); }
-        // combo meter: "x3" and a bar filling toward the next step
-        const mx = 12 * s, my = H - 58 * s;
-        x.fillStyle = "rgba(10,6,30,.6)"; rr(mx, my, 104 * s, 46 * s, 10 * s); x.fill();
-        x.font = Math.round(22 * s) + "px " + K.FONT; x.textBaseline = "middle"; x.textAlign = "left"; x.fillStyle = st.mult > 1 ? P.th.neon2 : "#fff"; x.fillText("x" + st.mult, mx + 10 * s, my + 18 * s);
-        x.font = "700 " + Math.round(10 * s) + "px 'Plus Jakarta Sans',sans-serif"; x.fillStyle = "rgba(255,255,255,.75)"; x.fillText("Combo", mx + 52 * s, my + 18 * s);
-        const prog = st.mult >= 4 ? 1 : (st.chain % 2) / 2;
-        x.fillStyle = "rgba(255,255,255,.18)"; rr(mx + 10 * s, my + 32 * s, 84 * s, 6 * s, 3 * s); x.fill();
-        for (let i = 0; i < 3; i++){ x.fillStyle = i < st.mult - 1 ? P.th.neon2 : (i === st.mult - 1 && prog > 0 ? P.hoop : "rgba(0,0,0,0)"); const w = 26 * s; rr(mx + 10 * s + i * 29 * s, my + 32 * s, i === st.mult - 1 && st.mult < 4 ? w * prog : w, 6 * s, 3 * s); x.fill(); }
-        // c.rise: the speed gauge beside the + and - buttons (cruise is the white tick)
+        if (thrBox && u !== hudU){ hudU = u; thrBox.style.setProperty("--u", u.toFixed(3)); }
+        x.textBaseline = "middle";
+        // timer ring, top left: empties as time runs out, turns red in the last seconds
+        const tr = 31 * s, tcx = 14 * s + tr + 6 * s, tcy = 14 * s + tr + 6 * s, frac = clamp(st.time / (st.limit || 45), 0, 1), low = st.state === "fly" && st.time < 8;
+        x.fillStyle = "rgba(9,16,40,.9)"; x.beginPath(); x.arc(tcx, tcy, tr + 6 * s, 0, 7); x.fill(); x.lineWidth = 2 * s; x.strokeStyle = "rgba(255,255,255,.22)"; x.stroke();
+        x.lineWidth = 6 * s; x.lineCap = "round"; x.strokeStyle = "rgba(255,255,255,.15)"; x.beginPath(); x.arc(tcx, tcy, tr, 0, 7); x.stroke();
+        x.strokeStyle = low ? HUDC.berry : HUDC.sky; x.beginPath(); x.arc(tcx, tcy, tr, -Math.PI / 2, -Math.PI / 2 + 6.2832 * frac); x.stroke();
+        x.textAlign = "center"; bold(K.clock(st.time), tcx, tcy + 1 * s, 18 * s * (low ? 1 + .06 * Math.sin(t * 8) : 1), low ? "#FFD0C8" : "#fff", s);
+        // score plate, top centre
+        const num = Math.round(st.shown).toLocaleString("en-US"), wname = tour ? (K.THEMES[worldAt(st.level)] || K.THEMES.space).name : (P.th.name || "");
+        const sub = "Level " + st.level + " of " + LEVELS + (wname ? "  \u00b7  " + wname : "");
+        x.font = Math.round(38 * s) + "px " + K.FONT; const nw = x.measureText(num).width; x.font = "800 " + Math.round(12 * s) + "px 'Plus Jakarta Sans',sans-serif"; const sw = x.measureText(sub).width;
+        const pw = Math.max(nw, sw) + 44 * s, ph = 66 * s, pxl = (Wd - pw) / 2, pyt = narrow ? 14 * k + 62 * s : 12 * s;
+        plate(pxl, pyt, pw, ph, 14 * s);
+        const gg = x.createLinearGradient(0, pyt + 8 * s, 0, pyt + 46 * s); gg.addColorStop(0, "#FFF3B8"); gg.addColorStop(.55, HUDC.sun); gg.addColorStop(1, HUDC.mango);
+        bold(num, Wd / 2, pyt + 27 * s, 38 * s, gg, s);
+        x.font = "800 " + Math.round(12 * s) + "px 'Plus Jakarta Sans',sans-serif"; x.fillStyle = HUDC.pale; x.fillText(sub, Wd / 2, pyt + 53 * s);
+        // course track, bottom centre: a jet rides toward the checkered flag
+        const bh = 10 * s, bw = narrow ? Wd - 28 * s - (RISE ? 202 * s : 0) - 30 * s : Math.min(Wd * .42, 420 * s), bx = narrow ? 14 * s : (Wd - bw) / 2 - 12 * s;
+        const by = narrow ? H - 14 * s - 78 * s - 24 * s - bh : H - 26 * s - bh, f = clamp(st.z / st.finishZ, 0, 1);
+        x.fillStyle = "rgba(9,16,40,.78)"; rr(bx, by, bw, bh, bh / 2); x.fill(); x.lineWidth = 2 * s; x.strokeStyle = "rgba(255,255,255,.25)"; x.stroke();
+        const fg = x.createLinearGradient(bx, 0, bx + bw, 0); fg.addColorStop(0, HUDC.cyan); fg.addColorStop(1, HUDC.sky);
+        x.save(); rr(bx, by, bw, bh, bh / 2); x.clip(); x.fillStyle = fg; x.fillRect(bx, by, bw * f, bh);
+        x.fillStyle = "rgba(255,255,255,.35)"; for (let i = 1; i < 5; i++) x.fillRect(bx + bw * i / 5 - 1 * s, by + 2 * s, 2 * s, bh - 4 * s); x.restore();
+        const fx0 = bx + bw + 8 * s, fsz = 11 * s; x.fillStyle = "#fff"; rr(fx0 - 2 * s, by + bh / 2 - fsz - 2 * s, fsz * 2 + 4 * s, fsz * 2 + 4 * s, 4 * s); x.fill();
+        for (let i = 0; i < 2; i++) for (let j = 0; j < 2; j++){ x.fillStyle = (i + j) % 2 ? "#fff" : HUDC.ink; x.fillRect(fx0 + i * fsz, by + bh / 2 - fsz + j * fsz, fsz, fsz); }
+        x.save(); x.translate(bx + bw * f, by + bh / 2); x.rotate(Math.PI / 2); const js = 15 * s / 15;   // the jet points at the flag
+        x.beginPath(); x.moveTo(0, -13 * js); x.bezierCurveTo(1.3 * js, -13 * js, 2 * js, -10.8 * js, 2 * js, -8.5 * js); x.lineTo(2 * js, -4 * js); x.lineTo(12 * js, 2 * js); x.lineTo(12 * js, 4.6 * js); x.lineTo(2 * js, 1.6 * js);
+        x.lineTo(2 * js, 6.8 * js); x.lineTo(5 * js, 9.2 * js); x.lineTo(5 * js, 11 * js); x.lineTo(0, 9.6 * js); x.lineTo(-5 * js, 11 * js); x.lineTo(-5 * js, 9.2 * js); x.lineTo(-2 * js, 6.8 * js); x.lineTo(-2 * js, 1.6 * js);
+        x.lineTo(-12 * js, 4.6 * js); x.lineTo(-12 * js, 2 * js); x.lineTo(-2 * js, -4 * js); x.lineTo(-2 * js, -8.5 * js); x.bezierCurveTo(-2 * js, -10.8 * js, -1.3 * js, -13 * js, 0, -13 * js); x.closePath();
+        x.lineWidth = 3 * s; x.strokeStyle = HUDC.ink; x.stroke(); x.fillStyle = "#fff"; x.fill(); x.restore();
+        // "Hurry!" fades in and out above the track when time is short
+        if (low){ x.save(); x.globalAlpha = .6 + .35 * Math.sin(t * 3); bold("Hurry!", Wd / 2, by - 22 * s, 18 * s, "#FFE45C", s); x.restore(); }
+        // combo badge, bottom left: a big slanted multiplier and arrow segments filling toward the next step
+        const cwid = 188 * s, chh = 78 * s, cx0 = 14 * s, cy0 = H - 14 * s - chh;
+        plate(cx0, cy0, cwid, chh, 14 * s);
+        x.save(); x.translate(cx0 + 40 * s, cy0 + 30 * s); x.transform(1, 0, -.14, 1, 0, 0); x.textAlign = "center";
+        bold("x" + st.mult, 0, 0, 36 * s, st.mult > 1 ? HUDC.sun : "#fff", s); x.restore();
+        x.textAlign = "left"; x.font = "800 " + Math.round(15 * s) + "px 'Plus Jakarta Sans',sans-serif"; x.fillStyle = "#fff"; x.fillText("Combo", cx0 + 76 * s, cy0 + 22 * s);
+        const toNext = st.mult >= 4 ? 0 : 2 - (st.chain % 2), hint = st.mult >= 4 ? "Top combo!" : toNext + " more ring" + (toNext > 1 ? "s" : "") + " for x" + (st.mult + 1);
+        x.font = "700 " + Math.round(12 * s) + "px 'Plus Jakarta Sans',sans-serif"; x.fillStyle = HUDC.pale; x.fillText(hint, cx0 + 76 * s, cy0 + 40 * s);
+        const segC = ["#3FA9E6", HUDC.sun, HUDC.mango], prog = st.mult >= 4 ? 1 : (st.chain % 2) / 2;
+        for (let i = 0; i < 3; i++){ const sx = cx0 + 14 * s + i * 40 * s, sy = cy0 + 56 * s, w = 36 * s, h = 12 * s;
+          const chev = () => { x.beginPath(); x.moveTo(sx, sy); x.lineTo(sx + w * .82, sy); x.lineTo(sx + w, sy + h / 2); x.lineTo(sx + w * .82, sy + h); x.lineTo(sx, sy + h); x.lineTo(sx + w * .18, sy + h / 2); x.closePath(); };
+          chev(); x.fillStyle = "rgba(255,255,255,.16)"; x.fill();
+          const fillW = i < st.mult - 1 ? 1 : i === st.mult - 1 && st.mult < 4 ? prog : 0;
+          if (fillW > 0){ x.save(); chev(); x.clip(); x.fillStyle = segC[i]; x.fillRect(sx, sy, w * fillW, h); x.restore(); } }
+        // speed dial, bottom right, over the + and - buttons (c.rise)
+        let powerBottom = H - 14 * s;
         if (RISE){
-          const gh = 120 * s, gw = 10 * s, gx = Wd - 12 * s - 26 * s - 14 * s - gw - 20 * s, gy = H / 2 - gh / 2, u = (thr.v - THR_MIN) / (THR_MAX - THR_MIN);
-          x.fillStyle = "rgba(10,6,30,.6)"; rr(gx - 4 * s, gy - 4 * s, gw + 8 * s, gh + 8 * s, 8 * s); x.fill();
-          x.fillStyle = thr.v > 1.35 ? "#FF9F2E" : thr.v < .85 ? "#7FD7F7" : P.hoop; rr(gx, gy + gh * (1 - u), gw, Math.max(gw, gh * u), 5 * s); x.fill();
-          const cu = (1 - THR_MIN) / (THR_MAX - THR_MIN); x.fillStyle = "#fff"; x.fillRect(gx - 4 * s, gy + gh * (1 - cu) - 1 * s, gw + 8 * s, 2 * s);
-          x.save(); x.font = "800 " + Math.round(11 * s) + "px 'Plus Jakarta Sans',sans-serif"; x.textAlign = "center"; x.textBaseline = "top"; x.fillStyle = "#fff";
-          x.strokeStyle = "rgba(10,6,30,.85)"; x.lineWidth = 3 * s; x.strokeText("Speed", gx + gw / 2, gy + gh + 9 * s); x.fillText("Speed", gx + gw / 2, gy + gh + 9 * s); x.restore();
+          const dw = 190 * s, dh = 196 * s, dx = Wd - 14 * s - dw, dy = H - 14 * s - dh; plate(dx, dy, dw, dh, 16 * s); powerBottom = dy - 10 * s;
+          const ux = (thr.v - THR_MIN) / (THR_MAX - THR_MIN), acx = dx + dw / 2, acy = dy + 86 * s, ar = 60 * s, a0 = Math.PI, a1 = 2 * Math.PI, av = a0 + (a1 - a0) * ux;
+          const zone = thr.v > 1.35 ? HUDC.mango : thr.v < .85 ? "#7FD7F7" : HUDC.sun, word = thr.v > 1.35 ? "Fast" : thr.v < .85 ? "Slow" : "Cruise";
+          x.lineCap = "round"; x.lineWidth = 13 * s; x.strokeStyle = "rgba(255,255,255,.14)"; x.beginPath(); x.arc(acx, acy, ar, a0, a1); x.stroke();
+          x.strokeStyle = zone; x.beginPath(); x.arc(acx, acy, ar, a0, Math.max(a0 + .01, av)); x.stroke();
+          const cu = a0 + (a1 - a0) * (1 - THR_MIN) / (THR_MAX - THR_MIN); x.lineCap = "butt"; x.lineWidth = 3 * s; x.strokeStyle = "#fff";
+          x.beginPath(); x.moveTo(acx + Math.cos(cu) * (ar - 10 * s), acy + Math.sin(cu) * (ar - 10 * s)); x.lineTo(acx + Math.cos(cu) * (ar + 10 * s), acy + Math.sin(cu) * (ar + 10 * s)); x.stroke();
+          x.lineCap = "round"; x.lineWidth = 5 * s; x.strokeStyle = "#fff"; x.beginPath(); x.moveTo(acx, acy); x.lineTo(acx + Math.cos(av) * (ar - 14 * s), acy + Math.sin(av) * (ar - 14 * s)); x.stroke();
+          x.fillStyle = "#fff"; x.beginPath(); x.arc(acx, acy, 7 * s, 0, 7); x.fill();
+          x.textAlign = "center"; bold(word, acx, dy + 112 * s, 19 * s, "#fff", s);
+          x.font = "800 " + Math.round(11 * s) + "px 'Plus Jakarta Sans',sans-serif"; x.fillStyle = HUDC.pale; x.fillText("Speed \u00b7 white mark is cruise", acx, dy + 132 * s);
         }
-        // active power-ups with a draining ring
-        let px = Wd - 34 * s;
-        POWER_KEYS.forEach((k) => { const left = st.power[k] || 0; if (left <= 0) return; const cy = H - 34 * s;
-          x.fillStyle = "rgba(10,6,30,.6)"; x.beginPath(); x.arc(px, cy, 22 * s, 0, 7); x.fill();
-          x.strokeStyle = P.power(k); x.lineWidth = 4 * s; x.lineCap = "round"; x.beginPath(); x.arc(px, cy, 22 * s, -Math.PI / 2, -Math.PI / 2 + 6.283 * left / POWER[k].secs); x.stroke();
-          drawIcon(x, k, px, cy, 15 * s); px -= 52 * s; });
+        // active power-ups: chips with a draining ring, stacked above the dial
+        x.textAlign = "left";
+        POWER_KEYS.forEach((key) => { const left = st.power[key] || 0; if (left <= 0) return;
+          const name = POWER[key].label; x.font = "800 " + Math.round(13 * s) + "px 'Plus Jakarta Sans',sans-serif";
+          const cwd = 54 * s + x.measureText(name).width, chh2 = 44 * s, px0 = Wd - 14 * s - cwd, py0 = powerBottom - chh2;
+          plate(px0, py0, cwd, chh2, chh2 / 2); const rcx = px0 + 22 * s, rcy = py0 + chh2 / 2;
+          x.lineWidth = 4 * s; x.strokeStyle = "rgba(255,255,255,.15)"; x.beginPath(); x.arc(rcx, rcy, 15 * s, 0, 7); x.stroke();
+          x.strokeStyle = P.power(key); x.lineCap = "round"; x.beginPath(); x.arc(rcx, rcy, 15 * s, -Math.PI / 2, -Math.PI / 2 + 6.2832 * left / POWER[key].secs); x.stroke();
+          drawIcon(x, key, rcx, rcy, 10 * s); x.fillStyle = "#fff"; x.fillText(name, px0 + 44 * s, rcy + 1 * s); powerBottom = py0 - 8 * s; });
       }
       function hudTick(){
         const a = "Level " + st.level + "/" + LEVELS + " · " + Math.round(st.shown) + " pts", b = K.clock(st.time);

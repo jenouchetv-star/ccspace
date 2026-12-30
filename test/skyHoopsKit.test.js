@@ -138,4 +138,15 @@ describe("Sky Hoops boot", () => {
     expect(tree).toContain("DK.trunk(P.soft)"); expect(tree).toContain("DK.canopy()"); expect(tree).toContain("W.cast(trunks");
     expect(eng).toContain("new THREE.IcosahedronGeometry(s, 1)");   // leaf clumps stay light: hundreds on screen
   });
+  it("arcade HUD on the new look only: score plate, timer ring, combo badge, track jet, speed dial, power chips", () => {
+    const hud = eng.slice(eng.indexOf("      function drawHud(){"), eng.indexOf("      function hudTick(){"));
+    for (const bit of ["timer ring", "score plate", "course track", "combo badge", "speed dial", "power-ups: chips"]) expect(hud).toContain(bit);
+    expect(hud).toContain("x.rotate(Math.PI / 2)");   // the track jet points at the flag
+    expect(hud).toContain("const narrow = cw < 640");
+    expect(eng).toContain("flex-direction:row-reverse");   // + and - in a row under the dial
+    const page = read("games/sky-hoops.html");
+    expect(page).toContain('if (nl) document.documentElement.classList.add("look-new")');
+    expect(page).toMatch(/\.look-new \.hud \.tags\{ position:absolute; width:1px; height:1px; overflow:hidden;/);   // still read by screen readers
+    expect(page).not.toMatch(/^\s*\.hbtn\{[^}]*999px/m);   // the old look keeps its square buttons
+  });
 });
