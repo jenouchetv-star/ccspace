@@ -695,7 +695,7 @@
         const x = C.cx(z) + W.side() * (C.CW + rad + (near ? 6 + r() * 14 : 30 + r() * 50)), h = near ? 30 + r() * 40 : 45 + r() * 45, col = W.pick(rocks);
         W.put(pil, x, h / 2, z, rad, h, rad, r() * 6, col); W.put(cap, x, h, z, rad * .95, rad * .5, rad * .95, r() * 6, col);
         const k = Math.round(2 + rad * .5); for (let j = 0; j < k && trunk.userData.k < nP - 1; j++){ const a = r() * 6.28, d = r() * rad * .7; tree(x + Math.cos(a) * d, h + rad * .2, z + Math.sin(a) * d, 3 + r() * 4); } }
-      W.seal(pil); W.seal(cap); W.seal(trunk); W.cast(pil, cap, trunk);
+      W.seal(pil); W.seal(cap); W.seal(trunk); W.cast(pil, cap);   // not the 700 pines: their shadows barely show from the air and would double the triangles
       if (window.CCS_KIT && window.CCS_KIT.contact) window.CCS_KIT.contact.groundContact(pilM, { height:7, strength:.45 });   // darker where the rock meets the ground
       // far ridges on both sides, soft blue with distance
       const nG = Math.ceil(span / 60) * 2, ridge = W.inst(DK.mountain(P.soft), W.lam("#FFFFFF", { vertexColors:true }), nG);

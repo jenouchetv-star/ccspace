@@ -108,7 +108,7 @@ describe("Sky Hoops boot", () => {
     expect(hook.length).toBeGreaterThan(20);
     expect(hook).toContain("renderer.shadowMap.enabled = shadowsOn");
     expect(hook).toContain("KQ.TIERS[t].shadows");
-    expect(eng).toContain("W.cast = (...ms) => ms.forEach((m) => { m.castShadow = true; });"); expect(eng).toContain("W.cast(pil, cap, trunk)");
+    expect(eng).toContain("W.cast = (...ms) => ms.forEach((m) => { m.castShadow = true; });"); expect(eng).toContain("W.cast(pil, cap);");
     expect(eng).toContain("sun.target.position.copy(");
   });
   it("rock pillars get carved rock detail and darker feet", () => {
