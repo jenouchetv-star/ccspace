@@ -1055,7 +1055,7 @@
       /** World tour: re-dresses the run for level n's world (sky, fog, lights, hoop colors, the plane); buildLevel builds the rest. */
       function reskin(n){
         P = paletteAt(n); skinWorld = P.world;
-        lights.forEach((l) => scene.remove(l));
+        lights.forEach((l) => { scene.remove(l); if (l.target) scene.remove(l.target); if (l.dispose) l.dispose(); });   // dispose frees the old sun's shadow map
         const old = plane; scene.remove(old.group); SB.free(); SB = bag();
         scene.background = gradientTex(P.th, SB); scene.fog.color.set(P.th.fog); lights = addLights(scene, P); kitLight();
         MAT = hoopMats(P, SB); COL = colors();

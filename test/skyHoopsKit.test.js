@@ -176,4 +176,8 @@ describe("Sky Hoops boot", () => {
     expect(page).toContain('if (window.CCS_FLIGHT_LOOK === "new"){ WORLDS[3] = ["peaks", "Snowy Peaks"];');
     expect(page).toContain('["hills", "Rainbow Hills"]');   // the old look keeps its five original worlds plus Misty Valley
   });
+  it("a world change frees the old lights' shadow maps and sun targets (final review: leaked ~40-160 MB per tour)", () => {
+    const rs = eng.slice(eng.indexOf("function reskin(n){"), eng.indexOf("const fxApi"));
+    expect(rs).toContain("lights.forEach((l) => { scene.remove(l); if (l.target) scene.remove(l.target); if (l.dispose) l.dispose(); });");
+  });
 });
