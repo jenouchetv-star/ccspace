@@ -92,7 +92,7 @@ describe("Sky Hoops boot", () => {
       const sum = +m[1] + +m[2] + +m[3];
       expect(sum).toBeLessThan(1.6);
     }
-    expect([...looks.matchAll(/hemi:/g)].length).toBe(6);
+    expect([...looks.matchAll(/hemi:/g)].length).toBe(7);   // six worlds plus Snowy Peaks
     expect(eng).toContain("lights[0].intensity = L.hemi; lights[2].intensity = L.amb;");
   });
   it("the purple clouds are shaded puff clusters that stay on their hit area", () => {
@@ -165,5 +165,15 @@ describe("Sky Hoops boot", () => {
     expect(jet).toContain('std("#F2C230"');               // CCS sun yellow trim
     expect(jet).toContain("Math.PI - .2, .4)");          // the stripe: a slice of the body along the top
     for (const bit of ["yellow wingtips", "yellow tail-plane tips", "the yellow top of the fin"]) expect(jet).toContain(bit);
+  });
+  it("level 5 in the new look is Snowy Peaks, a real mountain landscape, not Rainbow Hills (owner)", () => {
+    expect(eng).toContain('K.THEMES.peaks = { name:"Snowy Peaks"');
+    const peaks = eng.slice(eng.indexOf("    peaks(W){"), eng.indexOf("    /* Pinwheel Fields"));
+    for (const bit of ["DK.peak(P.soft)", "DK.pine(", "W.water(", "DK.meadow("]) expect(peaks).toContain(bit);
+    expect(eng).toContain("peaks:18 }");
+    expect(eng).toMatch(/peaks:\{ time:"sunset"/);
+    const page = read("games/sky-hoops.html");
+    expect(page).toContain('if (window.CCS_FLIGHT_LOOK === "new"){ WORLDS[3] = ["peaks", "Snowy Peaks"];');
+    expect(page).toContain('["hills", "Rainbow Hills"]');   // the old look keeps its five original worlds plus Misty Valley
   });
 });

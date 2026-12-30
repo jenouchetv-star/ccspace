@@ -22,6 +22,11 @@
      a lake far below, tall rock pillars with pines on top, and mist. Only Sky Hoops asks for it, so the Lab is unchanged. */
   if (!K.THEMES.valley) K.THEMES.valley = { name:"Misty Valley", sky:["#5E9CC4", "#F4E4C4"], ground:"#3C6F45", wall:"#8E8A80", neon:"#FFD84A", neon2:"#FF8A5C", accent:"#5CF2FF", fog:"#B9CFCB", prop:"rock pillars, pines and a lake" };
 
+  /* Snowy Peaks: Sky Hoops' level 5 in the new look (owner 2026-12-30, in place of Rainbow Hills: "I don't like rainbows.
+     give it something that feels more like an actual landscape, like mountains"): a high alpine valley in late-day
+     light, snow-capped peaks close on both sides, pine forest, a glacier-blue lake and boulders. */
+  if (!K.THEMES.peaks) K.THEMES.peaks = { name:"Snowy Peaks", sky:["#3C7CC6", "#FFD8A6"], ground:"#4E7B48", wall:"#8C94A0", neon:"#FFD84A", neon2:"#FF8A5C", accent:"#5CF2FF", fog:"#A8C2DD", prop:"snowy mountains, pines and a lake" };
+
   /* ---------- small helpers ---------- */
   const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
   const lerp = (a, b, t) => a + (b - a) * t;
@@ -58,7 +63,7 @@
 
   /* ---------- the course: a gently curving center line; the plane flies inside a corridor around it.
      ox = offset to the screen-right (the camera looks along +Z, so screen-right is world -X), oy = up. ---------- */
-  const BASE = { space:0, sky:0, river:6.8, hills:16, treehouse:15, pinwheel:12, valley:16 };
+  const BASE = { space:0, sky:0, river:6.8, hills:16, treehouse:15, pinwheel:12, valley:16, peaks:18 };
   /* c.rise: lift the low worlds a little so there is room to dive, and open the course up and down (kept clear of the ground) */
   const RISE_LIFT = { river:2, pinwheel:3 };
   function makeCourse(world, r, rise){
@@ -269,7 +274,21 @@
       const g = new THREE.CylinderGeometry(.75, 1, 1, 6), a = rgb(soft("#7A4E2D")), b = rgb(soft("#4A2E1A"));
       return paint(g, (x, y) => mix(b, a, k01(y + .55)));
     }
-    return { noise, fbm, paint, merge, pillar, cap, pine, mountain, meadow, hill, balloon, trunk, canopy, planet, bush, stem };
+    /** a sharp mountain peak (unit radius, height 1, base at y 0): ridged faces narrowing to a point, forest at the
+        foot, grey-blue rock, and a snow cap that runs down the gullies */
+    function peak(soft){
+      const g = new THREE.ConeGeometry(1, 1, 11, 9, true); g.translate(0, .5, 0); const p = g.attributes.position;
+      for (let i = 0; i < p.count; i++){ const x = p.getX(i), y = p.getY(i), z = p.getZ(i), d = Math.hypot(x, z); if (d < 1e-4) continue;
+        const f = 1 + (fbm(x * 2.4 + 9, y * 3.2, z * 2.4) - .5) * .7, rr = Math.pow(1 - y, .85) * f, yy = y + (y > .02 && y < .98 ? (fbm(x * 3, y * 4 + 2, z * 3) - .5) * .1 : 0);
+        p.setXYZ(i, x / d * rr, yy, z / d * rr); }
+      g.computeVertexNormals();
+      const forest = rgb(soft("#3B6943")), forestD = rgb(soft("#2C5236")), rock = rgb(soft("#66717F")), rockD = rgb(soft("#434C59")), snow = rgb(soft("#F6F9FC")), snowS = rgb(soft("#C9D6E8"));
+      return paint(g, (x, y, z, ny) => { const nn = fbm(x * 6 + 1, y * 6, z * 6), line = .58 + (nn - .5) * .22;
+        if (y > line) return mix(snowS, snow, k01((y - line) * 6 + .3));
+        if (y < .16 + (nn - .5) * .12) return mix(forestD, forest, nn);
+        return mix(rockD, rock, k01(nn * 1.3 - .1)); });
+    }
+    return { noise, fbm, paint, merge, pillar, cap, pine, mountain, meadow, hill, balloon, trunk, canopy, planet, bush, stem, peak };
   })();
 
   /* soft round cloud puffs that always face the camera (new look): the texture, and the instanced material. drift: 0
@@ -801,6 +820,42 @@
       return { update(dt, t){ mist.update(t); cumulus.update(t); birds.update(t); lakeM.tick(t); } };
     },
 
+    /* Snowy Peaks: an alpine valley. Big snow-capped mountains stand close on both sides (the course threads between
+       them), a second range far behind fades blue with distance, pine forest climbs the lower slopes, and a glacier-blue
+       lake winds under the course with boulders on its shores. Mountains are one draw each kind and never cast. */
+    peaks(W){
+      const { P, C, r } = W, n = W.dense ? 1 : .55, span = W.z1 - W.z0;
+      const floor = new THREE.Mesh(W.B.add(DK.meadow(P.soft, 1400, span + 600, W.z0 - 300, ["#4E7B48", "#6F9A55", "#9C9585"])), W.lam("#FFFFFF", { flatShading:false, vertexColors:true })); floor.receiveShadow = true; W.group.add(floor);
+      const nL = Math.ceil(span / 28), lakeM = W.water(P.soft("#3AA3B8"), 5), lake = W.inst(new THREE.CylinderGeometry(1, 1, .1, 24), lakeM, nL);
+      for (let i = 0; i < nL; i++){ const z = W.z0 + i * 28 + r() * 6; W.put(lake, C.cx(z) + (r() * 2 - 1) * 8, .06, z, 15 + r() * 10, 1, 18 + r() * 8, r() * 6); }
+      W.seal(lake);
+      // the near range: big peaks close to the course on both sides, faceted rock with forest below and snow on top
+      const mtnM = W.lam("#FFFFFF", { vertexColors:true }), nN = Math.ceil(span / 40) * 2, near = W.inst(DK.peak(P.soft), mtnM, nN);
+      for (let i = 0; i < nN; i++){ const z = W.z0 + (i >> 1) * 40 + r() * 20, s = i % 2 ? 1 : -1, rad = 30 + r() * 22;
+        W.put(near, C.cx(z) + s * (C.CW + rad * 1.3 + 22 + r() * 45), -2, z, rad, rad * (1.9 + r() * .8), rad * (.9 + r() * .3), r() * 6, W.pick(["#FFFFFF", "#F2EEE8", "#E8EDF2"])); }
+      W.seal(near);
+      // the far range: taller, paler and bluer with distance
+      const nF = Math.ceil(span / 70) * 2, far = W.inst(DK.peak(P.soft), mtnM, nF);
+      for (let i = 0; i < nF; i++){ const z = W.z0 + (i >> 1) * 70 + r() * 30, s = i % 2 ? 1 : -1, rad = 75 + r() * 55;
+        W.put(far, C.cx(z) + s * (150 + r() * 70), -4, z, rad, rad * (1.7 + r() * .6), rad, r() * 6, P.soft("#DCE4EE")); }
+      W.seal(far);
+      // pine forest on the valley floor and the lower slopes, clear of the corridor
+      const nP = Math.round(span / 2.2 * n), pines = W.inst(DK.pine(P.soft), W.lam("#FFFFFF", { vertexColors:true }), nP);
+      for (let i = 0; i < nP; i++){ const z = W.zr(), dx = C.CW + 5 + Math.pow(r(), .8) * 85, h = 6 + r() * 9, w = h * (.8 + r() * .3); W.put(pines, C.cx(z) + W.side() * dx, 0, z, w, h, w, r() * 6, W.pick(["#FFFFFF", "#E6F0DE", "#DCE8D8"])); }
+      W.seal(pines);
+      // boulders on the lake shores
+      const nB = Math.round(span / 9 * n), bould = W.inst(new THREE.DodecahedronGeometry(1, 1), W.rockNormal(W.lam(P.soft("#9AA0A8")), 2, 2), nB);
+      for (let i = 0; i < nB; i++){ const z = W.zr(), s = 1 + r() * 2.6; W.put(bould, C.cx(z) + W.side() * (14 + r() * 26), s * .35, z, s * 1.2, s * .8, s, r() * 6, W.pick(["#FFFFFF", "#E9E4DC", "#D8DCE2"]), r(), r()); }
+      W.seal(bould); W.cast(bould);
+      // wisps of cloud caught on the peaks, and a little low mist over the lake
+      const hi = [], low = [];
+      for (let i = 0, nH = Math.round(span / 60 * n); i < nH; i++){ const z = W.zr(); W.cloud(C.cx(z) + W.side() * (C.CW + 60 + r() * 70), 52 + r() * 30, z, 16 + r() * 12, hi, [P.soft("#FFF6EA"), P.soft("#C8C2D6")]); }
+      for (let i = 0, nM = Math.round(span / 50 * n); i < nM; i++){ const z = W.zr(); W.cloud(C.cx(z) + W.side() * (C.CW * .8 + r() * 40), 4 + r() * 6, z, 9 + r() * 7, low, [P.soft("#FFFFFF"), P.soft("#C7D2DC")], true); }
+      const cap = W.clouds(hi, .9), mist = W.clouds(low, .5);
+      const birds = W.tw(W.dense ? 50 : 22, () => { const z = W.zr(); return [C.cx(z) + (r() * 2 - 1) * 60, 28 + r() * 40, z, "#FFFFFF", .5 + r() * .4, .6]; });
+      return { update(dt, t){ cap.update(t); mist.update(t); birds.update(t); lakeM.tick(t); } };
+    },
+
     /* Pinwheel Fields: a flowery meadow with giant spinning pinwheels lining the course. */
     pinwheel(W){
       const { P, C, r } = W, th = P.th, n = W.dense ? 1 : .45;
@@ -950,6 +1005,7 @@
          sky ahead, and a gentle glow and color grade. Every world stays at least as bright as before. The bounce and the
          grade are on every tier; the rays and the glow finish are Medium and High only. */
       const LOOKS = {
+        peaks:{ time:"sunset", hemi:.5, amb:.05, sun:"#FFE6C0", sunI:.82, bounce:.26, rays:.5, rayCol:"#FFD9A0", ray:[.32, .24, .92] },
         valley:{ time:"day", hemi:.52, amb:.05, sun:"#FFF0D8", sunI:.78, bounce:.28, rays:.42, rayCol:"#FFE7B8", ray:[-.28, .3, .91] },
         space:{ time:"night", hemi:.6, amb:.2, sun:"#FFFFFF", sunI:.75, bounce:.18, rays:0, rayCol:"#FFFFFF", ray:[0, .3, .95] },
         sky:{ time:"day", hemi:.45, amb:.04, sun:"#FFF6E6", sunI:.72, bounce:.3, rays:.5, rayCol:"#FFF1C8", ray:[.3, .32, .9] },
