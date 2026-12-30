@@ -8,7 +8,7 @@ const used = (file) => [...new Set([...readFileSync(file, "utf8").matchAll(/THRE
 
 describe("trimmed three.js build", () => {
   it("exports every name the race engine uses", () => {
-    for (const f of ["games/ai-game-lab/games/race.js", "games/ai-game-lab/arcade-kit.js"]) {
+    for (const f of ["games/ai-game-lab/games/race.js", "games/ai-game-lab/arcade-kit.js", "games/ai-game-lab/games/flight-new.js"]) {
       for (const n of used(f)) expect(KIT_THREE_NAMES, f + " uses " + n).toContain(n);
     }
   });

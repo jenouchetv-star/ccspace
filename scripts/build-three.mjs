@@ -24,6 +24,8 @@ export const KIT_THREE_NAMES = [
   "FrontSide", "NormalBlending", "LatheGeometry", "TubeGeometry", "CapsuleGeometry", "ShaderChunk", "UniformsUtils",
   "LinearMipmapLinearFilter", "FloatType", "UnsignedIntType", "DepthFormat", "Uint16BufferAttribute",
   "Uint32BufferAttribute", "Int16BufferAttribute", "Int8BufferAttribute", "Curve", "Vector2", "Path",
+  // what Sky Hoops' engine (flight-new.js) adds
+  "DodecahedronGeometry", "AmbientLight", "GridHelper",
 ];
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
