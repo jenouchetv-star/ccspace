@@ -208,12 +208,49 @@
       });
     }
     /** the valley floor: a meadow in patches of light and dark green with bare earth here and there */
-    function meadow(soft, w, len, z0){
+    function meadow(soft, w, len, z0, cols){
       const g = new THREE.PlaneGeometry(w, len, 80, Math.max(8, Math.round(len / 18))); g.rotateX(-Math.PI / 2); g.translate(0, 0, z0 + len / 2);
-      const a = rgb(soft("#3C6F45")), b = rgb(soft("#5B8C4A")), d = rgb(soft("#7C7656"));
+      const [a, b, d] = (cols || ["#3C6F45", "#5B8C4A", "#7C7656"]).map((h) => rgb(soft(h)));
       return paint(g, (x, y, z) => { const n = fbm(x * .02, 0, z * .02), m = fbm(x * .09 + 4, 1, z * .09); let c = mix(a, b, k01(n * 1.4 - .2)); if (m > .72) c = mix(c, d, (m - .72) * 3); return c; });
     }
-    return { noise, fbm, paint, merge, pillar, cap, pine, mountain, meadow };
+    /** a candy hill (unit radius): a smooth lumpy mound, flat underneath, with soft swirl stripes; light grey so the
+        instance color tints it, brighter on top and shaded toward the foot */
+    function hill(){
+      const g = new THREE.SphereGeometry(1, 30, 16), p = g.attributes.position;
+      for (let i = 0; i < p.count; i++){ const x = p.getX(i), y = p.getY(i), z = p.getZ(i), f = 1 + (fbm(x * 1.6 + 7, y * 1.6, z * 1.6) - .5) * .32;
+        p.setXYZ(i, x * f, y > 0 ? y * f : y * .12, z * f); }
+      g.computeVertexNormals();
+      return paint(g, (x, y, z) => { const a = Math.atan2(z, x), sw = .5 + .5 * Math.sin(a * 5 + y * 7), top = k01(y * 1.25), foot = k01(y * 6), sp = (fbm(x * 7, y * 7, z * 7) - .5) * .12;
+        const v = (.48 + .42 * top + .08 * sw + sp) * (.7 + .3 * foot);   // shaded sides, a darker foot, soft swirls and speckle
+        return [v, v, v * .97]; });
+    }
+    /** a hot-air balloon envelope (unit): a teardrop with alternating gores, lighter on top */
+    function balloon(){
+      const g = new THREE.SphereGeometry(1, 24, 16), p = g.attributes.position;
+      for (let i = 0; i < p.count; i++){ const x = p.getX(i), y = p.getY(i), z = p.getZ(i), k = y < 0 ? 1 + y * .62 : 1; p.setXYZ(i, x * k, y * 1.15, z * k); }   // pinched toward the basket
+      g.computeVertexNormals();
+      return paint(g, (x, y, z) => { const a = Math.atan2(z, x), gore = Math.cos(a * 6) > 0 ? 1 : .78, v = (.62 + .38 * k01(y * .5 + .55)) * gore; return [v, v, v]; });
+    }
+    /** a giant tree trunk (unit radius, height 1, centered): bark ridges, a flared root foot, darker in the grooves */
+    function trunk(soft){
+      const g = new THREE.CylinderGeometry(.9, 1.05, 1, 12, 8), p = g.attributes.position, bark = rgb(soft("#7A4E2E")), groove = rgb(soft("#3E2616"));
+      for (let i = 0; i < p.count; i++){ const x = p.getX(i), y = p.getY(i), z = p.getZ(i); if (x === 0 && z === 0) continue;
+        const a = Math.atan2(z, x), rid = 1 + .07 * Math.sin(a * 9 + fbm(x * 2, y * 6, z * 2) * 5), flare = y < -.38 ? 1 + Math.pow((-.38 - y) / .12, 2) * .55 * (.7 + .3 * Math.sin(a * 5)) : 1;
+        p.setX(i, x * rid * flare); p.setZ(i, z * rid * flare); }
+      g.computeVertexNormals();
+      return paint(g, (x, y, z) => { const a = Math.atan2(z, x), r = .5 + .5 * Math.sin(a * 9 + fbm(x * 2, y * 6, z * 2) * 5), moss = y < -.3 ? k01((-.3 - y) * 4) * .35 : 0;
+        return mix(mix(groove, bark, r * .8 + .2), rgb(soft("#4F7A3A")), moss); });
+    }
+    /** a leafy canopy clump (unit): a few lumpy leaf balls, dark underneath, bright on top; light so greens tint it */
+    function canopy(){
+      const parts = [[0, 0, 0, 1], [.72, -.1, .25, .72], [-.62, .05, -.3, .74], [.05, .42, .1, .6]].map(([cx, cy, cz, s]) => {
+        const c = new THREE.IcosahedronGeometry(s, 1), p = c.attributes.position;   // detail 1: hundreds of clumps on screen
+        for (let i = 0; i < p.count; i++){ const x = p.getX(i), y = p.getY(i), z = p.getZ(i), f = .82 + fbm(x * 3 + cx * 5, y * 3, z * 3) * .38; p.setXYZ(i, x * f + cx, y * f * .85 + cy, z * f + cz); }
+        return paint(c, (x, y, z) => { const v = .5 + .5 * k01((y + .6) / 1.4), sp = (fbm(x * 9, y * 9, z * 9) - .5) * .18; return [v + sp, v + sp * 1.2 + .03, v + sp * .6]; });
+      });
+      return merge(parts).scale(.7, .7, .7);   // the clump spans about the old single ball's size
+    }
+    return { noise, fbm, paint, merge, pillar, cap, pine, mountain, meadow, hill, balloon, trunk, canopy };
   })();
 
   /* soft round cloud puffs that always face the camera (new look): the texture, and the instanced material. drift: 0
@@ -621,18 +658,19 @@
     /* Rainbow Hills: rainbow-striped rolling hills, big rainbows on the sides and bobbing hot-air balloons. */
     hills(W){
       const { P, C, r } = W, th = P.th, n = W.dense ? 1 : .5;
-      W.ground(P.plain ? th.ground : P.soft("#5DB548"));
+      if (P.plain) W.ground(th.ground);
+      else { const span = W.z1 - W.z0, fl = new THREE.Mesh(W.B.add(DK.meadow(P.soft, 1400, span + 600, W.z0 - 300, ["#4CA83E", "#79C95A", "#B6DD6A"])), W.lam("#FFFFFF", { flatShading:false, vertexColors:true })); fl.receiveShadow = true; W.group.add(fl); }   // bright grass with sunny patches
       const RB = ["#FF6B6B", "#FFA94D", "#FFE45C", "#7BD15C", "#4FC3FF", "#B48CFF"].map(P.soft);
-      const nH = Math.round((W.z1 - W.z0) / (W.dense ? 6 : 12)), hills = W.inst(new THREE.IcosahedronGeometry(1, 2), W.lam("#FFFFFF"), nH);
+      const nH = Math.round((W.z1 - W.z0) / (W.dense ? 6 : 12)), hills = W.inst(DK.hill(), W.lam("#FFFFFF", { flatShading:false, vertexColors:true }), nH);
       for (let i = 0; i < nH; i++){ const z = W.z0 + (i + r()) * (W.z1 - W.z0) / nH;
         if (r() < .25){ const rad = 8 + r() * 5; W.put(hills, C.cx(z) + (r() * 2 - 1) * 12, -rad * .1, z, rad, rad * .45, rad, r() * 6, RB[i % 6]); }
         else { const rad = 12 + r() * 22; W.put(hills, C.cx(z) + W.side() * (C.CW + 8 + rad * .6 + r() * 50), -rad * .15, z, rad, rad * .6, rad, r() * 6, RB[i % 6]); } }
       W.seal(hills);
-      if (!P.plain){ const nRb = Math.ceil((W.z1 - W.z0) / 220), bands = W.inst(new THREE.TorusGeometry(1, .055, 6, 48, Math.PI), W.B.add(new THREE.MeshBasicMaterial({ color:"#FFFFFF" })), nRb * 6);
+      if (!P.plain){ const nRb = Math.ceil((W.z1 - W.z0) / 220), bands = W.inst(new THREE.TorusGeometry(1, .055, 10, 64, Math.PI), W.lam("#FFFFFF", { flatShading:false }), nRb * 6);
         for (let i = 0; i < nRb; i++){ const z = W.z0 + (i + .5) * 220, R = 40 + r() * 15, x = C.cx(z) + W.side() * (55 + r() * 25); RB.forEach((c, k) => W.put(bands, x, 0, z, R * (1 - k * .055), R * (1 - k * .055), R, (r() - .5) * .4, c)); }
         W.seal(bands); }
       // hot-air balloons: envelope + stripe + basket, bobbing
-      const nB = Math.round((W.z1 - W.z0) / 32 * n), env = W.inst(new THREE.SphereGeometry(1, 12, 10), W.lam("#FFFFFF"), nB), band = W.inst(new THREE.TorusGeometry(1, .14, 6, 20), W.lam("#FFFFFF"), nB), bask = W.inst(new THREE.BoxGeometry(1, 1, 1), W.lam(P.soft("#8A5A34")), nB), bl = [];
+      const nB = Math.round((W.z1 - W.z0) / 32 * n), env = W.inst(DK.balloon(), W.lam("#FFFFFF", { flatShading:false, vertexColors:true }), nB), band = W.inst(new THREE.TorusGeometry(1, .14, 6, 20), W.lam("#FFFFFF"), nB), bask = W.inst(new THREE.BoxGeometry(1, 1, 1), W.lam(P.soft("#8A5A34")), nB), bl = [];
       for (let i = 0; i < nB; i++){ const z = W.zr(); bl.push({ x:C.cx(z) + W.side() * (C.CW + 7 + r() * 38), y:C.cy(z) + (r() * 2 - 1) * 10 + 3, z, s:2.3 + r() * 1.3, ph:r() * 6, c:RB[i % 6], c2:i % 2 ? "#FFFFFF" : th.neon }); }
       const tw = P.F.starry ? null : W.tw(W.dense ? 120 : 50, () => { const z = W.zr(); return [C.cx(z) + (r() * 2 - 1) * 45, 2 + r() * 30, z, W.pick([th.neon, "#FFFFFF"]), .5 + r() * .5, .6]; });
       let first = true;
@@ -648,21 +686,22 @@
     /* Treehouse: a forest of giant trees with a leafy canopy overhead, glowing treehouses, fireflies and falling leaves. */
     treehouse(W){
       const { P, C, r } = W, th = P.th, n = W.dense ? 1 : .55;
-      W.ground(P.soft("#24532F"));
-      const span = W.z1 - W.z0, nT = Math.round(span / 7 * n), greens = ["#2E8B3E", "#3FA34D", "#56B95A", "#24733A", "#1E6B34"].map(P.soft);
-      const trunks = W.inst(new THREE.CylinderGeometry(1, 1.3, 1, 9), W.lam(P.soft("#6E4528")), nT), canopy = W.inst(new THREE.IcosahedronGeometry(1, 1), W.lam("#FFFFFF"), nT * 4 + span / 20);
+      const span = W.z1 - W.z0;
+      const floor = new THREE.Mesh(W.B.add(DK.meadow(P.soft, 1400, span + 600, W.z0 - 300)), W.lam("#8FB08A", { flatShading:false, vertexColors:true })); floor.receiveShadow = true; W.group.add(floor);   // a mossy forest floor
+      const nT = Math.round(span / 7 * n), greens = ["#2E8B3E", "#3FA34D", "#56B95A", "#24733A", "#1E6B34"].map(P.soft);
+      const trunks = W.inst(DK.trunk(P.soft), W.rockNormal(W.lam("#FFFFFF", { flatShading:false, vertexColors:true }), 2, 12), nT), canopy = W.inst(DK.canopy(), W.lam("#FFFFFF", { vertexColors:true }), nT * 4 + span / 20);
       const plat = W.inst(new THREE.CylinderGeometry(1, 1, 1, 12), W.lam(th.wall), nT), house = W.inst(new THREE.BoxGeometry(1, 1, 1), W.lam(th.wall), nT), roof = W.inst(new THREE.ConeGeometry(1, 1, 4), W.lam(th.accent), nT), win = W.inst(new THREE.BoxGeometry(1, 1, 1), W.B.add(new THREE.MeshBasicMaterial({ color:th.neon2 })), nT * 2);
       const cl = [];
       for (let i = 0; i < nT; i++){
         const z = W.z0 + (i + r()) * span / nT, s = i % 2 ? 1 : -1, near = r() < .55, dx = C.CW + 5 + r() * (near ? 10 : 45), x = C.cx(z) + s * dx, rad = 2 + r() * 1.5;
         W.put(trunks, x, 31, z, rad, 62, rad);
-        const blobs = 3 + Math.floor(r() * 2); for (let k = 0; k < blobs; k++) cl.push({ x:x + (r() * 2 - 1) * 8, y:38 + r() * 16, z:z + (r() * 2 - 1) * 8, s:7 + r() * 5, c:W.pick(greens), ph:r() * 6 });
+        const blobs = 2 + (r() < .35 ? 1 : 0); for (let k = 0; k < blobs; k++) cl.push({ x:x + (r() * 2 - 1) * 8, y:38 + r() * 16, z:z + (r() * 2 - 1) * 8, s:8.5 + r() * 5.5, c:W.pick(greens), ph:r() * 6 });
         if (near && r() < .6){ const h = C.cy(z) + (r() * 2 - 1) * 4, toward = -s, hx = x + toward * (rad + 1.3);
           W.put(plat, x, h, z, rad + 3.2, .5, rad + 3.2); W.put(house, hx, h + 1.65, z, 3.4, 2.8, 3); W.put(roof, hx, h + 4, z, 2.8, 1.9, 2.8, Math.PI / 4);
           W.put(win, hx, h + 1.8, z - 1.55, .9, .9, .12); W.put(win, hx + toward * 1.72, h + 1.8, z, .12, .9, .9); }
       }
       for (let z = W.z0; z < W.z1; z += 20) cl.push({ x:C.cx(z) + (r() * 2 - 1) * 10, y:(C.rise ? C.cy(z) : C.base) + C.CH + 14 + r() * 6, z, s:6 + r() * 3, c:W.pick(greens), ph:r() * 6 });   // the canopy roof over the course
-      [trunks, plat, house, roof, win].forEach((m) => W.seal(m));
+      [trunks, plat, house, roof, win].forEach((m) => W.seal(m)); W.cast(trunks, plat, house, roof);
       const flies = W.tw(Math.round(300 * n), () => { const z = W.zr(); return [C.cx(z) + (r() * 2 - 1) * 32, 2 + r() * 26, z, W.pick([th.neon, th.neon2]), .45 + r() * .4, .9]; });
       let first = true, leafT = 0;
       return { leaves:true, update(dt, t, cam, fx){

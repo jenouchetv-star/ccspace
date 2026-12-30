@@ -131,4 +131,11 @@ describe("Sky Hoops boot", () => {
     expect(body).toMatch(/return \{ group:g, prop, shield, bodyM, tips:\[/);
     expect(body).toContain("tail:new THREE.Vector3(");
   });
+  it("Hills and Treehouse use the detailed shapes (owner: levels 5 and 6 looked low quality)", () => {
+    const hills = eng.slice(eng.indexOf("    hills(W){"), eng.indexOf("    treehouse(W){"));
+    const tree = eng.slice(eng.indexOf("    treehouse(W){"), eng.indexOf("    valley(W){"));
+    expect(hills).toContain("DK.hill()"); expect(hills).toContain("DK.balloon()"); expect(hills).toContain("DK.meadow(");
+    expect(tree).toContain("DK.trunk(P.soft)"); expect(tree).toContain("DK.canopy()"); expect(tree).toContain("W.cast(trunks");
+    expect(eng).toContain("new THREE.IcosahedronGeometry(s, 1)");   // leaf clumps stay light: hundreds on screen
+  });
 });
