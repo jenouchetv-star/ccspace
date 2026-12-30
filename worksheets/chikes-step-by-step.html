@@ -1,0 +1,184 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Chike's Step-by-Step worksheet | Chike's Creative Space</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Lilita+One&family=Patrick+Hand&family=Plus+Jakarta+Sans:wght@500;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/worksheets/kit.css">
+<!-- Chike's Step-by-Step worksheets, K to 5th (2026-12-30): the offline version of games/step-by-step.html and its five parts
+     (Put It in Order, Arrow Programs, Find the Bug, Smart Steps, Your Turn to Build). Step pictures and the robot, gear and
+     block are the Higgsfield line art in /assets/worksheets/art/sbs-*.png; courses and arrows are drawn here. -->
+<style>
+  .ans{ margin:4px 0 0; font-family:"Patrick Hand",cursive; font-size:20px; text-align:center; line-height:1.5; }
+  .row{ display:flex; gap:12px; align-items:center; }
+  .row > .grow{ flex:1; }
+  .prog{ display:flex; flex-wrap:wrap; gap:5px; justify-content:center; align-items:center; margin-top:6px; font-family:"Patrick Hand",cursive; font-size:20px; }
+  .prog svg{ width:30px; height:30px; }
+  .prog .x{ margin:0 4px 0 -2px; }
+  .legend{ display:flex; gap:14px; justify-content:center; font-family:"Patrick Hand",cursive; font-size:18px; }
+  .legend span{ display:flex; flex-direction:column; align-items:center; }
+  .legend svg{ width:30px; height:30px; }
+  .card svg.course{ display:block; margin:0 auto; height:auto; }
+  .steps3{ display:grid; grid-template-columns:repeat(3,1fr); gap:10px; flex:1; }
+  .steps3 > div{ border:2px solid var(--ink); border-radius:12px; display:flex; flex-direction:column; justify-content:flex-end; align-items:center; padding:6px; font-family:"Patrick Hand",cursive; font-size:20px; min-height:150px; }
+</style>
+</head>
+<body>
+<script type="module">
+import { mount, INK, svg, wl, cards, table, grid } from "/worksheets/kit.js";
+
+const ART = "/assets/worksheets/art/sbs-";
+const THIN = 'fill="none" stroke="' + INK + '" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"';
+const BOLD = 'fill="none" stroke="' + INK + '" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"';
+
+/* one step picture, sized to the card */
+const step = (name, h) => svg("0 0 120 96", '<image href="' + ART + name + '.png" x="3" y="2" width="114" height="92" preserveAspectRatio="xMidYMid meet"/>', ' style="height:' + (h || 84) + 'px"');
+/* an arrow in a box: U D L R; "" = an empty box to write in */
+const ROT = { R: 0, D: 90, L: 180, U: 270 };
+const arr = (d) => svg("0 0 30 30", '<rect x="1.5" y="1.5" width="27" height="27" rx="5" ' + THIN + "/>"
+  + (d ? '<g transform="rotate(' + ROT[d] + ' 15 15)"><path d="M7 15h15M16 9l6 6-6 6" ' + BOLD + "/></g>" : ""));
+/* a program: "RRUU" as arrows; "R3 U2" as arrows with times; n blank boxes with "_" */
+const prog = (p) => '<div class="prog">' + p.split(" ").map(t => {
+  if (t === "_") return arr("");
+  if (/^\w\d$/.test(t)) return arr(t[0]) + '<span class="x">×' + t[1] + "</span>";
+  if (/^\w\?$/.test(t)) return arr(t[0]) + '<span class="x">×' + wl(24) + "</span>";
+  if (t === "?x?") return arr("") + '<span class="x">×' + wl(24) + "</span>";
+  return t.split("").map(arr).join("");
+}).join("") + "</div>";
+const blanks = (n) => prog(Array(n).fill("_").join(" "));
+/* a course: cols x rows squares; robot, gear and blocks are [col,row] from the top left */
+const course = (o) => {
+  const C = 40, W = o.c * C + 4, H = o.r * C + 4;
+  let s = "";
+  for (let y = 0; y < o.r; y++) for (let x = 0; x < o.c; x++) s += '<rect x="' + (2 + x * C) + '" y="' + (2 + y * C) + '" width="' + C + '" height="' + C + '" ' + THIN + "/>";
+  const put = (name, [x, y]) => '<image href="' + ART + name + '.png" x="' + (3 + x * C) + '" y="' + (3 + y * C) + '" width="' + (C - 2) + '" height="' + (C - 2) + '" preserveAspectRatio="xMidYMid meet"/>';
+  (o.blocks || []).forEach(b => { s += put("block", b); });
+  if (o.gear) s += put("gear", o.gear);
+  s += put("robot", o.bot);
+  return svg("0 0 " + W + " " + H, s, ' class="course" style="width:' + (o.w || W) + 'px"');
+};
+const box = (inner) => '<div class="card">' + inner + "</div>";
+const ans = (html) => '<p class="ans">' + html + "</p>";
+const legend = '<div class="legend">' + [["U", "up"], ["D", "down"], ["L", "left"], ["R", "right"]].map(([d, w]) => "<span>" + arr(d) + w + "</span>").join("") + "</div>";
+const teachRow = (html, art) => '<div class="row"><div class="grow">' + html + '</div><div style="flex:0 0 auto">' + art + "</div></div>";
+/* a mixed-up row of step pictures, each with a write-on line for its number */
+const order = (seq, mix, h) => cards(mix.length, mix.map(i => box(step(seq + "-" + i, h) + ans("Step " + wl(34)))).join(""));
+const three = (a, b, c) => '<div class="steps3"><div>' + a + "</div><div>" + b + "</div><div>" + c + "</div></div>";
+
+const SHEETS = [
+  /* K: first, next, last; count squares; arrows on a short course */
+  (k) => k.page(1, k.top("Chike's Snow Day") + k.nameLine
+      + k.teach("First, next, last", teachRow("<p>A <b>step</b> is one thing you do. Steps go in <b>order</b>: first, next, last.</p><p>To build a snowman, first roll a big ball. Next, put a ball on top. Last, add the face and hat.</p>",
+        '<div class="row" style="gap:4px">' + step("snowman-0", 54) + step("snowman-1", 54) + step("snowman-2", 54) + "</div>"))
+      + k.sec(1, "Put it in order", "The balloon gets bigger. Write 1, 2 or 3 under each picture.", order("balloon", [2, 0, 1], 120))
+      + k.sec(2, "Put it in order", "Someone ate the apple. Write 1, 2 or 3 under each picture.", order("apple", [1, 2, 0], 120))
+      + k.sec(3, "Draw the missing step", "Draw what goes in the middle.",
+        cards(3, box(step("snowman-0", 92) + "<b>First</b>") + box('<div style="height:92px"></div><b>Next</b>') + box(step("snowman-2", 92) + "<b>Last</b>"))))
+    + k.page(2, k.nameLine
+      + k.sec(4, "Help the robot", "Count the squares to the gear. Draw one arrow for each square.",
+        cards(2, box(course({ c: 5, r: 1, bot: [0, 0], gear: [3, 0] }) + ans("Squares: " + wl(34)) + blanks(3))
+          + box(course({ c: 2, r: 3, bot: [0, 2], gear: [0, 0], w: 84 }) + ans("Squares: " + wl(34)) + blanks(2))))
+      + k.own("Make your own steps", "Draw three steps of something you do, like brushing your teeth or making a snack.",
+        ["My steps are in order", "Each box is one step", "I told a grown-up my steps"],
+        '<div class="canvas" style="display:flex">' + three("First", "Next", "Last") + "</div>")
+      + k.grown('Make toast or wash hands together. Ask: "What do we do first? What comes next? What is last?"')),
+
+  /* 1st: programs are arrow lists; write programs; find the bug */
+  (k) => k.page(1, k.top("Chike's Pizza Robot") + k.nameLine
+      + k.teach("A program is a list of steps", teachRow("<p>A computer follows a <b>program</b>: a list of steps, in order. Chike's robot follows arrows. Each arrow moves it <b>one square</b>.</p>", legend))
+      + k.sec(1, "Put it in order", "Chike makes a pizza. Write 1, 2, 3 or 4 under each picture.", order("pizza", [2, 0, 3, 1], 96))
+      + k.sec(2, "Write the program", "Draw the arrows that take the robot to the gear.",
+        cards(2, box(course({ c: 4, r: 4, bot: [0, 3], gear: [2, 1], w: 136 }) + blanks(4)) + box(course({ c: 4, r: 4, bot: [3, 3], gear: [0, 3], w: 136 }) + blanks(3))))
+      + k.sec(3, "Where does it stop?", "Follow the program with your finger. Draw an X where the robot stops.",
+        cards(2, box(course({ c: 4, r: 3, bot: [0, 2], w: 120 }) + prog("RRUU")) + box(course({ c: 4, r: 3, bot: [3, 0], w: 120 }) + prog("DLLL")))))
+    + k.page(2, k.nameLine
+      + k.sec(4, "Find the bug", "A <b>bug</b> is a step that goes the wrong way. Circle the bug. Draw the right arrow.",
+        cards(2, box(course({ c: 4, r: 3, bot: [0, 1], gear: [3, 1] }) + prog("RRL") + ans("Fix: " + wl(60)))
+          + box(course({ c: 3, r: 4, bot: [1, 3], gear: [1, 0], w: 124 }) + prog("UUD") + ans("Fix: " + wl(60)))))
+      + k.own("Build your own course", "Draw the robot and a gear on the grid. Write the program under it.",
+        ["My robot gets to the gear", "Each arrow is one square", "A friend tested my program"],
+        '<div class="canvas" style="flex-direction:column;align-items:center;justify-content:center;gap:8px">' + grid(8, 5, 40) + blanks(8) + "</div>")
+      + k.grown('Play "robot": you are the robot and your child says the steps. Take one step for each word: forward, back, left, right.')),
+
+  /* 2nd: programs with a turn, a bug, go around blocks */
+  (k) => k.page(1, k.top("Chike's Ice Cream Robot") + k.nameLine
+      + k.teach("Order matters", teachRow("<p>In a program, <b>order matters</b>. If one step is wrong, the robot goes the wrong way. That is a <b>bug</b>. Programmers <b>run</b> the program, find the bug, <b>fix</b> it, then test again.</p>", legend))
+      + k.sec(1, "Put it in order", "Write 1, 2, 3 or 4 under each picture.", order("cone", [1, 3, 0, 2], 84))
+      + k.sec(2, "Write the program", "Draw the arrows to the gear.",
+        cards(2, box(course({ c: 5, r: 5, bot: [0, 4], gear: [3, 1], w: 160 }) + blanks(6)) + box(course({ c: 5, r: 5, bot: [4, 0], gear: [1, 2], w: 160 }) + blanks(5))))
+      + k.sec(3, "Go around the blocks", "The robot can't go through a block. Write a program that goes around.",
+        cards(1, box('<div class="row" style="justify-content:center;gap:24px">' + course({ c: 4, r: 3, bot: [0, 1], gear: [3, 1], blocks: [[1, 1], [2, 1]], w: 136 }) + blanks(5) + "</div>"))))
+    + k.page(2, k.nameLine
+      + k.sec(4, "Find the bug", "Trace the program with your finger. Circle the bug and draw the fix.",
+        cards(2, box(course({ c: 4, r: 4, bot: [0, 0], gear: [2, 3] }) + prog("DDDRL") + ans("Fix: " + wl(60)))
+          + box(course({ c: 4, r: 4, bot: [3, 3], gear: [0, 1] }) + prog("LLLDU") + ans("Fix: " + wl(60)))))
+      + k.own("Build a tricky course", "Draw the robot, a gear and two blocks. Write a program that goes around the blocks.",
+        ["My program goes around the blocks", "I tested it with my finger", "I fixed any bugs"],
+        '<div class="canvas" style="flex-direction:column;align-items:center;justify-content:center;gap:8px">' + grid(8, 5, 40) + blanks(10) + "</div>")
+      + k.grown('Hide a toy. Give your child arrow steps to find it, with one mistake in them. Ask: "Where is my bug?"')),
+
+  /* 3rd: repeat makes a program shorter; bug with blocks */
+  (k) => k.page(1, k.top("Chike's Paper Airplane") + k.nameLine
+      + k.teach("Smart steps: repeat", teachRow("<p>When the same arrow comes again and again, programmers use a <b>repeat</b>. Three right arrows is the same as <b>right, repeat 3</b>.</p>",
+        prog("RRR") + '<p class="ans" style="margin:2px 0">is the same as</p>' + prog("R3")))
+      + k.sec(1, "Put it in order", "How do you fold a paper airplane? Write 1, 2, 3 or 4.", order("plane", [3, 1, 0, 2], 120))
+      + k.sec(2, "Write it shorter", "Write each program with repeats. Write the number in each box.",
+        cards(3, box(prog("RRRUU") + prog("R? U?")) + box(prog("DDDDL") + prog("D? L?")) + box(prog("LLUUU") + prog("L? U?"))))
+      + k.sec(3, "Program it with repeats", "Write the shortest program you can.",
+        cards(1, box('<div class="row" style="justify-content:center;gap:24px">' + course({ c: 6, r: 4, bot: [0, 3], gear: [5, 0], blocks: [[2, 3], [3, 3]] }) + prog("?x? ?x?") + "</div>"))))
+    + k.page(2, k.nameLine
+      + k.sec(4, "Find the bug", "Circle the bug. Write the fixed program with repeats.",
+        cards(2, box(course({ c: 5, r: 4, bot: [0, 3], gear: [4, 0], blocks: [[2, 3]] }) + prog("UUURRRL") + ans("Fix: " + wl(90)))
+          + box(course({ c: 5, r: 4, bot: [4, 3], gear: [0, 1], blocks: [[1, 3]] }) + prog("UULLLR") + ans("Fix: " + wl(90)))))
+      + k.own("Build a course for a friend", "Draw a course with blocks. Write the program with repeats on the back.",
+        ["I used a repeat", "My program goes around the blocks", "A friend ran my program"],
+        '<div class="canvas" style="align-items:center;justify-content:center">' + grid(10, 6, 40) + "</div>")
+      + k.grown('Clap a pattern: clap, clap, clap, stomp. Ask: "How can you say that with a repeat?"')),
+
+  /* 4th: count blocks with repeats; two programs for one course; bugs in the numbers */
+  (k) => k.page(1, k.top("Chike's Robot Factory") + k.nameLine
+      + k.teach("Fewer blocks, same steps", teachRow("<p>Each arrow, or each arrow with a repeat, is one <b>block</b>. Right, right, right, right, up is <b>5 arrows</b> but only <b>2 blocks</b> with repeats.</p><p>A short program is easier to read and easier to fix.</p>",
+        prog("RRRRU") + prog("R4 U")))
+      + k.sec(1, "Count the blocks", "Write how many arrows. Then write it with repeats and count the blocks.",
+        table(["Program", "Arrows", "With repeats", "Blocks"], [[prog("RRRRUUL"), "", "", ""], [prog("DDDLLLL"), "", "", ""], [prog("UURRRRR"), "", "", ""]]))
+      + k.sec(2, "Two ways to the gear", "Write two different programs that get the robot to the gear.",
+        cards(1, box('<div class="row" style="justify-content:center;gap:24px">' + course({ c: 5, r: 4, bot: [0, 3], gear: [4, 0], blocks: [[2, 2]] }) + "<div>" + ans("Way 1: " + wl(150)) + ans("Way 2: " + wl(150)) + "</div></div>")))
+      + k.sec(3, "Write the steps in words", "A computer needs every step. Write the 4 steps to make the pizza.",
+        '<div class="row" style="gap:6px">' + [0, 1, 2, 3].map(i => step("pizza-" + i, 56)).join("") + "</div>" + '<div class="lines hw" style="grid-template-columns:1fr 1fr"><p>1. ' + wl(220) + "</p><p>2. " + wl(220) + "</p><p>3. " + wl(220) + "</p><p>4. " + wl(220) + "</p></div>"))
+    + k.page(2, k.nameLine
+      + k.sec(4, "Fix the number", "One repeat number is wrong. Circle it and write the right number.",
+        cards(2, box(course({ c: 5, r: 5, bot: [0, 4], gear: [4, 0] }) + prog("R4 U3") + ans("Fix: " + wl(60)))
+          + box(course({ c: 5, r: 5, bot: [4, 4], gear: [0, 2] }) + prog("U2 L3") + ans("Fix: " + wl(60)))))
+      + k.own("Design a maze", "Draw a maze with blocks for a friend. Write the shortest program and count its blocks.",
+        ["My maze has at least 3 blocks", "I used repeats", "I counted my blocks"],
+        '<div class="canvas" style="align-items:center;justify-content:center">' + grid(10, 6, 40) + "</div>")
+      + k.grown('Write a morning routine as steps. Ask: "Which steps repeat every day? Which step could have a bug?"')),
+
+  /* 5th: repeat a group of steps; trace and debug; precise steps */
+  (k) => k.page(1, k.top("Chike's Stair Climber") + k.nameLine
+      + k.teach("Repeat a pattern", teachRow("<p>Sometimes a <b>group</b> of steps repeats. Right, up, right, up, right, up is the group <b>(right, up)</b>, repeat 3. That's how the robot climbs stairs.</p><p>Programmers look for patterns so the program is short and clear.</p>",
+        prog("RURURU") + '<p class="ans" style="margin:2px 0">(right, up) repeat 3</p>'))
+      + k.sec(1, "Find the pattern", "Circle the group that repeats. Write it as (group) repeat number.",
+        '<div class="lines hw">' + ["RURURU", "DDLDDLDDL", "RRDRRDRRDRRD"].map(p => '<div class="row">' + prog(p) + '<p class="grow">' + wl(200) + "</p></div>").join("") + "</div>")
+      + k.sec(2, "Shortest program", "Write each program with the fewest blocks you can.",
+        table(["Program", "Arrows", "Shortest way", "Blocks"], [[prog("RRRRRRUU"), "", "", ""], [prog("URURUR"), "", "", ""]]))
+      + k.sec(3, "Every step counts", "Write exact steps for folding the paper airplane. A robot can only do what you write.",
+        '<div class="row" style="gap:6px">' + [0, 1, 2, 3].map(i => step("plane-" + i, 56)).join("") + "</div>" + '<div class="lines hw"><p>' + wl(560) + "</p><p>" + wl(560) + "</p><p>" + wl(560) + "</p></div>"))
+    + k.page(2, k.nameLine
+      + k.sec(4, "Trace and debug", "Trace the program. Mark where the robot stops with an X. Then fix it.",
+        cards(2, box(course({ c: 6, r: 5, bot: [0, 4], gear: [3, 1] }) + prog("RURURD") + ans("Fix: " + wl(90)))
+          + box(course({ c: 6, r: 5, bot: [5, 4], gear: [1, 0], blocks: [[2, 3]] }) + prog("L2 U2 L2 U") + ans("Fix: " + wl(90)))))
+      + k.own("Design a stair course", "Draw a course where the shortest program uses a repeated group. Write it and count the blocks.",
+        ["I used a repeated group", "My program is as short as I can make it", "A friend tested it"],
+        '<div class="canvas" style="align-items:center;justify-content:center">' + grid(10, 6, 40) + "</div>")
+      + k.grown('Write directions to a room in your home. Ask: "Could a robot follow these exactly? Where would it get stuck?"')),
+];
+
+mount({ slug: "chikes-step-by-step", title: "Chike's Step-by-Step", subject: "technology", friend: "chike", sheets: SHEETS });
+</script>
+</body>
+</html>

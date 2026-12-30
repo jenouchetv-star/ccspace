@@ -38,7 +38,7 @@ describe("draft B: the desktop header", () => {
   });
   it("the For Grown-Ups tray keeps every current page: the grown-ups' pages, the About pages and Shop", () => {
     const nav = fn("navBar");
-    expect(nav).toContain('GROWNUP_NAV.filter(i => TOUCH.indexOf(i.sub) < 0).map(trayLink)');
+    expect(nav).toContain('GROWNUP_NAV.filter(i => TOUCH.indexOf(i.sub) < 0 && !(adminSeesAll() && i.sub === "members")).map(trayLink)');
     expect(nav).toContain('ABOUT_NAV.filter(i => TOUCH.indexOf(i.sub) < 0).map(trayLink)');
     expect(nav).toContain('<p class="nav__tray-h">Get in touch</p>');   // Contact Us and Business Inquiries (owner)
     expect(nav).toContain('const TOUCH = ["contact", "business"];');

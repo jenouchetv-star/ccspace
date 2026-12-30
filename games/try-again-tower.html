@@ -1,0 +1,1219 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style id="ccsLoadCss">
+  /* the Chike's Creative Space loading screen (draft: docs/mockups/game-loader-draft.html) */
+  #ccsLoad{position:fixed;inset:0;z-index:2147483000;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:22px;padding:24px;box-sizing:border-box;margin:0;
+    background:radial-gradient(ellipse at 50% 42%,#1f3f86 0,#0f1d45 52%,#081028 100%);font-family:system-ui,-apple-system,"Segoe UI",sans-serif;
+    transition:opacity .45s cubic-bezier(.2,.7,.2,1),visibility 0s linear .45s}
+  #ccsLoad.gone{opacity:0;visibility:hidden;pointer-events:none}
+  #ccsLoad .ccsl-lg{display:block;width:min(320px,70vw);height:auto;opacity:0;transform:translateY(10px) scale(.96);animation:ccsLoadIn .7s cubic-bezier(.2,.7,.2,1) .05s forwards;filter:drop-shadow(0 8px 18px rgba(0,0,0,.45))}
+  #ccsLoad .ccsl-bar{width:min(240px,56vw);height:10px;border-radius:999px;background:rgba(255,255,255,.14);overflow:hidden;box-shadow:inset 0 0 0 2px rgba(0,0,0,.25)}
+  #ccsLoad .ccsl-bar i{display:block;height:100%;width:0;border-radius:999px;background:#ffd23f;animation:ccsLoadFill 2.4s cubic-bezier(.2,.7,.2,1) .2s forwards}
+  #ccsLoad.ready .ccsl-bar i{animation:none;width:100%;transition:width .3s cubic-bezier(.2,.7,.2,1)}
+  #ccsLoad .ccsl-gn{font-weight:800;font-size:16px;letter-spacing:.02em;line-height:1.3;color:#fff;text-align:center;opacity:0;animation:ccsLoadIn .6s cubic-bezier(.2,.7,.2,1) .25s forwards}
+  #ccsLoad .ccsl-gn small{display:block;font-weight:600;font-size:12px;letter-spacing:.12em;text-transform:uppercase;color:#9fb6e8;margin-bottom:4px}
+  @keyframes ccsLoadIn{to{opacity:1;transform:none}}
+  @keyframes ccsLoadFill{0%{width:0}100%{width:86%}}
+  @media (prefers-reduced-motion: reduce){ #ccsLoad .ccsl-lg,#ccsLoad .ccsl-gn{animation:none;opacity:1;transform:none} #ccsLoad .ccsl-bar i{animation:none;width:60%} #ccsLoad{transition:none} }
+  /* inside the site the lesson's header is the only bar (the site's is hidden), so it carries Close; it stays at the top
+     while the page scrolls (owner 2026-12-19: "keep the lesson header fixed") */
+  .top{ position:sticky !important; top:0; z-index:30; }
+  .xclose{ flex:none; display:inline-flex; align-items:center; gap:6px; height:38px; padding:0 14px 0 10px; border:2px solid var(--ink); border-radius:999px; background:#fff; color:var(--ink);
+    font:800 14px/1 "Plus Jakarta Sans", system-ui, sans-serif; cursor:pointer; box-shadow:2px 2px 0 var(--ink); }
+  .xclose svg{ width:18px; height:18px; fill:none; stroke:currentColor; stroke-width:2.6; stroke-linecap:round; }
+  @media (hover:hover){ .xclose:hover{ transform:translate(-1px,-1px); box-shadow:3px 3px 0 var(--ink); } }
+  @media (max-width:680px){ .xclose{ padding:0 10px; } .xclose span{ display:none; } }
+</style>
+<title>The Try-Again Tower | Chike's Creative Space</title>
+<!-- The Try-Again Tower (owner, 2026-12-30: fill the Engineering door), a K-5 Engineering lesson in five parts on the
+     Shapes with Kiyah shell: Strong Shapes, Test It, Find the Weak Spot, Make It Better, Your Own Tower. Each part opens with
+     Mateo's "Watch me first" lesson on his test bench, then five questions; Part 5 is build-your-own with the fan and book
+     tests. Towers are rows of paper cups (the rules are in the tower model below). Every line Mateo says is a Kokoro clip in
+     /assets/learning/voice (scripts/tower-lines.mjs lists them). Badges stay on this device; answers post { ccsAnswer }
+     as "lesson-try-again-tower". -->
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Lilita+One&family=Plus+Jakarta+Sans:wght@400;600;700;800&display=swap" rel="stylesheet">
+<style>
+  :root{ --ink:#1E2226; --mute:#616A70; --paper:#FAF4E6; --blue:#1273B0; --sun:#F2C230; --line:3px solid var(--ink); }
+  *{ box-sizing:border-box; }
+  [hidden]{ display:none !important; }
+  /* the lesson screen matches the lesson (owner 2026-12-19: "all of the ui has the same aesthetics ... use similar UI and
+     format as the lesson"): the dotted blue-to-cream page, the logo bar with the dot stepper, the host and the lesson card on the
+     left, the work on the right with the light blue button ledge under it, and the site's buttons */
+  body{ margin:0; min-height:100vh; color:var(--ink); font:16px/1.5 "Plus Jakarta Sans", system-ui, sans-serif;
+    background:radial-gradient(circle at center, rgba(30,52,62,.09) 1px, transparent 1.2px), linear-gradient(152deg, #CFE4EC 0%, #F0E7D2 60%, #FFF6E2 100%); background-size:7px 7px, 100% 100%; background-attachment:fixed; }
+  button{ font-family:inherit; color:inherit; }
+
+  .top{ display:flex; align-items:center; gap:10px 20px; padding:8px 22px 8px 18px; flex-wrap:wrap; background:rgba(255,251,243,.94); border-bottom:var(--line); position:relative; z-index:2; }
+  .brand{ display:block; flex:none; }
+  .brand img{ height:46px; width:auto; display:block; }
+  .ttl{ display:flex; align-items:center; gap:10px; padding:0 0 0 16px; border:0; border-left:2px solid rgba(30,34,38,.18); background:none; cursor:pointer; text-align:left; }
+  .ttl__back{ width:34px; height:34px; border-radius:50%; border:2px solid var(--ink); background:#fff; display:grid; place-items:center; box-shadow:2px 2px 0 var(--ink); transition:transform .2s cubic-bezier(.2,.7,.2,1), box-shadow .2s cubic-bezier(.2,.7,.2,1); }
+  .ttl__back svg{ width:18px; height:18px; fill:none; stroke:currentColor; stroke-width:2.4; stroke-linecap:round; stroke-linejoin:round; }
+  .ttl:hover .ttl__back{ transform:translate(-1px,-1px); box-shadow:3px 3px 0 var(--ink); }
+  body.landing .ttl{ cursor:default; pointer-events:none; }
+  body.landing .ttl__back{ display:none; }
+  .ttl__name{ display:block; font-family:"Lilita One", system-ui, sans-serif; font-weight:400; font-size:25px; line-height:1; }
+  .tags{ display:flex; gap:6px; margin-top:4px; }
+  .tag{ font-size:11px; font-weight:800; letter-spacing:.06em; text-transform:uppercase; border:2px solid var(--ink); border-radius:999px; padding:0 9px; line-height:17px; background:var(--blue); color:#fff; }
+  .path{ margin-left:auto; display:flex; flex-direction:column; align-items:center; }
+  body.landing .path{ visibility:hidden; }
+  .path ol{ display:flex; list-style:none; margin:0; padding:0; }
+  .stp{ position:relative; width:128px; display:flex; justify-content:center; }
+  .stp + .stp::before{ content:""; position:absolute; top:16px; left:calc(-50% + 22px); width:calc(100% - 44px); height:4px; border-radius:2px;
+    background:repeating-linear-gradient(90deg, rgba(30,34,38,.32) 0 6px, transparent 6px 11px); }
+  .stp.done + .stp::before{ background:#3A7A37; }
+  .part{ display:flex; flex-direction:column; align-items:center; gap:4px; background:none; border:0; padding:0; cursor:pointer; }
+  .part .dot{ width:36px; height:36px; border-radius:50%; border:2.5px solid var(--ink); background:#fff; display:grid; place-items:center; font:400 17px/1 "Lilita One", system-ui, sans-serif;
+    box-shadow:2px 2px 0 var(--ink); transition:transform .2s cubic-bezier(.2,.7,.2,1), box-shadow .2s cubic-bezier(.2,.7,.2,1); }
+  .part .dot svg{ width:17px; height:17px; fill:none; stroke:#fff; stroke-width:3.6; stroke-linecap:round; stroke-linejoin:round; }
+  .part:hover .dot{ transform:translate(-1px,-1px); box-shadow:3px 3px 0 var(--ink); }
+  .part .nm{ font-size:12px; font-weight:800; color:var(--mute); white-space:nowrap; line-height:1.1; border:2px solid transparent; border-radius:999px; padding:1px 8px; }
+  .stp.done .dot{ background:#3A7A37; }
+  .stp.now .dot{ background:var(--sun); color:var(--ink); }
+  .stp.now .nm{ color:var(--ink); background:var(--sun); border-color:var(--ink); }
+  .sound{ display:flex; padding-left:16px; border-left:2px solid rgba(30,34,38,.18); }
+  @media (max-width:1199px){ .path{ order:5; margin-left:0; width:100%; } .stp{ width:96px; } .sound{ margin-left:auto; } }
+  /* the progress stepper sits in the middle of the top bar, centered on the page, in every lesson (owner 2026-12-19: "center all progress steppers in all of the lessons"); the lesson name stays on the left, sound and score on the right */
+  @media (min-width:1200px){
+    .top{ min-height:84px; }
+    .path{ position:absolute; left:410px; right:410px; top:50%; transform:translateY(-50%); margin:0; }
+    .path ol{ justify-content:center; width:100%; }
+    .stp{ flex:0 1 128px; width:auto; min-width:0; }
+    .part .nm{ max-width:100%; white-space:normal; text-align:center; }
+    .sound{ margin-left:auto; }
+  }
+
+  /* the landing page (owner, 2026-12-19: "a landing page for every lesson"): a painted banner with the title
+     on its label, then the lesson's path on a page of graph paper, one stop per part with the badge it earns, then
+     Start lesson. Same build as the lesson player's landing pages; this one's theme is Mateo's cutting mat. */
+  body.landing .wrap{ display:none; }
+  .land{ max-width:1200px; margin:0 auto; padding:18px 22px 30px; }
+  .land__card{ background:#fff; border:var(--line); border-radius:14px; overflow:hidden; }
+  .lbanner{ position:relative; display:flex; align-items:flex-end; padding:16px 20px; min-height:clamp(220px, min(30vw, 100vh - 470px), 360px); border-bottom:var(--line); overflow:hidden; background:#CFE4EC; }
+  .lbanner img{ position:absolute; inset:0; width:100%; height:100%; object-fit:cover; object-position:50% 40%; display:block; }
+  .lbanner .ht{ position:relative; z-index:1; max-width:min(540px, 64%); background:#fff; border:var(--line); border-radius:14px; padding:12px 18px 14px; }
+  .eyebrow{ display:inline-block; margin:0; font-weight:800; font-size:12px; letter-spacing:.12em; text-transform:uppercase; color:#fff; background:var(--blue); border-radius:999px; padding:3px 12px; }
+  .lbanner h1{ font-family:"Lilita One", system-ui, sans-serif; font-weight:400; font-size:clamp(30px, 4.6vw, 44px); line-height:1.05; margin:6px 0 4px; }
+  .lbanner h1 span{ background:linear-gradient(transparent 60%, var(--sun) 60%); padding:0 6px 0 2px; }
+  .lbanner .sum{ margin:0 0 2px; color:#3E464C; font-size:16px; }
+  .lbanner .facts{ margin:0; font-size:13px; font-weight:700; color:var(--mute); }
+  .land__body{ padding:14px 22px 20px; text-align:center; }
+  .land__body h2{ font-size:16px; font-weight:800; margin:2px 0 10px; text-align:center; }
+  /* the path: graph paper with a pencil line from stop to stop */
+  .sketchpath{ position:relative; border:var(--line); border-radius:14px; overflow:hidden; padding:16px 14px 14px;
+    background:linear-gradient(rgba(18,115,176,.10) 1px, transparent 1px) 0 0 / 24px 24px,
+      linear-gradient(90deg, rgba(18,115,176,.10) 1px, transparent 1px) 0 0 / 24px 24px, #FFFDF6; }
+  .sketchpath svg.trail{ position:absolute; left:0; top:0; width:100%; height:120px; pointer-events:none; }
+  .srow{ position:relative; display:flex; gap:8px; justify-content:center; align-items:flex-start; }
+  .sstop{ flex:1 1 0; min-width:0; display:flex; flex-direction:column; align-items:center; background:none; border:0; padding:4px 4px 8px; cursor:pointer; border-radius:14px; font:inherit; color:inherit; }
+  .sstop:hover .sart img, .sstop:focus-visible .sart img{ transform:translateY(-3px); }
+  .sstop:focus-visible{ outline:3px solid var(--blue); outline-offset:2px; }
+  .sart{ position:relative; width:104px; height:104px; }
+  .sart img{ position:absolute; inset:0; width:100%; height:100%; object-fit:contain; transition:transform .25s cubic-bezier(.2,.7,.2,1); }
+  .snum{ position:absolute; left:-4px; top:-4px; z-index:1; width:28px; height:28px; border-radius:50%; background:var(--blue); color:#fff; border:2px solid var(--ink);
+    font-family:"Lilita One", system-ui, sans-serif; font-size:15px; line-height:24px; text-align:center; }
+  .sname{ font-family:"Lilita One", system-ui, sans-serif; font-size:20px; line-height:1.1; margin:6px 0 4px; }
+  .sline{ margin:0; font-size:13px; line-height:1.35; color:#3E464C; max-width:200px; background:rgba(255,253,246,.9); border-radius:8px; padding:0 4px; }
+  .sgot{ display:inline-block; margin-top:6px; font-size:11px; font-weight:800; letter-spacing:.06em; text-transform:uppercase; color:#fff; background:#2E9E6B; border-radius:999px; padding:2px 10px; }
+  .land__go{ display:flex; justify-content:center; margin-top:16px; }
+  /* Start lesson / Practice again use the site's button (index.html .btn--lg .btn--cyan, like Play now): Plus Jakarta Sans 800, hard ink shadow that lifts on hover and presses in (owner 2026-12-19); fully rounded like Play now (owner 2026-12-19) */
+  #bStart{ display:inline-flex; align-items:center; justify-content:center; gap:10px; min-height:58px; padding:0 36px; border:var(--line); border-radius:999px; background:#1273B0; color:#FFF6EE; cursor:pointer;
+    font-family:"Plus Jakarta Sans", system-ui, sans-serif; font-weight:800; font-size:19px; letter-spacing:.005em; box-shadow:4px 4px 0 var(--ink);
+    transition:transform .14s cubic-bezier(.2,.9,.3,1), box-shadow .14s cubic-bezier(.2,.9,.3,1), background .14s; }
+  @media (hover:hover){ #bStart:hover{ transform:translate(-2px,-2px); box-shadow:6px 6px 0 var(--ink); background:#0F659C; } }
+  #bStart:active{ transform:translate(3px,3px); box-shadow:1px 1px 0 var(--ink); transition-duration:.07s; }
+  #bStart:focus-visible{ outline:3px solid var(--sun); outline-offset:3px; }
+  .land.in .sstop{ animation:sIn .5s cubic-bezier(.2,.7,.2,1) both; }
+  .land.in .sstop:nth-child(2){ animation-delay:.06s } .land.in .sstop:nth-child(3){ animation-delay:.12s }
+  .land.in .sstop:nth-child(4){ animation-delay:.18s } .land.in .sstop:nth-child(5){ animation-delay:.24s }
+  @keyframes sIn{ from{ opacity:0; transform:translateY(6px); } to{ opacity:1; transform:none; } }
+  /* laptops: a smaller path so Start lesson stays above the fold (owner: "the CTA is hidden on laptop") */
+  @media (max-height:900px) and (min-width:761px){
+    .land{ padding-top:12px; } .sart{ width:82px; height:82px; } .sname{ font-size:18px; margin-top:4px; }
+    .land__body{ padding:10px 20px 14px; } .land__go{ margin-top:12px; } #bStart{ min-height:54px; font-size:18px; }
+    .lbanner .ht{ padding:10px 16px 12px; } .lbanner .sum{ font-size:15px; }
+  }
+  @media (max-width:760px){
+    .land{ padding:12px 12px 24px; }
+    .lbanner{ display:block; min-height:0; padding:0; background:none; border-bottom:0; }
+    .lbanner img{ position:static; height:190px; border-bottom:var(--line); }
+    .lbanner .ht{ max-width:none; margin:-40px 12px 0; }
+    .srow{ flex-wrap:wrap; gap:12px 8px; } .sstop{ flex:0 0 calc(50% - 8px); } .sstop:last-child{ flex-basis:100%; }
+    .sketchpath svg.trail{ display:none; }
+  }
+  @media (prefers-reduced-motion: reduce){ .land.in .sstop{ animation:none; } .sart img{ transition:none; } }
+
+  /* right side: the host, the shape card, the buttons */
+  .panel{ display:flex; flex-direction:column; gap:16px; padding-top:4px; }
+  /* the host talks in a speech bubble (soft, rounded, a tail pointing at her), so it never reads as another card */
+  .host{ display:grid; grid-template-columns:96px 1fr; gap:14px; align-items:end; }
+  .host__pic{ width:96px; height:auto; display:block; }
+  .bubble{ position:relative; align-self:center; background:#fff; border:2px solid var(--ink); border-radius:26px 26px 26px 8px;
+    padding:12px 16px 13px; font-weight:600; font-size:17px; line-height:1.4; min-height:58px; }
+  .bubble::before, .bubble::after{ content:""; position:absolute; left:-15px; bottom:14px; width:0; height:0; border-style:solid; }
+  .bubble::before{ border-width:9px 16px 9px 0; border-color:transparent var(--ink) transparent transparent; }
+  .bubble::after{ left:-11px; bottom:16px; border-width:7px 13px 7px 0; border-color:transparent #fff transparent transparent; }
+  .bubble b{ position:absolute; top:-12px; left:14px; font-size:11px; font-weight:800; letter-spacing:.08em; text-transform:uppercase; color:#fff; background:var(--blue); border:2px solid var(--ink); border-radius:999px; padding:1px 9px; line-height:16px; }
+  .bubble{ padding-top:16px; }
+  /* the lesson card: an index card taped down, like Color Kitchen's */
+  .card{ position:relative; margin-top:6px; padding:16px 18px 14px 34px; border:2.5px solid var(--ink); border-radius:6px; transform:rotate(.6deg);
+    background:linear-gradient(90deg, transparent 23px, rgba(217,71,63,.45) 23px 25px, transparent 25px), linear-gradient(#FFFBF3 0 50px, transparent 50px), repeating-linear-gradient(#FFFBF3 0 25px, #CFE0EA 25px 26px); }
+  .card::before{ content:""; position:absolute; top:-13px; left:50%; width:96px; height:24px; margin-left:-48px; background:rgba(242,194,48,.8); transform:rotate(-3deg);
+    clip-path:polygon(3% 0, 97% 4%, 100% 30%, 96% 55%, 100% 80%, 97% 100%, 2% 96%, 0 70%, 4% 45%, 0 20%); }
+  .card h2{ margin:0 0 10px; font-family:"Lilita One", system-ui, sans-serif; font-weight:400; font-size:26px; line-height:28px; display:flex; align-items:center; gap:10px; }
+  .swatch{ width:20px; height:20px; border-radius:6px; border:2px solid var(--ink); flex:none; }
+  .facts{ margin:0; padding:0; list-style:none; display:grid; grid-template-columns:repeat(auto-fit, minmax(96px, 1fr)); gap:8px; }
+  .facts li{ display:flex; flex-direction:column-reverse; align-items:flex-start; gap:0; background:#fff; border:2px solid var(--ink); border-radius:10px; padding:6px 12px 7px; }
+  .facts li span{ font-size:13px; font-weight:700; color:var(--mute); }
+  .facts li b{ font-size:26px; line-height:1.1; font-weight:800; }
+  .card p{ margin:12px 0 0; font-size:15px; line-height:1.5; color:#3A4148; }
+  /* the button ledge: the CCS light blue strip under the sketchbook, so the buttons and their hover lift show up */
+  .ledge{ display:flex; align-items:center; gap:12px; flex-wrap:wrap; min-height:72px; margin:30px 0 0; padding:12px 16px; border:var(--line); border-radius:14px; background:#E6F0F2; position:relative; z-index:5; }
+  /* the site's button: thick ink outline, hard ink shadow, lifts toward the shadow on hover, presses into it */
+  .btn{ display:inline-flex; align-items:center; gap:8px; border:3px solid var(--ink); border-radius:999px; background:#fff; font:inherit; font-weight:800; font-size:15px; padding:9px 16px; min-height:46px; cursor:pointer; color:var(--ink); white-space:nowrap;
+    box-shadow:4px 4px 0 var(--ink); transition:transform .16s cubic-bezier(.2,.7,.2,1), box-shadow .16s cubic-bezier(.2,.7,.2,1), background .16s; }
+  @media (hover:hover){ .btn:hover:not(:disabled){ transform:translate(-2px,-2px); box-shadow:6px 6px 0 var(--ink); } }
+  .btn:active:not(:disabled){ transform:translate(3px,3px); box-shadow:1px 1px 0 var(--ink); transition-duration:.07s; }
+  .btn:focus-visible{ outline:3px solid var(--blue); outline-offset:3px; }
+  .btn--blue{ order:9; margin-left:auto; background:var(--blue); color:#fff; font-size:17px; padding:11px 24px; min-height:52px; }
+  .btn--quiet{ border-color:transparent; background:transparent; box-shadow:none; text-decoration:underline; text-underline-offset:3px; padding:9px 6px; }
+  @media (hover:hover){ .btn--quiet:hover:not(:disabled){ box-shadow:none; transform:none; } }
+  .btn:disabled{ opacity:.45; cursor:default; }
+  .nexthint{ order:8; margin-left:auto; font-size:14px; font-weight:700; color:#3E464C; }
+  .nexthint + .btn--blue, .nexthint ~ .btn--next{ margin-left:0; }
+  .btn--next{ order:10; }
+  .goal{ display:flex; align-items:center; gap:10px; margin:12px 0 0; font-size:14px; font-weight:600; line-height:1.3; }
+  .goal img{ width:34px; height:34px; flex:none; filter:grayscale(1); opacity:.55; }
+  .goal.on img{ filter:none; opacity:1; }
+  .goal b{ display:block; font-weight:800; }
+  .note{ font-size:12px; line-height:1.5; color:var(--mute); margin:0; }
+  /* the badge screen */
+  .award{ position:absolute; inset:0; display:flex; flex-direction:column; align-items:center; justify-content:center; text-align:center; padding:8px 20px; }
+  .award__badge{ width:min(40%, 200px); height:auto; animation:awardIn .7s cubic-bezier(.2,.7,.2,1) both; }
+  .award__kicker{ margin:6px 0 0; font-size:14px; font-weight:800; color:var(--mute); }
+  .award__name{ margin:0; font-size:30px; line-height:1.15; font-weight:800; }
+  .award__score{ margin:2px 0 12px; font-size:16px; color:#3A4148; }
+  .shelf{ display:flex; gap:10px; justify-content:center; flex-wrap:wrap; }
+  .shelf figure{ margin:0; width:84px; display:flex; flex-direction:column; align-items:center; gap:2px; }
+  .shelf img{ width:52px; height:52px; filter:grayscale(1); opacity:.35; }
+  .shelf .on img{ filter:none; opacity:1; }
+  .shelf figcaption{ font-size:11px; line-height:1.25; font-weight:700; color:var(--mute); }
+  .shelf .on figcaption{ color:var(--ink); }
+  .sr{ position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0 0 0 0); }
+  @keyframes awardIn{ from{ opacity:0; transform:scale(.86); } to{ opacity:1; transform:none; } }
+  /* Part 3: the question, the five progress dots, the answer buttons */
+  .qtext{ position:absolute; left:0; right:0; top:2px; text-align:center; font-weight:800; font-size:24px; z-index:2; pointer-events:none; padding:0 110px; line-height:1.25; }
+  .prog{ position:absolute; right:6px; top:8px; display:flex; gap:6px; z-index:3; }
+  .prog i{ width:14px; height:14px; border-radius:50%; border:2.5px solid var(--ink); background:#fff; }
+  .prog i.now{ background:#FFE9A8; } .prog i.ok{ background:#2E9E6B; } .prog i.retry{ background:#F2C230; }
+  .answers{ position:absolute; left:0; right:0; bottom:6px; display:flex; justify-content:center; flex-wrap:wrap; gap:10px; z-index:3; }
+  .ans{ min-width:70px; min-height:62px; padding:4px 16px; border:var(--line); border-radius:12px; background:#fff; font:inherit; font-weight:800; font-size:28px; color:var(--ink); cursor:pointer; }
+  .ans--word{ font-size:19px; }
+  .ans:hover:not(:disabled){ box-shadow:0 4px 0 rgba(30,34,38,.2); }
+  .ans.right, .tile.right{ background:#2E9E6B; color:#fff; }
+  .ans.wrong, .tile.wrong{ background:#F1ECE4; color:#8A9096; border-color:#B8BDC2; cursor:default; }
+  .fadein{ animation:fadein .6s cubic-bezier(.2,.7,.2,1) both; }
+  @keyframes fadein{ from{ opacity:0; } to{ opacity:1; } }
+
+  .wrap{ max-width:1320px; margin:0 auto; padding:18px 22px 30px; display:grid; grid-template-columns:330px minmax(0,1fr); gap:24px; align-items:start; }
+  .wrap > .panel{ order:-1; }
+  .work{ min-width:0; width:100%; max-width:calc((100vh - 330px) * 1.43 + 60px); justify-self:center; }
+  @media (max-width:980px){ .wrap{ grid-template-columns:1fr; } }
+  /* the landing path on Mateo's green cutting mat */
+  .sketchpath{ background:linear-gradient(rgba(46,158,107,.16) 1px, transparent 1px) 0 0 / 24px 24px, linear-gradient(90deg, rgba(46,158,107,.16) 1px, transparent 1px) 0 0 / 24px 24px, #EDF7F1; }
+  .lbanner img{ object-position:50% 30%; }
+  .chips{ display:flex; flex-wrap:wrap; gap:8px; margin:0 0 10px; min-height:0; }
+  .chip{ border:2px solid var(--ink); border-radius:999px; background:#fff; padding:5px 13px; font-weight:800; font-size:14px; cursor:pointer; }
+  .chip[aria-pressed="true"]{ background:var(--ink); color:#fff; }
+  /* Mateo's test bench: a green cutting mat with a white grid */
+  .board{ position:relative; border:var(--line); border-radius:18px; padding:12px;
+    background:linear-gradient(rgba(255,255,255,.12) 1px, transparent 1px) 0 0 / 22px 22px, linear-gradient(90deg, rgba(255,255,255,.12) 1px, transparent 1px) 0 0 / 22px 22px, #1F7A52; }
+  .stage{ position:relative; width:100%; aspect-ratio:600/420; user-select:none; -webkit-user-select:none; }
+  .stage > svg{ position:absolute; inset:0; width:100%; height:100%; display:block; }
+  .stage .tap{ cursor:pointer; outline:none; }
+  .stage .tap:focus-visible{ stroke:#F2C230; stroke-width:4; }
+  .board .qtext{ color:#fff; font-size:23px; top:6px; padding:0 120px 0 20px; text-align:left; }
+  .board .prog i{ border-color:#fff; }
+  .num{ transform-box:fill-box; transform-origin:center; animation:pop .45s cubic-bezier(.2,.7,.2,1) both; }
+  @keyframes pop{ from{ transform:scale(.2); opacity:0; } to{ transform:scale(1); opacity:1; } }
+  /* the control card on the right of the floor */
+  .ctl{ position:absolute; left:61%; right:1%; top:19%; bottom:2%; background:#FFFDF6; border:var(--line); border-radius:14px; padding:10px 12px; display:flex; flex-direction:column; gap:7px; overflow:auto; }
+  .ctl h3{ margin:2px 0 0; font-size:12px; font-weight:800; letter-spacing:.08em; text-transform:uppercase; color:var(--mute); }
+  .strip{ display:flex; flex-wrap:wrap; gap:6px; align-items:center; min-height:44px; }
+  .tile-a{ position:relative; flex:none; width:40px; height:40px; border-radius:10px; background:var(--blue); color:#fff; border:2.5px solid var(--ink); display:grid; place-items:center; padding:0; font:inherit;
+    transition:background .2s, transform .2s cubic-bezier(.2,.7,.2,1); }
+  .tile-a svg{ width:26px; height:26px; }
+  .tile-a b{ position:absolute; right:-7px; bottom:-8px; background:var(--sun); color:var(--ink); border:2px solid var(--ink); border-radius:999px; font-size:12px; line-height:16px; padding:0 5px; }
+  .tile-a.on{ background:var(--sun); color:var(--ink); transform:translateY(-3px); }
+  .tile-a.bad{ background:#E5534B; }
+  .tile-a.ring{ outline:4px solid #E5534B; outline-offset:2px; }
+  button.tile-a:not(:disabled){ cursor:pointer; box-shadow:0 3px 0 var(--ink); }
+  @media (hover:hover){ button.tile-a:not(:disabled):hover{ transform:translateY(-2px); } }
+  .opt--pic{ padding:6px 10px; font-weight:800; font-size:17px; }
+  .opt--pic img{ width:58px; height:58px; object-fit:contain; flex:none; }
+  .fixgrid{ display:grid; grid-template-columns:1fr 1fr; gap:8px; }
+  .fixb{ display:flex; flex-direction:column; align-items:center; gap:2px; padding:6px; border:var(--line); border-radius:12px; background:#fff; font:inherit; font-weight:800; font-size:14px; color:var(--ink); }
+  button.fixb{ cursor:pointer; box-shadow:0 3px 0 var(--ink); }
+  @media (hover:hover){ button.fixb:not(:disabled):hover{ transform:translateY(-2px); } }
+  .fixb img{ width:62px; height:62px; object-fit:contain; }
+  .fixb.right{ background:#DDF3E8; border-color:#2E9E6B; } .fixb.wrong{ opacity:.45; box-shadow:none; }
+  button.fixb:disabled{ cursor:default; }
+  .wrow{ display:flex; align-items:center; gap:8px; }
+  .padb--s{ width:40px; height:40px; font-size:24px; font-weight:800; line-height:1; }
+  .wnum{ display:flex; align-items:center; gap:3px; min-width:84px; font-weight:800; font-size:15px; }
+  .wnum b{ font-family:"Lilita One", system-ui, sans-serif; font-size:24px; font-weight:400; }
+  .cupi{ width:26px; height:26px; }
+  .btn-s.btn-add{ margin-left:auto; background:var(--blue); color:#fff; }
+  .chip--tri{ align-self:flex-start; }
+  .chip--tri:disabled{ opacity:.4; cursor:default; }
+  .tally{ margin:0; font-weight:700; font-size:14px; color:var(--mute); }
+  .goalbox{ list-style:none; margin:0; padding:0; display:flex; flex-wrap:wrap; gap:6px; }
+  .goalbox li{ border:2px solid var(--ink); border-radius:999px; padding:2px 10px; font-weight:700; font-size:13px; background:#fff; }
+  .ph{ font-size:14px; font-weight:700; color:var(--mute); }
+  .opt{ display:flex; align-items:center; gap:8px; width:100%; padding:8px; border:var(--line); border-radius:12px; background:#fff; cursor:pointer; text-align:left; font:inherit; color:var(--ink); box-shadow:0 3px 0 var(--ink); }
+  .opt .strip{ min-height:0; gap:4px; }
+  .opt .tile-a{ width:30px; height:30px; border-width:2px; border-radius:8px; } .opt .tile-a svg{ width:19px; height:19px; }
+  .opt .tile-a b{ font-size:11px; line-height:14px; right:-8px; bottom:-8px; }
+  .opt em{ font-style:normal; font-family:"Lilita One", system-ui, sans-serif; font-size:20px; width:22px; flex:none; }
+  @media (hover:hover){ .opt:not(:disabled):hover{ transform:translateY(-2px); } }
+  .opt:disabled{ cursor:default; }
+  .opt.right{ background:#DDF3E8; border-color:#2E9E6B; }
+  .opt.wrong{ opacity:.45; box-shadow:none; }
+  .opt--show{ cursor:default; box-shadow:none; }
+  .pad{ display:grid; grid-template-columns:repeat(3, 46px); grid-template-rows:repeat(2, 46px); gap:6px; justify-content:center; margin-top:2px; }
+  .padb{ width:46px; height:46px; display:grid; place-items:center; padding:0; border:var(--line); border-radius:12px; background:var(--blue); color:#fff; cursor:pointer; box-shadow:0 3px 0 var(--ink); }
+  .padb svg{ width:28px; height:28px; }
+  .padb:active:not(:disabled){ transform:translateY(2px); box-shadow:0 1px 0 var(--ink); }
+  .padb:disabled{ opacity:.4; cursor:default; }
+  .padb.wrong{ background:#B8BDC2; }
+  .padb--U{ grid-column:2; grid-row:1; } .padb--L{ grid-column:1; grid-row:2; } .padb--D{ grid-column:2; grid-row:2; } .padb--R{ grid-column:3; grid-row:2; }
+  .fixes{ display:flex; gap:8px; justify-content:center; }
+  .crow{ display:flex; gap:8px; align-items:center; margin-top:auto; }
+  .btn-s{ border:2.5px solid var(--ink); border-radius:999px; background:#fff; font:inherit; font-weight:800; font-size:14px; padding:6px 12px; cursor:pointer; box-shadow:0 3px 0 var(--ink); }
+  .btn-s:disabled{ opacity:.4; cursor:default; }
+  .runb{ margin-left:auto; border:var(--line); border-radius:999px; background:var(--blue); color:#fff; font:inherit; font-weight:800; font-size:17px; padding:7px 24px; cursor:pointer; box-shadow:0 4px 0 var(--ink); }
+  .runb:disabled{ opacity:.45; cursor:default; }
+  .runb:active:not(:disabled){ transform:translateY(3px); box-shadow:0 1px 0 var(--ink); }
+  .ask{ margin:4px 0 0; font-weight:800; font-size:16px; line-height:1.3; }
+  .nums{ display:flex; flex-wrap:wrap; gap:8px; justify-content:center; }
+  .keyrow{ display:flex; gap:10px; flex-wrap:wrap; }
+  .keyrow span{ display:flex; flex-direction:column; align-items:center; gap:2px; } .keyrow small{ font-weight:700; color:var(--mute); }
+  .tools{ display:flex; gap:6px; flex-wrap:wrap; }
+  .eqline{ margin:4px 0 0; text-align:center; font-weight:800; font-size:28px; }
+  /* Part 1: picture cards */
+  .seq{ position:absolute; left:2%; right:2%; top:17%; bottom:3%; display:flex; flex-direction:column; justify-content:space-around; gap:14px; }
+  .slots, .pool{ display:flex; justify-content:center; gap:12px; }
+  .slot{ position:relative; flex:0 1 168px; aspect-ratio:1; border:3px dashed rgba(255,255,255,.6); border-radius:14px; display:grid; place-items:center; }
+  .slot.filled, .slot:has(img){ background:#fff; border:var(--line); }
+  .slot > img, .slot > div{ width:90%; height:90%; } .slot img, .card3 img, .mini img{ width:100%; height:100%; object-fit:contain; display:block; pointer-events:none; }
+  .slot b{ position:absolute; top:-13px; left:50%; transform:translateX(-50%); z-index:1; background:var(--sun); border:2px solid var(--ink); border-radius:999px; font-size:12px; line-height:18px; padding:0 9px; white-space:nowrap; color:var(--ink); }
+  .qm{ font-family:"Lilita One", system-ui, sans-serif; font-size:46px; color:#fff; }
+  .card3{ flex:0 1 168px; aspect-ratio:1; padding:6px; background:#fff; border:var(--line); border-radius:14px; cursor:pointer; box-shadow:0 4px 0 var(--ink); transition:transform .2s cubic-bezier(.2,.7,.2,1); }
+  
+  @media (hover:hover){ .card3:not(:disabled):hover{ transform:translateY(-3px); } }
+  .card3.used{ visibility:hidden; }
+  .card3.right{ background:#DDF3E8; border-color:#2E9E6B; }
+  .card3:disabled{ cursor:default; }
+  .card3:disabled:not(.right){ opacity:.5; box-shadow:none; }
+  .pool--big .card3{ flex-basis:210px; }
+  .no{ animation:shake .4s cubic-bezier(.2,.7,.2,1); }
+  @keyframes shake{ 0%,100%{ transform:none; } 25%{ transform:translateX(-6px); } 75%{ transform:translateX(6px); } }
+  .mixed{ position:relative; display:flex; gap:8px; padding:12px 14px 10px; border:3px solid #E5534B; border-radius:14px; background:rgba(255,255,255,.95); }
+  .mini{ width:74px; height:74px; }
+  .tagx{ position:absolute; top:-13px; left:12px; background:#E5534B; color:#fff; border:2px solid var(--ink); border-radius:999px; font-size:12px; font-weight:800; line-height:18px; padding:0 9px; }
+  .award{ position:absolute; inset:4% 8%; background:#FFFDF6; border:var(--line); border-radius:16px; }
+  @media (prefers-reduced-motion:reduce){ .num, .no, .fadein{ animation:none; } .tile-a, .card3{ transition:none; } }
+
+</style>
+</head>
+<body class="landing">
+<div id="ccsLoad" role="status" aria-live="polite" data-name="The Try-Again Tower"><img class="ccsl-lg" src="/assets/brand/logo.webp" alt="Chike's Creative Space"><div class="ccsl-bar"><i></i></div><div class="ccsl-gn"><small>Loading</small><b></b></div></div>
+<script id="ccsLoadJs">(function(){ var el = document.getElementById("ccsLoad"); if (!el) return; var t0 = Date.now(), gone = false, hold = 1000, snd = null; var b = el.querySelector(".ccsl-gn b"); if (b) b.textContent = el.getAttribute("data-name") || "";
+  /* the logo sound (owner's pick 1A, 2026-11-17): played a bit faster; quiet when sound is off on the site or the browser blocks it */
+  var on = window.CCS_SOUND === "on"; if (!window.CCS_SOUND){ try { on = localStorage.getItem("ccs-sound") === "on"; } catch (e) { /* a sealed frame gets the site's setting as window.CCS_SOUND */ } }
+  if (on){ try { snd = new Audio("/assets/games/loader/logo-intro.mp3"); snd.volume = 0.7; snd.playbackRate = 1.5; var p = snd.play(); if (p && p.then) p.then(function(){ hold = 1600; }, function(){ snd = null; }); } catch (e) { snd = null; } }
+  function fade(){ var a = snd; if (!a) return; var t = setInterval(function(){ a.volume = Math.max(0, a.volume - 0.07); if (a.volume <= 0){ clearInterval(t); a.pause(); } }, 90); }
+  function hide(){ if (gone) return; gone = true; el.className = "ready"; setTimeout(function(){ el.className = "ready gone"; fade(); setTimeout(function(){ if (el.parentNode) el.parentNode.removeChild(el); }, 500); }, 320); }
+  function done(){ setTimeout(function(){ setTimeout(hide, Math.max(0, hold - (Date.now() - t0))); }, 60); }
+  if (document.readyState === "complete") done(); else window.addEventListener("load", done);
+  setTimeout(function(){ hide(); }, 9000); })();</script>
+<header class="top">
+  <a class="brand" href="/" aria-label="Chike's Creative Space home"><img src="/assets/brand/logo.webp" alt="" width="603" height="320"></a>
+  <button class="ttl" id="home" type="button" aria-label="Back to the lesson home">
+    <span class="ttl__back" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></span>
+    <span><span class="ttl__name">The Try-Again Tower</span><span class="tags"><span class="tag">Engineering</span></span></span>
+  </button>
+  <nav class="path" aria-label="Lesson parts"><ol id="parts">
+    <li class="stp"><button class="part" type="button"><span class="dot">1</span><span class="nm">Strong Shapes</span></button></li>
+    <li class="stp"><button class="part" type="button"><span class="dot">2</span><span class="nm">Test It</span></button></li>
+    <li class="stp"><button class="part" type="button"><span class="dot">3</span><span class="nm">Find the Weak Spot</span></button></li>
+    <li class="stp"><button class="part" type="button"><span class="dot">4</span><span class="nm">Make It Better</span></button></li>
+    <li class="stp"><button class="part" type="button"><span class="dot">5</span><span class="nm">Your Own Tower</span></button></li>
+  </ol></nav>
+  <span class="sound" id="soundSlot"></span>
+  <button class="xclose" id="xclose" type="button" aria-label="Close the lesson" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg><span>Close</span></button>
+</header>
+
+<section class="land" id="landing" aria-labelledby="landTitle">
+  <div class="land__card">
+    <div class="lbanner"><img src="/assets/learning/banners/try-again-tower.webp" alt="" decoding="async">
+      <div class="ht">
+        <p class="eyebrow">Engineering</p>
+        <h1 id="landTitle"><span>The Try-Again Tower</span></h1>
+        <p class="sum">Build towers with Mateo, test them with a fan and a book, find the weak spot and make them better.</p>
+        <p class="facts">5 parts. Grades K to 5. A badge for each part.</p>
+      </div>
+    </div>
+    <div class="land__body">
+      <h2>Here's what you'll do</h2>
+      <div class="sketchpath">
+        <svg class="trail" viewBox="0 0 1000 120" preserveAspectRatio="none" aria-hidden="true"><path d="M90 58 H910" fill="none" stroke="#1273B0" stroke-width="2.5" stroke-dasharray="7 9" stroke-linecap="round" vector-effect="non-scaling-stroke"/></svg>
+        <div class="srow" id="stops"></div>
+      </div>
+      <div class="land__go"><button id="bStart" type="button">Start lesson</button></div>
+    </div>
+  </div>
+</section>
+
+<div class="wrap">
+  <div class="work">
+    <div class="chips" id="chips"></div>
+    <div class="board">
+      <div class="stage" id="stage"></div>
+    </div>
+    <div class="ledge" id="btns"></div>
+  </div>
+  <aside class="panel">
+    <div class="host">
+      <img class="host__pic" id="hostPic" src="/assets/characters/poses/web/mateo-explain.webp" alt="Mateo" width="248" height="480">
+      <div class="bubble" role="status" aria-live="polite"><b>Mateo</b><span id="say">Hi! I'm Mateo. Let's build towers that stand strong.</span></div>
+    </div>
+    <div class="card" id="card"></div>
+    <p class="note">Finish each part to earn its badge.</p>
+  </aside>
+</div>
+<script src="/games/game-sound.js"></script>
+<script>
+"use strict";
+const NAME = "Mateo";   /* one place for the host's on-screen name */
+const NS = "http://www.w3.org/2000/svg";
+const REDUCED = matchMedia("(prefers-reduced-motion: reduce)").matches;
+const $ = (id) => document.getElementById(id);
+const el = (tag, attrs, parent) => { const e = document.createElementNS(NS, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); if (parent) parent.appendChild(e); return e; };
+const rand = (a, b) => a + Math.random() * (b - a);
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const easeOut = (t) => 1 - Math.pow(1 - t, 3);
+const easeInOut = (t) => t < .5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
+let skip = false, run = 0;
+const fast = () => skip || REDUCED;
+const say = (t) => { $("say").textContent = t; speak(t); };
+
+/* BEGIN voice-pure (the lesson player's clip names: games/lesson-player.html) */
+const FRACTION = { 2: ["half", "halves"], 3: ["third", "thirds"], 4: ["fourth", "fourths"], 5: ["fifth", "fifths"], 6: ["sixth", "sixths"], 7: ["seventh", "sevenths"], 8: ["eighth", "eighths"], 9: ["ninth", "ninths"], 10: ["tenth", "tenths"], 12: ["twelfth", "twelfths"] };
+const SUPER = { "⁰": "0", "¹": "1", "²": "2", "³": "3", "⁴": "4", "⁵": "5", "⁶": "6", "⁷": "7", "⁸": "8", "⁹": "9" };
+function spoken(t){
+  return String(t)
+    .replace(/[⁰¹²³⁴⁵⁶⁷⁸⁹]+/g, (m) => " to the power of " + m.split("").map(c => SUPER[c]).join("") + " ")
+    .replace(/\b(\d+)\/(\d+)\b/g, (m, a, b) => FRACTION[b] ? a + " " + FRACTION[b][a === "1" ? 0 : 1] : a + " over " + b)
+    .replace(/×/g, " times ").replace(/÷/g, " divided by ")
+    .replace(/(\d) - (\d)/g, "$1 minus $2").replace(/ = /g, " equals ").replace(/ \? /g, " what number ")
+    .replace(/\s+/g, " ").trim();
+}
+/** The clip name for a line (FNV-1a, 32 bit, base 36, of the line as said). */
+function lineKey(text){ const t = spoken(text); let h = 0x811c9dc5; for (let i = 0; i < t.length; i++){ h ^= t.charCodeAt(i); h = Math.imul(h, 0x01000193) >>> 0; } return h.toString(36); }
+/* END voice-pure */
+/* Mateo's voice: a new line stops the one before; no clip means silence (the words still show). Voices at 80% of the
+   volume panel's Game sounds level (owner, 2026-11-23). */
+const voice = typeof Audio === "function" ? new Audio() : null;
+function speak(t){
+  if (!voice) return;
+  try { voice.pause(); } catch (_e) {}
+  if (window.CCSSound && CCSSound.isOn && !CCSSound.isOn()) return;
+  try {
+    voice.src = "/assets/learning/voice/" + lineKey(t) + ".mp3";
+    voice.volume = Math.max(0, Math.min(1, 0.8 * (window.CCSSound && CCSSound.volume ? CCSSound.volume("sfx") : 1)));
+    const p = voice.play(); if (p && p.catch) p.catch(() => {});
+  } catch (_e) { /* no sound */ }
+}
+
+/* a tween that stops when a new run starts (another shape picked) */
+function tween(ms, fn){
+  const my = run;
+  return new Promise((res) => {
+    if (fast() || ms <= 0){ fn(1); return res(); }
+    const t0 = performance.now();
+    const f = (now) => { if (my !== run) return res(); const t = Math.min(1, (now - t0) / ms); fn(t); if (t < 1) requestAnimationFrame(f); else res(); };
+    requestAnimationFrame(f);
+  });
+}
+const wait = (ms) => new Promise((r) => setTimeout(r, fast() ? 0 : ms));
+const alive = (my) => my === run;
+/* ======================= Mateo's test bench ======================= */
+const pick = (a) => a[Math.floor(Math.random() * a.length)];
+const shuffle = (a) => { a = a.slice(); for (let i = a.length - 1; i > 0; i--){ const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+const rint = (a, b) => a + Math.floor(Math.random() * (b - a + 1));
+const INK = "#1E2226";
+const BANDS = ["K-1", "2-3", "4-5"];
+const MAXW = 6, MAXH = 8;
+
+/* ---------- the tower model ----------
+   A tower is rows of upside-down paper cups, bottom row first: { rows:[3,2,1], braced:false }.
+   The rules the lesson teaches:
+   - a row wider than the one under it makes the tower top-heavy: it tips over by itself;
+   - in the fan test a tower stands if it is at most twice as tall as its base is wide, and straw triangles
+     (they need a base of 2 or more) let it go 2 rows taller;
+   - in the book test the book needs a top row of at least 2 cups to sit on. */
+const T = (rows, braced = false) => ({ rows: rows.slice(), braced: !!braced });
+const height = (t) => t.rows.length;
+const cups = (t) => t.rows.reduce((a, b) => a + b, 0);
+const canBrace = (t) => t.rows.length > 0 && t.rows[0] >= 2;
+const limit = (t) => 2 * (t.rows[0] || 0) + (t.braced && canBrace(t) ? 2 : 0);
+const topHeavy = (t) => { for (let i = 1; i < t.rows.length; i++) if (t.rows[i] > t.rows[i - 1]) return i; return -1; };
+/** How a tower does in a test: { ok, why, at } where at is the row it breaks at. */
+function testTower(t, kind){
+  const h = height(t), th = topHeavy(t);
+  if (th >= 0) return { ok: false, why: "heavy", at: th };
+  if (kind === "fan" && h > limit(t)) return t.rows[0] === 1 ? { ok: false, why: "narrow", at: 0 } : { ok: false, why: "bend", at: Math.floor(h / 2) };
+  if (kind === "book" && t.rows[h - 1] < 2) return { ok: false, why: "slide", at: h - 1 };
+  return { ok: true, why: "", at: -1 };
+}
+const passes = (t, tests) => tests.every((k) => testTower(t, k).ok);
+/* the four fixes on Mateo's cards */
+const FIXES = {
+  wider: { name: "Wider base", pic: "fix-wider", apply: (t) => T([Math.min(MAXW, t.rows[0] + 2), ...t.rows.slice(1)], t.braced) },
+  brace: { name: "Add triangles", pic: "fix-brace", apply: (t) => T(t.rows, true) },
+  lighter: { name: "Lighter top", pic: "fix-lighter", apply: (t) => T(t.rows.slice(0, -1), t.braced) },
+  tape: { name: "Tape it", pic: "fix-tape", apply: (t) => T(t.rows, t.braced) }
+};
+const FIX_IDS = ["wider", "brace", "lighter", "tape"];
+
+/* a random tower: rows that never get wider going up (unless heavy), widths 1..maxW */
+function randTower(h, maxW, o = {}){
+  const rows = [rint(o.minBase || 1, maxW)];
+  for (let i = 1; i < h; i++) rows.push(Math.max(1, rows[i - 1] - (Math.random() < (o.taper ?? .45) ? 1 : 0)));
+  const t = T(rows, o.brace && rows[0] >= 2 ? Math.random() < .5 : false);
+  if (o.heavy){ const i = rint(1, h - 1); t.rows[i] = Math.min(MAXW, t.rows[i - 1] + rint(1, 2)); t.rows.length = i + 1; }
+  return t;
+}
+const BAND_H = { "K-1": [3, 4], "2-3": [4, 6], "4-5": [5, 7] };
+const BAND_W = { "K-1": 3, "2-3": 3, "4-5": 4 };
+/* two towers the same height: one stands in the fan, one falls */
+function strongPair(band){
+  for (;;){
+    const h = rint(...BAND_H[band]), w = BAND_W[band];
+    const a = randTower(h, w, { minBase: 2, brace: band !== "K-1" }), b = band === "K-1" ? T(Array(h).fill(1)) : randTower(h, w, { brace: true });
+    if (topHeavy(a) >= 0 || topHeavy(b) >= 0) continue;
+    const sa = testTower(a, "fan").ok, sb = testTower(b, "fan").ok;
+    if (sa && !sb) return { good: a, bad: b };
+  }
+}
+/* the picture pairs from Higgsfield: the steadier one first */
+/* (the straight cup-column pictures aren't used: real cups slide into each other, so that stack can't happen) */
+const PIC_PAIRS = { "K-1": [["tw-blocks-wide", "tw-blocks-topheavy"], ["tw-straw-braced", "tw-straw-square"]],
+  "2-3": [["tw-blocks-wide", "tw-blocks-topheavy"], ["tw-straw-braced", "tw-straw-square"]] };
+PIC_PAIRS["4-5"] = PIC_PAIRS["2-3"];
+/* a tower and a test for "will it stand?" */
+function predictItem(band, stand){
+  const kinds = band === "K-1" ? ["fan"] : ["fan", "fan", "book"];
+  for (let t = 0; t < 2000; t++){
+    const kind = pick(kinds), heavy = !stand && Math.random() < .25;
+    const tw = randTower(rint(...BAND_H[band]), BAND_W[band], { brace: band !== "K-1", heavy, taper: kind === "book" ? .6 : .45 });
+    if (band === "K-1" && !heavy && !stand && tw.rows[0] !== 1) continue;               /* K-1 falls are plain: one cup wide */
+    if (band === "4-5" && !heavy && Math.abs(height(tw) - limit(tw)) > 1 && kind === "fan") continue;   /* 4-5: close calls */
+    if (testTower(tw, kind).ok === stand) return { t: tw, kind };
+  }
+  return { t: stand ? T([3, 2, 1]) : T([1, 1, 1, 1]), kind: "fan" };
+}
+/* towers that fall in the fan, and the fix (or fixes) that make them stand */
+const WEAK = {
+  "K-1": [[1, 1, 1, 1], [1, 1, 3], [2, 2, 4], [1, 1, 1, 1], [2, 1, 3]],
+  "2-3": [[1, 1, 1, 1], [2, 2, 2, 2, 2, 2], [3, 2, 4], [2, 2, 1, 3], [2, 2, 2, 2, 2]],
+  "4-5": [[2, 2, 2, 2, 2, 2, 2], [3, 3, 3, 3, 3, 3, 3, 3], [1, 1, 1, 1], [3, 3, 2, 4], [2, 2, 2, 2, 2, 2]]
+};
+const BRACED_WEAK = new Set(["2,2,2,2,2,2,2"]);   /* already braced: triangles aren't enough, it needs a wider base */
+const weakItem = (rows) => { const t = T(rows, BRACED_WEAK.has(rows.join())); const r = testTower(t, "fan"); return { t, ...r, fixes: FIX_IDS.filter((f) => testTower(FIXES[f].apply(t), "fan").ok) }; };
+/* Part 4 goals: rows tall, cups or fewer, the tests (each one has an answer; scripts check it) */
+const GOALS = {
+  "K-1": [{ h: 3, c: 6, tests: ["fan"] }, { h: 3, c: 5, tests: ["fan"] }, { h: 4, c: 8, tests: ["fan"] }, { h: 4, c: 7, tests: ["fan"] }, { h: 2, c: 3, tests: ["fan"] }],
+  "2-3": [{ h: 5, c: 10, tests: ["fan"] }, { h: 4, c: 8, tests: ["fan", "book"] }, { h: 6, c: 12, tests: ["fan"] }, { h: 5, c: 9, tests: ["fan"] }, { h: 3, c: 6, tests: ["book"] }],
+  "4-5": [{ h: 6, c: 12, tests: ["fan", "book"] }, { h: 7, c: 15, tests: ["fan"] }, { h: 6, c: 13, tests: ["fan", "book"] }, { h: 8, c: 18, tests: ["fan", "book"] }, { h: 5, c: 10, tests: ["fan", "book"] }]
+};
+/** Can a goal be met? (every tower with rows that never widen going up, braced or not) */
+function solvable(g){
+  const out = [];
+  const go = (rows) => {
+    if (rows.length === g.h){ for (const b of [false, true]){ const t = T(rows, b); if (cups(t) <= g.c && passes(t, g.tests)) out.push(t); } return; }
+    const top = rows.length ? rows[rows.length - 1] : MAXW;
+    for (let w = 1; w <= top; w++) go([...rows, w]);
+  };
+  go([]); return out;
+}
+/** Does a built tower meet the goal? { ok, why } */
+function meetsGoal(t, g){
+  for (const k of g.tests){ const r = testTower(t, k); if (!r.ok) return { ...r, test: k }; }
+  if (height(t) < g.h) return { ok: false, why: "short" };
+  if (cups(t) > g.c) return { ok: false, why: "cups" };
+  return { ok: true };
+}
+
+/* ---------- every line Mateo says (scripts/tower-lines.mjs records them in Kokoro's voice) ---------- */
+const testWords = (tests) => tests.length > 1 ? "the fan test and the book test" : tests[0] === "book" ? "the book test" : "the fan test";
+const LINE = {
+  part: [
+    "Some towers stand strong. Some fall down. Let's find out why.",
+    "Engineers test their ideas. First I guess, then I test.",
+    "Uh-oh. My tower fell down. That's okay! Let's find the weak spot.",
+    "Here's my goal. Let's plan it, test it, then make it better.",
+    "Build any tower you like. Then test it with the fan and the book!"
+  ],
+  goal: (g) => `Build a tower ${g.h} rows tall with ${g.c} cups or fewer. It has to pass ${testWords(g.tests)}.`,
+  tries: (n) => `Try number ${n}. Engineers keep trying!`,
+  why: {
+    narrow: "It tipped over at the bottom. The base is too narrow.",
+    bend: "It bent in the middle. It's too tall for its base.",
+    heavy: "The wide row on top tipped it over. The top is too heavy.",
+    slide: "The book slid off. One cup on top is too small.",
+    short: "It stands, but it's not tall enough yet. Add more rows.",
+    cups: "It stands, but that's too many cups. Try a shape that uses fewer."
+  },
+  fixHint: {
+    narrow: "Try a wider base.",
+    bend: "Try triangles or a wider base.",
+    heavy: "Make the top lighter.",
+    slide: "Give the book a flat top of two cups or more."
+  },
+  badge: (name) => `You earned the ${name} badge!`
+};
+const SAID = [
+  "Cups slide into each other, so I put a flat card on top of every row.", "This tower has a wide base. This one is narrow.", "Now the fan test!", "The wide one stayed up! A wide base keeps a tower steady.",
+  "Now watch me push a square and a triangle.", "The square squishes, but the triangle holds its shape. Triangles make towers strong!",
+  "A tower can stand about twice as tall as its base is wide. Triangles let it go even taller.",
+  "I think this one will stand.", "It stood! My guess was right.", "I think this one will fall.", "It fell, just like I guessed. Every test teaches me something.",
+  "Now the book test. A book needs a flat top to sit on.", "I think the book will slide off.", "The book slid off. One cup on top is too small.",
+  "Watch where it breaks.", "I'll make the base wider.", "Then I test it again.", "It stands! Falling down showed me what to fix.",
+  "Try one. A tall, skinny tower.", "Try one fell. That's okay. Now I know what to fix.", "Try two. A wider base this time.", "Try two stands! Plan it, test it, then make it better.",
+  "Your turn! Tap Now you try.",
+  "Which tower will stand when the fan blows?", "Which tower is steadier?", "Which shape won't squish when you push it?",
+  "Will this tower stand when the fan blows?", "Will this tower hold the book?", "My tower fell. Watch where it breaks.", "Tap where it broke.", "Which fix will help?",
+  "Look at the bottom. Which tower has a wider base?", "Look for the triangles.", "Look for the one with a wide bottom and a small top.", "Push on the shapes. Which one keeps its corners?",
+  "Look at the base. Is it wide enough for how tall it is?", "Look at the top. Is it flat enough for the book?", "Look for a wide row sitting on a narrow one.",
+  "Not there. Watch it again. Where did it start to fall?", "Still falls. Try a different fix!", "Tape won't fix this one. Try another.",
+  "That's it!", "Great job!", "You got it!", "It passed the test! You made it better.",
+  "Pick how many cups go in the next row, then tap Add row.", "Triangles need two cups or more on the bottom.",
+  "It passed both tests! Build another one, even taller.", "Falling down is part of building. Look at where it broke, then fix it.",
+  "Hi! I'm Mateo. Let's build towers that stand strong."
+];
+/** Every line the page can say, for the voice clips. */
+function allLines(){
+  const L = new Set([...LINE.part, ...SAID, ...Object.values(LINE.why), ...Object.values(LINE.fixHint)]);
+  for (const b of BANDS) for (const g of GOALS[b]) L.add(LINE.goal(g));
+  L.add(LINE.goal({ h: 4, c: 8, tests: ["fan"] }));
+  for (let n = 2; n <= 12; n++) L.add(LINE.tries(n));
+  for (const w of Object.keys(LINE.fixHint)) L.add(LINE.why[w] + " " + LINE.fixHint[w]);   /* a failed build says both at once */
+  for (const p of PARTS) L.add(LINE.badge(p.bname));
+  return [...L];
+}
+
+/* the five parts and their badges */
+const PARTS = [
+  { id: "shapes", name: "Strong Shapes", badge: "shape-spotter", bname: "Shape Spotter", line: "Find what makes a tower strong.", color: "#1273B0",
+    note: "A wide base keeps a tower steady. Triangles don't squish, so they make towers strong." },
+  { id: "test", name: "Test It", badge: "tower-tester", bname: "Tower Tester", line: "Guess, then test with the fan and the book.", color: "#2E9E6B",
+    note: "Engineers guess what will happen, then test to find out. Every test teaches you something." },
+  { id: "weak", name: "Find the Weak Spot", badge: "weak-spot-finder", bname: "Weak-Spot Finder", line: "Watch where it breaks, then fix it.", color: "#8E5CC2",
+    note: "When a tower falls, watch where it breaks. That's the weak spot. Fix it, then test again." },
+  { id: "better", name: "Make It Better", badge: "fix-it-engineer", bname: "Fix-It Engineer", line: "Reach the goal with the cups you have.", color: "#E5534B",
+    note: "Plan it, test it, then make it better. If it falls, try again." },
+  { id: "build", name: "Your Own Tower", badge: "tower-builder", bname: "Tower Builder", line: "Build your own and test it.", color: "#F2C230",
+    note: "Build any tower you like. Pass the fan test and the book test with 3 different towers of 4 rows or more." }
+];
+const ART = "/assets/learning/try-again-tower/";
+const badgeSrc = (id) => `${ART}badge-${id}.webp`;
+
+/* ---------- the questions for each part, five a round ---------- */
+const GEN = [
+  (band) => {
+    const kinds = { "K-1": ["stronger", "picture", "stronger", "picture", "stronger"], "2-3": ["stronger", "shape", "picture", "stronger", "picture"], "4-5": ["stronger", "picture", "shape", "stronger", "stronger"] }[band];
+    const pics = shuffle(PIC_PAIRS[band]);
+    return kinds.map((type, i) => type === "stronger" ? { type, ...strongPair(band) } : type === "picture" ? { type, pair: pics[i % pics.length] } : { type });
+  },
+  (band) => shuffle([true, true, false, false, Math.random() < .5]).map((stand) => { const it = predictItem(band, stand); return { type: it.kind === "book" ? "predictBook" : "predictFan", ...it }; }),
+  (band) => shuffle(WEAK[band]).map((rows) => ({ type: "weak", ...weakItem(rows) })),
+  (band) => shuffle(GOALS[band]).map((g) => ({ type: "goal", g }))
+];
+const QTEXT = {
+  stronger: "Which tower will stand when the fan blows?", picture: "Which tower is steadier?", shape: "Which shape won't squish when you push it?",
+  predictFan: "Will this tower stand when the fan blows?", predictBook: "Will this tower hold the book?", weak: "My tower fell. Watch where it breaks.", goal: ""
+};
+/* PAGE START (everything above runs without the page; scripts/tower-lines.mjs reads it) */
+
+/* ======================= the test bench on the page ======================= */
+const stageEl = () => $("stage");
+/* a row is one cup tall plus the flat index card it stands on: cups never sit on cups (they'd slide into each other) */
+const FLOOR = 398, CUPH = 35, CARD = 6, CH = CUPH + CARD, CW = 34, TX = 190;
+const CUPS = CUPH / 310;   /* cup.webp: the rim's top is at y 26, the base at y 336, the middle at x 156 */
+const rowTop = (i) => FLOOR - (i + 1) * CH;
+const hostPic = (p) => { const i = $("hostPic"); if (i) i.src = `/assets/characters/poses/web/mateo-${p}.webp`; };
+/* a straw: red and white stripes with an ink edge */
+function straw(g, pts){
+  const d = "M" + pts.map((p) => p.join(",")).join(" L");
+  el("path", { d, fill: "none", stroke: INK, "stroke-width": 9, "stroke-linecap": "round", "stroke-linejoin": "round" }, g);
+  el("path", { d, fill: "none", stroke: "#E5534B", "stroke-width": 5.5, "stroke-linecap": "round", "stroke-linejoin": "round" }, g);
+  el("path", { d, fill: "none", stroke: "#fff", "stroke-width": 5.5, "stroke-dasharray": "4 6", "stroke-linejoin": "round" }, g);
+}
+/** Draws a tower standing on the floor at x; returns its row groups (bottom first). */
+function drawTower(parent, t, x = TX){
+  const g = el("g", { class: "tower" }, parent), rows = [];
+  if (t.braced && canBrace(t)){
+    const b = el("g", { class: "braces" }, g), h = height(t), L0 = x - t.rows[0] * CW / 2, R0 = x + t.rows[0] * CW / 2;
+    const Lt = x - t.rows[h - 1] * CW / 2, Rt = x + t.rows[h - 1] * CW / 2, top = FLOOR - h * CH + 8, out = 18 + 2 * h;
+    const midY = (FLOOR + top) / 2, midL = (L0 - out + Lt) / 2, midR = (R0 + out + Rt) / 2;
+    straw(b, [[L0 - out, FLOOR - 3], [Lt + 2, top]]); straw(b, [[R0 + out, FLOOR - 3], [Rt - 2, top]]);
+    straw(b, [[midL, midY], [x - t.rows[Math.floor(h / 2)] * CW / 2, midY]]); straw(b, [[midR, midY], [x + t.rows[Math.floor(h / 2)] * CW / 2, midY]]);
+  }
+  t.rows.forEach((n, i) => {
+    const r = el("g", { class: "row", "data-row": i }, g), yb = FLOOR - i * CH;
+    if (i){ const w = Math.max(n, t.rows[i - 1]) * CW + 10; el("rect", { x: x - w / 2, y: yb, width: w, height: CARD, rx: 1.5, fill: "#FDFBF4", stroke: INK, "stroke-width": 2 }, r); }
+    for (let k = 0; k < n; k++){ const cxp = x - n * CW / 2 + CW / 2 + k * CW; el("image", { href: ART + "cup.webp", x: 0, y: 0, width: 360, height: 360, transform: `translate(${cxp} ${yb}) scale(${CUPS}) translate(-156 -336)` }, r); }
+    rows.push(r);
+  });
+  return { g, rows, t, x };
+}
+function makeBench(stage, o = {}){
+  const svg = el("svg", { viewBox: "0 0 600 420", class: "bench" }, stage);
+  el("rect", { x: 0, y: FLOOR, width: 600, height: 22, fill: "#F4F7F2" }, svg);
+  el("line", { x1: 0, y1: FLOOR, x2: 600, y2: FLOOR, stroke: INK, "stroke-width": 2.5 }, svg);
+  const back = el("g", {}, svg), mid = el("g", {}, svg), front = el("g", {}, svg);
+  return { svg, back, mid, front };
+}
+/* the ruler and the goal flag beside the tower (Parts 4 and 5) */
+function ruler(B, goalH){
+  const g = el("g", {}, B.back), x = 334;
+  el("rect", { x, y: FLOOR - MAXH * CH - 6, width: 18, height: MAXH * CH + 6, rx: 3, fill: "#F2C230", stroke: INK, "stroke-width": 2 }, g);
+  for (let i = 1; i <= MAXH; i++) el("line", { x1: x, y1: FLOOR - i * CH, x2: x + (i % 2 ? 7 : 11), y2: FLOOR - i * CH, stroke: INK, "stroke-width": 2 }, g);
+  if (goalH){
+    el("line", { x1: 60, y1: FLOOR - goalH * CH, x2: x, y2: FLOOR - goalH * CH, stroke: "#2E9E6B", "stroke-width": 2.5, "stroke-dasharray": "6 6" }, g);
+    el("image", { href: ART + "flag.webp", x: x - 8, y: FLOOR - goalH * CH - 40, width: 44, height: 44 }, g);
+  }
+}
+/* ---------- the tests ---------- */
+function fanOn(B){
+  const g = el("g", { class: "fan" }, B.front);
+  el("image", { href: ART + "fan.webp", x: 0, y: FLOOR - 78, width: 82, height: 82 }, g);
+  const w = el("g", { class: "wind" }, g);
+  for (let k = 0; k < 4; k++) el("path", { d: `M84 ${FLOOR - 60 + k * 13} q40 -8 80 0 t80 0`, fill: "none", stroke: "#fff", "stroke-width": 3, "stroke-linecap": "round", "stroke-dasharray": "14 18", opacity: .9 }, w);
+  return g;
+}
+const rot = (node, a, px, py, dy = 0) => node.setAttribute("transform", `translate(0 ${dy}) rotate(${a} ${px} ${py})`);
+/* the part of the tower above row `at` falls over to the right (at 0: the whole tower) */
+async function topple(tw, at, ms = 900){
+  const fall = el("g", {}, tw.g); tw.rows.slice(at).forEach((r) => fall.appendChild(r));
+  if (at === 0){ const b = tw.g.querySelector(".braces"); if (b) fall.insertBefore(b, fall.firstChild); }
+  const px = tw.x + (at ? tw.t.rows[at - 1] : tw.t.rows[0]) * CW / 2, py = FLOOR - at * CH, drop = at * CH * .8;
+  await tween(ms, (t) => { const e = t * t; rot(fall, 82 * e, px, py, drop * e); });
+}
+async function wobble(tw, ms = 1100){
+  const px = tw.x, py = FLOOR;
+  await tween(ms, (t) => rot(tw.g, 2.6 * Math.sin(t * Math.PI * 4) * (1 - t), px, py));
+  tw.g.removeAttribute("transform");
+}
+/** Runs a test on drawn towers (one or two), returns each result. */
+async function runTest(B, tws, kind, my){
+  const res = tws.map((tw) => testTower(tw.t, kind));
+  /* top-heavy towers tip by themselves before the test starts */
+  if (res.some((r) => r.why === "heavy")){
+    await Promise.all(tws.map((tw, i) => res[i].why === "heavy" ? topple(tw, res[i].at, 800) : null));
+    return res;
+  }
+  if (kind === "fan"){
+    const f = fanOn(B), wind = f.querySelectorAll(".wind path");
+    const blow = tween(2200, (t) => wind.forEach((p, k) => p.setAttribute("stroke-dashoffset", String(-t * 260 - k * 9))));
+    await wait(500); if (!alive(my)) return null;
+    await Promise.all(tws.map((tw, i) => res[i].ok ? wobble(tw) : topple(tw, res[i].at)));
+    await blow; if (!alive(my)) return null;
+    f.remove();
+    return res;
+  }
+  /* the book test: a blue book drops onto the top row */
+  await Promise.all(tws.map(async (tw, i) => {
+    const h = height(tw.t), w = Math.max(84, tw.t.rows[h - 1] * CW + 26), y1 = FLOOR - h * CH - 18;
+    const bk = el("g", {}, B.front);
+    el("rect", { x: tw.x - w / 2, y: 0, width: w, height: 18, rx: 3, fill: "#1273B0", stroke: INK, "stroke-width": 2.5 }, bk);
+    el("rect", { x: tw.x - w / 2 + 6, y: 12, width: w - 6, height: 4, fill: "#fff" }, bk);
+    await tween(600, (t) => bk.setAttribute("transform", `translate(0 ${40 + (y1 - 40) * easeOut(t)})`));
+    if (res[i].ok){ await wait(500); return; }
+    const px = tw.x + tw.t.rows[h - 1] * CW / 2;
+    await tween(800, (t) => { const e = t * t; bk.setAttribute("transform", `translate(${40 * e} ${y1 + (FLOOR - 18 - y1) * e}) rotate(${50 * Math.min(1, t * 2)} ${px} 9)`); });
+  }));
+  return res;
+}
+/* the white control card on the right of the bench */
+function ctl(html){ const d = document.createElement("div"); d.className = "ctl"; d.innerHTML = html; stageEl().appendChild(d); return d; }
+function base(text){
+  const s = stageEl(); s.innerHTML = `<div class="qtext">${text}</div>`;
+  if (R && R.qs) s.insertAdjacentHTML("beforeend", progDots(R.marks, R.i));
+  return s;
+}
+const progDots = (marks, i) => `<div class="prog" aria-label="Question ${i + 1} of 5">${[0, 1, 2, 3, 4].map((k) => `<i class="${k === i ? "now" : marks[k] || ""}"></i>`).join("")}</div>`;
+const towerWords = (t) => `${height(t)} rows tall, ${t.rows[0]} cup${t.rows[0] > 1 ? "s" : ""} on the bottom${t.braced && canBrace(t) ? ", with triangles" : ""}`;
+
+/* ======================= a round: the lesson, then five questions ======================= */
+let band = "K-1", R = null, curPart = -1;
+const taught = new Set();
+const LEVEL = { "K-1": "k1", "2-3": "g23", "4-5": "g45" };
+function report(a){
+  const msg = { ccsAnswer: Object.assign({ game: "lesson-try-again-tower", subject: "engineering", hints: 0 }, a, { qid: a.qid.slice(0, 40), level: LEVEL[a.level] || "k1" }) };
+  if (window.parent !== window) window.parent.postMessage(msg, location.origin);
+}
+function mountPart(p){
+  run++; R = null; hostPic("explain");
+  if (p === 4) return mountBuild();
+  chips(BANDS.map((b) => ({ id: b, name: "Grades " + b })), band, (b) => { band = b.id; mountPart(p); });
+  if (taught.has(p + ":" + band)) newRound(p); else teach(p);
+}
+function newRound(p){ R = { p, qs: GEN[p](band), i: 0, marks: [], score: 0, tries: 0 }; renderQ(); }
+function renderQ(){
+  const my = ++run; skip = false; hostPic("point");
+  const q = R.qs[R.i]; q.tries = 0; q.done = false;
+  const P = PARTS[R.p];
+  showCard(P.name, P.color, [], P.note); goalLine(R.p, `Question ${R.i + 1} of 5`);
+  buttons([["Watch Mateo again", () => teach(R.p), false]]);
+  const text = q.type === "goal" ? LINE.goal(q.g) : QTEXT[q.type];
+  base(q.type === "goal" ? "Reach the goal" : text);
+  say(text);
+  RENDER[q.type](q, my);
+}
+function answer(ok, given){
+  const q = R.qs[R.i];
+  if (q.done) return;
+  if (!ok){ q.tries++; R.tries++; return; }
+  q.done = true; R.tries++;
+  const first = !q.tries; R.marks[R.i] = first ? "ok" : "retry"; if (first) R.score++;
+  report({ qid: `tat-${PARTS[R.p].id}-${q.type}-${R.i}`, level: band, correct: first, question: q.type === "goal" ? LINE.goal(q.g) : QTEXT[q.type], answer: "right", given: String(given ?? ""), tries: q.tries, skill: q.type });
+  const dots = stageEl().querySelector(".prog"); if (dots) dots.outerHTML = progDots(R.marks, R.i);
+  hostPic("cheer");
+  if (q.type === "goal") say("It passed the test! You made it better.");
+  else say(first ? pick(["That's it!", "Great job!"]) : "You got it!");
+  const my = run;
+  setTimeout(() => { if (!alive(my)) return; R.i++; if (R.i < R.qs.length) renderQ(); else endRound(); }, q.type === "goal" ? 2600 : 1900);
+}
+function endRound(){
+  run++;
+  const P = PARTS[R.p], p = R.p, next = BANDS[BANDS.indexOf(band) + 1];
+  celebrate(P.badge, p === 3 ? `5 goals met in ${R.tries} tries` : `${R.score} of 5 right on the first try`);
+  say(LINE.badge(P.bname)); hostPic("cheer");
+  showCard(P.bname, "#F2C230", [], "Badge earned. Practice again any time.");
+  const list = [["Practice again", () => newRound(p)]];
+  if ((R.score >= 4 || p === 3) && next) list.push([`Try grades ${next}`, () => { band = next; mountPart(p); }]);
+  buttons(list);
+}
+
+/* ---------- Part 1: strong shapes ---------- */
+/** Two towers side by side; tap the one that will stand, then the fan shows it. */
+function strongerQuestion(q, my){
+  const B = makeBench(stageEl()), left = Math.random() < .5;
+  const xs = [170, 420], pair = left ? [q.good, q.bad] : [q.bad, q.good];
+  let tws = pair.map((t, i) => drawTower(B.mid, t, xs[i]));
+  const hit = el("g", {}, B.front);
+  const arm = () => { hit.innerHTML = ""; xs.forEach((x, i) => { const r = el("rect", { x: x - 120, y: 70, width: 240, height: FLOOR - 70, fill: "transparent", class: "tap", tabindex: 0, role: "button", "aria-label": `Tower ${i ? "B" : "A"}: ${towerWords(pair[i])}` }, hit); r.addEventListener("click", () => choose(i)); r.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " "){ e.preventDefault(); choose(i); } }); }); };
+  let busy = false;
+  const choose = async (i) => {
+    if (busy || q.done) return; busy = true; hit.innerHTML = "";
+    const ok = pair[i] === q.good;
+    const mark = el("rect", { x: xs[i] - 118, y: 72, width: 236, height: FLOOR - 74, rx: 16, fill: "none", stroke: ok ? "#2E9E6B" : "#E5534B", "stroke-width": 4, "stroke-dasharray": "10 8" }, B.back);
+    say("Now the fan test!");
+    await runTest(B, tws, "fan", my); if (!alive(my)) return;
+    if (ok){ answer(true, i ? "B" : "A"); return; }
+    answer(false, i ? "B" : "A");
+    say(q.good.braced && !q.bad.braced && q.good.rows[0] === q.bad.rows[0] ? "Look for the triangles." : "Look at the bottom. Which tower has a wider base?");
+    await wait(2200); if (!alive(my)) return;
+    mark.remove(); B.mid.innerHTML = ""; tws = pair.map((t, k) => drawTower(B.mid, t, xs[k])); busy = false; arm();
+  };
+  arm();
+}
+const cardPic = (src, j, label) => `<button type="button" class="card3" data-j="${j}" aria-label="${label}"><img src="${ART}${src}.webp" alt="" draggable="false"></button>`;
+function pictureQuestion(q){
+  const box = document.createElement("div"); box.className = "seq"; stageEl().appendChild(box);
+  const order = shuffle([0, 1]);
+  box.innerHTML = `<div class="pool pool--big">${order.map((j) => cardPic(q.pair[j], j, `Tower ${order.indexOf(j) + 1}`)).join("")}</div>`;
+  box.querySelectorAll(".card3").forEach((b) => b.addEventListener("click", () => {
+    if (+b.dataset.j === 0){ b.classList.add("right"); box.querySelectorAll(".card3").forEach((x) => x.disabled = true); answer(true, q.pair[0]); }
+    else { answer(false, q.pair[1]); b.classList.add("no"); b.disabled = true; say(q.pair[0] === "tw-straw-braced" ? "Look for the triangles." : "Look for the one with a wide bottom and a small top."); }
+  }));
+}
+/* straw frames: a square squishes when pushed, a triangle keeps its shape */
+const FRAMES = {
+  square: { pts: [[-52, 52], [52, 52], [52, -52], [-52, -52]], give: 34, name: "square" },
+  triangle: { pts: [[-58, 52], [58, 52], [0, -52]], give: 0, name: "triangle" },
+  pentagon: { pts: [[-38, 52], [38, 52], [56, -6], [0, -52], [-56, -6]], give: 26, name: "pentagon" }
+};
+function drawFrame(parent, f, x, y){
+  const g = el("g", { transform: `translate(${x} ${y})` }, parent), inner = el("g", {}, g);
+  const paint = (s) => {
+    inner.innerHTML = "";
+    const P = f.pts.map(([a, b]) => [a + s * (52 - b) / 104, b]);
+    straw(inner, [...P, P[0]]);
+    P.forEach(([a, b]) => el("circle", { cx: a, cy: b, r: 6, fill: "#F4F7F2", stroke: INK, "stroke-width": 2 }, inner));
+  };
+  paint(0);
+  return { g, reset: () => paint(0), push: (ms) => tween(ms, (t) => paint((f.give || 3) * Math.sin(t * Math.PI / 2) * (f.give ? 1 : Math.sin(t * Math.PI * 3)))) };
+}
+async function pushArrow(B, x, y, ms){
+  const a = el("g", {}, B.front);
+  el("path", { d: "M0 0 H34 M24 -10 L36 0 L24 10", fill: "none", stroke: INK, "stroke-width": 5, "stroke-linecap": "round", "stroke-linejoin": "round" }, a);
+  await tween(ms, (t) => a.setAttribute("transform", `translate(${x - 120 + 50 * easeOut(t)} ${y - 52})`));
+  return a;
+}
+function shapeQuestion(q, my){
+  const B = makeBench(stageEl()), names = shuffle(band === "4-5" ? ["square", "triangle", "pentagon"] : ["square", "triangle"]);
+  const xs = names.length === 3 ? [120, 300, 480] : [170, 420];
+  const frames = names.map((n, i) => drawFrame(B.mid, FRAMES[n], xs[i], 250));
+  let busy = false;
+  names.forEach((n, i) => {
+    const r = el("rect", { x: xs[i] - 90, y: 150, width: 180, height: 200, fill: "transparent", class: "tap", tabindex: 0, role: "button", "aria-label": n }, B.front);
+    const go = async () => {
+      if (busy || q.done) return; busy = true;
+      const arrows = await Promise.all(names.map((_, k) => pushArrow(B, xs[k], 250, 500)));
+      await Promise.all(frames.map((f) => f.push(900))); if (!alive(my)) return;
+      if (n === "triangle"){ answer(true, n); return; }
+      answer(false, n); say("Push on the shapes. Which one keeps its corners?");
+      await wait(1800); if (!alive(my)) return;
+      arrows.forEach((a) => a.remove()); frames.forEach((f) => f.reset()); r.remove(); busy = false;
+    };
+    r.addEventListener("click", go); r.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " "){ e.preventDefault(); go(); } });
+  });
+}
+
+/* ---------- Part 2: guess, then test ---------- */
+function predictQuestion(q, my){
+  const B = makeBench(stageEl()); let tw = drawTower(B.mid, q.t);
+  const c = ctl(`<h3>${q.kind === "book" ? "The book test" : "The fan test"}</h3><p class="ask">${towerWords(q.t)}</p>
+    <button type="button" class="opt opt--pic" data-v="stand"><img src="${ART}tw-cups-wide.webp" alt=""><span>It will stand</span></button>
+    <button type="button" class="opt opt--pic" data-v="fall"><img src="${ART}tw-fallen.webp" alt=""><span>It will fall</span></button>`);
+  const stands = testTower(q.t, q.kind).ok, why = testTower(q.t, q.kind).why;
+  c.querySelectorAll(".opt").forEach((b) => b.addEventListener("click", async () => {
+    c.querySelectorAll(".opt").forEach((x) => x.disabled = true);
+    const guess = b.dataset.v === "stand", ok = guess === stands;
+    await runTest(B, [tw], q.kind, my); if (!alive(my)) return;
+    b.classList.add(ok ? "right" : "wrong");
+    if (ok){ answer(true, b.dataset.v); return; }
+    answer(false, b.dataset.v);
+    say(why === "heavy" ? "Look for a wide row sitting on a narrow one." : q.kind === "book" ? "Look at the top. Is it flat enough for the book?" : "Look at the base. Is it wide enough for how tall it is?");
+    await wait(2200); if (!alive(my)) return;
+    B.mid.innerHTML = ""; B.front.innerHTML = ""; tw = drawTower(B.mid, q.t);
+    c.querySelectorAll(".opt:not(.wrong)").forEach((x) => x.disabled = false);
+  }));
+}
+
+/* ---------- Part 3: find the weak spot ---------- */
+async function weakQuestion(q, my){
+  const B = makeBench(stageEl());
+  let tw = drawTower(B.mid, q.t);
+  const c = ctl(`<h3>Mateo's tower</h3><p class="ask" aria-live="polite">${towerWords(q.t)}</p><div class="fixgrid"></div>`);
+  const ask = c.querySelector(".ask"), grid = c.querySelector(".fixgrid");
+  await wait(1400); if (!alive(my)) return;
+  if (!await runTest(B, [tw], "fan", my)) return;
+  await wait(700); if (!alive(my)) return;
+  B.mid.innerHTML = ""; B.front.innerHTML = ""; tw = drawTower(B.mid, q.t);
+  ask.textContent = "Tap where it broke."; say(ask.textContent); hostPic("point");
+  const near = (i) => q.why === "bend" ? Math.abs(i - q.at) <= 1 : q.why === "narrow" ? i <= 1 : i === q.at;
+  const hit = el("g", {}, B.front);
+  q.t.rows.forEach((n, i) => {
+    const r = el("rect", { x: TX - 150, y: rowTop(i), width: 300, height: CH, fill: "transparent", class: "tap", tabindex: 0, role: "button", "aria-label": `Row ${i + 1} from the bottom` }, hit);
+    const go = () => {
+      if (!near(i)){ answer(false, "row " + (i + 1)); say("Not there. Watch it again. Where did it start to fall?"); return; }
+      hit.remove();
+      el("rect", { x: TX - q.t.rows[i] * CW / 2 - 10, y: rowTop(i) - 3, width: q.t.rows[i] * CW + 20, height: CH + 6, rx: 10, fill: "none", stroke: "#E5534B", "stroke-width": 4 }, B.back);
+      ask.textContent = "Which fix will help?"; say(ask.textContent);
+      grid.innerHTML = shuffle(FIX_IDS).map((f) => `<button type="button" class="fixb" data-f="${f}"><img src="${ART}${FIXES[f].pic}.webp" alt=""><span>${FIXES[f].name}</span></button>`).join("");
+      grid.querySelectorAll(".fixb").forEach((b) => b.addEventListener("click", async () => {
+        grid.querySelectorAll(".fixb").forEach((x) => x.disabled = true);
+        const f = b.dataset.f, fixed = FIXES[f].apply(q.t);
+        B.back.innerHTML = ""; B.mid.innerHTML = ""; B.front.innerHTML = "";
+        const ftw = drawTower(B.mid, fixed);
+        ask.textContent = "Then I test it again."; say("Then I test it again.");
+        await wait(900); if (!alive(my)) return;
+        const res = await runTest(B, [ftw], "fan", my); if (!res) return;
+        if (res[0].ok){ b.classList.add("right"); answer(true, f); return; }
+        b.classList.add("wrong"); answer(false, f);
+        say(f === "tape" ? "Tape won't fix this one. Try another." : "Still falls. Try a different fix!");
+        await wait(1800); if (!alive(my)) return;
+        B.mid.innerHTML = ""; B.front.innerHTML = ""; drawTower(B.mid, q.t);
+        ask.textContent = "Which fix will help?";
+        grid.querySelectorAll(".fixb:not(.wrong)").forEach((x) => x.disabled = false);
+      }));
+    };
+    r.addEventListener("click", go); r.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " "){ e.preventDefault(); go(); } });
+  });
+}
+
+/* ---------- Parts 4 and 5: build a tower and test it ---------- */
+const CUPPIC = `<img src="${ART}cup.webp" alt="" class="cupi">`;
+/** The builder card: next-row width, Add row, triangles, Undo, Clear and Test. onTest(tower) runs the tests. */
+function builder(B, my, onTest, o = {}){
+  let rows = [], braced = false, w = o.startW || 2;
+  const c = ctl(`${o.top || ""}<h3>Next row</h3><div class="wrow"><button type="button" class="padb padb--s" data-k="minus" aria-label="One cup fewer">−</button><span class="wnum" aria-live="polite"></span><button type="button" class="padb padb--s" data-k="plus" aria-label="One cup more">+</button><button type="button" class="btn-s btn-add" data-k="add">Add row</button></div>
+    ${o.noBrace ? "" : `<button type="button" class="chip chip--tri" data-k="tri" aria-pressed="false">Add triangles</button>`}
+    <p class="tally" aria-live="polite"></p>
+    <div class="crow"><button type="button" class="btn-s" data-k="undo">Undo</button><button type="button" class="btn-s" data-k="clear">Clear</button><button type="button" class="runb" data-k="test">Test</button></div>`);
+  const $k = (k) => c.querySelector(`[data-k="${k}"]`), wn = c.querySelector(".wnum"), tally = c.querySelector(".tally");
+  let tw = null;
+  const tower = () => T(rows, braced);
+  const paint = () => {
+    B.mid.innerHTML = ""; B.front.innerHTML = ""; tw = rows.length ? drawTower(B.mid, tower()) : null;
+    wn.innerHTML = `${CUPPIC}<b>${w}</b> cup${w > 1 ? "s" : ""}`;
+    tally.textContent = o.goal ? `Rows: ${rows.length} of ${o.goal.h}. Cups: ${cups(tower())} of ${o.goal.c}.` : `Rows: ${rows.length}. Cups: ${cups(tower())}.`;
+    $k("test").disabled = !rows.length; $k("add").disabled = rows.length >= MAXH; $k("undo").disabled = !rows.length; $k("clear").disabled = !rows.length;
+    $k("minus").disabled = w <= 1; $k("plus").disabled = w >= MAXW;
+    const tri = $k("tri"); if (tri){ tri.setAttribute("aria-pressed", String(braced)); tri.disabled = !rows.length || rows[0] < 2; }
+  };
+  $k("minus").addEventListener("click", () => { w = Math.max(1, w - 1); paint(); });
+  $k("plus").addEventListener("click", () => { w = Math.min(MAXW, w + 1); paint(); });
+  $k("add").addEventListener("click", () => { if (rows.length < MAXH){ rows.push(w); paint(); } });
+  $k("undo").addEventListener("click", () => { rows.pop(); if (!rows.length || rows[0] < 2) braced = false; paint(); });
+  $k("clear").addEventListener("click", () => { rows = []; braced = false; paint(); });
+  const tri = $k("tri"); if (tri) tri.addEventListener("click", () => { if (rows[0] >= 2){ braced = !braced; paint(); } else say("Triangles need two cups or more on the bottom."); });
+  $k("test").addEventListener("click", async () => {
+    c.querySelectorAll("button").forEach((b) => b.disabled = true);
+    await onTest(tower(), tw); if (!alive(my)) return; paint();
+  });
+  paint();
+  return { c, set(t){ rows = t.rows.slice(); braced = t.braced; paint(); } };
+}
+/** Runs the tests one after another; returns the first failure or ok. */
+async function testAll(B, tw, tests, my){
+  for (const k of tests){
+    const r = await runTest(B, [tw], k, my); if (!r) return null;
+    if (!r[0].ok) return { ...r[0], test: k };
+    await wait(400); if (!alive(my)) return null;
+  }
+  return { ok: true };
+}
+function goalQuestion(q, my){
+  const B = makeBench(stageEl()); ruler(B, q.g.h);
+  const top = `<h3>Goal</h3><ul class="goalbox"><li><b>${q.g.h}</b> rows tall</li><li><b>${q.g.c}</b> cups or fewer</li>${q.g.tests.map((k) => `<li>Pass the ${k} test</li>`).join("")}</ul>`;
+  builder(B, my, async (t, tw) => {
+    const r = await testAll(B, tw, q.g.tests, my); if (!r) return;
+    const m = r.ok ? meetsGoal(t, q.g) : r;
+    if (m.ok){ answer(true, t.rows.join("") + (t.braced ? "b" : "")); await wait(2400); return; }
+    answer(false, t.rows.join("") + (t.braced ? "b" : "")); hostPic("explain");
+    say(LINE.why[m.why] + (LINE.fixHint[m.why] ? " " + LINE.fixHint[m.why] : ""));
+    await wait(3600); if (!alive(my)) return;
+    say(LINE.tries(q.tries + 1));
+    await wait(600);
+  }, { top, goal: q.g, noBrace: band === "K-1" });
+}
+const RENDER = { stronger: strongerQuestion, picture: pictureQuestion, shape: shapeQuestion, predictFan: predictQuestion, predictBook: predictQuestion, weak: weakQuestion, goal: goalQuestion };
+
+/* ======================= the lessons: Mateo shows it first ======================= */
+function teach(p){
+  const my = ++run; skip = false; R = null; hostPic("explain");
+  const P = PARTS[p];
+  showCard(P.name, P.color, [], p === 0 && band === "4-5" ? "A tower can stand about twice as tall as its base is wide. Triangles let it go 2 rows taller." : P.note);
+  goalLine(p, "5 questions after the lesson");
+  buttons([["Now you try", () => { taught.add(p + ":" + band); newRound(p); }, true, "go"], ["Show me again", () => teach(p)], ["Skip", () => { skip = true; }, false, "skip", true]]);
+  setBtn("go", false);
+  base("Watch me first");
+  const line = async (t, ms) => { if (!alive(my)) return false; say(t); await wait(ms); return alive(my); };
+  const done = () => { if (!alive(my)) return; say("Your turn! Tap Now you try."); hostPic("point"); setBtn("go", true); setBtn("skip", false); };
+  TEACH[p](my, line).then((ok) => { if (ok !== false) done(); });
+}
+const TEACH = [
+  async (my, line) => {
+    const B = makeBench(stageEl()), a = drawTower(B.mid, T([3, 2, 1]), 170), b = drawTower(B.mid, T([1, 1, 1]), 420);
+    if (!await line(LINE.part[0], 3400)) return false;
+    if (!await line("Cups slide into each other, so I put a flat card on top of every row.", 4000)) return false;
+    if (!await line("This tower has a wide base. This one is narrow.", 3000)) return false;
+    if (!await line("Now the fan test!", 1200)) return false;
+    if (!await runTest(B, [a, b], "fan", my)) return false;
+    if (!await line("The wide one stayed up! A wide base keeps a tower steady.", 3600)) return false;
+    if (band === "K-1") return;
+    stageEl().querySelector("svg").remove();
+    const B2 = makeBench(stageEl()), sq = drawFrame(B2.mid, FRAMES.square, 170, 250), tr = drawFrame(B2.mid, FRAMES.triangle, 420, 250);
+    if (!await line("Now watch me push a square and a triangle.", 2600)) return false;
+    await Promise.all([pushArrow(B2, 170, 250, 500), pushArrow(B2, 420, 250, 500)]);
+    await Promise.all([sq.push(900), tr.push(900)]); if (!alive(my)) return false;
+    if (!await line("The square squishes, but the triangle holds its shape. Triangles make towers strong!", 4600)) return false;
+    if (band === "4-5" && !await line("A tower can stand about twice as tall as its base is wide. Triangles let it go even taller.", 5000)) return false;
+  },
+  async (my, line) => {
+    let B = makeBench(stageEl()), tw = drawTower(B.mid, T([2, 2, 2]));
+    if (!await line(LINE.part[1], 3200)) return false;
+    if (!await line("I think this one will stand.", 1800)) return false;
+    if (!await runTest(B, [tw], "fan", my)) return false;
+    if (!await line("It stood! My guess was right.", 2200)) return false;
+    B.mid.innerHTML = ""; tw = drawTower(B.mid, T([1, 1, 1, 1]));
+    if (!await line("I think this one will fall.", 1800)) return false;
+    if (!await runTest(B, [tw], "fan", my)) return false;
+    if (!await line("It fell, just like I guessed. Every test teaches me something.", 3800)) return false;
+    if (band === "K-1") return;
+    B.mid.innerHTML = ""; B.front.innerHTML = ""; tw = drawTower(B.mid, T([3, 2, 1]));
+    if (!await line("Now the book test. A book needs a flat top to sit on.", 3200)) return false;
+    if (!await line("I think the book will slide off.", 1800)) return false;
+    if (!await runTest(B, [tw], "book", my)) return false;
+    if (!await line("The book slid off. One cup on top is too small.", 3000)) return false;
+  },
+  async (my, line) => {
+    const t = T([1, 1, 1, 1]); let B = makeBench(stageEl()), tw = drawTower(B.mid, t);
+    const c = ctl(`<h3>Mateo's fix</h3><div class="fixgrid">${FIX_IDS.map((f) => `<span class="fixb"><img src="${ART}${FIXES[f].pic}.webp" alt=""><span>${FIXES[f].name}</span></span>`).join("")}</div>`);
+    if (!await line(LINE.part[2], 3400)) return false;
+    if (!await line("Watch where it breaks.", 1400)) return false;
+    if (!await runTest(B, [tw], "fan", my)) return false;
+    if (!await line(LINE.why.narrow, 3000)) return false;
+    B.mid.innerHTML = ""; B.front.innerHTML = ""; drawTower(B.mid, t);
+    el("rect", { x: TX - CW / 2 - 10, y: rowTop(0) - 3, width: CW + 20, height: CH + 6, rx: 10, fill: "none", stroke: "#E5534B", "stroke-width": 4 }, B.back);
+    c.querySelector('.fixb').classList.add("right");
+    if (!await line("I'll make the base wider.", 2000)) return false;
+    B.back.innerHTML = ""; B.mid.innerHTML = ""; tw = drawTower(B.mid, FIXES.wider.apply(t));
+    if (!await line("Then I test it again.", 1500)) return false;
+    if (!await runTest(B, [tw], "fan", my)) return false;
+    hostPic("cheer");
+    if (!await line("It stands! Falling down showed me what to fix.", 3200)) return false;
+  },
+  async (my, line) => {
+    const g = { h: 4, c: 8, tests: ["fan"] }, B = makeBench(stageEl()); ruler(B, g.h);
+    ctl(`<h3>Goal</h3><ul class="goalbox"><li><b>4</b> rows tall</li><li><b>8</b> cups or fewer</li><li>Pass the fan test</li></ul>`);
+    if (!await line(LINE.part[3], 3200)) return false;
+    if (!await line(LINE.goal(g), 4200)) return false;
+    const build = async (rows) => { B.mid.innerHTML = ""; let tw = null; for (let i = 1; i <= rows.length; i++){ B.mid.innerHTML = ""; tw = drawTower(B.mid, T(rows.slice(0, i))); await wait(380); if (!alive(my)) return null; } return tw; };
+    if (!await line("Try one. A tall, skinny tower.", 2000)) return false;
+    let tw = await build([1, 1, 1, 1]); if (!tw) return false;
+    if (!await runTest(B, [tw], "fan", my)) return false;
+    if (!await line("Try one fell. That's okay. Now I know what to fix.", 3400)) return false;
+    B.front.innerHTML = "";
+    if (!await line("Try two. A wider base this time.", 2000)) return false;
+    tw = await build([2, 2, 2, 2]); if (!tw) return false;
+    if (!await runTest(B, [tw], "fan", my)) return false;
+    hostPic("cheer");
+    if (!await line("Try two stands! Plan it, test it, then make it better.", 3600)) return false;
+  }
+];
+
+/* ======================= Part 5: your own tower ======================= */
+const wins = new Set();
+let lastBuilt = null;
+function mountBuild(){
+  const my = ++run; skip = false; R = null;
+  $("chips").innerHTML = "";
+  const P = PARTS[4];
+  showCard(P.name, P.color, [], P.note); goalLine(4, `${Math.min(wins.size, 3)} of 3 towers done`);
+  buttons([["Start over", () => { lastBuilt = null; mountBuild(); }]]);
+  base("Build a tower, then test it");
+  const B = makeBench(stageEl()); ruler(B, 0);
+  let tries = 0;
+  const b = builder(B, my, async (t, tw) => {
+    tries++;
+    const r = await testAll(B, tw, ["fan", "book"], my); if (!r) return;
+    lastBuilt = t;
+    if (!r.ok){
+      hostPic("explain"); say(LINE.why[r.why] + " " + LINE.fixHint[r.why]);
+      await wait(3600); if (alive(my)) say("Falling down is part of building. Look at where it broke, then fix it.");
+      return;
+    }
+    hostPic("cheer");
+    const sig = t.rows.join("") + (t.braced ? "b" : ""), fresh = height(t) >= 4 && !wins.has(sig);
+    if (height(t) >= 4) wins.add(sig);
+    const card = $("card").querySelector(".goal"); if (card) card.remove(); goalLine(4, `${Math.min(wins.size, 3)} of 3 towers done`);
+    if (wins.size >= 3 && fresh && !earned.has(P.badge)){
+      await wait(1600); if (!alive(my)) return; run++;
+      celebrate(P.badge, `3 towers that passed both tests`); say(LINE.badge(P.bname));
+      buttons([["Keep building", mountBuild, true]]); return;
+    }
+    say("It passed both tests! Build another one, even taller.");
+  }, { top: `<h3>Your tower</h3><p class="ph">Pass the fan test and the book test. Towers of 4 rows or more count.</p>` });
+  if (lastBuilt) b.set(lastBuilt);
+  say(LINE.part[4]);
+}
+
+/* ======================= badges and the page around the parts ======================= */
+const BADGE_KEY = "ccs-try-again-tower-badges";
+const earned = new Set((() => { try { return JSON.parse(localStorage.getItem(BADGE_KEY) || "[]"); } catch (_e) { return []; } })().filter((id) => PARTS.some((p) => p.badge === id)));
+const keepBadges = () => { try { localStorage.setItem(BADGE_KEY, JSON.stringify([...earned])); } catch (_e) { /* private mode */ } };
+function goalLine(p, text){
+  const P = PARTS[p], on = earned.has(P.badge);
+  $("card").insertAdjacentHTML("beforeend", `<p class="goal${on ? " on" : ""}"><img src="${badgeSrc(P.badge)}" alt="" width="34" height="34"><span><b>${P.bname}</b> ${on ? "badge earned" : text}</span></p>`);
+}
+function celebrate(id, score){
+  earned.add(id); keepBadges(); paintPath();
+  const P = PARTS.find((x) => x.badge === id);
+  stageEl().innerHTML = `<div class="award">
+    <img class="award__badge" src="${badgeSrc(id)}" alt="" width="200" height="200">
+    <p class="award__kicker">You earned a badge</p>
+    <h2 class="award__name">${P.bname}</h2>
+    <p class="award__score">${score}</p>
+    <div class="shelf" role="list" aria-label="Try-Again Tower badges">${PARTS.map((x) => `<figure role="listitem" class="${earned.has(x.badge) ? "on" : ""}"><img src="${badgeSrc(x.badge)}" alt="" width="52" height="52"><figcaption>${x.bname}${earned.has(x.badge) ? "" : '<span class="sr"> (not earned yet)</span>'}</figcaption></figure>`).join("")}</div>
+  </div>`;
+}
+function chips(list, current, choose){
+  const box = $("chips"); box.innerHTML = "";
+  list.forEach((s) => {
+    const b = document.createElement("button"); b.type = "button"; b.className = "chip"; b.setAttribute("aria-pressed", String(s.id === current));
+    b.textContent = s.name;
+    b.addEventListener("click", () => choose(s));
+    box.appendChild(b);
+  });
+}
+function showCard(title, color, facts, note){
+  $("card").innerHTML = `<h2><span class="swatch" style="background:${color}"></span>${title}</h2>` + (facts.length ? `<ul class="facts">${facts.map(([k, v]) => `<li><span>${k}</span><b>${v}</b></li>`).join("")}</ul>` : "") + (note ? `<p>${note}</p>` : "");
+}
+function buttons(list){
+  const box = $("btns"); box.innerHTML = "";
+  list.forEach(([label, fn, blue, id, quiet]) => { const b = document.createElement("button"); b.type = "button"; b.className = "btn" + (blue ? " btn--blue" : "") + (quiet ? " btn--quiet" : ""); b.textContent = label; if (id) b.dataset.id = id; b.addEventListener("click", fn); box.appendChild(b); });
+  addNext();
+}
+function addNext(){
+  const box = $("btns"); box.querySelectorAll(".nexthint, .btn--next").forEach((x) => x.remove());
+  if (curPart < 0 || curPart >= PARTS.length - 1) return;
+  const got = earned.has(PARTS[curPart].badge);
+  if (!got && box.querySelector(".btn--blue")) return;
+  if (got) box.querySelectorAll(".btn--blue").forEach((x) => x.classList.remove("btn--blue"));
+  else { const h = document.createElement("span"); h.className = "nexthint"; h.textContent = "Finish this part to earn its badge"; box.appendChild(h); }
+  const n = document.createElement("button"); n.type = "button"; n.className = "btn btn--next" + (got ? " btn--blue" : ""); n.disabled = !got;
+  n.textContent = "Next: " + PARTS[curPart + 1].name; n.addEventListener("click", () => openPart(curPart + 1)); box.appendChild(n);
+}
+const CHECK = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
+function paintPath(){
+  document.querySelectorAll("#parts .stp").forEach((li, i) => {
+    const got = earned.has(PARTS[i].badge); li.classList.toggle("done", got && i !== curPart); li.classList.toggle("now", i === curPart);
+    li.querySelector(".dot").innerHTML = got && i !== curPart ? CHECK : String(i + 1);
+    const b = li.querySelector(".part"); if (i === curPart) b.setAttribute("aria-current", "step"); else b.removeAttribute("aria-current");
+  });
+}
+const setBtn = (id, on) => { const b = $("btns").querySelector(`[data-id="${id}"]`); if (b) b.disabled = !on; };
+document.querySelectorAll(".part").forEach((p, i) => p.addEventListener("click", () => { curPart = i; paintPath(); mountPart(i); }));
+$("home").addEventListener("click", () => {
+  run++; curPart = -1; try { if (voice) voice.pause(); } catch (_e) {}
+  document.body.classList.add("landing"); $("landing").hidden = false; paintStops(); window.scrollTo(0, 0);
+});
+if (window.CCSSound) $("soundSlot").appendChild(CCSSound.button({ compact: true, background: "#FFFFFF" }));
+function openPart(i){ document.body.classList.remove("landing"); $("landing").hidden = true; window.scrollTo(0, 0); document.querySelectorAll(".part")[i].click(); }
+function paintStops(){
+  $("stops").innerHTML = PARTS.map((P, i) => `<button class="sstop" type="button" data-i="${i}" aria-label="Part ${i + 1}: ${P.name}. ${P.line}">`
+    + `<span class="sart"><img src="${badgeSrc(P.badge)}" alt="" decoding="async"><span class="snum">${i + 1}</span></span>`
+    + `<span class="sname">${P.name}</span><span class="sline">${P.line}</span>${earned.has(P.badge) ? '<span class="sgot">Badge earned</span>' : ""}</button>`).join("");
+  $("stops").querySelectorAll(".sstop").forEach((b) => b.addEventListener("click", () => openPart(+b.dataset.i)));
+  const firstOpen = PARTS.findIndex((P) => !earned.has(P.badge));
+  $("bStart").textContent = firstOpen < 0 ? "Practice again" : earned.size ? "Keep going" : "Start lesson";
+  $("bStart").dataset.i = String(Math.max(0, firstOpen));
+}
+/* the child's grade picks the starting band */
+(() => { try { const raw = window.CCS_GRADE ?? new URLSearchParams(location.search).get("grade"); const n = Number(raw); if (raw !== null && raw !== undefined && Number.isInteger(n) && n >= 0) band = n <= 1 ? "K-1" : n <= 3 ? "2-3" : "4-5"; } catch (_e) { /* K-1 */ } })();
+paintStops();
+$("bStart").addEventListener("click", () => openPart(+$("bStart").dataset.i || 0));
+if (!REDUCED) $("landing").classList.add("in");
+
+</script>
+<script>
+/* inside the site's lesson frame: Close asks the page to close it (the site's own bar is hidden for lessons) */
+(function(){ let framed = false; try { framed = window.parent !== window && window.parent.location.origin === location.origin; } catch (_e) { framed = false; }
+  const x = document.getElementById("xclose"); if (!x || !framed) return;
+  x.hidden = false; x.onclick = () => { try { window.parent.postMessage({ ccsStudio: "close" }, location.origin); } catch (_e) {} };
+})();
+</script>
+</body>
+</html>

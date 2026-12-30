@@ -13,9 +13,9 @@ import { pdfFromJpegs } from "/assets/lib/reportPdf.js";
 export const GRADE_NAMES = ["Kindergarten", "1st grade", "2nd grade", "3rd grade", "4th grade", "5th grade"];
 const GRADE_PILLS = ["K", "1", "2", "3", "4", "5"];
 /* the pose pictures are named after the character sheets; Kiyah's file is kylah-* */
-const POSE = { kiyah: "kylah", averi: "averi", chike: "chike", corey: "corey", mateo: "mateo", yuna: "yuna", zech: "zech" };
-const FRIEND_NAMES = { kiyah: "Kiyah", averi: "Averi", chike: "Chike", corey: "Corey", mateo: "Mateo", yuna: "Yuna", zech: "Zech" };
-const SUBJECT_PILLS = { math: "Math", science: "Science", art: "Art", reading: "Reading", technology: "Technology", engineering: "Engineering" };
+const POSE = { kiyah: "kylah", averi: "averi", chike: "chike", corey: "corey", mateo: "mateo", stacey: "stacey", yuna: "yuna", zech: "zech" };
+const FRIEND_NAMES = { kiyah: "Kiyah", averi: "Averi", chike: "Chike", corey: "Corey", mateo: "Mateo", stacey: "Stacey", yuna: "Yuna", zech: "Zech" };
+const SUBJECT_PILLS = { math: "Math", science: "Science", art: "Art", reading: "Reading", technology: "Technology", engineering: "Engineering", music: "Music" };
 
 export const grade = (() => { const v = new URLSearchParams(location.search).get("grade"); return /^[0-5]$/.test(v || "") ? Number(v) : 0; })();
 
