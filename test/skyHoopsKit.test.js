@@ -149,4 +149,14 @@ describe("Sky Hoops boot", () => {
     expect(page).toMatch(/\.look-new \.hud \.tags\{ position:absolute; width:1px; height:1px; overflow:hidden;/);   // still read by screen readers
     expect(page).not.toMatch(/^\s*\.hbtn\{[^}]*999px/m);   // the old look keeps its square buttons
   });
+  it("Low look for Space and Ribbon River: nebula, glowing banded planets, full stars; patchy grass, leafy trees, bushes, far hills", () => {
+    const space = eng.slice(eng.indexOf("    space(W){"), eng.indexOf("    sky(W){"));
+    expect(space).toContain("W.tw(900,");                 // the full star sky on every tier
+    expect(space).toContain("DK.planet()");
+    expect(space).toContain("AdditiveBlending");          // the planet glow and the nebula
+    expect(space).toContain("nebula.position.copy(cam.position)");
+    const river = eng.slice(eng.indexOf("    river(W){"), eng.indexOf("    hills(W){"));
+    for (const bit of ["DK.meadow(", "DK.stem(", "DK.canopy()", "DK.bush()", "DK.hill()"]) expect(river).toContain(bit);
+    expect(river).toContain("n = W.dense ? 1 : .6");
+  });
 });

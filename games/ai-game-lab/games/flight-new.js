@@ -250,7 +250,26 @@
       });
       return merge(parts).scale(.7, .7, .7);   // the clump spans about the old single ball's size
     }
-    return { noise, fbm, paint, merge, pillar, cap, pine, mountain, meadow, hill, balloon, trunk, canopy };
+    /** a planet (unit radius, smooth): soft wavy cloud bands and speckle, brighter toward the lit pole; light grey so
+        the instance color tints it */
+    function planet(){
+      const g = new THREE.SphereGeometry(1, 26, 18);
+      return paint(g, (x, y, z) => { const w = fbm(x * 2.2, y * 2.2, z * 2.2), band = .5 + .5 * Math.sin(y * 11 + w * 5), sp = (fbm(x * 8, y * 8, z * 8) - .5) * .14;
+        const v = .62 + .26 * band + sp + .1 * y; return [v, v * .98, v]; });
+    }
+    /** a bush (unit): one lumpy leaf ball, dark underneath (80 triangles: hundreds line the river banks) */
+    function bush(){
+      const c = new THREE.IcosahedronGeometry(1, 1), p = c.attributes.position;
+      for (let i = 0; i < p.count; i++){ const x = p.getX(i), y = p.getY(i), z = p.getZ(i), f = .8 + fbm(x * 2.5 + 3, y * 2.5, z * 2.5) * .42; p.setXYZ(i, x * f, y * f * .8, z * f); }
+      c.computeVertexNormals();
+      return paint(c, (x, y, z) => { const v = .45 + .55 * k01((y + .7) / 1.4), sp = (fbm(x * 9, y * 9, z * 9) - .5) * .18; return [v + sp, v + sp * 1.2 + .03, v + sp * .6]; });
+    }
+    /** a small tree trunk (unit radius, height 1): six sides, bark brown, darker at the foot */
+    function stem(soft){
+      const g = new THREE.CylinderGeometry(.75, 1, 1, 6), a = rgb(soft("#7A4E2D")), b = rgb(soft("#4A2E1A"));
+      return paint(g, (x, y) => mix(b, a, k01(y + .55)));
+    }
+    return { noise, fbm, paint, merge, pillar, cap, pine, mountain, meadow, hill, balloon, trunk, canopy, planet, bush, stem };
   })();
 
   /* soft round cloud puffs that always face the camera (new look): the texture, and the instanced material. drift: 0
@@ -574,13 +593,29 @@
     /* Space: a star dome, ringed planets, floating neon rings, tumbling rocks and a glowing grid far below. */
     space(W){
       const { P, C, r } = W, th = P.th, n = W.dense ? 1 : .5;
-      const stars = W.tw(Math.round(900 * n), () => { const u = r() * 2 - 1, a = r() * 6.28, s = Math.sqrt(1 - u * u), d = 230 + r() * 70; return [Math.cos(a) * s * d, u * d, Math.sin(a) * s * d, W.pick(["#FFFFFF", "#FFFFFF", th.neon, th.neon2]), 1.4 + r() * 2.2, .6 + r() * .4]; });
+      /* points are cheap: the full star sky on every tier */
+      const stars = W.tw(900, () => {  const u = r() * 2 - 1, a = r() * 6.28, s = Math.sqrt(1 - u * u), d = 230 + r() * 70; return [Math.cos(a) * s * d, u * d, Math.sin(a) * s * d, W.pick(["#FFFFFF", "#FFFFFF", th.neon, th.neon2]), 1.4 + r() * 2.2, .6 + r() * .4]; });
       const span = W.z1 - W.z0, nP = Math.ceil(span / 110 * (W.dense ? 2 : 1));
-      const planets = W.inst(new THREE.IcosahedronGeometry(1, 2), W.lam("#FFFFFF"), nP), rings = W.inst(new THREE.TorusGeometry(1, .05, 4, 48), W.lam("#FFFFFF", { flatShading:false }), nP);
+      const planets = W.inst(DK.planet(), W.lam("#FFFFFF", { flatShading:false, vertexColors:true, emissive:"#241A4A" }), nP), rings = W.inst(new THREE.TorusGeometry(1, .05, 4, 48), W.lam("#FFFFFF", { flatShading:false }), nP);
+      /* a soft glow around each planet (a bigger shell that fades out toward its edge, added light, in the planet's
+         color) and a painted nebula behind the stars: these give Low its color and depth without the glow pass */
+      const haloM = W.B.add(new THREE.ShaderMaterial({ transparent:true, blending:THREE.AdditiveBlending, depthWrite:false,
+        vertexShader:"varying float vF; varying vec3 vC; void main(){ vec4 mv = modelViewMatrix * instanceMatrix * vec4(position, 1.0); vec3 n = normalize(normalMatrix * mat3(instanceMatrix) * normal); vF = abs(dot(n, normalize(-mv.xyz)));\n#ifdef USE_INSTANCING_COLOR\nvC = instanceColor;\n#else\nvC = vec3(1.0);\n#endif\ngl_Position = projectionMatrix * mv; }",
+        fragmentShader:"varying float vF; varying vec3 vC; void main(){ float a = smoothstep(0.0, 0.78, vF); gl_FragColor = vec4(vC * a * a * 0.55, 1.0); }" }));
+      const halo = W.inst(new THREE.SphereGeometry(1, 24, 16), haloM, nP); halo.receiveShadow = false;
+      const nebTex = canvasTex(W.B, 1024, 512, (x, w, h) => {
+        x.fillStyle = "#000"; x.fillRect(0, 0, w, h);
+        const cols = [th.neon2, th.wall, th.neon, "#7B4DFF", th.neon2];
+        for (let i = 0; i < 46; i++){ const cx = r() * w, cy = h * (.22 + r() * .56), rad = 40 + r() * 150, c = W.pick(cols), a = .08 + r() * .12;
+          for (const ox of [-w, 0, w]){ const g = x.createRadialGradient(cx + ox, cy, 0, cx + ox, cy, rad); g.addColorStop(0, c); g.addColorStop(1, "rgba(0,0,0,0)"); x.globalAlpha = a; x.fillStyle = g; x.beginPath(); x.ellipse(cx + ox, cy, rad * 1.6, rad, 0, 0, 7); x.fill(); } }
+        x.globalAlpha = 1; });
+      const nebula = new THREE.Mesh(W.B.add(new THREE.SphereGeometry(280, 32, 16)), W.B.add(new THREE.MeshBasicMaterial({ map:nebTex, side:THREE.BackSide, transparent:true, blending:THREE.AdditiveBlending, depthWrite:false, fog:false })));
+      nebula.renderOrder = -2; nebula.rotation.z = .35; W.group.add(nebula);
       const pcol = [th.wall, th.neon2, th.accent, P.soft("#58C9FF"), P.soft("#FF8A5C")];
       for (let i = 0; i < nP; i++){ const z = W.z0 + (i + r()) * span / nP, s = i % 2 ? 1 : -1, rad = 7 + r() * 15, x = C.cx(z) + s * (40 + rad + r() * 60), y = -25 + r() * 60;
-        W.put(planets, x, y, z, rad, rad, rad, r() * 6, pcol[i % pcol.length]); if (r() < .55) W.put(rings, x, y, z, rad * 1.75, rad * 1.75, rad * 1.75, r() * .6, W.pick([th.neon, th.neon2, "#FFFFFF"]), 1.2 + r() * .4); }
-      W.seal(planets); W.seal(rings);
+        W.put(planets, x, y, z, rad, rad, rad, r() * 6, pcol[i % pcol.length], r() * .5 - .25);
+        W.put(halo, x, y, z, rad * 1.6, rad * 1.6, rad * 1.6, 0, pcol[i % pcol.length]); if (r() < .55) W.put(rings, x, y, z, rad * 1.75, rad * 1.75, rad * 1.75, r() * .6, W.pick([th.neon, th.neon2, "#FFFFFF"]), 1.2 + r() * .4); }
+      W.seal(planets); W.seal(rings); W.seal(halo);
       // neon rings that turn slowly, and rocks that tumble (both animated, close to the corridor for depth)
       const nr = Math.round(span / 45 * n), neon = W.inst(new THREE.TorusGeometry(1, .04, 6, 64), W.B.add(new THREE.MeshBasicMaterial({ color:"#FFFFFF" })), nr), nList = [];
       for (let i = 0; i < nr; i++){ const z = W.zr(), s = W.side(); nList.push({ x:C.cx(z) + s * (C.CW + 14 + r() * 26), y:C.cy(z) + (r() * 2 - 1) * 14, z, s:6 + r() * 6, sp:(r() - .5) * .5, c:i % 2 ? th.neon : th.neon2 }); }
@@ -589,7 +624,7 @@
       const grid = new THREE.GridHelper(900, 90, th.neon2, th.wall); grid.material.transparent = true; grid.material.opacity = .35; grid.position.y = -32; W.B.add(grid.geometry); W.B.add(grid.material); W.group.add(grid);
       let first = true;
       return { update(dt, t, cam){
-        stars.pts.position.copy(cam.position); stars.update(t);
+        stars.pts.position.copy(cam.position); stars.update(t); nebula.position.copy(cam.position);
         grid.position.z = Math.floor(cam.position.z / 10) * 10; grid.position.x = Math.floor(cam.position.x / 10) * 10;
         neon.userData.k = 0; nList.forEach((o, i) => W.put(neon, o.x, o.y, o.z, o.s, o.s, o.s, Math.sin(t * .3 + i) * .6 + o.sp * t, first ? o.c : null)); W.seal(neon);
         rocks.userData.k = 0; rList.forEach((o) => W.put(rocks, o.x, o.y + Math.sin(t * .5 + o.ph) * .6, o.z, o.s, o.s * .8, o.s, t * o.sp + o.ph, null, t * o.sp * .7)); W.seal(rocks);
@@ -625,8 +660,9 @@
 
     /* Ribbon River: fly low over a winding river with sandy banks, lily pads, rocks and swaying trees. */
     river(W){
-      const { P, C, r } = W, th = P.th, n = W.dense ? 1 : .5;
-      W.ground(P.soft("#2C7A43"));
+      const { P, C, r } = W, th = P.th, n = W.dense ? 1 : .6, span = W.z1 - W.z0;   // Low keeps more than half: every kind is one draw
+      if (P.plain) W.ground(P.soft("#2C7A43"));
+      else { const floor = new THREE.Mesh(W.B.add(DK.meadow(P.soft, 1400, span + 600, W.z0 - 300, ["#2C7A43", "#4A9E48", "#8CC35C"])), W.lam("#FFFFFF", { flatShading:false, vertexColors:true })); floor.receiveShadow = true; W.group.add(floor); }   // patchy grass
       const strip = (half, y, step) => { const cnt = Math.ceil((W.z1 - W.z0) / step) + 1, pos = new Float32Array(cnt * 6), idx = [];
         const uv = new Float32Array(cnt * 4);
         for (let i = 0; i < cnt; i++){ const z = W.z0 + i * step, x = C.cx(z); pos.set([x - half, y, z, x + half, y, z], i * 6); uv.set([0, z / (half * 2), 1, z / (half * 2)], i * 4); if (i){ const a = (i - 1) * 2; idx.push(a, a + 2, a + 1, a + 1, a + 2, a + 3); } }
@@ -640,12 +676,20 @@
       const flowers = W.inst(new THREE.IcosahedronGeometry(1, 0), W.lam("#FFFFFF"), nPad);
       padL.forEach((p) => { if (p.flower) W.put(flowers, C.cx(p.z) + p.o, .4, p.z, .3, .25, .3, 0, th.neon2); }); W.seal(flowers);
       // trees: trunk + round canopy, on both banks; canopies sway gently
-      const nT = Math.round((W.z1 - W.z0) / 5 * n), trunks = W.inst(new THREE.CylinderGeometry(.35, .5, 1, 6), W.lam(P.soft("#7A4E2D")), nT), tops = W.inst(new THREE.IcosahedronGeometry(1, 0), W.lam("#FFFFFF"), nT), tl = [];
-      for (let i = 0; i < nT; i++){ const z = W.zr(), x = C.cx(z) + W.side() * (16 + r() * 45), h = 3 + r() * 3, cr = 2 + r() * 1.4; tl.push({ x, z, h, cr, ph:r() * 6, c:W.pick(["#2E8B3E", "#3FA34D", "#56B95A", "#24733A", "#6CC45A"].map(P.soft)) }); W.put(trunks, x, h / 2, z, 1, h, 1); }
+      const greens = ["#2E8B3E", "#3FA34D", "#56B95A", "#24733A", "#6CC45A"].map(P.soft);
+      const nT = Math.round(span / 5 * n), trunks = W.inst(DK.stem(P.soft), W.lam("#FFFFFF", { vertexColors:true }), nT), tops = W.inst(DK.canopy(), W.lam("#FFFFFF", { vertexColors:true }), nT), tl = [];
+      for (let i = 0; i < nT; i++){ const z = W.zr(), x = C.cx(z) + W.side() * (16 + r() * 45), h = 3 + r() * 3, cr = 2.7 + r() * 1.8; tl.push({ x, z, h, cr, ph:r() * 6, c:W.pick(greens) }); W.put(trunks, x, h / 2, z, .42, h, .42, r() * 6); }
       W.seal(trunks);
+      // bushes along the banks, and low hills far out on both sides so the horizon is not one flat line
+      const nB = Math.round(span / 4 * n), bushes = W.inst(DK.bush(), W.lam("#FFFFFF", { vertexColors:true }), nB);
+      for (let i = 0; i < nB; i++){ const z = W.zr(), s = 1 + r() * 1.1; W.put(bushes, C.cx(z) + W.side() * (16.5 + r() * 8), s * .45, z, s * 1.2, s * .9, s * 1.2, r() * 6, W.pick(greens)); }
+      W.seal(bushes);
+      const nH = Math.round(span / 40) * 2, hills = W.inst(DK.hill(), W.lam("#FFFFFF", { flatShading:false, vertexColors:true }), nH);
+      for (let i = 0; i < nH; i++){ const z = W.z0 + (i >> 1) * 40 + r() * 30, s = i % 2 ? 1 : -1, rad = 45 + r() * 45; W.put(hills, C.cx(z) + s * (110 + rad * .6 + r() * 60), -2, z, rad, rad * (.35 + r() * .3), rad, r() * 6, W.pick(["#2F7D45", "#3D8F4C", "#2A6E46"].map(P.soft))); }
+      W.seal(hills);
       const nR = Math.round((W.z1 - W.z0) / 14 * n), rocks = W.inst(new THREE.DodecahedronGeometry(1, 0), W.lam(P.soft("#8C8F9E")), nR);
       for (let i = 0; i < nR; i++){ const z = W.zr(), s = .6 + r() * 1.2; W.put(rocks, C.cx(z) + W.side() * (12 + r() * 3), s * .3, z, s, s * .7, s, r() * 6); }
-      W.seal(rocks); W.cast(trunks, tops, rocks);
+      W.seal(rocks); W.cast(trunks, tops, rocks, bushes);
       let first = true;
       return { update(dt, t){
         glints.update(t); waterM.tick(t);
