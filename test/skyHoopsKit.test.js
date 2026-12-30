@@ -102,4 +102,33 @@ describe("Sky Hoops boot", () => {
     expect(body).not.toContain("MeshPhongMaterial");
     expect(eng).toContain("c.x += sin(t * .12 + ph) * s * .25 * drift;");
   });
+  it("soft sun shadows on Medium and High, none on Low, following the plane", () => {
+    expect(eng).toContain("useSoftShadows(");
+    const hook = eng.slice(eng.indexOf("onTier((t) => { /* shadows"), eng.indexOf("/* shadows */ });") + 17);
+    expect(hook.length).toBeGreaterThan(20);
+    expect(hook).toContain("renderer.shadowMap.enabled = shadowsOn");
+    expect(hook).toContain("KQ.TIERS[t].shadows");
+    expect(eng).toContain("W.cast = (...ms) => ms.forEach((m) => { m.castShadow = true; });"); expect(eng).toContain("W.cast(pil, cap, trunk)");
+    expect(eng).toContain("sun.target.position.copy(");
+  });
+  it("rock pillars get carved rock detail and darker feet", () => {
+    const valley = eng.slice(eng.indexOf("    valley(W){"), eng.indexOf("/* Pinwheel Fields"));
+    expect(valley).toContain("W.rockNormal(");
+    expect(valley).toContain("groundContact(");
+  });
+  it("lakes and rivers ripple and shine", () => {
+    expect(eng).toContain("rippleWater(");
+    const valley = eng.slice(eng.indexOf("    valley(W){"), eng.indexOf("/* Pinwheel Fields"));
+    const river = eng.slice(eng.indexOf("    river(W){"), eng.indexOf("    hills(W){"));
+    for (const w of [valley, river]){ expect(w).toContain("W.water("); expect(w).toMatch(/\.tick\(t\)/); }
+    expect(river).toContain('setAttribute("uv"');
+  });
+  it("the plane is a jet: pointed body, delta wings, twin fins, glowing nozzle; same parts for the game", () => {
+    const body = eng.slice(eng.indexOf("  function buildPlane("), eng.indexOf("  function makeGems("));
+    expect(body).toContain("new THREE.LatheGeometry(prof");
+    expect(body).toContain("twin tail fins");
+    expect(body).not.toContain("eyes"); expect(body).not.toContain("smile");
+    expect(body).toMatch(/return \{ group:g, prop, shield, bodyM, tips:\[/);
+    expect(body).toContain("tail:new THREE.Vector3(");
+  });
 });

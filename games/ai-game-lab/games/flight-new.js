@@ -218,6 +218,21 @@
 
   /* soft round cloud puffs that always face the camera (new look): the texture, and the instanced material. drift: 0
      keeps a puff where it was put (the purple clouds, whose hit area must match), 1 lets it wander slowly. */
+  /* tileable normal maps made in code (new look): sum of waves with whole-number frequencies, so the edges match.
+     kind "water": soft crossing ripples; kind "rock": sharp cracks and chips. Returns null without the kit. */
+  function tileNormal(B, kind){
+    const S = window.CCS_KIT && window.CCS_KIT.surface; if (!S) return null;
+    const w = 128, hgt = new Float32Array(w * w), TAU = Math.PI * 2, rr = rng(kind === "rock" ? 77 : 31);
+    const waves = []; for (let i = 0; i < (kind === "rock" ? 14 : 10); i++) waves.push([1 + Math.floor(rr() * (kind === "rock" ? 9 : 5)) * (rr() < .5 ? -1 : 1), 1 + Math.floor(rr() * (kind === "rock" ? 9 : 5)), rr() * TAU, .4 + rr() * .6]);
+    for (let y = 0; y < w; y++) for (let x = 0; x < w; x++){
+      let v = 0; for (const q of waves){ const s = Math.sin(TAU * (q[0] * x + q[1] * y) / w + q[2]); v += (kind === "rock" ? 1 - Math.abs(s) : s * .5 + .5) * q[3]; }
+      hgt[y * w + x] = v / waves.length;
+    }
+    const tex = new THREE.DataTexture(S.heightToNormal(hgt, w, w, kind === "rock" ? 9 : 5), w, w, THREE.RGBAFormat);
+    tex.wrapS = tex.wrapT = THREE.RepeatWrapping; tex.magFilter = THREE.LinearFilter; tex.minFilter = THREE.LinearMipmapLinearFilter; tex.generateMipmaps = true; tex.needsUpdate = true;
+    return B.add(tex);
+  }
+
   function puffTex(B){
     return canvasTex(B, 128, 128, (g, w, h) => {
         // a lumpy round puff: one soft body and a few soft lumps on its upper half, then shaded top to bottom
@@ -317,43 +332,57 @@
 
   /* ---------- the hero: a cute low-poly toy plane (faces +Z), with a face, a glass bubble and a spinning propeller ---------- */
   function buildPlane(P, B){
+    /* new look (owner, 2026-12-30: "make the plane look like a jet and not like a toy"): a sleek jet with a pointed
+       body, a long tinted canopy, swept delta wings, twin angled tail fins, side air intakes and a glowing engine
+       nozzle. Light grey paint with the world's color as trim. Same parts the game uses: prop (an empty spinner kept
+       for the game loop; blades read as a propeller), shield, wingtip trail points and the exhaust point. Nose points +z. */
     const g = new THREE.Group(), glow = (P.F.glow ? .5 : .12) * (P.F.calm ? .7 : 1);
-    const std = (color, o) => B.add(new THREE.MeshStandardMaterial(Object.assign({ color, roughness:.5, metalness:.05, flatShading:true }, o || {})));
-    const bodyM = std(P.body, { emissive:P.body, emissiveIntensity:glow }), wingM = std(P.wing, { emissive:P.wing, emissiveIntensity:glow * .6 });
-    const whiteM = std("#FFFFFF", { emissive:"#FFFFFF", emissiveIntensity:.12 }), darkM = std("#1A0B45", { roughness:.3 });
-    const lightM = B.add(new THREE.MeshBasicMaterial({ color:P.trim })), cheekM = std("#FF8FB1", { emissive:"#FF8FB1", emissiveIntensity:.2 });
-    const glassM = B.add(new THREE.MeshStandardMaterial({ color:P.trim, transparent:true, opacity:.5, roughness:.1, emissive:P.trim, emissiveIntensity:.35 }));
+    const std = (color, o) => B.add(new THREE.MeshStandardMaterial(Object.assign({ color, roughness:.38, metalness:.25 }, o || {})));
+    const bodyM = std("#E6EBF1"), trimM = std(P.body, { emissive:P.body, emissiveIntensity:glow * .6 }), darkM = std("#3A404C", { metalness:.6, roughness:.3 });
+    const lightM = B.add(new THREE.MeshBasicMaterial({ color:P.trim })), glassM = std("#1C3550", { roughness:.08, metalness:.4, emissive:P.trim, emissiveIntensity:.12, transparent:true, opacity:.9 });
     const mesh = (geo, mat, x, y, z, parent) => { const m = new THREE.Mesh(B.add(geo), mat); m.position.set(x, y, z); (parent || g).add(m); return m; };
-    const smooth = (m) => { m.flatShading = false; m.roughness = .32; m.needsUpdate = true; return m; };
-    smooth(bodyM); smooth(wingM);
-    mesh(new THREE.SphereGeometry(1, 36, 24), bodyM, 0, 0, 0).scale.set(.95, .88, 1.75);
-    mesh(new THREE.TorusGeometry(.62, .09, 10, 36), smooth(std(P.trim, { emissive:P.trim, emissiveIntensity:.25 })), 0, 0, 1.62);   // engine cowling ring
-    const stripe = mesh(new THREE.TorusGeometry(.93, .05, 8, 40), whiteM, 0, 0, -.55); stripe.scale.set(1, .93, 1);                 // a body stripe
-    // rounded wings and tail planes: a soft-cornered outline with a bevelled edge
-    const rounded = (w, d, rr, depth) => { const sh = new THREE.Shape(), x = -w / 2, y = -d / 2;
-      sh.moveTo(x + rr, y); sh.lineTo(x + w - rr, y); sh.quadraticCurveTo(x + w, y, x + w, y + rr); sh.lineTo(x + w, y + d - rr); sh.quadraticCurveTo(x + w, y + d, x + w - rr, y + d);
-      sh.lineTo(x + rr, y + d); sh.quadraticCurveTo(x, y + d, x, y + d - rr); sh.lineTo(x, y + rr); sh.quadraticCurveTo(x, y, x + rr, y);
-      const gg = new THREE.ExtrudeGeometry(sh, { depth, bevelEnabled:true, bevelThickness:.04, bevelSize:.05, bevelSegments:3, curveSegments:6 }); gg.translate(0, 0, -depth / 2); gg.rotateX(Math.PI / 2); return gg; };
-    mesh(new THREE.ConeGeometry(.3, .55, 12), wingM, 0, 0, 2.02).rotation.x = Math.PI / 2;   // propeller hub
-    const prop = new THREE.Group(); prop.position.set(0, 0, 1.98); g.add(prop);
-    mesh(new THREE.BoxGeometry(.26, 2.6, .07), whiteM, 0, 0, 0, prop);
-    const blur = mesh(new THREE.CircleGeometry(1.3, 24), B.add(new THREE.MeshBasicMaterial({ color:"#FFFFFF", transparent:true, opacity:.14, depthWrite:false, side:THREE.DoubleSide })), 0, 0, 2.0);
-    blur.renderOrder = 2;
+    /* a flat outline (x across, y along the body: +y = forward) made into a thin plate lying flat */
+    const plate = (pts, depth) => { const sh = new THREE.Shape(); pts.forEach(([x, y], i) => i ? sh.lineTo(x, y) : sh.moveTo(x, y));
+      const gg = new THREE.ExtrudeGeometry(sh, { depth, bevelEnabled:true, bevelThickness:.025, bevelSize:.03, bevelSegments:2 }); gg.translate(0, 0, -depth / 2); gg.rotateX(Math.PI / 2); return gg; };
+    // body: a smooth lathe from the engine back to a pointed nose, a little flattened
+    const prof = [[.4, -2.35], [.5, -2.05], [.57, -1.1], [.6, 0], [.56, .9], [.45, 1.65], [.28, 2.25], [.09, 2.7], [0, 2.78]].map(([r, y]) => new THREE.Vector2(r, y));
+    const body = mesh(new THREE.LatheGeometry(prof, 28).rotateX(Math.PI / 2), bodyM, 0, 0, 0); body.scale.set(1, .82, 1);
+    mesh(new THREE.CylinderGeometry(.59, .59, .22, 28, 1, true).rotateX(Math.PI / 2), trimM, 0, 0, -.55).scale.set(1.01, .83, 1);   // a band of the world's color
+    // canopy: long and low, dark tinted glass
+    mesh(new THREE.SphereGeometry(1, 28, 16), glassM, 0, .36, 1.0).scale.set(.34, .3, 1.05);
+    // swept delta wings (one piece through the body) and small tail planes
+    mesh(plate([[0, 1.25], [2.7, -.95], [2.78, -1.38], [0, -1.45], [-2.78, -1.38], [-2.7, -.95]], .07), bodyM, 0, -.12, 0);
+    mesh(plate([[0, -1.55], [1.3, -2.3], [1.32, -2.52], [0, -2.45], [-1.32, -2.52], [-1.3, -2.3]], .05), bodyM, 0, -.02, 0);
+    // twin tail fins leaning outward, tipped in the world's color
     for (const s of [-1, 1]){
-      mesh(rounded(2.8, 1.3, .55, .1), wingM, s * 1.45, -.22, .15).rotation.z = s * .08;   // wings, tipped up a little
-      mesh(new THREE.SphereGeometry(.24, 10, 8), lightM, s * 2.85, -.1, .15);                      // wingtip lights
-      mesh(new THREE.SphereGeometry(.2, 12, 10), whiteM, s * .34, .42, 1.42);                       // eyes
-      mesh(new THREE.SphereGeometry(.1, 10, 8), darkM, s * .34, .44, 1.59);
-      mesh(new THREE.SphereGeometry(.12, 8, 6), cheekM, s * .62, .08, 1.3).scale.set(1, .6, .5);    // cheeks
+      const fs = new THREE.Shape(); fs.moveTo(-1.35, 0); fs.lineTo(-2.45, 0); fs.lineTo(-2.55, 1.15); fs.lineTo(-2.2, 1.15); fs.lineTo(-1.35, 0);
+      const fg = new THREE.ExtrudeGeometry(fs, { depth:.05, bevelEnabled:true, bevelThickness:.02, bevelSize:.025, bevelSegments:2 }); fg.translate(0, 0, -.025); fg.rotateY(-Math.PI / 2);
+      const fin = mesh(fg, trimM, s * .32, .28, 0); fin.rotation.z = -s * .32;
+      mesh(new THREE.BoxGeometry(.3, .42, 1.3), bodyM, s * .58, -.1, .25);                          // air intakes on the sides
+      mesh(new THREE.BoxGeometry(.24, .34, .05), darkM, s * .58, -.1, .91);                         // the dark mouth of each intake
+      mesh(new THREE.SphereGeometry(.07, 8, 6), lightM, s * 2.76, -.1, -1.2);                        // wingtip lights
     }
-    const smile = mesh(new THREE.TorusGeometry(.2, .045, 6, 14, Math.PI), darkM, 0, .22, 1.66); smile.rotation.set(-.35, 0, Math.PI);
-    const fin = mesh(rounded(1.05, .85, .32, .08).rotateZ(Math.PI / 2), wingM, 0, .72, -1.45); fin.rotation.x = -.25;   // tail (stood on its edge)
-    mesh(rounded(2.1, .65, .28, .07), wingM, 0, .18, -1.5);
-    mesh(new THREE.SphereGeometry(.62, 16, 10, 0, Math.PI * 2, 0, Math.PI / 2), glassM, 0, .62, .05);       // pilot bubble
+    // engine: a dark nozzle with a soft glow inside
+    mesh(new THREE.CylinderGeometry(.44, .38, .45, 24, 1, true).rotateX(Math.PI / 2), darkM, 0, 0, -2.5).material.side = THREE.DoubleSide;
+    const flame = mesh(new THREE.CircleGeometry(.3, 24), B.add(new THREE.MeshBasicMaterial({ color:"#FFE6C2", transparent:true, opacity:.75, blending:THREE.AdditiveBlending, depthWrite:false })), 0, 0, -2.58); flame.rotation.y = Math.PI;   // a soft hot glow
+    const prop = new THREE.Group(); prop.position.set(0, 0, -2.45); g.add(prop);
     const shield = mesh(new THREE.SphereGeometry(3.2, 20, 14), B.add(new THREE.MeshBasicMaterial({ color:P.power("shield"), transparent:true, opacity:.16, blending:THREE.AdditiveBlending, depthWrite:false })), 0, .1, .2);
     shield.visible = false;
+    /* one draw per paint: the still parts that share a material are joined (keeping their smooth normals); the fan,
+       the glow and the shield stay separate. About 5 draws for the whole jet instead of 20. */
+    const byMat = new Map();
+    g.children.slice().forEach((m) => { if (!m.isMesh || m === shield || m === flame) return; m.updateMatrix();
+      if (!byMat.has(m.material)) byMat.set(m.material, []); byMat.get(m.material).push(m); });
+    byMat.forEach((list, mat) => {
+      if (list.length < 2) return;
+      const parts = list.map((m) => { const gg = m.geometry.clone().applyMatrix4(m.matrix); return gg.index ? gg.toNonIndexed() : gg; });
+      const n = parts.reduce((a, gg) => a + gg.attributes.position.count, 0), pos = new Float32Array(n * 3), nor = new Float32Array(n * 3); let o = 0;
+      parts.forEach((gg) => { pos.set(gg.attributes.position.array, o * 3); nor.set(gg.attributes.normal.array, o * 3); o += gg.attributes.position.count; gg.dispose(); });
+      const mg = new THREE.BufferGeometry(); mg.setAttribute("position", new THREE.BufferAttribute(pos, 3)); mg.setAttribute("normal", new THREE.BufferAttribute(nor, 3));
+      list.forEach((m) => g.remove(m)); g.add(new THREE.Mesh(B.add(mg), mat));
+    });
     g.rotation.order = "YXZ";
-    return { group:g, prop, shield, bodyM, tips:[new THREE.Vector3(-2.85, -.1, -.1), new THREE.Vector3(2.85, -.1, -.1)], tail:new THREE.Vector3(0, .3, -1.9) };
+    return { group:g, prop, shield, bodyM, tips:[new THREE.Vector3(-2.76, -.1, -1.3), new THREE.Vector3(2.76, -.1, -1.3)], tail:new THREE.Vector3(0, 0, -2.7) };
   }
 
   /* ---------- floating gems (instanced per kind, spinning, bobbing, with a soft halo) ---------- */
@@ -458,10 +487,22 @@
     // faceted low-poly look: Phong with no shine supports flatShading (Lambert in r128 does not); smooth surfaces use Lambert
     W.lam = (color, o) => { o = o || {}; if (o.flatShading === false){ const q = Object.assign({ color }, o); delete q.flatShading; return W.B.add(new THREE.MeshLambertMaterial(q)); }
       return W.B.add(new THREE.MeshPhongMaterial(Object.assign({ color, flatShading:true, shininess:0, specular:"#000000" }, o))); };
-    W.inst = (geo, mat, n) => { const m = new THREE.InstancedMesh(W.B.add(geo), mat, Math.max(1, Math.round(n))); W.B.add(m); m.userData.k = 0; m.frustumCulled = false; W.group.add(m); return m; };
+    W.inst = (geo, mat, n) => { const m = new THREE.InstancedMesh(W.B.add(geo), mat, Math.max(1, Math.round(n))); W.B.add(m); m.userData.k = 0; m.frustumCulled = false; m.receiveShadow = true; W.group.add(m); return m; };
+    /* the few big things that throw a sun shadow (each one adds a draw to the shadow pass, so only these) */
+    W.cast = (...ms) => ms.forEach((m) => { m.castShadow = true; });
+    /* water (new look): a shiny surface whose ripples drift two ways at once (kit rippleWater); call .tick(t) each frame */
+    W.water = (color, repeat) => {
+      const KW = window.CCS_KIT && window.CCS_KIT.water, nm = W.waterN || (W.waterN = tileNormal(W.B, "water"));
+      const m = W.B.add(new THREE.MeshPhongMaterial({ color, shininess:28, specular:"#38545C", normalMap:nm || null }));
+      if (nm){ m.normalScale = new THREE.Vector2(.4, .4); nm.repeat.set(repeat, repeat); }
+      if (KW && nm) KW.rippleWater(m); m.tick = (t) => { if (m.userData.tick) m.userData.tick(t); };
+      return m;
+    };
+    /* rock detail: cracks and chips as a normal map */
+    W.rockNormal = (mat, rx, ry) => { const nm = W.rockN || (W.rockN = tileNormal(W.B, "rock")); if (!nm) return mat; mat.normalMap = nm; nm.repeat.set(rx, ry); mat.normalScale = new THREE.Vector2(.5, .5); mat.needsUpdate = true; return mat; };
     W.put = (m, x, y, z, sx, sy, sz, ry, color, rx, rz) => { const i = m.userData.k; if (i >= m.count) return -1; m.userData.k++; dummy.position.set(x, y, z); dummy.rotation.set(rx || 0, ry || 0, rz || 0); dummy.scale.set(sx, sy, sz); dummy.updateMatrix(); m.setMatrixAt(i, dummy.matrix); if (color != null) m.setColorAt(i, col.set(color)); return i; };
     W.seal = (m) => { m.count = m.userData.k; m.instanceMatrix.needsUpdate = true; if (m.instanceColor) m.instanceColor.needsUpdate = true; };
-    W.ground = (color) => { const m = new THREE.Mesh(W.B.add(new THREE.PlaneGeometry(1400, W.z1 - W.z0 + 600)), W.lam(color, { flatShading:false })); m.rotation.x = -Math.PI / 2; m.position.set(0, 0, (W.z0 + W.z1) / 2); W.group.add(m); };
+    W.ground = (color) => { const m = new THREE.Mesh(W.B.add(new THREE.PlaneGeometry(1400, W.z1 - W.z0 + 600)), W.lam(color, { flatShading:false })); m.receiveShadow = true; m.rotation.x = -Math.PI / 2; m.position.set(0, 0, (W.z0 + W.z1) / 2); W.group.add(m); };
     W.zr = () => W.z0 + W.r() * (W.z1 - W.z0);
     W.side = () => W.r() < .5 ? -1 : 1;
     W.pick = (a) => a[Math.floor(W.r() * a.length)];
@@ -550,10 +591,11 @@
       const { P, C, r } = W, th = P.th, n = W.dense ? 1 : .5;
       W.ground(P.soft("#2C7A43"));
       const strip = (half, y, step) => { const cnt = Math.ceil((W.z1 - W.z0) / step) + 1, pos = new Float32Array(cnt * 6), idx = [];
-        for (let i = 0; i < cnt; i++){ const z = W.z0 + i * step, x = C.cx(z); pos.set([x - half, y, z, x + half, y, z], i * 6); if (i){ const a = (i - 1) * 2; idx.push(a, a + 2, a + 1, a + 1, a + 2, a + 3); } }
-        const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals(); return W.B.add(g); };
+        const uv = new Float32Array(cnt * 4);
+        for (let i = 0; i < cnt; i++){ const z = W.z0 + i * step, x = C.cx(z); pos.set([x - half, y, z, x + half, y, z], i * 6); uv.set([0, z / (half * 2), 1, z / (half * 2)], i * 4); if (i){ const a = (i - 1) * 2; idx.push(a, a + 2, a + 1, a + 1, a + 2, a + 3); } }
+        const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.BufferAttribute(pos, 3)); g.setAttribute("uv", new THREE.BufferAttribute(uv, 2)); g.setIndex(idx); g.computeVertexNormals(); return W.B.add(g); };
       W.group.add(new THREE.Mesh(strip(15.5, .04, 6), W.lam(P.soft("#E7D49B"), { flatShading:false })));
-      const water = new THREE.Mesh(strip(12, .1, 6), W.B.add(new THREE.MeshStandardMaterial({ color:P.soft("#1C8FB0"), emissive:th.neon, emissiveIntensity:.08, roughness:.3, metalness:.2 }))); W.group.add(water);
+      const waterM = W.water(P.soft("#1C8FB0"), 2), water = new THREE.Mesh(strip(12, .1, 6), waterM); water.receiveShadow = true; W.group.add(water);
       const glints = W.tw(Math.round(420 * n), () => { const z = W.zr(); return [C.cx(z) + (r() * 2 - 1) * 11, .25, z, W.pick(["#FFFFFF", th.neon]), .35 + r() * .45, .8]; });
       // lily pads and leaf boats drift down the river
       const nPad = Math.round((W.z1 - W.z0) / 9 * n), pads = W.inst(new THREE.CylinderGeometry(1, 1, .12, 10), W.lam(P.soft("#4FBF5F")), nPad), padL = [];
@@ -566,10 +608,10 @@
       W.seal(trunks);
       const nR = Math.round((W.z1 - W.z0) / 14 * n), rocks = W.inst(new THREE.DodecahedronGeometry(1, 0), W.lam(P.soft("#8C8F9E")), nR);
       for (let i = 0; i < nR; i++){ const z = W.zr(), s = .6 + r() * 1.2; W.put(rocks, C.cx(z) + W.side() * (12 + r() * 3), s * .3, z, s, s * .7, s, r() * 6); }
-      W.seal(rocks);
+      W.seal(rocks); W.cast(trunks, tops, rocks);
       let first = true;
       return { update(dt, t){
-        glints.update(t);
+        glints.update(t); waterM.tick(t);
         pads.userData.k = 0; padL.forEach((p) => W.put(pads, C.cx(p.z) + p.o + Math.sin(t * .4 + p.ph) * .5, .14, p.z, p.s, 1, p.s, p.ph)); W.seal(pads);
         tops.userData.k = 0; tl.forEach((o) => W.put(tops, o.x + Math.sin(t * .9 + o.ph) * .15, o.h + o.cr * .7, o.z, o.cr, o.cr * 1.1, o.cr, o.ph, first ? o.c : null, 0, Math.sin(t * .9 + o.ph) * .06)); W.seal(tops);
         first = false;
@@ -636,11 +678,11 @@
        top) the course weaves between, far ridges, and soft mist low in the valley. */
     valley(W){
       const { P, C, r } = W, th = P.th, n = W.dense ? 1 : .5, span = W.z1 - W.z0;
-      const floor = new THREE.Mesh(W.B.add(DK.meadow(P.soft, 1400, span + 600, W.z0 - 300)), W.lam("#FFFFFF", { flatShading:false, vertexColors:true })); W.group.add(floor);
+      const floor = new THREE.Mesh(W.B.add(DK.meadow(P.soft, 1400, span + 600, W.z0 - 300)), W.lam("#FFFFFF", { flatShading:false, vertexColors:true })); floor.receiveShadow = true; W.group.add(floor);
       // instance colors only tint the baked colors a little, so each tree and rock still looks a bit different
       const pines = ["#FFFFFF", "#E6F0DE", "#F3F6E2", "#DCE8D8", "#EEF4EA"], rocks = ["#FFFFFF", "#EEE9E0", "#E2DED6", "#F6F0E4"];
       // the lake: flat teal pools along the valley floor under the course
-      const nL = Math.ceil(span / 26), lake = W.inst(new THREE.CylinderGeometry(1, 1, .1, 24), W.lam(P.soft("#2C6F78"), { flatShading:false }), nL);
+      const nL = Math.ceil(span / 26), lakeM = W.water(P.soft("#2C6F78"), 5), lake = W.inst(new THREE.CylinderGeometry(1, 1, .1, 24), lakeM, nL);
       for (let i = 0; i < nL; i++){ const z = W.z0 + i * 26 + r() * 6; W.put(lake, C.cx(z) + (r() * 2 - 1) * 6, .06, z, 16 + r() * 10, 1, 18 + r() * 8, r() * 6); }
       W.seal(lake);
       // pine forest: a trunk and two stacked cones, clear of the corridor so a low dive never meets a tree
@@ -648,12 +690,13 @@
       const tree = (x, y, z, h) => { const w = h * (.85 + r() * .3); W.put(trunk, x, y, z, w, h, w, r() * 6, W.pick(pines)); };
       for (let i = 0; i < nP; i++){ const z = W.zr(), dx = C.CW + 5 + Math.pow(r(), .7) * 85; tree(C.cx(z) + W.side() * dx, 0, z, 6 + r() * 8); }
       // rock pillars: tall, tapered and craggy; near ones line the course, far ones make the valley walls
-      const nR = Math.round(span / 16), pil = W.inst(DK.pillar(P.soft), W.lam("#FFFFFF", { vertexColors:true }), nR), cap = W.inst(DK.cap(P.soft), W.lam("#FFFFFF", { vertexColors:true }), nR);
+      const nR = Math.round(span / 16), pilM = W.rockNormal(W.lam("#FFFFFF", { vertexColors:true }), 3, 9), pil = W.inst(DK.pillar(P.soft), pilM, nR), cap = W.inst(DK.cap(P.soft), W.lam("#FFFFFF", { vertexColors:true }), nR);
       for (let i = 0; i < nR; i++){ const z = W.z0 + (i + r()) * span / nR, near = r() < .5, rad = near ? 4 + r() * 4 : 8 + r() * 10;
         const x = C.cx(z) + W.side() * (C.CW + rad + (near ? 6 + r() * 14 : 30 + r() * 50)), h = near ? 30 + r() * 40 : 45 + r() * 45, col = W.pick(rocks);
         W.put(pil, x, h / 2, z, rad, h, rad, r() * 6, col); W.put(cap, x, h, z, rad * .95, rad * .5, rad * .95, r() * 6, col);
         const k = Math.round(2 + rad * .5); for (let j = 0; j < k && trunk.userData.k < nP - 1; j++){ const a = r() * 6.28, d = r() * rad * .7; tree(x + Math.cos(a) * d, h + rad * .2, z + Math.sin(a) * d, 3 + r() * 4); } }
-      W.seal(pil); W.seal(cap); W.seal(trunk);
+      W.seal(pil); W.seal(cap); W.seal(trunk); W.cast(pil, cap, trunk);
+      if (window.CCS_KIT && window.CCS_KIT.contact) window.CCS_KIT.contact.groundContact(pilM, { height:7, strength:.45 });   // darker where the rock meets the ground
       // far ridges on both sides, soft blue with distance
       const nG = Math.ceil(span / 60) * 2, ridge = W.inst(DK.mountain(P.soft), W.lam("#FFFFFF", { vertexColors:true }), nG);
       for (let i = 0; i < nG; i++){ const z = W.z0 + (i >> 1) * 60 + r() * 30, s = i % 2 ? 1 : -1, rad = 40 + r() * 30; W.put(ridge, C.cx(z) + s * (130 + r() * 50), -rad * .1, z, rad, rad * (1 + r() * .5), rad * 1.3, r() * 6, "#FFFFFF"); }
@@ -664,7 +707,7 @@
       for (let i = 0, nH = Math.round(span / 70 * n); i < nH; i++){ const z = W.zr(); W.cloud(C.cx(z) + W.side() * (C.CW + 30 + r() * 70), C.cy(z) + 18 + r() * 22, z, 16 + r() * 14, high, hiCols); }
       const mist = W.clouds(low, .62), cumulus = W.clouds(high, .95);
       const birds = W.tw(W.dense ? 60 : 25, () => { const z = W.zr(); return [C.cx(z) + (r() * 2 - 1) * 60, 25 + r() * 40, z, "#FFFFFF", .5 + r() * .4, .6]; });
-      return { update(dt, t){ mist.update(t); cumulus.update(t); birds.update(t); } };
+      return { update(dt, t){ mist.update(t); cumulus.update(t); birds.update(t); lakeM.tick(t); } };
     },
 
     /* Pinwheel Fields: a flowery meadow with giant spinning pinwheels lining the course. */
@@ -767,7 +810,13 @@
          itself; a pick on the pause card's Picture row is remembered on this device. Low: pixel ratio 1, no live
          shadows, no glow finish, a shorter view and half the world dressing (from the next level). Later parts of the
          look register with onTier(fn) and are switched with the tier. ?perf=1 shows the frame counter. */
-      const KIT = window.CCS_KIT || {}, KQ = KIT.quality, tierHooks = [], QKEY = "ccs-hoops-quality", LOW_VIEW = .6, FAR = 600, FOG_FAR = 250;
+      const KIT = window.CCS_KIT || {}, SH_BOX = 60, SH_FAR = 220;
+      if (KIT.shadows && KIT.shadows.useSoftShadows(THREE, { depthRange:SH_FAR - 1 })){
+        /* the shadow box follows the plane: fade shadows out toward its edges so its border never shows */
+        const c = THREE.ShaderChunk.shadowmap_pars_fragment, k = c.indexOf("return shadow;");
+        if (k > 0) THREE.ShaderChunk.shadowmap_pars_fragment = c.slice(0, k) + "{ vec2 ccsE = abs( shadowCoord.xy * 2.0 - 1.0 ); shadow = mix( shadow, 1.0, smoothstep( 0.6, 0.97, max( ccsE.x, ccsE.y ) ) ); }\n\t\t" + c.slice(k);
+      }
+      const KQ = KIT.quality, tierHooks = [], QKEY = "ccs-hoops-quality", LOW_VIEW = .6, FAR = 600, FOG_FAR = 250;
       let savedQ = null; try { savedQ = JSON.parse(localStorage.getItem("ccs-hoops-quality") || "null"); } catch (e) { savedQ = null; }
       const nav = window.navigator || {}, weak = (nav.deviceMemory > 0 && nav.deviceMemory <= 4) || (nav.hardwareConcurrency > 0 && nav.hardwareConcurrency <= 4);
       const perfOn = /[?&]perf=1(&|$)/.test(location.search) || !!(window.CCS_FLAGS && window.CCS_FLAGS.perf);
@@ -817,15 +866,15 @@
         hills:{ time:"day", hemi:.52, amb:.05, sun:"#FFF4E0", sunI:.78, bounce:.26, rays:.32, rayCol:"#FFF0C8", ray:[.25, .3, .92] },
         treehouse:{ time:"sunset", hemi:.52, amb:.06, sun:"#FFE2B8", sunI:.8, bounce:.3, rays:.45, rayCol:"#FFD49A", ray:[-.3, .22, .93] },
       };
-      const KS = KIT.sky, KP = KIT.post;
+      const KS = KIT.sky, KP = KIT.post, sunDir = new THREE.Vector3();
       const worldLook = () => LOOKS[P.world] || LOOKS.valley;
       const bounceL = new THREE.DirectionalLight("#FFFFFF", 0); scene.add(bounceL); scene.add(bounceL.target);
       const rays = KS ? KS.sunRays(THREE, { canvas:KS.sunRaysCanvas(document, 512, 7), distance:520, size:420 }) : null;
       if (rays){ rays.sprite.material.map.colorSpace = "";   /* this engine keeps r128 colors: no sRGB decode */ rays.sprite.material.fog = false; scene.add(rays.sprite); RB.add(rays.sprite.material.map); RB.add(rays.sprite.material); }
       const post = KP ? KP.makePost(THREE, renderer, { samples:renderer.getContextAttributes() && renderer.getContextAttributes().antialias ? 4 : 0, linear:true }) : null;
-      let raysOn = true;
+      let raysOn = true, shadowsOn = false;
       function kitLight(){
-        const L = worldLook(), sun = lights[1], d = sun.position.clone().normalize();
+        const L = worldLook(), sun = lights[1], d = sun.position.clone().sub(sun.target.position).normalize();
         /* contrast (owner, 2026-12-30: "too bright, not enough contrast"): the old lights added up to almost twice full
            brightness, so anything facing up clipped to white. Less soft fill, the sun doing the work: lit sides stay
            bright, shaded sides go darker, colors stop clipping. */
@@ -834,11 +883,26 @@
         if (KS){ const b = KS.bounceDir([d.x, d.y, d.z]); bounceL.position.set(b[0] * 50, b[1] * 50, b[2] * 50); }   // from below the horizon, on the side away from the sun
         bounceL.color.set(P.th.ground); bounceL.intensity = L.bounce;
         if (rays) rays.set(raysOn ? L.rays : 0, L.rayCol);
+        /* sun shadows (Medium and High): a small box of shadow that follows the plane, so the map stays sharp */
+        sun.castShadow = shadowsOn; scene.add(sun.target);
+        sun.shadow.camera.left = sun.shadow.camera.bottom = -SH_BOX; sun.shadow.camera.right = sun.shadow.camera.top = SH_BOX;
+        sun.shadow.camera.near = 1; sun.shadow.camera.far = SH_FAR; sun.shadow.camera.updateProjectionMatrix();
+        sun.shadow.bias = -.0006; sun.shadow.normalBias = .04; sun.shadow.radius = tier === "high" ? 5 : 3;
+        if (tier && KQ && KQ.TIERS[tier].shadowSize) sun.shadow.mapSize.set(KQ.TIERS[tier].shadowSize, KQ.TIERS[tier].shadowSize);
+        plane.group.traverse((o) => { if (o.isMesh) o.castShadow = true; });
       }
       kitLight();
+      onTier((t) => { /* shadows */
+        shadowsOn = !!(KQ && KQ.TIERS[t].shadows);
+        renderer.shadowMap.enabled = shadowsOn;   // the default filter type (PCF) is the one the soft filter replaces
+        const sz = KQ ? KQ.TIERS[t].shadowSize : 0, sun = lights[1];
+        if (sun.shadow.map && sz && sun.shadow.mapSize.x !== sz){ sun.shadow.map.dispose(); sun.shadow.map = null; }
+        kitLight();   // casts, map size and blur for this tier
+      /* shadows */ });
       onTier((t) => { /* light */ raysOn = t !== "low"; if (rays) rays.set(t === "low" ? 0 : worldLook().rays, worldLook().rayCol); /* light */ });
       function draw(){
         if (rays && raysOn){ const L = worldLook(); rays.place(camera.position, L.ray); }
+        if (shadowsOn){ const sun = lights[1], d = sunDir.copy(sun.position).sub(sun.target.position).normalize(); sun.target.position.copy(plane.group.position); sun.target.position.z += SH_BOX * .35; sun.position.copy(sun.target.position).addScaledVector(d, SH_FAR * .5); }   // the box sits a little ahead of the plane, where the player looks
         if (post) post.render(scene, camera, worldLook().time, tier || "low"); else renderer.render(scene, camera);
       }
       /** World tour: re-dresses the run for level n's world (sky, fog, lights, hoop colors, the plane); buildLevel builds the rest. */
