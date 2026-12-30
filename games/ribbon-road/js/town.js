@@ -67,7 +67,10 @@ function edgeFrom(road, a, b, mids, id) {
   let length = 0;
   const along = [0];
   for (let i = 1; i < pts.length; i++) { length += Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1], pts[i][2] - pts[i - 1][2]); along.push(length); }
-  return { id, road: road.id, name: road.name, from: a.id, to: b.id, pts, along, length, level: road.level || 0,
+  /* climbs: a road whose ends sit on both sides of the 3.5 m line (the River Bridge's approaches rise from the street to
+     the deck) joins both levels like a ramp, or a car on the street meets an invisible wall where it starts */
+  const climbs = road.kind === "ramp" || (Math.min(ya, yb) <= 3.5 && Math.max(ya, yb) > 3.5);
+  return { id, road: road.id, name: road.name, from: a.id, to: b.id, pts, along, length, level: road.level || 0, climbs,
     oneWay: !!road.oneWay, kind: road.kind || "street" , flare: road.flareFrom || road.flareTo ? (back ? [road.flareTo || 0, road.flareFrom || 0] : [road.flareFrom || 0, road.flareTo || 0]) : null };
 }
 
@@ -102,7 +105,7 @@ export function pointAt(edge, t) {
 }
 
 /** Is this edge at the asked level? Ramps join both levels. */
-const onLevel = (e, level) => level === undefined || level === null || e.kind === "ramp" || e.level === level;
+const onLevel = (e, level) => level === undefined || level === null || e.climbs || e.level === level;
 
 /** The closest point on any road (only roads at `level` when given; ramps count for both, but when the car's height `y`
     is given only the part of a ramp within 3.5 m of it). Returns { edge, t, dist, point:[x,y,z], heading } or null. */
@@ -115,7 +118,7 @@ export function nearestEdge(graph, x, z, level, y) {
       const a = pts[i - 1], b = pts[i], dx = b[0] - a[0], dz = b[2] - a[2], len2 = dx * dx + dz * dz || 1;
       const k = Math.max(0, Math.min(1, ((x - a[0]) * dx + (z - a[2]) * dz) / len2));
       const px = a[0] + dx * k, pz = a[2] + dz * k, d = Math.hypot(x - px, z - pz);
-      if (e.kind === "ramp" && typeof y === "number" && Math.abs(a[1] + (b[1] - a[1]) * k - y) > 3.5) continue;
+      if (e.climbs && typeof y === "number" && Math.abs(a[1] + (b[1] - a[1]) * k - y) > 3.5) continue;
       if (!best || d < best.dist - 1e-9) {
         const s = along[i - 1] + (along[i] - along[i - 1]) * k;
         best = { edge: e, t: e.length ? s / e.length : 0, dist: d, point: [px, a[1] + (b[1] - a[1]) * k, pz], heading: headingOf(dx, dz) };

@@ -50,7 +50,7 @@ function settle(car, graph) {
   if (!n) return null;
   const e = n.edge;
   car.edge = e.id; car.t = n.t; car.y = n.point[1];
-  car.level = e.kind === "ramp" ? (n.point[1] > 3.5 ? 1 : 0) : e.level;
+  car.level = e.climbs ? (n.point[1] > 3.5 ? 1 : 0) : e.level;
   const curb = curbOf(e) + extraHalf(e, n.t * e.length);   /* wider where a ramp flares out to meet the highway */
   const lot = n.dist > curb - 0.01 ? inLot(car, graph, curb, n) : null;
   car.lot = lot;

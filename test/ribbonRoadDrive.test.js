@@ -19,6 +19,18 @@ function autopilot(car) {
 }
 
 describe("Ribbon Road driving", () => {
+  /* owner 2026-12-30: "users aren't able to drive on the pond lane and park loop bridge. They are driving into an invisible wall."
+     The River Bridge's first stretch rises from the street corner where Pond Lane and Park Loop meet; it must take the car up. */
+  it("drives from the Pond Lane / Park Loop corner up onto the River Bridge and across, and back down", () => {
+    for (const [from, heading, past] of [["loop-e", Math.PI / 2, (c) => c.x > 1000], ["far-1", -Math.PI / 2, (c) => c.x < 860]]) {
+      const c = makeCar(g, from, heading);
+      let top = 0;
+      for (let i = 0; i < 900 && !past(c); i++) { step(c, { ...GAS, steer: autopilot(c) }, g, 1 / 60); top = Math.max(top, c.y); }
+      expect(past(c)).toBe(true);
+      expect(top).toBeGreaterThan(5.5);
+    }
+  });
+
   it("gas reaches 45 mph on a street and 70 on the highway", () => {
     const c = makeCar(g, "main-1st", Math.PI / 2);
     let top = 0;
