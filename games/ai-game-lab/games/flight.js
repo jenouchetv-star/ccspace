@@ -5,8 +5,10 @@
    Reach the checkered finish arch before time runs out to go to the next level. The last level ends
    with a "Star shower" sprint. c.count = hoops per level (5-20), c.seconds = per-level time limit.
    Optional: c.startAt = first level (0-based), c.big = 40% more hoops at the same spacing (a ~40% longer course).
-   Optional: c.rise = hoops at different heights and tilted at different angles, with more room up and down
-   (Sky Hoops, owner 2026-12-30: "rings at different elevations and angles instead of a straight path").
+   Optional: c.rise = a wild course for Sky Hoops (owner 2026-12-30: "various extreme elevations and turns as well as
+   flight speeds that the player can control"): the course climbs and dives a long way and bends hard left and right
+   (more each level), hoops sit high and low and tilt, and the player sets the speed with a throttle
+   (Space or E faster, Shift or Q slower, a controller's right and left triggers, or the on-screen + and - buttons).
    Optional: c.tour = world ids, one per level (cycling); each level change fades to the next world (up to 6 levels). */
 (function(){
   "use strict";
@@ -53,16 +55,29 @@
   /* c.rise: lift the low worlds a little so there is room to dive, and open the course up and down (kept clear of the ground) */
   const RISE_LIFT = { river:2, pinwheel:3 };
   function makeCourse(world, r, rise){
-    const p1 = r() * 6.28, p2 = r() * 6.28, p3 = r() * 6.28, river = world === "river";
+    const p1 = r() * 6.28, p2 = r() * 6.28, p3 = r() * 6.28, p4 = r() * 6.28, river = world === "river";
     const ax = river ? 15 : 11, ay = river ? .5 : 2.4, base = (BASE[world] || 0) + (rise ? RISE_LIFT[world] || 0 : 0);
     const flatCH = river ? 3.4 : 4.6, open = world === "space" || world === "sky";
-    const CH = !rise ? flatCH : open ? 7.5 : clamp(base - 2 * ay - 2.5, flatCH, 7.5);
+    const CH = !rise ? flatCH : 7.5;
     const x0 = ax * Math.sin(p1) + 5 * Math.sin(p2), y0 = ay * Math.sin(p3);
-    const cx = (z) => ax * Math.sin(z * .0068 + p1) + 5 * Math.sin(z * .0024 + p2) - x0;
-    const cy = (z) => base + ay * Math.sin(z * .0047 + p3) - y0;
-    return { cx, cy, base, CW:8.5, CH, ground:!(world === "space" || world === "sky"),
+    let cx = (z) => ax * Math.sin(z * .0068 + p1) + 5 * Math.sin(z * .0024 + p2) - x0;
+    let cy = (z) => base + ay * Math.sin(z * .0047 + p3) - y0;
+    if (rise){
+      /* the wild course: rise (0 to 1) grows with the level. Big S-bends left and right, and long climbs and dives from
+         just over the ground (or the river) to high in the air; in open worlds it swings as far below as above. The
+         first stretch eases in from straight and level, so the start and the first hoop are calm. */
+      const k = clamp(+rise, .3, 1), TX = 34 * k, TX2 = 10 * k, TY = 20 * k, TY2 = 6 * k;
+      const low = open ? -(TY + TY2) : (river ? 2.2 : 3) + CH, mid = low + TY + TY2;
+      const ease = (z) => { const u = clamp((z - 20) / 110, 0, 1); return u * u * (3 - 2 * u); };
+      const sx = (z) => TX * Math.sin(z * .016 + p1) + TX2 * Math.sin(z * .04 + p2), sy = (z) => TY * Math.sin(z * .02 + p3) + TY2 * Math.sin(z * .05 + p4);
+      cx = (z) => (sx(z) - sx(0)) * ease(z);
+      cy = (z) => mid + sy(z) * ease(z);
+    }
+    return { cx, cy, base, CW:8.5, CH, rise:!!rise, ground:!(world === "space" || world === "sky"),
       at(z, ox, oy, out){ return out.set(cx(z) - ox, cy(z) + oy, z); },
-      yaw(z){ return Math.atan((cx(z + 1) - cx(z - 1)) / 2); } };
+      yaw(z){ return Math.atan((cx(z + 1) - cx(z - 1)) / 2); },
+      pitch(z){ return Math.atan((cy(z + 1) - cy(z - 1)) / 2); },
+      bend(z){ return (cx(z + 6) - 2 * cx(z) + cx(z - 6)) / 36; } };
   }
 
   /* ---------- soft round point sprites (sparkles, contrail puffs, stars, halos): one draw call each ---------- */
@@ -417,7 +432,7 @@
           W.put(plat, x, h, z, rad + 3.2, .5, rad + 3.2); W.put(house, hx, h + 1.65, z, 3.4, 2.8, 3); W.put(roof, hx, h + 4, z, 2.8, 1.9, 2.8, Math.PI / 4);
           W.put(win, hx, h + 1.8, z - 1.55, .9, .9, .12); W.put(win, hx + toward * 1.72, h + 1.8, z, .12, .9, .9); }
       }
-      for (let z = W.z0; z < W.z1; z += 20) cl.push({ x:C.cx(z) + (r() * 2 - 1) * 10, y:C.base + C.CH + 14 + r() * 6, z, s:6 + r() * 3, c:W.pick(greens), ph:r() * 6 });   // the canopy roof over the course
+      for (let z = W.z0; z < W.z1; z += 20) cl.push({ x:C.cx(z) + (r() * 2 - 1) * 10, y:(C.rise ? C.cy(z) : C.base) + C.CH + 14 + r() * 6, z, s:6 + r() * 3, c:W.pick(greens), ph:r() * 6 });   // the canopy roof over the course
       [trunks, plat, house, roof, win].forEach((m) => W.seal(m));
       const flies = W.tw(Math.round(300 * n), () => { const z = W.zr(); return [C.cx(z) + (r() * 2 - 1) * 32, 2 + r() * 26, z, W.pick([th.neon, th.neon2]), .45 + r() * .4, .9]; });
       let first = true, leafT = 0;
@@ -503,8 +518,8 @@
       const F = P.F, sm = K.speedMult(c) * (F.calm ? .85 : 1);
       const COUNT = clamp(Math.round(+c.count || 10), 5, 20), SIZE = clamp(+c.size || 1, .6, 1.5);
       const START = clamp(Math.round(+c.startAt || 0), 0, LEVELS - 1) + 1;   // c.startAt (0-based): the first level flown (1-based here)
-      const BIG = c.big ? 1.4 : 1;
-      const RISE = !!c.rise;                                                 // c.rise: hoops high and low, tilted at angles                                           // c.big: 40% more hoops at the same spacing, so a 40% longer course
+      const BIG = c.big ? 1.4 : 1;                                           // c.big: 40% more hoops at the same spacing, so a 40% longer course
+      const RISE = !!c.rise;                                                 // c.rise: the wild course and the throttle (Sky Hoops)
       const reduce = !!(window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches);
       const RB = bag(); let LB = bag(), SB = bag();   // run, level, and world skin (sky, lights, hoop colors, plane)
       const U = { uScale:{ value:500 } };
@@ -536,6 +551,22 @@
       /* in-canvas HUD layer (combo meter, power-up timers, progress to the finish); removed on stop */
       const ov = document.createElement("canvas"); ov.style.cssText = "position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:1";
       hud.root.appendChild(ov); const ovFit = K.fitCanvas(ov), octx = ov.getContext("2d");
+      /* c.rise: the on-screen throttle, right side: hold + to speed up, hold - to slow down (for mouse and touch) */
+      let thrBox = null;
+      if (c.rise){
+        thrBox = document.createElement("div"); thrBox.setAttribute("role", "group"); thrBox.setAttribute("aria-label", "Speed");
+        thrBox.style.cssText = "position:absolute;right:12px;top:50%;transform:translateY(-50%);z-index:2;display:flex;flex-direction:column;align-items:center;gap:8px";
+        const mk = (label, aria, key) => { const b = document.createElement("button"); b.type = "button"; b.textContent = label; b.setAttribute("aria-label", aria);
+          b.style.cssText = "width:52px;height:52px;border-radius:999px;border:2px solid rgba(255,255,255,.75);background:rgba(10,6,30,.55);color:#fff;font:800 28px/1 'Plus Jakarta Sans',sans-serif;cursor:pointer;touch-action:none;user-select:none;-webkit-user-select:none";
+          const on = (e) => { e.preventDefault(); e.stopPropagation(); thr[key] = true; try { b.setPointerCapture(e.pointerId); } catch(err){} };
+          const off = () => { thr[key] = false; };
+          b.addEventListener("pointerdown", on); b.addEventListener("pointerup", off); b.addEventListener("pointercancel", off); b.addEventListener("lostpointercapture", off);
+          b.addEventListener("keydown", (e) => { if (e.key === "Enter"){ thr[key] = true; e.preventDefault(); } }); b.addEventListener("keyup", (e) => { if (e.key === "Enter") thr[key] = false; });
+          b.addEventListener("contextmenu", (e) => e.preventDefault());
+          return b; };
+        thrBox.append(mk("+", "Faster", "up"), mk("\u2212", "Slower", "dn"));
+        hud.root.appendChild(thrBox);
+      }
 
       /* game state (st is exposed for the test bench: st.z / st.time can be set to jump ahead) */
       const st = { paused:false, level:1, levels:LEVELS, score:0, shown:0, time:45, limit:45, z:0, finishZ:1, state:"intro", chain:0, mult:1, hoopsHit:0, stars:0, speedK:1, slow:0, wobble:0, squash:0, ended:false, power:{} };
@@ -552,7 +583,7 @@
         const r = rng(1000 + n * 7919 + Math.floor(Math.random() * 1e6)), finale = n === LEVELS;
         const hoopsN = clamp(Math.round(COUNT * (1 + .25 * (n - 1)) * BIG), 5, Math.round(30 * BIG)), SP = 55, LEAD = 70;
         const lastHoopZ = LEAD + (hoopsN - 1) * SP, finishZ = lastHoopZ + 75 + (finale ? 130 : 0);
-        const C = makeCourse(P.world, r, RISE), group = new THREE.Group(); scene.add(group);
+        const C = makeCourse(P.world, r, RISE ? Math.min(1, .6 + .08 * (n - 1)) : 0), group = new THREE.Group(); scene.add(group);
         const world = buildWorld({ world:P.world, P, B:LB, group, C, r, U, dense:!P.plain, z0:-140, z1:finishZ + 340 });
         const CW = C.CW, CH = C.CH;
         // hoops: a reachable zig-zag; from level 2 some slide side to side or up and down
@@ -637,6 +668,20 @@
         off.x += (lat.x + wind) * dt; off.y += lat.y * dt;
         if (off.x > C.CW){ off.x = C.CW; lat.x = Math.min(lat.x, 0); } if (off.x < -C.CW){ off.x = -C.CW; lat.x = Math.max(lat.x, 0); }
         if (off.y > C.CH){ off.y = C.CH; lat.y = Math.min(lat.y, 0); } if (off.y < -C.CH){ off.y = -C.CH; lat.y = Math.max(lat.y, 0); }
+      }
+
+      /* ----- c.rise: the throttle. It stays where the player leaves it, from 0.6 (slow) to 1.8 (very fast); 1 is cruise.
+         Faster: Space, E, a controller's right trigger or the + button. Slower: Shift, Q, the left trigger or the - button. */
+      const thr = { v:1, up:false, dn:false, kUp:false, kDn:false };
+      const THR_MIN = .6, THR_MAX = 1.8;
+      const thrKey = (on) => (e) => { if (!RISE || e.ctrlKey || e.metaKey || e.altKey) return; const k = e.key;
+        if (k === "e" || k === "E") thr.kUp = on; else if (k === "q" || k === "Q" || k === "Shift") thr.kDn = on; else return; if (on) e.preventDefault(); };
+      const thrDown = thrKey(true), thrUp = thrKey(false), thrBlur = () => { thr.kUp = thr.kDn = thr.up = thr.dn = false; };
+      if (RISE){ addEventListener("keydown", thrDown); addEventListener("keyup", thrUp); addEventListener("blur", thrBlur); }
+      function throttle(dt){
+        if (!RISE) return;
+        const up = thr.up || thr.kUp || keys.act || keys.rt > .3, dn = thr.dn || thr.kDn || keys.lt > .3;
+        if (up && !dn) thr.v = Math.min(THR_MAX, thr.v + .8 * dt); else if (dn && !up) thr.v = Math.max(THR_MIN, thr.v - .8 * dt);
       }
 
       /* ----- scoring helpers: multiplier from the hoop chain, power-ups ----- */
@@ -725,13 +770,14 @@
         const C = L.C, flying = st.state === "fly" || st.state === "done";
         introT += dt;
         if (flying) steer(dt);
+        if (st.state === "fly") throttle(dt);
         if (st.state === "fly"){ st.slow = Math.max(0, st.slow - dt); POWER_KEYS.forEach((k) => { if (st.power[k] > 0) st.power[k] = Math.max(0, st.power[k] - dt); }); }
-        const target = st.state === "intro" ? 0 : st.state === "over" || st.state === "won" ? .12 : st.slow > 0 ? .45 : active("turbo") || (L.finale && st.z > L.showerZ) ? 1.55 : 1;
+        const target = st.state === "intro" ? 0 : st.state === "over" || st.state === "won" ? .12 : st.slow > 0 ? .45 : active("turbo") || (L.finale && st.z > L.showerZ) ? 1.55 * thr.v : thr.v;
         st.speedK = damp(st.speedK, target, st.slow > 0 ? 6 : 2, dt);
         const prevZ = st.z; st.z += L.V * st.speedK * dt;
         // moving things first, so the checks see where they are now
         L.hoops.forEach((h) => { const s = Math.sin(t * h.spd + h.ph); C.at(h.z, h.ox + (h.axis === 0 ? h.amp * s : 0), h.oy + (h.axis === 1 ? Math.min(h.amp, 1.5) * s : 0), v1);
-          h.g.position.copy(v1); h.wx = v1.x; h.wy = v1.y; h.g.rotation.set(h.rx || 0, C.yaw(h.z) + (h.ry || 0), 0);
+          h.g.position.copy(v1); h.wx = v1.x; h.wy = v1.y; h.g.rotation.set((h.rx || 0) - C.pitch(h.z), C.yaw(h.z) + (h.ry || 0), 0);
           // a passed hoop shrinks away into its sparkle ring; a missed one fades out before the camera reaches it
           if (h.state === 1){ h.t += dt; h.g.scale.setScalar(Math.max(.01, 1 - easeOut(h.t / .35))); if (h.t > .35) h.g.visible = false; }
           else if (h.state === 2 && st.z > h.z + 5) h.g.visible = false; });
@@ -761,7 +807,7 @@
         const C = L.C, z = st.z, bob = st.state === "intro" || st.state === "over" || st.state === "won" ? Math.sin(t * 2.2) * .25 : 0;
         plane.group.position.set(ppos.x, ppos.y + bob, z);
         const V = L.V * Math.max(.3, st.speedK), dwx = (C.cx(z + 1) - C.cx(z - 1)) / 2 - lat.x / V, dwy = (C.cy(z + 1) - C.cy(z - 1)) / 2 + lat.y / V;
-        plane.group.rotation.set(-Math.atan(dwy) * .8, Math.atan(dwx) * .8, clamp(lat.x * .055, -.7, .7) + st.wobble * Math.sin(t * 14) * .4);
+        plane.group.rotation.set(-Math.atan(dwy) * .8, Math.atan(dwx) * .8, clamp(lat.x * .055 - (C.bend ? C.bend(z) * 34 : 0), -.85, .85) + st.wobble * Math.sin(t * 14) * .4);
         const sq = Math.sin(st.squash * Math.PI) * .12, s = SIZE * .9;
         plane.group.scale.set(s * (1 + sq), s * (1 - sq * .6), s * (1 - sq));
         plane.prop.rotation.z += dt * (st.state === "intro" ? 12 : 24) * Math.max(.4, st.speedK);
@@ -771,14 +817,18 @@
       /* ----- chase camera: behind and above, eased; swings in from the front during "Ready?" ----- */
       function placeCamera(dt){
         const C = L.C, z = st.z, p = plane.group.position, k = camera.aspect < 1 ? 1.25 : 1;
-        const chase = v1.set(lerp(C.cx(z - 12 * k), p.x, .78), lerp(C.cy(z), p.y, .7) + 4 * k, z - 12.5 * k);
-        const tgt = v2.set(lerp(C.cx(z + 16), p.x, .7), p.y + .8, z + 16);
+        /* c.rise: the camera rides the climbs and dives (it sits on the course behind the plane and looks up or down the
+           course ahead), so the horizon tilts and a dive feels like a dive */
+        const dyB = C.rise ? C.cy(z - 12.5 * k) - C.cy(z) : 0, dyA = C.rise ? C.cy(z + 16) - C.cy(z) : 0;
+        const chase = v1.set(lerp(C.cx(z - 12 * k), p.x, .78), lerp(C.cy(z), p.y, .7) + 4 * k + dyB * .85, z - 12.5 * k);
+        const tgt = v2.set(lerp(C.cx(z + 16), p.x, .7), p.y + .8 + dyA * .85, z + 16);
         camPos.x = damp(camPos.x, chase.x, 4.5, dt); camPos.y = damp(camPos.y, chase.y, 4.5, dt); camPos.z = chase.z;
         look.x = damp(look.x, tgt.x, 5, dt); look.y = damp(look.y, tgt.y, 5, dt); look.z = tgt.z;
         if (introT < 1.4){ const e = easeOut(introT / 1.4); camPos.set(lerp(p.x - 6.5, chase.x, e), lerp(p.y + 1.8, chase.y, e), lerp(z + 11, chase.z, e)); look.set(lerp(p.x, tgt.x, e), lerp(p.y, tgt.y, e), lerp(z, tgt.z, e)); }
         camera.position.copy(camPos);
         if (shake > 0) camera.position.add(v1.set((Math.random() - .5) * shake * .5, (Math.random() - .5) * shake * .5, 0));
         camera.lookAt(look);
+        if (C.rise) camera.rotateZ(clamp(-C.bend(z) * 14, -.3, .3));   // lean into the bends with the plane
         const fov = (camera.aspect < 1 ? 74 : 62) + (st.speedK > 1.1 ? 7 * (st.speedK - 1) / .55 : 0);
         if (Math.abs(camera.fov - fov) > .05){ camera.fov = damp(camera.fov, fov, 4, dt); camera.updateProjectionMatrix(); updScale(); }
       }
@@ -814,6 +864,15 @@
         const prog = st.mult >= 4 ? 1 : (st.chain % 2) / 2;
         x.fillStyle = "rgba(255,255,255,.18)"; rr(mx + 10 * s, my + 32 * s, 84 * s, 6 * s, 3 * s); x.fill();
         for (let i = 0; i < 3; i++){ x.fillStyle = i < st.mult - 1 ? P.th.neon2 : (i === st.mult - 1 && prog > 0 ? P.hoop : "rgba(0,0,0,0)"); const w = 26 * s; rr(mx + 10 * s + i * 29 * s, my + 32 * s, i === st.mult - 1 && st.mult < 4 ? w * prog : w, 6 * s, 3 * s); x.fill(); }
+        // c.rise: the speed gauge beside the + and - buttons (cruise is the white tick)
+        if (RISE){
+          const gh = 120 * s, gw = 10 * s, gx = Wd - 12 * s - 26 * s - 14 * s - gw - 20 * s, gy = H / 2 - gh / 2, u = (thr.v - THR_MIN) / (THR_MAX - THR_MIN);
+          x.fillStyle = "rgba(10,6,30,.6)"; rr(gx - 4 * s, gy - 4 * s, gw + 8 * s, gh + 8 * s, 8 * s); x.fill();
+          x.fillStyle = thr.v > 1.35 ? "#FF9F2E" : thr.v < .85 ? "#7FD7F7" : P.hoop; rr(gx, gy + gh * (1 - u), gw, Math.max(gw, gh * u), 5 * s); x.fill();
+          const cu = (1 - THR_MIN) / (THR_MAX - THR_MIN); x.fillStyle = "#fff"; x.fillRect(gx - 4 * s, gy + gh * (1 - cu) - 1 * s, gw + 8 * s, 2 * s);
+          x.save(); x.font = "800 " + Math.round(11 * s) + "px 'Plus Jakarta Sans',sans-serif"; x.textAlign = "center"; x.textBaseline = "top"; x.fillStyle = "#fff";
+          x.strokeStyle = "rgba(10,6,30,.85)"; x.lineWidth = 3 * s; x.strokeText("Speed", gx + gw / 2, gy + gh + 9 * s); x.fillText("Speed", gx + gw / 2, gy + gh + 9 * s); x.restore();
+        }
         // active power-ups with a draining ring
         let px = Wd - 34 * s;
         POWER_KEYS.forEach((k) => { const left = st.power[k] || 0; if (left <= 0) return; const cy = H - 34 * s;
@@ -850,7 +909,7 @@
         st,
         stop(){
           if (dead) return; dead = true; cancelAnimationFrame(raf);
-          keys.dispose(); removeEventListener("resize", resize); if (ro) ro.disconnect(); ovFit.dispose(); ov.remove();
+          keys.dispose(); removeEventListener("keydown", thrDown); removeEventListener("keyup", thrUp); removeEventListener("blur", thrBlur); if (thrBox) thrBox.remove(); removeEventListener("resize", resize); if (ro) ro.disconnect(); ovFit.dispose(); ov.remove();
           canvas.removeEventListener("pointerdown", onDown); canvas.removeEventListener("pointermove", onMove); canvas.removeEventListener("pointerup", onUp); canvas.removeEventListener("pointercancel", onUp);
           LB.free(); SB.free(); RB.free(); fader.dispose(); renderer.dispose(); renderer.forceContextLoss();
         },
