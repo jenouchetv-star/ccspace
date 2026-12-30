@@ -49,4 +49,12 @@ describe("Sky Hoops boot", () => {
     for (const id of ['id="qLow"', 'id="qMed"', 'id="qHigh"']) expect(pauseCard, id).toContain(id);
     expect(page).toMatch(/CCS_FLIGHT_LOOK === "new"\) \$\("qrow"\)\.hidden = false/);
   });
+  it("Misty Valley and the plane use the detailed shapes, and the old engine is untouched", () => {
+    const valley = eng.slice(eng.indexOf("    valley(W){"), eng.indexOf("/* Pinwheel Fields"));
+    for (const k of ["DK.pillar(", "DK.cap(", "DK.pine(", "DK.mountain(", "DK.meadow("]) expect(valley, k).toContain(k);
+    expect(eng).toContain("ExtrudeGeometry(sh");
+    const old = readFileSync("games/ai-game-lab/games/flight.js", "utf8");
+    expect(old).not.toContain("DK.pillar(");
+    expect(old).not.toContain("ColorManagement");
+  });
 });

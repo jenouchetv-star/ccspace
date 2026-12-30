@@ -122,6 +122,100 @@
   /* ---------- canvas textures: sky gradient, checker, finish sign, pop-up words, power-up icons ---------- */
   function canvasTex(B, w, h, draw){ const cv = document.createElement("canvas"); cv.width = w; cv.height = h; draw(cv.getContext("2d"), w, h); return B.add(new THREE.CanvasTexture(cv)); }
   function gradientTex(th, B){ return canvasTex(B, 4, 256, (x, w, h) => { const g = x.createLinearGradient(0, 0, 0, h); g.addColorStop(0, th.sky[0]); g.addColorStop(.5, th.sky[1]); g.addColorStop(.66, th.fog); g.addColorStop(1, th.fog); x.fillStyle = g; x.fillRect(0, 0, w, h); }); }
+  /* ---------- detailed shapes (new look): made in code, shaped with smooth noise, colors baked into the vertices so
+     each kind is still one instanced draw. Owner, 2026-12-30: "the details is low quality". ---------- */
+  const DK = (() => {
+    const fr = (v) => v - Math.floor(v);
+    const hash = (x, y, z) => fr(Math.sin(x * 127.1 + y * 311.7 + z * 74.7) * 43758.5453);
+    const sm = (t) => t * t * (3 - 2 * t), lerp = (a, b, t) => a + (b - a) * t;
+    function noise(x, y, z){
+      const xi = Math.floor(x), yi = Math.floor(y), zi = Math.floor(z), u = sm(x - xi), v = sm(y - yi), w = sm(z - zi);
+      const c = (a, b, d) => hash(xi + a, yi + b, zi + d);
+      return lerp(lerp(lerp(c(0, 0, 0), c(1, 0, 0), u), lerp(c(0, 1, 0), c(1, 1, 0), u), v), lerp(lerp(c(0, 0, 1), c(1, 0, 1), u), lerp(c(0, 1, 1), c(1, 1, 1), u), v), w);
+    }
+    const fbm = (x, y, z) => noise(x, y, z) * .55 + noise(x * 2.07, y * 2.07, z * 2.07) * .3 + noise(x * 4.3, y * 4.3, z * 4.3) * .15;
+    const rgb = (h) => { const c = new THREE.Color(h); return [c.r, c.g, c.b]; };
+    const mix = (a, b, t) => [lerp(a[0], b[0], t), lerp(a[1], b[1], t), lerp(a[2], b[2], t)];
+    const k01 = (v) => v < 0 ? 0 : v > 1 ? 1 : v;
+    /** paint(x, y, z, normal) -> [r, g, b] for every vertex; the geometry gets a color attribute */
+    function paint(g, fn){
+      const p = g.attributes.position, n = g.attributes.normal, out = new Float32Array(p.count * 3);
+      for (let i = 0; i < p.count; i++){ const c = fn(p.getX(i), p.getY(i), p.getZ(i), n ? n.getY(i) : 0); out[i * 3] = c[0]; out[i * 3 + 1] = c[1]; out[i * 3 + 2] = c[2]; }
+      g.setAttribute("color", new THREE.BufferAttribute(out, 3)); return g;
+    }
+    /** joins geometries (each with a color attribute) into one, so a whole tree is one instance */
+    function merge(list){
+      const parts = list.map((g) => g.index ? g.toNonIndexed() : g), n = parts.reduce((a, g) => a + g.attributes.position.count, 0);
+      const pos = new Float32Array(n * 3), col = new Float32Array(n * 3); let o = 0;
+      parts.forEach((g) => { pos.set(g.attributes.position.array, o * 3); col.set(g.attributes.color.array, o * 3); o += g.attributes.position.count; g.dispose(); });
+      const m = new THREE.BufferGeometry(); m.setAttribute("position", new THREE.BufferAttribute(pos, 3)); m.setAttribute("color", new THREE.BufferAttribute(col, 3)); m.computeVertexNormals(); return m;
+    }
+    /** a rock pillar (unit: radius ~1, height 1, centered): uneven crags, ledges every few meters, darker at the foot,
+        moss creeping over the top edge */
+    function pillar(soft){
+      const g = new THREE.CylinderGeometry(.8, 1, 1, 16, 18), p = g.attributes.position;
+      for (let i = 0; i < p.count; i++){
+        const x = p.getX(i), y = p.getY(i), z = p.getZ(i); if (x === 0 && z === 0) continue;
+        const ledge = Math.floor((y + .5) * 9) / 9, crag = fbm(x * 1.6 + 3, y * 5, z * 1.6), step = (y + .5) * 9 % 1 < .22 ? .07 : 0;
+        const f = .78 + crag * .42 + step + (fbm(x * 4, ledge * 7, z * 4) - .5) * .1;
+        p.setX(i, x * f); p.setZ(i, z * f);
+      }
+      g.computeVertexNormals();
+      const rockL = rgb(soft("#C9C2B4")), rockD = rgb(soft("#7E776C")), moss = rgb(soft("#6E9A4E"));
+      return paint(g, (x, y, z) => {
+        const band = .5 + .5 * Math.sin((y + .5) * 60 + fbm(x * 3, y * 2, z * 3) * 4), ao = .62 + .38 * k01(y + .5);
+        let c = mix(rockD, rockL, k01(band * .7 + fbm(x * 5, y * 9, z * 5) * .5 - .1));
+        const m = k01(((y + .5) - .9) * 12 + (fbm(x * 6, y * 3, z * 6) - .5) * 1.2) * .85; c = mix(c, moss, m);
+        return c.map((v) => v * ao);
+      });
+    }
+    /** the pillar's top: a lumpy grassy cap with rock showing at its edge */
+    function cap(soft){
+      const g = new THREE.IcosahedronGeometry(1, 2), p = g.attributes.position;
+      for (let i = 0; i < p.count; i++){ const x = p.getX(i), y = p.getY(i), z = p.getZ(i), f = .85 + fbm(x * 2 + 9, y * 2, z * 2) * .3; p.setXYZ(i, x * f, y < 0 ? y * f * .6 : y * f, z * f); }
+      g.computeVertexNormals();
+      const grass = rgb(soft("#5E9446")), grassL = rgb(soft("#86B356")), rock = rgb(soft("#A0988A"));
+      return paint(g, (x, y, z) => y > .05 ? mix(grass, grassL, fbm(x * 5, y * 5, z * 5)) : mix(rock, grass, k01((y + .25) * 3)));
+    }
+    /** a pine: a short trunk under four drooping, ragged tiers, dark inside and lighter at the tips (unit height 1) */
+    function pine(soft){
+      const parts = [], bark = rgb(soft("#6B4A33")), deep = rgb(soft("#1E4D2E")), tip = rgb(soft("#4E8A44"));
+      const tr = new THREE.CylinderGeometry(.035, .055, .26, 6); tr.translate(0, .13, 0); parts.push(paint(tr, () => bark));
+      for (let t = 0; t < 4; t++){
+        const rad = .36 - t * .075, h = .34 - t * .03, y0 = .16 + t * .17;
+        const c = new THREE.ConeGeometry(rad, h, 10, 2), p = c.attributes.position;
+        for (let i = 0; i < p.count; i++){ const x = p.getX(i), y = p.getY(i), z = p.getZ(i), rr = Math.hypot(x, z); if (rr < 1e-4) continue;
+          const a = Math.atan2(z, x), jag = 1 + (Math.round(a / (Math.PI / 5)) % 2 ? .14 : -.06) * (rr / rad);
+          p.setXYZ(i, x * jag, y - (rr / rad) * .05 * (1 + Math.sin(a * 3 + t)), z * jag); }
+        c.translate(0, y0 + h / 2, 0); c.computeVertexNormals();
+        parts.push(paint(c, (x, y, z) => mix(deep, tip, k01((Math.hypot(x, z) / rad) * .8 + (y - y0) / h * .35))));
+      }
+      return merge(parts);
+    }
+    /** a far mountain: a ridged peak, forest on its foot, grey rock above and snow on the top */
+    function mountain(soft){
+      const g = new THREE.IcosahedronGeometry(1, 3), p = g.attributes.position;
+      for (let i = 0; i < p.count; i++){ const x = p.getX(i), y = p.getY(i), z = p.getZ(i);
+        const ridges = 1 - Math.abs(fbm(x * 2.2 + 5, y * 2.2, z * 2.2) * 2 - 1), f = .7 + ridges * .45 + fbm(x * 6, y * 6, z * 6) * .12;
+        p.setXYZ(i, x * f, y > 0 ? y * f * (1 + y * .5) : y * .4, z * f); }
+      g.computeVertexNormals();
+      const forest = rgb(soft("#355E44")), rock = rgb(soft("#8494A0")), rockD = rgb(soft("#5D6B78")), snow = rgb(soft("#F4F7FA"));
+      return paint(g, (x, y, z, ny) => {
+        const nn = fbm(x * 7, y * 7, z * 7), sn = y + (nn - .5) * .35;
+        let c = y < .3 + (nn - .5) * .3 ? forest : mix(rockD, rock, nn);   // forest on the lower slopes, grey rock above
+        if (sn > 1.05 && ny > .1) c = snow; else if (sn > .95 && ny > .1) c = mix(c, snow, (sn - .95) * 10);   // snow only on the peaks
+        return c;
+      });
+    }
+    /** the valley floor: a meadow in patches of light and dark green with bare earth here and there */
+    function meadow(soft, w, len, z0){
+      const g = new THREE.PlaneGeometry(w, len, 80, Math.max(8, Math.round(len / 18))); g.rotateX(-Math.PI / 2); g.translate(0, 0, z0 + len / 2);
+      const a = rgb(soft("#3C6F45")), b = rgb(soft("#5B8C4A")), d = rgb(soft("#7C7656"));
+      return paint(g, (x, y, z) => { const n = fbm(x * .02, 0, z * .02), m = fbm(x * .09 + 4, 1, z * .09); let c = mix(a, b, k01(n * 1.4 - .2)); if (m > .72) c = mix(c, d, (m - .72) * 3); return c; });
+    }
+    return { noise, fbm, paint, merge, pillar, cap, pine, mountain, meadow };
+  })();
+
   function checkerTex(B, rx, ry){ const t = canvasTex(B, 64, 64, (x) => { x.fillStyle = "#FFFFFF"; x.fillRect(0, 0, 64, 64); x.fillStyle = "#16112E"; x.fillRect(0, 0, 32, 32); x.fillRect(32, 32, 32, 32); }); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(rx, ry); t.magFilter = THREE.NearestFilter; return t; }
   /** Power-up icons, drawn with canvas paths (also used by the in-canvas HUD). */
   function drawIcon(x, type, cx, cy, r, onLight){
@@ -186,22 +280,31 @@
     const lightM = B.add(new THREE.MeshBasicMaterial({ color:P.trim })), cheekM = std("#FF8FB1", { emissive:"#FF8FB1", emissiveIntensity:.2 });
     const glassM = B.add(new THREE.MeshStandardMaterial({ color:P.trim, transparent:true, opacity:.5, roughness:.1, emissive:P.trim, emissiveIntensity:.35 }));
     const mesh = (geo, mat, x, y, z, parent) => { const m = new THREE.Mesh(B.add(geo), mat); m.position.set(x, y, z); (parent || g).add(m); return m; };
-    mesh(new THREE.SphereGeometry(1, 18, 12), bodyM, 0, 0, 0).scale.set(.95, .88, 1.75);
+    const smooth = (m) => { m.flatShading = false; m.roughness = .32; m.needsUpdate = true; return m; };
+    smooth(bodyM); smooth(wingM);
+    mesh(new THREE.SphereGeometry(1, 36, 24), bodyM, 0, 0, 0).scale.set(.95, .88, 1.75);
+    mesh(new THREE.TorusGeometry(.62, .09, 10, 36), smooth(std(P.trim, { emissive:P.trim, emissiveIntensity:.25 })), 0, 0, 1.62);   // engine cowling ring
+    const stripe = mesh(new THREE.TorusGeometry(.93, .05, 8, 40), whiteM, 0, 0, -.55); stripe.scale.set(1, .93, 1);                 // a body stripe
+    // rounded wings and tail planes: a soft-cornered outline with a bevelled edge
+    const rounded = (w, d, rr, depth) => { const sh = new THREE.Shape(), x = -w / 2, y = -d / 2;
+      sh.moveTo(x + rr, y); sh.lineTo(x + w - rr, y); sh.quadraticCurveTo(x + w, y, x + w, y + rr); sh.lineTo(x + w, y + d - rr); sh.quadraticCurveTo(x + w, y + d, x + w - rr, y + d);
+      sh.lineTo(x + rr, y + d); sh.quadraticCurveTo(x, y + d, x, y + d - rr); sh.lineTo(x, y + rr); sh.quadraticCurveTo(x, y, x + rr, y);
+      const gg = new THREE.ExtrudeGeometry(sh, { depth, bevelEnabled:true, bevelThickness:.04, bevelSize:.05, bevelSegments:3, curveSegments:6 }); gg.translate(0, 0, -depth / 2); gg.rotateX(Math.PI / 2); return gg; };
     mesh(new THREE.ConeGeometry(.3, .55, 12), wingM, 0, 0, 2.02).rotation.x = Math.PI / 2;   // propeller hub
     const prop = new THREE.Group(); prop.position.set(0, 0, 1.98); g.add(prop);
     mesh(new THREE.BoxGeometry(.26, 2.6, .07), whiteM, 0, 0, 0, prop);
     const blur = mesh(new THREE.CircleGeometry(1.3, 24), B.add(new THREE.MeshBasicMaterial({ color:"#FFFFFF", transparent:true, opacity:.14, depthWrite:false, side:THREE.DoubleSide })), 0, 0, 2.0);
     blur.renderOrder = 2;
     for (const s of [-1, 1]){
-      mesh(new THREE.BoxGeometry(2.8, .18, 1.3), wingM, s * 1.45, -.22, .15).rotation.z = s * .08;   // wings, tipped up a little
+      mesh(rounded(2.8, 1.3, .55, .1), wingM, s * 1.45, -.22, .15).rotation.z = s * .08;   // wings, tipped up a little
       mesh(new THREE.SphereGeometry(.24, 10, 8), lightM, s * 2.85, -.1, .15);                      // wingtip lights
       mesh(new THREE.SphereGeometry(.2, 12, 10), whiteM, s * .34, .42, 1.42);                       // eyes
       mesh(new THREE.SphereGeometry(.1, 10, 8), darkM, s * .34, .44, 1.59);
       mesh(new THREE.SphereGeometry(.12, 8, 6), cheekM, s * .62, .08, 1.3).scale.set(1, .6, .5);    // cheeks
     }
     const smile = mesh(new THREE.TorusGeometry(.2, .045, 6, 14, Math.PI), darkM, 0, .22, 1.66); smile.rotation.set(-.35, 0, Math.PI);
-    const fin = mesh(new THREE.BoxGeometry(.16, 1.05, .85), wingM, 0, .72, -1.45); fin.rotation.x = -.25;   // tail
-    mesh(new THREE.BoxGeometry(2.1, .13, .65), wingM, 0, .18, -1.5);
+    const fin = mesh(rounded(1.05, .85, .32, .08).rotateZ(Math.PI / 2), wingM, 0, .72, -1.45); fin.rotation.x = -.25;   // tail (stood on its edge)
+    mesh(rounded(2.1, .65, .28, .07), wingM, 0, .18, -1.5);
     mesh(new THREE.SphereGeometry(.62, 16, 10, 0, Math.PI * 2, 0, Math.PI / 2), glassM, 0, .62, .05);       // pilot bubble
     const shield = mesh(new THREE.SphereGeometry(3.2, 20, 14), B.add(new THREE.MeshBasicMaterial({ color:P.power("shield"), transparent:true, opacity:.16, blending:THREE.AdditiveBlending, depthWrite:false })), 0, .1, .2);
     shield.visible = false;
@@ -456,27 +559,27 @@
        top) the course weaves between, far ridges, and soft mist low in the valley. */
     valley(W){
       const { P, C, r } = W, th = P.th, n = W.dense ? 1 : .5, span = W.z1 - W.z0;
-      W.ground(P.soft("#3C6F45"));
-      const pines = ["#1F5A36", "#2A6B3F", "#346F3A", "#245C3A", "#3B7A45"].map(P.soft), rocks = ["#8E8A80", "#9C9588", "#7D7A72", "#A39A8B"].map(P.soft);
+      const floor = new THREE.Mesh(W.B.add(DK.meadow(P.soft, 1400, span + 600, W.z0 - 300)), W.lam("#FFFFFF", { flatShading:false, vertexColors:true })); W.group.add(floor);
+      // instance colors only tint the baked colors a little, so each tree and rock still looks a bit different
+      const pines = ["#FFFFFF", "#E6F0DE", "#F3F6E2", "#DCE8D8", "#EEF4EA"], rocks = ["#FFFFFF", "#EEE9E0", "#E2DED6", "#F6F0E4"];
       // the lake: flat teal pools along the valley floor under the course
       const nL = Math.ceil(span / 26), lake = W.inst(new THREE.CylinderGeometry(1, 1, .1, 24), W.lam(P.soft("#2C6F78"), { flatShading:false }), nL);
       for (let i = 0; i < nL; i++){ const z = W.z0 + i * 26 + r() * 6; W.put(lake, C.cx(z) + (r() * 2 - 1) * 6, .06, z, 16 + r() * 10, 1, 18 + r() * 8, r() * 6); }
       W.seal(lake);
       // pine forest: a trunk and two stacked cones, clear of the corridor so a low dive never meets a tree
-      const nP = Math.round(span / 1.6 * n), trunk = W.inst(new THREE.CylinderGeometry(.25, .35, 1, 6), W.lam(P.soft("#5A3E2B")), nP), cone = W.inst(new THREE.ConeGeometry(1, 1, 7), W.lam("#FFFFFF"), nP * 2);
-      const tree = (x, y, z, h) => { W.put(trunk, x, y + h * .12, z, h * .09, h * .25, h * .09); const c = W.pick(pines), w = h * .32;
-        W.put(cone, x, y + h * .45, z, w, h * .55, w, r() * 6, c); W.put(cone, x, y + h * .75, z, w * .7, h * .45, w * .7, r() * 6, c); };
+      const nP = Math.round(span / 1.6 * n), trunk = W.inst(DK.pine(P.soft), W.lam("#FFFFFF", { vertexColors:true }), nP);
+      const tree = (x, y, z, h) => { const w = h * (.85 + r() * .3); W.put(trunk, x, y, z, w, h, w, r() * 6, W.pick(pines)); };
       for (let i = 0; i < nP; i++){ const z = W.zr(), dx = C.CW + 5 + Math.pow(r(), .7) * 85; tree(C.cx(z) + W.side() * dx, 0, z, 6 + r() * 8); }
       // rock pillars: tall, tapered and craggy; near ones line the course, far ones make the valley walls
-      const nR = Math.round(span / 16), pil = W.inst(new THREE.CylinderGeometry(.8, 1, 1, 7, 3), W.lam("#FFFFFF"), nR), cap = W.inst(new THREE.DodecahedronGeometry(1, 0), W.lam("#FFFFFF"), nR);
+      const nR = Math.round(span / 16), pil = W.inst(DK.pillar(P.soft), W.lam("#FFFFFF", { vertexColors:true }), nR), cap = W.inst(DK.cap(P.soft), W.lam("#FFFFFF", { vertexColors:true }), nR);
       for (let i = 0; i < nR; i++){ const z = W.z0 + (i + r()) * span / nR, near = r() < .5, rad = near ? 4 + r() * 4 : 8 + r() * 10;
         const x = C.cx(z) + W.side() * (C.CW + rad + (near ? 6 + r() * 14 : 30 + r() * 50)), h = near ? 30 + r() * 40 : 45 + r() * 45, col = W.pick(rocks);
         W.put(pil, x, h / 2, z, rad, h, rad, r() * 6, col); W.put(cap, x, h, z, rad * .95, rad * .5, rad * .95, r() * 6, col);
         const k = Math.round(2 + rad * .5); for (let j = 0; j < k && trunk.userData.k < nP - 1; j++){ const a = r() * 6.28, d = r() * rad * .7; tree(x + Math.cos(a) * d, h + rad * .2, z + Math.sin(a) * d, 3 + r() * 4); } }
-      W.seal(pil); W.seal(cap); W.seal(trunk); W.seal(cone);
+      W.seal(pil); W.seal(cap); W.seal(trunk);
       // far ridges on both sides, soft blue with distance
-      const nG = Math.ceil(span / 60) * 2, ridge = W.inst(new THREE.IcosahedronGeometry(1, 1), W.lam(P.soft("#6E8FA0")), nG);
-      for (let i = 0; i < nG; i++){ const z = W.z0 + (i >> 1) * 60 + r() * 30, s = i % 2 ? 1 : -1, rad = 40 + r() * 30; W.put(ridge, C.cx(z) + s * (130 + r() * 50), -rad * .25, z, rad, rad * 1.1, rad * 1.3, r() * 6); }
+      const nG = Math.ceil(span / 60) * 2, ridge = W.inst(DK.mountain(P.soft), W.lam("#FFFFFF", { vertexColors:true }), nG);
+      for (let i = 0; i < nG; i++){ const z = W.z0 + (i >> 1) * 60 + r() * 30, s = i % 2 ? 1 : -1, rad = 40 + r() * 30; W.put(ridge, C.cx(z) + s * (130 + r() * 50), -rad * .1, z, rad, rad * (1 + r() * .5), rad * 1.3, r() * 6, "#FFFFFF"); }
       W.seal(ridge);
       // mist: soft white puffs drifting low over the lake and between the pillars
       const nM = Math.round(span / 14 * n), mist = W.inst(new THREE.IcosahedronGeometry(1, 1), W.B.add(new THREE.MeshLambertMaterial({ color:"#FFFFFF", transparent:true, opacity:.32, depthWrite:false })), nM), ml = [];

@@ -127,6 +127,21 @@
   - If they are over, merge instanced meshes (record the change as a ruling) before moving on.
 - [ ] **Step 6:** Commit `flight-new.js`, `sky-hoops.html` and `test/skyHoopsKit.test.js`.
 
+### Task 2b: Detailed shapes (added 2026-12-30, owner: "the details is low quality")
+
+**Files:** `flight-new.js` (a `DK` shape kit; the valley builder; `buildPlane`). **Test:** `test/skyHoopsKit.test.js`.
+
+- **Shapes:** made in code, shaped with smooth noise, colors baked into the vertices, so each kind stays one instanced draw:
+  - rock pillars: uneven crags, ledges, darker at the foot, moss at the top edge
+  - grassy pillar caps
+  - pines: a trunk under four ragged tiers, one instance each
+  - mountains: forest, rock and snow peaks
+  - a patchy meadow floor
+- **Plane:** a smooth body, a cowling ring, a stripe, and rounded bevelled wings and tail.
+- [x] Test: the valley uses `DK.pillar/cap/pine/mountain/meadow`, the plane uses `ExtrudeGeometry`, and `flight.js` is untouched.
+- [x] Check: Misty Valley at 1280x763 on Medium; draw calls at or under 90.
+- The other worlds get the same kit in Tasks 4-5 where they have rocks, trees or hills.
+
 ### Task 3: Light, sky and finish per world
 
 **Files:**
