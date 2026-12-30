@@ -578,6 +578,51 @@
       const colors = () => ({ hoop:new THREE.Color(P.hoop), next:new THREE.Color(P.next), white:new THREE.Color("#FFFFFF"), trail:new THREE.Color(P.world === "space" ? P.th.neon : "#FFFFFF"), cloud:new THREE.Color(P.cloud),
         magic:[P.th.neon, P.th.neon2, P.th.accent].map((h) => new THREE.Color(h)), gems:P.gems.map((g) => new THREE.Color(g.color)), leaf:["#6CC45A", "#B6D94C", "#E39B3D"].map((h) => new THREE.Color(P.soft(h))) });
       let COL = colors();
+
+      /* picture quality (CCS 3D kit): Low / Medium / High from the kit's tiers, made for school computers. A device that
+         looks small (4 GB of memory or 4 cores or fewer) starts on Low; the first moments of the "Ready?" countdown then
+         measure it and pick Low or Medium (no extra wait). The governor drops a step when it lags and never rises by
+         itself; a pick on the pause card's Picture row is remembered on this device. Low: pixel ratio 1, no live
+         shadows, no glow finish, a shorter view and half the world dressing (from the next level). Later parts of the
+         look register with onTier(fn) and are switched with the tier. ?perf=1 shows the frame counter. */
+      const KIT = window.CCS_KIT || {}, KQ = KIT.quality, tierHooks = [], QKEY = "ccs-hoops-quality", LOW_VIEW = .6, FAR = 600, FOG_FAR = 250;
+      let savedQ = null; try { savedQ = JSON.parse(localStorage.getItem("ccs-hoops-quality") || "null"); } catch (e) { savedQ = null; }
+      const nav = window.navigator || {}, weak = (nav.deviceMemory > 0 && nav.deviceMemory <= 4) || (nav.hardwareConcurrency > 0 && nav.hardwareConcurrency <= 4);
+      const perfOn = /[?&]perf=1(&|$)/.test(location.search) || !!(window.CCS_FLAGS && window.CCS_FLAGS.perf);
+      const perfBox = perfOn && KIT.perf ? KIT.perf.mountPerf(renderer) : null;
+      let tier = null, gov = null, meter = null;
+      function setQuality(t, picked){
+        if (!KQ || !KQ.TIERS[t]) return;
+        if (picked){ try { localStorage.setItem(QKEY, JSON.stringify({ tier:t, picked:true })); } catch (e) { /* a sealed frame may not keep it */ } gov = KQ.qualityGovernor({ startAt:t }); meter = null; }
+        if (t === tier) return;
+        tier = t;
+        const v = renderer.getSize(new THREE.Vector2());
+        renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, KQ.TIERS[t].pixelRatio)); renderer.setSize(v.x, v.y, false);
+        if (!KQ.TIERS[t].shadows && renderer.shadowMap.enabled){   // Low has no live shadow map: free it
+          renderer.shadowMap.enabled = false;
+          scene.traverse((o) => { if (o.isLight && o.shadow && o.shadow.map){ o.shadow.map.dispose(); o.shadow.map = null; } });
+        }
+        const view = t === "low" ? LOW_VIEW : 1;   // Low sees less far: fewer things drawn
+        camera.far = FAR * view; camera.updateProjectionMatrix(); if (scene.fog) scene.fog.far = FOG_FAR * view;
+        tierHooks.forEach((fn) => fn(t));
+        if (perfBox) perfBox.tier = t;
+      }
+      function onTier(fn){ tierHooks.push(fn); if (tier) fn(tier); }
+      if (KQ){
+        const keep = savedQ && savedQ.picked && KQ.TIERS[savedQ.tier];
+        setQuality(keep ? savedQ.tier : weak ? "low" : "medium");
+        gov = KQ.qualityGovernor({ startAt:tier }); meter = keep ? null : KQ.frameMeter();
+      }
+      function qualityFrame(raw){
+        if (perfBox) perfBox.frame(raw);
+        if (!KQ || st.paused) return;
+        if (meter){
+          if (!meter.frame(raw)) return;
+          const t = KQ.pickStartTier({ saved:savedQ && savedQ.tier, picked:false, avgFps:meter.avgFps }); meter = null;
+          setQuality(t); gov = KQ.qualityGovernor({ startAt:t });
+          try { localStorage.setItem(QKEY, JSON.stringify({ tier:t, picked:false })); } catch (e) { /* sealed frame */ }
+        } else if (gov){ const g = gov.frame(raw); if (g !== tier) setQuality(g); }
+      }
       /** World tour: re-dresses the run for level n's world (sky, fog, lights, hoop colors, the plane); buildLevel builds the rest. */
       function reskin(n){
         P = paletteAt(n); skinWorld = P.world;
@@ -625,7 +670,7 @@
         const hoopsN = clamp(Math.round(COUNT * (1 + .25 * (n - 1)) * BIG), 5, Math.round(30 * BIG)), SP = 55, LEAD = 70;
         const lastHoopZ = LEAD + (hoopsN - 1) * SP, finishZ = lastHoopZ + 75 + (finale ? 130 : 0);
         const C = makeCourse(P.world, r, RISE ? Math.min(1, .6 + .08 * (n - 1)) : 0), group = new THREE.Group(); scene.add(group);
-        const world = buildWorld({ world:P.world, P, B:LB, group, C, r, U, dense:!P.plain, z0:-140, z1:finishZ + 340 });
+        const world = buildWorld({ world:P.world, P, B:LB, group, C, r, U, dense:!P.plain && tier !== "low", z0:-140, z1:finishZ + 340 });   // Low: half the dressing
         const CW = C.CW, CH = C.CH;
         // hoops: a reachable zig-zag; from level 2 some slide side to side or up and down
         const hoops = [], movFrac = [0, 0, .3, .45, .55, .65, .7][n] || .7; let px = 0, py = 0;
@@ -937,8 +982,9 @@
       /* ----- main loop ----- */
       function frame(now){
         if (dead) return; raf = requestAnimationFrame(frame);
-        const dt = Math.min(.05, (now - last) / 1000); last = now;
+        const raw = (now - last) / 1000, dt = Math.min(.05, raw); last = now;
         if (!st.paused) update(dt);
+        qualityFrame(raw);
         hudTick(); renderer.render(scene, camera); fader.tick(dt);
         if (st.ended && endT > 5) cancelAnimationFrame(raf);   // rest the GPU once the end card has been up a while
       }
@@ -946,6 +992,7 @@
       L.C.at(0, 0, 0, ppos); camPos.set(ppos.x - 6.5, ppos.y + 1.8, 11); look.copy(ppos);
       K.countdown(hud.root, () => { go(); if (START > 1) setTimeout(() => { if (!dead) K.banner(hud.root, "Level " + st.level + worldTag(st.level), levelSub(), 1800); }, 650); });
       raf = requestAnimationFrame(frame);
+      if (perfOn) window.SH = { renderer, scene, camera, st, setQuality };   // ?perf=1 only: the test bench reaches in
 
       return {
         st,
@@ -956,6 +1003,7 @@
           LB.free(); SB.free(); RB.free(); fader.dispose(); renderer.dispose(); renderer.forceContextLoss();
         },
         pause(p){ st.paused = !!p; last = performance.now(); },
+        setQuality(t){ setQuality(t, true); }, get quality(){ return tier; },
       };
     },
 

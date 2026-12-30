@@ -35,4 +35,18 @@ describe("Sky Hoops boot", () => {
     expect(eng.match(/new THREE\.WebGLRenderer\(/g) || []).toHaveLength(1);
     expect(eng).toContain("K.snap3D(");
   });
+  it("picks a tier for school computers and keeps the player's pick", () => {
+    for (const k of ["pickStartTier(", "qualityGovernor(", '"ccs-hoops-quality"', "deviceMemory", "hardwareConcurrency"]) expect(eng, k).toContain(k);
+  });
+  it("setQuality is harmless when repeated and frees the shadow map on Low", () => {
+    const body = eng.slice(eng.indexOf("function setQuality("), eng.indexOf("tierHooks.forEach("));
+    expect(body).toMatch(/if \(t === tier\) return;/);
+    expect(body).toContain("shadowMap");
+    expect(body).toContain("dispose()");
+  });
+  it("the pause card has the Picture row", () => {
+    const pauseCard = page.slice(page.indexOf('id="pauseOver"'), page.indexOf('id="endOver"') > 0 ? page.indexOf('id="endOver"') : undefined);
+    for (const id of ['id="qLow"', 'id="qMed"', 'id="qHigh"']) expect(pauseCard, id).toContain(id);
+    expect(page).toMatch(/CCS_FLIGHT_LOOK === "new"\) \$\("qrow"\)\.hidden = false/);
+  });
 });
