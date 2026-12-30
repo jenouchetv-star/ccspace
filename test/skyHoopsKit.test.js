@@ -159,4 +159,11 @@ describe("Sky Hoops boot", () => {
     for (const bit of ["DK.meadow(", "DK.stem(", "DK.canopy()", "DK.bush()", "DK.hill()"]) expect(river).toContain(bit);
     expect(river).toContain("n = W.dense ? 1 : .6");
   });
+  it("the jet is air-show blue with yellow trim and a racing stripe down the top (owner)", () => {
+    const jet = eng.slice(eng.indexOf("  function buildPlane(P, B){"), eng.indexOf("const prop = new THREE.Group()"));
+    expect(jet).toContain('std("#2F6BD8"');               // a bright royal blue (owner: navy was too dark)
+    expect(jet).toContain('std("#F2C230"');               // CCS sun yellow trim
+    expect(jet).toContain("Math.PI - .2, .4)");          // the stripe: a slice of the body along the top
+    for (const bit of ["yellow wingtips", "yellow tail-plane tips", "the yellow top of the fin"]) expect(jet).toContain(bit);
+  });
 });

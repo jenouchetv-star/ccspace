@@ -390,11 +390,12 @@
   function buildPlane(P, B){
     /* new look (owner, 2026-12-30: "make the plane look like a jet and not like a toy"): a sleek jet with a pointed
        body, a long tinted canopy, swept delta wings, twin angled tail fins, side air intakes and a glowing engine
-       nozzle. Light grey paint with the world's color as trim. Same parts the game uses: prop (an empty spinner kept
+       nozzle. Deep blue paint with yellow trim (owner, 2026-12-30: an air-show blue and yellow): yellow chine stripes
+       along the nose, yellow wingtips, tail-plane tips and fin tops. Same parts the game uses: prop (an empty spinner kept
        for the game loop; blades read as a propeller), shield, wingtip trail points and the exhaust point. Nose points +z. */
     const g = new THREE.Group(), glow = (P.F.glow ? .5 : .12) * (P.F.calm ? .7 : 1);
     const std = (color, o) => B.add(new THREE.MeshStandardMaterial(Object.assign({ color, roughness:.38, metalness:.25 }, o || {})));
-    const bodyM = std("#E6EBF1"), trimM = std(P.body, { emissive:P.body, emissiveIntensity:glow * .6 }), darkM = std("#3A404C", { metalness:.6, roughness:.3 });
+    const bodyM = std("#2F6BD8", { roughness:.36, metalness:.12 }), trimM = std("#F2C230", { emissive:"#F2C230", emissiveIntensity:glow * .35 }), darkM = std("#3A404C", { metalness:.6, roughness:.3 });
     const lightM = B.add(new THREE.MeshBasicMaterial({ color:P.trim })), glassM = std("#1C3550", { roughness:.08, metalness:.4, emissive:P.trim, emissiveIntensity:.12, transparent:true, opacity:.9 });
     const mesh = (geo, mat, x, y, z, parent) => { const m = new THREE.Mesh(B.add(geo), mat); m.position.set(x, y, z); (parent || g).add(m); return m; };
     /* a flat outline (x across, y along the body: +y = forward) made into a thin plate lying flat */
@@ -403,7 +404,9 @@
     // body: a smooth lathe from the engine back to a pointed nose, a little flattened
     const prof = [[.4, -2.35], [.5, -2.05], [.57, -1.1], [.6, 0], [.56, .9], [.45, 1.65], [.28, 2.25], [.09, 2.7], [0, 2.78]].map(([r, y]) => new THREE.Vector2(r, y));
     const body = mesh(new THREE.LatheGeometry(prof, 28).rotateX(Math.PI / 2), bodyM, 0, 0, 0); body.scale.set(1, .82, 1);
-    mesh(new THREE.CylinderGeometry(.59, .59, .22, 28, 1, true).rotateX(Math.PI / 2), trimM, 0, 0, -.55).scale.set(1.01, .83, 1);   // a band of the world's color
+    /* a yellow racing stripe down the top, nose to tail (owner): a thin slice of the same body shape, a hair bigger */
+    mesh(new THREE.LatheGeometry(prof.map((v) => new THREE.Vector2(v.x * 1.015 + .004, v.y)), 28, Math.PI - .2, .4).rotateX(Math.PI / 2), trimM, 0, 0, 0).scale.set(1, .82, 1);
+    for (const s of [-1, 1]) mesh(new THREE.BoxGeometry(.05, .09, 2.05), trimM, s * .45, .1, 1.2).rotation.y = s * .15;   // yellow chine stripes along the nose
     // canopy: long and low, dark tinted glass
     mesh(new THREE.SphereGeometry(1, 28, 16), glassM, 0, .36, 1.0).scale.set(.34, .3, 1.05);
     // swept delta wings (one piece through the body) and small tail planes
@@ -413,10 +416,15 @@
     for (const s of [-1, 1]){
       const fs = new THREE.Shape(); fs.moveTo(-1.35, 0); fs.lineTo(-2.45, 0); fs.lineTo(-2.55, 1.15); fs.lineTo(-2.2, 1.15); fs.lineTo(-1.35, 0);
       const fg = new THREE.ExtrudeGeometry(fs, { depth:.05, bevelEnabled:true, bevelThickness:.02, bevelSize:.025, bevelSegments:2 }); fg.translate(0, 0, -.025); fg.rotateY(-Math.PI / 2);
-      const fin = mesh(fg, trimM, s * .32, .28, 0); fin.rotation.z = -s * .32;
+      const fin = mesh(fg, bodyM, s * .32, .28, 0); fin.rotation.z = -s * .32;
+      const ts = new THREE.Shape(); ts.moveTo(-2.03, .9); ts.lineTo(-2.53, .9); ts.lineTo(-2.56, 1.16); ts.lineTo(-2.19, 1.16); ts.lineTo(-2.03, .9);   // the yellow top of the fin
+      const tg = new THREE.ExtrudeGeometry(ts, { depth:.07, bevelEnabled:true, bevelThickness:.02, bevelSize:.025, bevelSegments:2 }); tg.translate(0, 0, -.035); tg.rotateY(-Math.PI / 2);
+      mesh(tg, trimM, s * .32, .28, 0).rotation.z = -s * .32;
+      mesh(new THREE.BoxGeometry(.13, .11, .52), trimM, s * 2.75, -.12, -1.16);                      // yellow wingtips
+      mesh(new THREE.BoxGeometry(.11, .08, .3), trimM, s * 1.3, -.02, -2.41);                        // yellow tail-plane tips
       mesh(new THREE.BoxGeometry(.3, .42, 1.3), bodyM, s * .58, -.1, .25);                          // air intakes on the sides
       mesh(new THREE.BoxGeometry(.24, .34, .05), darkM, s * .58, -.1, .91);                         // the dark mouth of each intake
-      mesh(new THREE.SphereGeometry(.07, 8, 6), lightM, s * 2.76, -.1, -1.2);                        // wingtip lights
+      mesh(new THREE.SphereGeometry(.07, 8, 6), lightM, s * 2.84, -.1, -1.2);                        // wingtip lights
     }
     // engine: a dark nozzle with a soft glow inside
     mesh(new THREE.CylinderGeometry(.44, .38, .45, 24, 1, true).rotateX(Math.PI / 2), darkM, 0, 0, -2.5).material.side = THREE.DoubleSide;
