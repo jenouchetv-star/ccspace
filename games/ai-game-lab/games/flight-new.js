@@ -216,6 +216,50 @@
     return { noise, fbm, paint, merge, pillar, cap, pine, mountain, meadow };
   })();
 
+  /* soft round cloud puffs that always face the camera (new look): the texture, and the instanced material. drift: 0
+     keeps a puff where it was put (the purple clouds, whose hit area must match), 1 lets it wander slowly. */
+  function puffTex(B){
+    return canvasTex(B, 128, 128, (g, w, h) => {
+        // a lumpy round puff: one soft body and a few soft lumps on its upper half, then shaded top to bottom
+        const blob = (x, y, rad, a) => { const gr = g.createRadialGradient(x, y, 0, x, y, rad); gr.addColorStop(0, "rgba(255,255,255," + a + ")"); gr.addColorStop(.6, "rgba(255,255,255," + (a * .75) + ")"); gr.addColorStop(1, "rgba(255,255,255,0)"); g.fillStyle = gr; g.fillRect(0, 0, w, h); };
+        blob(64, 70, 56, 1); blob(44, 52, 30, .8); blob(80, 46, 32, .8); blob(62, 38, 26, .7); blob(30, 72, 24, .6); blob(98, 70, 24, .6);
+        g.globalCompositeOperation = "source-atop";
+        const sh = g.createLinearGradient(0, 10, 0, 118); sh.addColorStop(0, "#FFFFFF"); sh.addColorStop(.55, "#F1F4F8"); sh.addColorStop(1, "#C9D2DE"); g.fillStyle = sh; g.fillRect(0, 0, w, h);
+      });
+  }
+  function puffMaterial(B, tex, opacity, drift){
+    return B.add(new THREE.ShaderMaterial({
+        uniforms:{ map:{ value:tex }, t:{ value:0 }, drift:{ value:drift }, opacity:{ value:opacity }, fogColor:{ value:new THREE.Color() }, fogNear:{ value:1 }, fogFar:{ value:2000 }, fogDensity:{ value:0 } },
+        transparent:true, depthWrite:false, fog:true,
+        vertexShader:`uniform float t, drift; varying vec2 vUv; varying vec3 vCol; varying float vNear;
+          #include <fog_pars_vertex>
+          void main(){
+            vec3 c = instanceMatrix[3].xyz; float s = length(instanceMatrix[0].xyz);
+            float ph = fract(sin(dot(c.xz, vec2(12.9898, 78.233))) * 43758.5453) * 6.283;
+            c.x += sin(t * .12 + ph) * s * .25 * drift;
+            vec4 mv = modelViewMatrix * vec4(c, 1.0);
+            float cs = cos(ph), sn = sin(ph) * .25; mv.xy += mat2(cs, sn, -sn, cs) * position.xy * s;
+            vUv = uv;
+            #ifdef USE_INSTANCING_COLOR
+            vCol = instanceColor;
+            #else
+            vCol = vec3(1.0);
+            #endif
+            vNear = smoothstep(4.0, 16.0, -mv.z);
+            if (vNear < .01){ gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }   /* too close to see: skip drawing it at all */
+            #ifdef USE_FOG
+            vFogDepth = -mv.z;
+            #endif
+            gl_Position = projectionMatrix * mv;
+          }`,
+        fragmentShader:`uniform sampler2D map; uniform float opacity; varying vec2 vUv; varying vec3 vCol; varying float vNear;
+          #include <fog_pars_fragment>
+          void main(){ vec4 tx = texture2D(map, vUv); gl_FragColor = vec4(tx.rgb * vCol, tx.a * opacity * vNear); if (gl_FragColor.a < .01) discard;
+            #include <fog_fragment>
+          }`,
+      }));
+  }
+
   function checkerTex(B, rx, ry){ const t = canvasTex(B, 64, 64, (x) => { x.fillStyle = "#FFFFFF"; x.fillRect(0, 0, 64, 64); x.fillStyle = "#16112E"; x.fillRect(0, 0, 32, 32); x.fillRect(32, 32, 32, 32); }); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(rx, ry); t.magFilter = THREE.NearestFilter; return t; }
   /** Power-up icons, drawn with canvas paths (also used by the in-canvas HUD). */
   function drawIcon(x, type, cx, cy, r, onLight){
@@ -338,19 +382,34 @@
   }
 
   /* ---------- purple clouds: puffy, semi-transparent, gently breathing; some drift side to side ---------- */
-  const PUFFS = [[0, 0, 0, 1], [1.1, .25, .2, .75], [-1.05, .15, -.1, .78], [.4, .75, .1, .68], [-.45, -.45, .3, .66], [.2, -.3, -.7, .7]];
   function makeClouds(P, B, geos, list){
-    const mat = B.add(new THREE.MeshPhongMaterial({ color:P.cloud, emissive:P.cloudGlow, emissiveIntensity:.6, transparent:true, opacity:.82, flatShading:true, shininess:0, specular:"#000000" }));
-    const m = new THREE.InstancedMesh(geos.puff, mat, Math.max(1, list.length * PUFFS.length)); m.frustumCulled = false; m.count = list.length * PUFFS.length; B.add(m);
+    /* new look (owner, 2026-12-30: "the purple clouds should be volumetric as well"): each cloud is a cluster of soft
+       shaded puffs, lavender on top and a dark stormy purple underneath, so it reads as a solid billowy storm cloud.
+       Still one draw; they breathe and drift exactly as before, and the hit area (cl.wx, cl.wy, cl.r) is unchanged. */
+    const N = 16, mat = puffMaterial(B, puffTex(B), 1, 0);
+    const m = new THREE.InstancedMesh(B.add(new THREE.PlaneGeometry(1, 1)), mat, Math.max(1, list.length * N)); m.frustumCulled = false; m.count = list.length * N; m.renderOrder = 4; B.add(m);
+    const top = new THREE.Color(P.cloud).lerp(new THREE.Color("#E9DEFF"), .62), bot = new THREE.Color(P.cloud).multiplyScalar(.78), c = new THREE.Color();
     const dummy = new THREE.Object3D();
-    list.forEach((cl) => { cl.hit = false; cl.near = false; cl.pulse = 0; cl.wx = cl.x; cl.wy = cl.y; });
+    list.forEach((cl, k) => {
+      cl.hit = false; cl.near = false; cl.pulse = 0; cl.wx = cl.x; cl.wy = cl.y;
+      const rr = rng(1 + Math.floor((cl.ph || 0) * 1e6) + k * 7919); cl.puffs = [];
+      for (let j = 0; j < N; j++){
+        const a = rr() * 6.283, d = Math.sqrt(rr()) * .75, h = 1 - d / .75;
+        const p = j < 12 ? [Math.cos(a) * d * 1.1, h * .45 + rr() * .15 - .05, Math.sin(a) * d * .6, .75 + .35 * h + rr() * .15]
+                         : [(rr() * 2 - 1) * .75, -.25, (rr() * 2 - 1) * .3, .85];   // a flatter, shaded base
+        cl.puffs.push(p);
+        c.copy(bot).lerp(top, Math.pow(Math.min(1, Math.max(0, (p[1] + .25) / .7)), .8)); m.setColorAt(k * N + j, c);   // lit lavender on top, storm purple below
+      }
+    });
+    if (m.instanceColor) m.instanceColor.needsUpdate = true;
     return { mesh:m, list,
       update(t, dt){
+        mat.uniforms.t.value = t;
         list.forEach((cl, k) => {
           cl.pulse = Math.max(0, cl.pulse - dt * 1.4);
           cl.wx = cl.x + (cl.amp ? cl.amp * Math.sin(t * .55 + cl.ph) : 0); cl.wy = cl.y;
           const br = 1 + .05 * Math.sin(t * 1.3 + cl.ph) + .25 * Math.sin(cl.pulse * Math.PI);
-          PUFFS.forEach((p, j) => { dummy.position.set(cl.wx + p[0] * cl.r * .75 * br, cl.wy + p[1] * cl.r * .75, cl.z + p[2] * cl.r * .75); const s = cl.r * .62 * p[3] * br; dummy.rotation.set(0, t * .1 + j, 0); dummy.scale.set(s, s * .86, s); dummy.updateMatrix(); m.setMatrixAt(k * PUFFS.length + j, dummy.matrix); });
+          cl.puffs.forEach((p, j) => { dummy.position.set(cl.wx + p[0] * cl.r * br, cl.wy + p[1] * cl.r, cl.z + p[2] * cl.r); dummy.rotation.set(0, 0, 0); dummy.scale.setScalar(cl.r * 1.05 * p[3] * br); dummy.updateMatrix(); m.setMatrixAt(k * N + j, dummy.matrix); });
         });
         m.instanceMatrix.needsUpdate = true;
       } };
@@ -407,6 +466,29 @@
     W.side = () => W.r() < .5 ? -1 : 1;
     W.pick = (a) => a[Math.floor(W.r() * a.length)];
     W.tw = (n, place) => { const t = twinkles(n, W.B, W.U, place); W.group.add(t.pts); return t; };
+    /* volumetric-looking clouds (new look; owner, 2026-12-30: "make the clouds volumetric"): each cloud is a cluster
+       of soft round puffs that always face the camera, bright on top and blue-grey underneath, so it reads as a solid
+       billowy shape from every side. Every puff of a layer is one instanced draw; they drift slowly and fade when the
+       plane flies right through them. W.cloud(x, y, z, size, out, colors) adds one cloud's puffs to out;
+       W.clouds(out, opacity) draws them and returns { mesh, update(t) }. */
+    W.cloud = (x, y, z, S, out, cols, flat) => {
+      const r = W.r, top = new THREE.Color(cols[0]), bot = new THREE.Color(cols[1]), c = new THREE.Color(), n = 9 + Math.floor(r() * 6), fy = flat ? .45 : 1;
+      for (let i = 0; i < n; i++){
+        const a = r() * 6.283, d = Math.sqrt(r()) * S * .9, h = 1 - d / (S * .9);
+        const py = y + (h * S * .5 + r() * S * .15) * fy, ps = S * (.42 + .38 * h + r() * .18);
+        c.copy(bot).lerp(top, Math.min(1, Math.max(0, (py - y) / (S * .55 * fy) + .15)));
+        out.push([x + Math.cos(a) * d * 1.5, py, z + Math.sin(a) * d * .9, ps, "#" + c.getHexString()]);
+      }
+      for (let j = 0; j < 3; j++) out.push([x + (r() * 2 - 1) * S * 1.1, y - S * .08, z + (r() * 2 - 1) * S * .5, S * .62, "#" + bot.getHexString()]);   // a flatter, shaded base
+    };
+    W.clouds = (puffs, opacity) => {
+      if (!W.cloudTex) W.cloudTex = puffTex(W.B);
+      const mat = puffMaterial(W.B, W.cloudTex, opacity, 1);
+      const m = new THREE.InstancedMesh(W.B.add(new THREE.PlaneGeometry(1, 1)), mat, Math.max(1, puffs.length)); W.B.add(m);
+      m.userData.k = 0; m.frustumCulled = false; m.renderOrder = 3; W.group.add(m);
+      puffs.forEach((q) => W.put(m, q[0], q[1], q[2], q[3], q[3], q[3], 0, q[4])); W.seal(m);
+      return { mesh:m, update(t){ mat.uniforms.t.value = t; } };
+    };
     return W;
   }
 
@@ -440,30 +522,25 @@
     /* Cotton Sky: a sea of clouds below, big drifting white clouds in layers, and a warm sun. */
     sky(W){
       const { P, C, r } = W, th = P.th;
-      const sea = new THREE.Mesh(W.B.add(new THREE.PlaneGeometry(1400, W.z1 - W.z0 + 600)), W.lam(P.soft("#BFDDFB"), { flatShading:false }));
+      const sea = new THREE.Mesh(W.B.add(new THREE.PlaneGeometry(1400, W.z1 - W.z0 + 600)), W.lam(P.soft("#8DBDEB"), { flatShading:false }));   // a deeper blue under the white clouds
       sea.rotation.x = -Math.PI / 2; sea.position.set(0, -34, (W.z0 + W.z1) / 2); W.group.add(sea);
-      // three cloud layers, each drifting at its own pace (parallax)
-      const layers = [0, 1, 2].map(() => { const lg = new THREE.Group(); W.group.add(lg); return lg; });
-      const nC = Math.round((W.z1 - W.z0) / (W.dense ? 10 : 18));
-      const geo = W.B.add(new THREE.IcosahedronGeometry(1, 1)), mat = W.lam("#FFFFFF", { emissive:"#FFFFFF", emissiveIntensity:.2 });
-      const meshes = layers.map((lg) => { const m = new THREE.InstancedMesh(geo, mat, Math.ceil(nC / 3) * 6 + 6); W.B.add(m); m.userData.k = 0; m.frustumCulled = false; lg.add(m); return m; });
+      // billowy clouds beside, below and above the course, and a cotton floor of flatter clouds on top of the sea
+      const puffs = [], floorP = [], cols = [P.soft("#FFFFFF"), P.soft("#BFD0E8")], floorCols = [P.soft("#FFFFFF"), P.soft("#EEF4FB")];   // seen from above: no dark undersides
+      const nC = Math.round((W.z1 - W.z0) / (W.dense ? 24 : 42));
       for (let i = 0; i < nC; i++){
-        const z = W.zr(), zone = r(), s = 3 + r() * 5, m = meshes[i % 3]; let x, y;
-        if (zone < .45){ x = C.cx(z) + W.side() * (C.CW + 12 + s + r() * 50); y = C.cy(z) + (r() * 2 - 1) * 18; }
-        else if (zone < .78){ x = C.cx(z) + (r() * 2 - 1) * 55; y = C.cy(z) - (C.CH + 11 + s * .5 + r() * 12); }
-        else { x = C.cx(z) + (r() * 2 - 1) * 55; y = C.cy(z) + C.CH + 12 + s * .5 + r() * 12; }
-        for (let j = 0; j < 6; j++){ const rr = s * (.55 + r() * .45); W.put(m, x + (r() * 2 - 1) * s * 1.4, y + (r() * 2 - 1) * s * .3, z + (r() * 2 - 1) * s * .8, rr, rr * .72, rr, r() * 6, W.pick(["#FFFFFF", "#F4FAFF", "#EAF4FF", "#FFF6FB"])); }
+        const z = W.zr(), zone = r(), s = 6 + r() * 8; let x, y;
+        if (zone < .45){ x = C.cx(z) + W.side() * (C.CW + 14 + s + r() * 50); y = C.cy(z) + (r() * 2 - 1) * 18; }
+        else if (zone < .78){ x = C.cx(z) + (r() * 2 - 1) * 55; y = C.cy(z) - (C.CH + 12 + s * .5 + r() * 12); }
+        else { x = C.cx(z) + (r() * 2 - 1) * 55; y = C.cy(z) + C.CH + 13 + s * .5 + r() * 12; }
+        W.cloud(x, y, z, s, puffs, cols);
       }
-      meshes.forEach((m) => W.seal(m));
-      // a lumpy cotton floor of wide flat puffs on top of the sea
-      const nF = Math.round((W.z1 - W.z0) / (W.dense ? 3 : 6)), floor = W.inst(geo, mat, nF);
-      for (let i = 0; i < nF; i++){ const z = W.zr(), s = 7 + r() * 9; W.put(floor, C.cx(z) + (r() * 2 - 1) * 110, -31 + r() * 3, z, s, s * .35, s, r() * 6, W.pick(["#FFFFFF", "#F2F8FF", "#E6F1FF"])); }
-      W.seal(floor);
+      for (let i = 0, nF = Math.round((W.z1 - W.z0) / (W.dense ? 45 : 80)); i < nF; i++){ const z = W.zr(); W.cloud(C.cx(z) + (r() * 2 - 1) * 120, -33 + r() * 3, z, 18 + r() * 12, floorP, floorCols, true); }
+      const clouds = W.clouds(puffs, .97), floor = W.clouds(floorP, .97);
       const sun = new THREE.Mesh(W.B.add(new THREE.SphereGeometry(1, 24, 16)), W.B.add(new THREE.MeshBasicMaterial({ color:P.soft("#FFF4C2"), fog:false }))); sun.scale.setScalar(20); W.group.add(sun);
       const halo = W.tw(1, () => [0, 0, 0, th.neon2, 170, .7]);
       const sparkle = W.tw(W.dense ? 160 : 60, () => { const z = W.zr(); return [C.cx(z) + (r() * 2 - 1) * 40, C.cy(z) + (r() * 2 - 1) * 22, z, "#FFFFFF", .5 + r() * .5, .7]; });
       return { update(dt, t, cam){
-        layers.forEach((lg, i) => { lg.position.x = Math.sin(t * (.05 + i * .03) + i) * (4 + i * 3); });
+        clouds.update(t); floor.update(t);
         sun.position.set(cam.position.x + 110, cam.position.y + 80, cam.position.z + 330); halo.pts.position.copy(sun.position); sparkle.update(t);
       } };
     },
@@ -581,11 +658,13 @@
       const nG = Math.ceil(span / 60) * 2, ridge = W.inst(DK.mountain(P.soft), W.lam("#FFFFFF", { vertexColors:true }), nG);
       for (let i = 0; i < nG; i++){ const z = W.z0 + (i >> 1) * 60 + r() * 30, s = i % 2 ? 1 : -1, rad = 40 + r() * 30; W.put(ridge, C.cx(z) + s * (130 + r() * 50), -rad * .1, z, rad, rad * (1 + r() * .5), rad * 1.3, r() * 6, "#FFFFFF"); }
       W.seal(ridge);
-      // mist: soft white puffs drifting low over the lake and between the pillars
-      const nM = Math.round(span / 14 * n), mist = W.inst(new THREE.IcosahedronGeometry(1, 1), W.B.add(new THREE.MeshLambertMaterial({ color:"#FFFFFF", transparent:true, opacity:.32, depthWrite:false })), nM), ml = [];
-      for (let i = 0; i < nM; i++){ const z = W.zr(); ml.push({ x:C.cx(z) + (r() * 2 - 1) * 70, y:4 + r() * 10, z, s:6 + r() * 8, ph:r() * 6 }); }
+      // clouds: low misty ones drifting over the lake and between the pillars, and big billowy ones high up the sides
+      const low = [], high = [], mistCols = [P.soft("#FFFFFF"), P.soft("#B9C9D6")], hiCols = [P.soft("#FFFBF2"), P.soft("#AFC0D2")];
+      for (let i = 0, nM = Math.round(span / 34 * n); i < nM; i++){ const z = W.zr(); W.cloud(C.cx(z) + W.side() * (C.CW * .8 + r() * 60), 5 + r() * 8, z, 10 + r() * 8, low, mistCols, true); }
+      for (let i = 0, nH = Math.round(span / 70 * n); i < nH; i++){ const z = W.zr(); W.cloud(C.cx(z) + W.side() * (C.CW + 30 + r() * 70), C.cy(z) + 18 + r() * 22, z, 16 + r() * 14, high, hiCols); }
+      const mist = W.clouds(low, .62), cumulus = W.clouds(high, .95);
       const birds = W.tw(W.dense ? 60 : 25, () => { const z = W.zr(); return [C.cx(z) + (r() * 2 - 1) * 60, 25 + r() * 40, z, "#FFFFFF", .5 + r() * .4, .6]; });
-      return { update(dt, t){ mist.userData.k = 0; ml.forEach((o) => W.put(mist, o.x + Math.sin(t * .15 + o.ph) * 3, o.y, o.z, o.s, o.s * .35, o.s, o.ph)); W.seal(mist); birds.update(t); } };
+      return { update(dt, t){ mist.update(t); cumulus.update(t); birds.update(t); } };
     },
 
     /* Pinwheel Fields: a flowery meadow with giant spinning pinwheels lining the course. */
@@ -731,12 +810,12 @@
          sky ahead, and a gentle glow and color grade. Every world stays at least as bright as before. The bounce and the
          grade are on every tier; the rays and the glow finish are Medium and High only. */
       const LOOKS = {
-        valley:{ time:"day", sun:"#FFF0D8", sunI:.95, bounce:.28, rays:.42, rayCol:"#FFE7B8", ray:[-.28, .3, .91] },
-        space:{ time:"night", sun:"#FFFFFF", sunI:.85, bounce:.18, rays:0, rayCol:"#FFFFFF", ray:[0, .3, .95] },
-        sky:{ time:"day", sun:"#FFF6E6", sunI:.9, bounce:.3, rays:.5, rayCol:"#FFF1C8", ray:[.3, .32, .9] },
-        river:{ time:"day", sun:"#FFF4E0", sunI:.9, bounce:.26, rays:.3, rayCol:"#FFF0C8", ray:[-.3, .28, .91] },
-        hills:{ time:"day", sun:"#FFF4E0", sunI:.9, bounce:.26, rays:.32, rayCol:"#FFF0C8", ray:[.25, .3, .92] },
-        treehouse:{ time:"sunset", sun:"#FFE2B8", sunI:.9, bounce:.3, rays:.45, rayCol:"#FFD49A", ray:[-.3, .22, .93] },
+        valley:{ time:"day", hemi:.52, amb:.05, sun:"#FFF0D8", sunI:.78, bounce:.28, rays:.42, rayCol:"#FFE7B8", ray:[-.28, .3, .91] },
+        space:{ time:"night", hemi:.6, amb:.2, sun:"#FFFFFF", sunI:.75, bounce:.18, rays:0, rayCol:"#FFFFFF", ray:[0, .3, .95] },
+        sky:{ time:"day", hemi:.45, amb:.04, sun:"#FFF6E6", sunI:.72, bounce:.3, rays:.5, rayCol:"#FFF1C8", ray:[.3, .32, .9] },
+        river:{ time:"day", hemi:.52, amb:.05, sun:"#FFF4E0", sunI:.78, bounce:.26, rays:.3, rayCol:"#FFF0C8", ray:[-.3, .28, .91] },
+        hills:{ time:"day", hemi:.52, amb:.05, sun:"#FFF4E0", sunI:.78, bounce:.26, rays:.32, rayCol:"#FFF0C8", ray:[.25, .3, .92] },
+        treehouse:{ time:"sunset", hemi:.52, amb:.06, sun:"#FFE2B8", sunI:.8, bounce:.3, rays:.45, rayCol:"#FFD49A", ray:[-.3, .22, .93] },
       };
       const KS = KIT.sky, KP = KIT.post;
       const worldLook = () => LOOKS[P.world] || LOOKS.valley;
@@ -747,8 +826,12 @@
       let raysOn = true;
       function kitLight(){
         const L = worldLook(), sun = lights[1], d = sun.position.clone().normalize();
-        sun.color.set(P.soft ? P.soft(L.sun) : L.sun); sun.intensity = Math.max(sun.intensity, L.sunI);
-        if (KS){ const b = KS.bounceDir([d.x, d.y, d.z]); bounceL.position.set(-b[0] * 50, -b[1] * 50, -b[2] * 50); }   // from below, opposite the sun
+        /* contrast (owner, 2026-12-30: "too bright, not enough contrast"): the old lights added up to almost twice full
+           brightness, so anything facing up clipped to white. Less soft fill, the sun doing the work: lit sides stay
+           bright, shaded sides go darker, colors stop clipping. */
+        lights[0].intensity = L.hemi; lights[2].intensity = L.amb;
+        sun.color.set(P.soft ? P.soft(L.sun) : L.sun); sun.intensity = L.sunI;
+        if (KS){ const b = KS.bounceDir([d.x, d.y, d.z]); bounceL.position.set(b[0] * 50, b[1] * 50, b[2] * 50); }   // from below the horizon, on the side away from the sun
         bounceL.color.set(P.th.ground); bounceL.intensity = L.bounce;
         if (rays) rays.set(raysOn ? L.rays : 0, L.rayCol);
       }

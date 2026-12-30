@@ -75,4 +75,31 @@ describe("Sky Hoops boot", () => {
     expect(post).toContain("linear ? THREE.LinearSRGBColorSpace : THREE.SRGBColorSpace");
     expect(readFileSync("games/ribbon-road/js/main.js", "utf8")).not.toContain("linear:");
   });
+  it("Misty Valley and Cotton Sky clouds are billowy puff clusters, one draw per layer", () => {
+    const valley = eng.slice(eng.indexOf("    valley(W){"), eng.indexOf("/* Pinwheel Fields"));
+    const sky = eng.slice(eng.indexOf("    sky(W){"), eng.indexOf("/* Ribbon River"));
+    for (const w of [valley, sky]){ expect(w).toContain("W.cloud("); expect(w).toContain("W.clouds("); }
+    expect(valley).not.toContain("opacity:.32");
+    expect(sky).not.toContain("const layers =");
+    expect(eng).toContain("#include <fog_fragment>");
+  });
+  it("the bounce light comes from below (kit bounceDir is where it comes from)", () => {
+    expect(eng).toContain("bounceL.position.set(b[0] * 50, b[1] * 50, b[2] * 50)");
+  });
+  it("the lights add up to about full brightness, not double (contrast)", () => {
+    const looks = eng.slice(eng.indexOf("const LOOKS = {"), eng.indexOf("const KS = KIT.sky"));
+    for (const m of looks.matchAll(/hemi:([.\d]+), amb:([.\d]+), sun:"#[0-9A-F]+", sunI:([.\d]+)/g)){
+      const sum = +m[1] + +m[2] + +m[3];
+      expect(sum).toBeLessThan(1.6);
+    }
+    expect([...looks.matchAll(/hemi:/g)].length).toBe(6);
+    expect(eng).toContain("lights[0].intensity = L.hemi; lights[2].intensity = L.amb;");
+  });
+  it("the purple clouds are shaded puff clusters that stay on their hit area", () => {
+    const body = eng.slice(eng.indexOf("  function makeClouds("), eng.indexOf("/* ---------- power-up orbs"));
+    expect(body).toContain("puffMaterial(B, puffTex(B), 1, 0)");   // drift 0: the picture matches the hit area
+    expect(body).toContain("cl.wx = cl.x + (cl.amp ? cl.amp * Math.sin(t * .55 + cl.ph) : 0)");
+    expect(body).not.toContain("MeshPhongMaterial");
+    expect(eng).toContain("c.x += sin(t * .12 + ph) * s * .25 * drift;");
+  });
 });
