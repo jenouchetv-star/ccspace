@@ -57,4 +57,22 @@ describe("Sky Hoops boot", () => {
     expect(old).not.toContain("DK.pillar(");
     expect(old).not.toContain("ColorManagement");
   });
+  it("light, sun rays and the finish per world, off on Low", () => {
+    for (const k of ["sunRays(", "sunRaysCanvas(", "bounceDir(", "makePost("]) expect(eng, k).toContain(k);
+    const hook = eng.slice(eng.indexOf("onTier((t) => { /* light"), eng.indexOf("/* light */ });") + 15);
+    expect(hook.length).toBeGreaterThan(20);
+    expect(hook).toContain('t === "low"');
+    expect(hook).toContain("rays.set(");
+    expect(eng).toContain("post.render(scene, camera, worldLook().time");
+  });
+  it("the new engine parses", () => {
+    expect(() => new Function(eng)).not.toThrow();
+  });
+  it("the finish keeps r128 colors here and stays the same for Ribbon Road", () => {
+    expect(eng).toContain("linear:true");
+    const post = readFileSync("games/kit3d/post.js", "utf8");
+    expect(post).toContain("{ samples = 0, linear = false } = {}");
+    expect(post).toContain("linear ? THREE.LinearSRGBColorSpace : THREE.SRGBColorSpace");
+    expect(readFileSync("games/ribbon-road/js/main.js", "utf8")).not.toContain("linear:");
+  });
 });

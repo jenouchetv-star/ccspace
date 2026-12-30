@@ -27,14 +27,16 @@ const VERT = "varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(positi
 
 /**
  * @returns { render(scene, camera, time, quality), dispose() }. Sizes follow the drawing buffer by themselves.
- * @param opts { samples: MSAA samples for the scene picture (4 when the game smooths edges, else 0) }
+ * @param opts { samples: MSAA samples for the scene picture (4 when the game smooths edges, else 0),
+ *   linear: true for an engine that keeps three r128's colors (no color management, linear output): the picture
+ *   is then kept as drawn instead of screen-encoded a second time (Sky Hoops' new look) }
  */
-export function makePost(THREE, renderer, { samples = 0 } = {}) {
+export function makePost(THREE, renderer, { samples = 0, linear = false } = {}) {
   const opt = { type: THREE.HalfFloatType, depthBuffer: false };
   const rtScene = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples });
   /* three.js tone maps and screen-encodes only what draws to the screen (or to an XR target): marking the picture as one
      makes every material draw into it exactly as it would on screen */
-  rtScene.texture.colorSpace = THREE.SRGBColorSpace; rtScene.isXRRenderTarget = true;
+  rtScene.texture.colorSpace = linear ? THREE.LinearSRGBColorSpace : THREE.SRGBColorSpace; rtScene.isXRRenderTarget = true;
   /* how far away each pixel is: the speed blur streaks near things more than far ones */
   rtScene.depthTexture = new THREE.DepthTexture(4, 4); rtScene.depthTexture.type = THREE.UnsignedIntType;
   const rtA = new THREE.WebGLRenderTarget(4, 4, opt), rtB = new THREE.WebGLRenderTarget(4, 4, opt);

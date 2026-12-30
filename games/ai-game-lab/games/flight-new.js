@@ -726,12 +726,44 @@
           try { localStorage.setItem(QKEY, JSON.stringify({ tier:t, picked:false })); } catch (e) { /* sealed frame */ }
         } else if (gov){ const g = gov.frame(raw); if (g !== tier) setQuality(g); }
       }
+
+      /* light and finish per world (CCS 3D kit): a warmer key light, a soft bounce from the ground, sun rays in the bright
+         sky ahead, and a gentle glow and color grade. Every world stays at least as bright as before. The bounce and the
+         grade are on every tier; the rays and the glow finish are Medium and High only. */
+      const LOOKS = {
+        valley:{ time:"day", sun:"#FFF0D8", sunI:.95, bounce:.28, rays:.42, rayCol:"#FFE7B8", ray:[-.28, .3, .91] },
+        space:{ time:"night", sun:"#FFFFFF", sunI:.85, bounce:.18, rays:0, rayCol:"#FFFFFF", ray:[0, .3, .95] },
+        sky:{ time:"day", sun:"#FFF6E6", sunI:.9, bounce:.3, rays:.5, rayCol:"#FFF1C8", ray:[.3, .32, .9] },
+        river:{ time:"day", sun:"#FFF4E0", sunI:.9, bounce:.26, rays:.3, rayCol:"#FFF0C8", ray:[-.3, .28, .91] },
+        hills:{ time:"day", sun:"#FFF4E0", sunI:.9, bounce:.26, rays:.32, rayCol:"#FFF0C8", ray:[.25, .3, .92] },
+        treehouse:{ time:"sunset", sun:"#FFE2B8", sunI:.9, bounce:.3, rays:.45, rayCol:"#FFD49A", ray:[-.3, .22, .93] },
+      };
+      const KS = KIT.sky, KP = KIT.post;
+      const worldLook = () => LOOKS[P.world] || LOOKS.valley;
+      const bounceL = new THREE.DirectionalLight("#FFFFFF", 0); scene.add(bounceL); scene.add(bounceL.target);
+      const rays = KS ? KS.sunRays(THREE, { canvas:KS.sunRaysCanvas(document, 512, 7), distance:520, size:420 }) : null;
+      if (rays){ rays.sprite.material.map.colorSpace = "";   /* this engine keeps r128 colors: no sRGB decode */ rays.sprite.material.fog = false; scene.add(rays.sprite); RB.add(rays.sprite.material.map); RB.add(rays.sprite.material); }
+      const post = KP ? KP.makePost(THREE, renderer, { samples:renderer.getContextAttributes() && renderer.getContextAttributes().antialias ? 4 : 0, linear:true }) : null;
+      let raysOn = true;
+      function kitLight(){
+        const L = worldLook(), sun = lights[1], d = sun.position.clone().normalize();
+        sun.color.set(P.soft ? P.soft(L.sun) : L.sun); sun.intensity = Math.max(sun.intensity, L.sunI);
+        if (KS){ const b = KS.bounceDir([d.x, d.y, d.z]); bounceL.position.set(-b[0] * 50, -b[1] * 50, -b[2] * 50); }   // from below, opposite the sun
+        bounceL.color.set(P.th.ground); bounceL.intensity = L.bounce;
+        if (rays) rays.set(raysOn ? L.rays : 0, L.rayCol);
+      }
+      kitLight();
+      onTier((t) => { /* light */ raysOn = t !== "low"; if (rays) rays.set(t === "low" ? 0 : worldLook().rays, worldLook().rayCol); /* light */ });
+      function draw(){
+        if (rays && raysOn){ const L = worldLook(); rays.place(camera.position, L.ray); }
+        if (post) post.render(scene, camera, worldLook().time, tier || "low"); else renderer.render(scene, camera);
+      }
       /** World tour: re-dresses the run for level n's world (sky, fog, lights, hoop colors, the plane); buildLevel builds the rest. */
       function reskin(n){
         P = paletteAt(n); skinWorld = P.world;
         lights.forEach((l) => scene.remove(l));
         const old = plane; scene.remove(old.group); SB.free(); SB = bag();
-        scene.background = gradientTex(P.th, SB); scene.fog.color.set(P.th.fog); lights = addLights(scene, P);
+        scene.background = gradientTex(P.th, SB); scene.fog.color.set(P.th.fog); lights = addLights(scene, P); kitLight();
         MAT = hoopMats(P, SB); COL = colors();
         plane = buildPlane(P, SB); plane.group.position.copy(old.group.position); plane.group.rotation.copy(old.group.rotation); plane.group.scale.copy(old.group.scale); plane.prop.rotation.z = old.prop.rotation.z; scene.add(plane.group);
       }
@@ -937,7 +969,7 @@
       const levelSub = () => st.level === LEVELS ? "Last level: a star shower waits at the end!" : SUBS[st.level] || SUBS[5];
       function nextLevel(){
         st.level++;
-        if (tour && (K.THEMES[worldAt(st.level)] ? worldAt(st.level) : "space") !== skinWorld){ renderer.render(scene, camera); fader.grab(); }   // a new world: fade from a still of the old one
+        if (tour && (K.THEMES[worldAt(st.level)] ? worldAt(st.level) : "space") !== skinWorld){ draw(); fader.grab(); }   // a new world: fade from a still of the old one
         buildLevel(st.level); st.state = "intro"; introT = 0;
         K.banner(hud.root, "Level " + st.level + worldTag(st.level), levelSub(), 1500);
         wait = 1.6; waitFn = go;
@@ -1088,7 +1120,7 @@
         const raw = (now - last) / 1000, dt = Math.min(.05, raw); last = now;
         if (!st.paused) update(dt);
         qualityFrame(raw);
-        hudTick(); renderer.render(scene, camera); fader.tick(dt);
+        hudTick(); draw(); fader.tick(dt);
         if (st.ended && endT > 5) cancelAnimationFrame(raf);   // rest the GPU once the end card has been up a while
       }
       st.level = START; buildLevel(START); st.state = "intro"; introT = 0;   // c.startAt: begin on a later level
@@ -1103,7 +1135,7 @@
           if (dead) return; dead = true; cancelAnimationFrame(raf);
           keys.dispose(); removeEventListener("keydown", thrDown); removeEventListener("keyup", thrUp); removeEventListener("blur", thrBlur); if (thrBox) thrBox.remove(); removeEventListener("resize", resize); if (ro) ro.disconnect(); ovFit.dispose(); ov.remove();
           canvas.removeEventListener("pointerdown", onDown); canvas.removeEventListener("pointermove", onMove); canvas.removeEventListener("pointerup", onUp); canvas.removeEventListener("pointercancel", onUp);
-          LB.free(); SB.free(); RB.free(); fader.dispose(); renderer.dispose(); renderer.forceContextLoss();
+          LB.free(); SB.free(); RB.free(); fader.dispose(); if (post) post.dispose(); if (perfBox) perfBox.remove(); renderer.dispose(); renderer.forceContextLoss();
         },
         pause(p){ st.paused = !!p; last = performance.now(); },
         setQuality(t){ setQuality(t, true); }, get quality(){ return tier; },
