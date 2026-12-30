@@ -14,6 +14,9 @@
   "use strict";
   const K = AGM.kit;
   const TYPE = "flight";
+  /* Misty Valley: Sky Hoops' own world (owner 2026-12-30, in place of Pinwheel Fields there): a deep forested valley,
+     a lake far below, tall rock pillars with pines on top, and mist. Only Sky Hoops asks for it, so the Lab is unchanged. */
+  if (!K.THEMES.valley) K.THEMES.valley = { name:"Misty Valley", sky:["#5E9CC4", "#F4E4C4"], ground:"#3C6F45", wall:"#8E8A80", neon:"#FFD84A", neon2:"#FF8A5C", accent:"#5CF2FF", fog:"#B9CFCB", prop:"rock pillars, pines and a lake" };
 
   /* ---------- small helpers ---------- */
   const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
@@ -51,14 +54,14 @@
 
   /* ---------- the course: a gently curving center line; the plane flies inside a corridor around it.
      ox = offset to the screen-right (the camera looks along +Z, so screen-right is world -X), oy = up. ---------- */
-  const BASE = { space:0, sky:0, river:6.8, hills:16, treehouse:15, pinwheel:12 };
+  const BASE = { space:0, sky:0, river:6.8, hills:16, treehouse:15, pinwheel:12, valley:16 };
   /* c.rise: lift the low worlds a little so there is room to dive, and open the course up and down (kept clear of the ground) */
   const RISE_LIFT = { river:2, pinwheel:3 };
   function makeCourse(world, r, rise){
     const p1 = r() * 6.28, p2 = r() * 6.28, p3 = r() * 6.28, p4 = r() * 6.28, river = world === "river";
     const ax = river ? 15 : 11, ay = river ? .5 : 2.4, base = (BASE[world] || 0) + (rise ? RISE_LIFT[world] || 0 : 0);
     const flatCH = river ? 3.4 : 4.6, open = world === "space" || world === "sky";
-    const CH = !rise ? flatCH : 7.5;
+    const CH = !rise ? flatCH : 9.5;
     const x0 = ax * Math.sin(p1) + 5 * Math.sin(p2), y0 = ay * Math.sin(p3);
     let cx = (z) => ax * Math.sin(z * .0068 + p1) + 5 * Math.sin(z * .0024 + p2) - x0;
     let cy = (z) => base + ay * Math.sin(z * .0047 + p3) - y0;
@@ -73,7 +76,7 @@
       cx = (z) => (sx(z) - sx(0)) * ease(z);
       cy = (z) => mid + sy(z) * ease(z);
     }
-    return { cx, cy, base, CW:8.5, CH, rise:!!rise, ground:!(world === "space" || world === "sky"),
+    return { cx, cy, base, CW:rise ? 12 : 8.5, CH, rise:!!rise, ground:!(world === "space" || world === "sky"),
       at(z, ox, oy, out){ return out.set(cx(z) - ox, cy(z) + oy, z); },
       yaw(z){ return Math.atan((cx(z + 1) - cx(z - 1)) / 2); },
       pitch(z){ return Math.atan((cy(z + 1) - cy(z - 1)) / 2); },
@@ -445,6 +448,39 @@
       } };
     },
 
+    /* Misty Valley: a valley floor with a winding lake, pine forest on both sides, tall rock pillars (some with pines on
+       top) the course weaves between, far ridges, and soft mist low in the valley. */
+    valley(W){
+      const { P, C, r } = W, th = P.th, n = W.dense ? 1 : .5, span = W.z1 - W.z0;
+      W.ground(P.soft("#3C6F45"));
+      const pines = ["#1F5A36", "#2A6B3F", "#346F3A", "#245C3A", "#3B7A45"].map(P.soft), rocks = ["#8E8A80", "#9C9588", "#7D7A72", "#A39A8B"].map(P.soft);
+      // the lake: flat teal pools along the valley floor under the course
+      const nL = Math.ceil(span / 26), lake = W.inst(new THREE.CylinderGeometry(1, 1, .1, 24), W.lam(P.soft("#2C6F78"), { flatShading:false }), nL);
+      for (let i = 0; i < nL; i++){ const z = W.z0 + i * 26 + r() * 6; W.put(lake, C.cx(z) + (r() * 2 - 1) * 6, .06, z, 16 + r() * 10, 1, 18 + r() * 8, r() * 6); }
+      W.seal(lake);
+      // pine forest: a trunk and two stacked cones, clear of the corridor so a low dive never meets a tree
+      const nP = Math.round(span / 1.6 * n), trunk = W.inst(new THREE.CylinderGeometry(.25, .35, 1, 6), W.lam(P.soft("#5A3E2B")), nP), cone = W.inst(new THREE.ConeGeometry(1, 1, 7), W.lam("#FFFFFF"), nP * 2);
+      const tree = (x, y, z, h) => { W.put(trunk, x, y + h * .12, z, h * .09, h * .25, h * .09); const c = W.pick(pines), w = h * .32;
+        W.put(cone, x, y + h * .45, z, w, h * .55, w, r() * 6, c); W.put(cone, x, y + h * .75, z, w * .7, h * .45, w * .7, r() * 6, c); };
+      for (let i = 0; i < nP; i++){ const z = W.zr(), dx = C.CW + 5 + Math.pow(r(), .7) * 85; tree(C.cx(z) + W.side() * dx, 0, z, 6 + r() * 8); }
+      // rock pillars: tall, tapered and craggy; near ones line the course, far ones make the valley walls
+      const nR = Math.round(span / 16), pil = W.inst(new THREE.CylinderGeometry(.8, 1, 1, 7, 3), W.lam("#FFFFFF"), nR), cap = W.inst(new THREE.DodecahedronGeometry(1, 0), W.lam("#FFFFFF"), nR);
+      for (let i = 0; i < nR; i++){ const z = W.z0 + (i + r()) * span / nR, near = r() < .5, rad = near ? 4 + r() * 4 : 8 + r() * 10;
+        const x = C.cx(z) + W.side() * (C.CW + rad + (near ? 6 + r() * 14 : 30 + r() * 50)), h = near ? 30 + r() * 40 : 45 + r() * 45, col = W.pick(rocks);
+        W.put(pil, x, h / 2, z, rad, h, rad, r() * 6, col); W.put(cap, x, h, z, rad * .95, rad * .5, rad * .95, r() * 6, col);
+        const k = Math.round(2 + rad * .5); for (let j = 0; j < k && trunk.userData.k < nP - 1; j++){ const a = r() * 6.28, d = r() * rad * .7; tree(x + Math.cos(a) * d, h + rad * .2, z + Math.sin(a) * d, 3 + r() * 4); } }
+      W.seal(pil); W.seal(cap); W.seal(trunk); W.seal(cone);
+      // far ridges on both sides, soft blue with distance
+      const nG = Math.ceil(span / 60) * 2, ridge = W.inst(new THREE.IcosahedronGeometry(1, 1), W.lam(P.soft("#6E8FA0")), nG);
+      for (let i = 0; i < nG; i++){ const z = W.z0 + (i >> 1) * 60 + r() * 30, s = i % 2 ? 1 : -1, rad = 40 + r() * 30; W.put(ridge, C.cx(z) + s * (130 + r() * 50), -rad * .25, z, rad, rad * 1.1, rad * 1.3, r() * 6); }
+      W.seal(ridge);
+      // mist: soft white puffs drifting low over the lake and between the pillars
+      const nM = Math.round(span / 14 * n), mist = W.inst(new THREE.IcosahedronGeometry(1, 1), W.B.add(new THREE.MeshLambertMaterial({ color:"#FFFFFF", transparent:true, opacity:.32, depthWrite:false })), nM), ml = [];
+      for (let i = 0; i < nM; i++){ const z = W.zr(); ml.push({ x:C.cx(z) + (r() * 2 - 1) * 70, y:4 + r() * 10, z, s:6 + r() * 8, ph:r() * 6 }); }
+      const birds = W.tw(W.dense ? 60 : 25, () => { const z = W.zr(); return [C.cx(z) + (r() * 2 - 1) * 60, 25 + r() * 40, z, "#FFFFFF", .5 + r() * .4, .6]; });
+      return { update(dt, t){ mist.userData.k = 0; ml.forEach((o) => W.put(mist, o.x + Math.sin(t * .15 + o.ph) * 3, o.y, o.z, o.s, o.s * .35, o.s, o.ph)); W.seal(mist); birds.update(t); } };
+    },
+
     /* Pinwheel Fields: a flowery meadow with giant spinning pinwheels lining the course. */
     pinwheel(W){
       const { P, C, r } = W, th = P.th, n = W.dense ? 1 : .45;
@@ -596,7 +632,8 @@
           let ry = 0, rx = 0;
           if (RISE){
             const dir = py > ly * .4 ? -1 : py < -ly * .4 ? 1 : (r() < .5 ? -1 : 1);
-            oy = clamp(py + dir * (2.5 + r() * 4), -ly, ly);
+            oy = clamp(py + dir * (3.5 + r() * 6), -ly, ly);
+            ox = clamp(px + (r() * 2 - 1) * 11, -lx, lx);
             const tmax = Math.min(.52, .3 + .045 * (n - 1));   // about 17 degrees on level 1, up to 30
             ry = (i % 2 ? -1 : 1) * tmax * (.45 + r() * .55); rx = (r() * 2 - 1) * tmax * .75;
           }
