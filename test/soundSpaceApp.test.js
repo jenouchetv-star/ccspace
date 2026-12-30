@@ -1206,7 +1206,7 @@ describe("Sound Space app page", () => {
       throw new Error("unclosed function " + name);
     }
 
-    const LIVE = ["outLatency", "pressTime", "noteOn", "noteOff", "releaseAll", "liveKeyPressed", "lightKey",
+    const LIVE = ["outLatency", "timingLag", "pressTime", "noteOn", "noteOff", "releaseAll", "liveKeyPressed", "lightKey",
       "recordDown", "insertRecorded", "recordUp", "midiEvent", "setPedal", "dampPedal", "showPitch"];
 
     /** The page's own live-note code (noteOn, noteOff, recording, the MIDI handler) run against a fake audio clock,

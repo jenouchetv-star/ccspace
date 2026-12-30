@@ -313,6 +313,25 @@
     return quantizeStep(pressSec - lat, startSec, tempo, total, grid);
   }
 
+  // The timing check: a kid taps along with clicks, and how late the taps arrive on this device (keyboard, speakers and
+  // headphones the browser can't see) is the median gap between each click and the tap nearest it, less the delay the
+  // browser already reports. Taps more than `window` seconds from every click don't count. Needs 5 matched taps.
+  // Returns { ok, lag, n }: lag in seconds, 0 to 0.3, added to every recorded press on this device.
+  function timingLag(taps, clicks, reportedSec, window) {
+    const w = isNum(window) && window > 0 ? window : 0.3;
+    const gaps = [];
+    for (const c of clicks || []) {
+      let best = null;
+      for (const t of taps || []) if (isNum(t) && Math.abs(t - c) <= w && (best === null || Math.abs(t - c) < Math.abs(best - c))) best = t;
+      if (best !== null) gaps.push(best - c);
+    }
+    if (gaps.length < 5) return { ok: false, lag: 0, n: gaps.length };
+    gaps.sort((a, b) => a - b);
+    const mid = gaps.length >> 1, med = gaps.length % 2 ? gaps[mid] : (gaps[mid - 1] + gaps[mid]) / 2;
+    const rep = isNum(reportedSec) && reportedSec > 0 ? reportedSec : 0;
+    return { ok: true, lag: Math.round(Math.min(0.3, Math.max(0, med - rep)) * 1000) / 1000, n: gaps.length };
+  }
+
   // A held note counts a square once 30% of it has been held, so a natural
   // early release still keeps the length that was meant.
   function recordedLength(heldSec, stepSec) {
@@ -475,6 +494,7 @@
     quantizeStep,
     recordedStep,
     recordedLength,
+    timingLag,
     validateSong,
     applyPattern,
     createHistory

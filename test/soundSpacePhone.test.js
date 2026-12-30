@@ -454,8 +454,8 @@ describe("Sound Space on phones: the play controls and the Song sheet", () => {
     });
   });
 
-  it("a long press on Loop or Count-in shows its name in a notice, and that press doesn't switch it", () => {
-    expect(html).toContain('["#ss-loop", "#ss-countin"].forEach(s => longPressName($(s)));');
+  it("a long press on Loop, Count-in or Timing shows its name in a notice, and that press doesn't switch it", () => {
+    expect(html).toContain('["#ss-loop", "#ss-countin", "#ss-timing"].forEach(s => longPressName($(s)));');
     const fn = pageFn("longPressName");
     expect(fn).toContain('e.pointerType === "mouse"');
     expect(fn).toContain("toast(b.title)");

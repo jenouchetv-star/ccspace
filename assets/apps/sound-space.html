@@ -756,6 +756,17 @@ body.kbd-collapsed #kbd{ display:none; }
 .ask__box h2{ margin:0 0 6px; font-size:16px; }
 .ask__box p{ margin:0 0 18px; font-size:13.5px; line-height:1.5; color:var(--mute); }
 .ask__btns{ display:flex; justify-content:flex-end; gap:8px; }
+/* the timing check: one big tap button and 8 lights, one per click to tap with */
+.timing__box{ width:min(420px,100%); }
+.timing__tap{ display:grid; place-items:center; width:100%; height:120px; margin:0 0 12px; border-radius:var(--r); border:1px solid var(--btn-edge); background:linear-gradient(var(--panel-a),var(--panel-b)); color:var(--text); font:inherit; font-size:18px; font-weight:700; cursor:pointer; touch-action:manipulation; }
+.timing__tap:disabled{ opacity:.5; cursor:default; }
+.timing__tap.hit{ border-color:#14B8A6; }
+.timing__tap:focus-visible{ outline:2px solid #14B8A6; outline-offset:2px; }
+.timing__dots{ display:flex; justify-content:center; gap:10px; margin:0 0 10px; }
+.timing__dots i{ width:14px; height:14px; border-radius:50%; border:2px solid var(--mute); background:transparent; }
+.timing__dots i.now{ background:#F2C230; border-color:#F2C230; } .timing__dots i.got{ background:#14B8A6; border-color:#14B8A6; }
+.timing__now{ min-height:1.5em; margin:0 0 14px !important; color:var(--text) !important; }
+.toggle--plain{ padding:0 12px; }
 /* Export: the song as a sound file (WAV) to play anywhere, or the project file to open again later */
 .export__box{ width:min(420px,100%); max-height:calc(100vh - 32px); max-height:calc(100dvh - 32px); overflow:auto; display:flex; flex-direction:column; gap:14px; padding:18px 20px 20px; background:linear-gradient(var(--panel-a),var(--panel-b)); color:var(--text); border:1px solid var(--btn-edge); border-radius:var(--r); box-shadow:var(--pop); }
 .export__head{ display:flex; align-items:center; gap:10px; }
@@ -1273,6 +1284,7 @@ body.kbd-collapsed #kbd{ display:none; }
     <div class="field vol" role="group" title="Main volume: how loud the whole song plays"><i data-lucide="volume-2"></i><span class="vol__lab">Main</span><span class="fader fader--main" style="--steps:10;--c:#14B8A6"><input type="range" class="slider" id="ss-volume" min="0" max="100" value="80" aria-label="Main volume"></span><span class="track__box vol__box"><input type="number" class="mnum" id="ss-volnum" min="0" max="100" step="1" inputmode="numeric" value="80" aria-label="Main volume, percent"><span class="track__unit" aria-hidden="true">%</span></span></div>
     <button type="button" class="toggle" id="ss-loop" aria-pressed="true" title="Loop: play the song again and again"><span class="led" aria-hidden="true"></span><i data-lucide="repeat"></i>Loop</button>
     <button type="button" class="toggle" id="ss-countin" aria-pressed="false" title="Count-in: a 1, 2, 3, 4 click before recording"><span class="led" aria-hidden="true"></span><i data-lucide="timer"></i>Count-in</button>
+    <button type="button" class="toggle toggle--plain" id="ss-timing" data-act="timing" aria-haspopup="dialog" title="Timing: tap along with 8 clicks so what you record lines up on this device"><i data-lucide="gauge"></i>Timing</button>
     <span class="sep" aria-hidden="true"></span>
     <div class="field"><span id="counts-lbl">Counts</span><div class="well" id="ss-counts" role="radiogroup" aria-labelledby="counts-lbl" title="Counts: how long the loop is. Recording stays inside it."><button type="button" role="radio" data-counts="4" aria-checked="false">4</button><button type="button" role="radio" data-counts="8" aria-checked="true">8</button><button type="button" role="radio" data-counts="16" aria-checked="false">16</button></div></div>
     <div class="field lenf"><label for="ss-length" id="length-lbl">Length</label><span class="num" title="Length: how long the whole song is, in bars of 4 counts (up to 64)"><button type="button" data-act="len-down" aria-label="One bar shorter" title="One bar shorter">&minus;</button><input id="ss-length" type="number" min="1" max="64" step="1" value="2" inputmode="numeric" aria-describedby="ss-length-time"><button type="button" data-act="len-up" aria-label="One bar longer" title="One bar longer">+</button></span><small id="ss-length-time">bars, 0:04</small></div>
@@ -1441,6 +1453,16 @@ body.kbd-collapsed #kbd{ display:none; }
     <div class="ask__btns"><button type="button" class="btn" data-ask="no">Cancel</button><button type="button" class="btn btn--danger" data-ask="yes">OK</button></div>
   </div>
 </div>
+<div id="timing" class="modal" hidden>
+  <div class="ask__box timing__box" role="dialog" aria-modal="true" aria-labelledby="timing-title" aria-describedby="timing-text">
+    <h2 id="timing-title">Check my timing</h2>
+    <p id="timing-text">Every computer is a little different. Listen to 4 clicks, then tap along with the next 8: press any key or the big button right on each click.</p>
+    <button type="button" class="timing__tap" id="timing-tap" disabled><span>Tap</span></button>
+    <div class="timing__dots" id="timing-dots" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+    <p class="timing__now" id="timing-now" role="status" aria-live="polite"></p>
+    <div class="ask__btns"><button type="button" class="btn" data-timing="close">Close</button><button type="button" class="btn btn--primary" data-timing="start">Start</button></div>
+  </div>
+</div>
 <div id="help" class="help" hidden>
   <div class="help__box" role="dialog" aria-modal="true" aria-labelledby="help-title">
     <nav class="help__rail" aria-label="Help topics">
@@ -1551,6 +1573,71 @@ function ask(title, text, yesLabel, opts){
     const onKey = e => { if (e.key === "Escape"){ e.preventDefault(); e.stopPropagation(); finish(false); } else e.stopPropagation(); };
     box.addEventListener("click", onClick); document.addEventListener("keydown", onKey, true);
   });
+}
+/* The timing check: 4 clicks to listen to, then 8 to tap along with (any key, or the big button). How late the taps
+   arrive is kept for this device (model.timingLag) and every recorded press moves back by it (outLatency). */
+function openTiming(){
+  if (recording || countingIn) return;
+  if (player && player.playing) player.stop();
+  const box = $("#timing"), back = document.activeElement, tap = $("#timing-tap"), now = $("#timing-now"), start = box.querySelector('[data-timing="start"]');
+  const dots = [...$("#timing-dots").children];
+  let clicks = [], taps = [], timers = [], nodes = [], running = false;
+  const saved = (() => { try { return localStorage.getItem(TIMING_KEY); } catch(e){ return null; } })();
+  now.textContent = saved !== null ? "Checked on this device before. Do it again if you changed speakers or headphones." : "";
+  dots.forEach(d => d.className = "");
+  const stopRun = () => { running = false; timers.forEach(clearTimeout); timers = []; nodes.forEach(o => { try { o.stop(); } catch(e){} try { o.disconnect(); } catch(e){} }); nodes = []; tap.disabled = true; };
+  const hitAt = evTs => {
+    if (!running) return;
+    taps.push(pressTime(evTs));
+    tap.classList.remove("hit"); void tap.offsetWidth; tap.classList.add("hit");
+  };
+  const finish = () => {
+    stopRun();
+    let rep = 0;
+    if (ctx){ if (typeof ctx.outputLatency === "number") rep += ctx.outputLatency; if (typeof ctx.baseLatency === "number") rep += ctx.baseLatency; }
+    /* a page opened just as a new version came out can still have the old model.js for one visit */
+    if (typeof M.timingLag !== "function"){ now.textContent = "Sound Space just updated. Close it and open it again, then check your timing."; start.disabled = false; return; }
+    const r = M.timingLag(taps, clicks.slice(4), rep, 0.3);
+    if (!r.ok){ now.textContent = "I didn't catch enough taps. Press Start and tap right on each click."; start.textContent = "Try again"; start.disabled = false; return; }
+    try { localStorage.setItem(TIMING_KEY, String(r.lag)); } catch(e){}
+    now.textContent = "All set! What you record on this device now lines up with the beat.";
+    start.textContent = "Check again"; start.disabled = false;
+  };
+  const run = () => {
+    if (!audio()) return;
+    stopRun(); taps = []; clicks = []; dots.forEach(d => d.className = "");
+    running = true; start.disabled = true; tap.disabled = false; tap.focus();
+    const beat = 60 / 90, t0 = ctx.currentTime + 0.4;
+    for (let k = 0; k < 12; k++){
+      const when = t0 + k * beat;
+      clicks.push(when);
+      nodes.push(E.makeClick(ctx, liveBus, when, k % 4 === 0));
+      timers.push(setTimeout(() => {
+        if (!running) return;
+        if (k < 4){ now.textContent = "Listen: " + (k + 1); return; }
+        now.textContent = "Tap!";
+        if (dots[k - 4]){ dots.forEach(d => d.classList.remove("now")); dots[k - 4].classList.add("now"); }
+        if (k > 4 && dots[k - 5]) dots[k - 5].classList.add("got");
+      }, Math.max(0, (when - ctx.currentTime) * 1000)));
+    }
+    timers.push(setTimeout(() => { dots.forEach(d => { d.classList.remove("now"); d.classList.add("got"); }); finish(); }, Math.max(0, (t0 + 12 * beat + 0.2 - ctx.currentTime) * 1000)));
+  };
+  const close = () => {
+    stopRun(); box.hidden = true;
+    box.removeEventListener("click", onClick); document.removeEventListener("keydown", onKey, true); tap.removeEventListener("pointerdown", onTap);
+    if (back && back.focus) try { back.focus(); } catch(e){}
+  };
+  const onClick = e => { const b = e.target.closest("[data-timing]"); if (b){ if (b.dataset.timing === "start") run(); else close(); } else if (e.target === box) close(); };
+  const onKey = e => {
+    if (e.key === "Escape"){ e.preventDefault(); e.stopPropagation(); close(); return; }
+    if (e.key === "Tab"){ e.stopPropagation(); return; }
+    e.stopPropagation();
+    if (running && !e.repeat){ e.preventDefault(); hitAt(e.timeStamp); }
+  };
+  const onTap = e => { e.preventDefault(); hitAt(e.timeStamp); };
+  start.textContent = "Start"; start.disabled = false; tap.disabled = true;
+  box.hidden = false; start.focus();
+  box.addEventListener("click", onClick); document.addEventListener("keydown", onKey, true); tap.addEventListener("pointerdown", onTap);
 }
 /* Help: short topics on how to use Sound Space, in a modal with categories, topic cards and a search */
 /* ---- Help: the parts the tests run on their own (test/soundSpaceHelp.test.js) ---- */
@@ -1846,7 +1933,14 @@ function outLatency(){
   if (!l && typeof ctx.getOutputTimestamp === "function"){
     try { const ts = ctx.getOutputTimestamp(); if (ts && ts.contextTime > 0) l = ctx.currentTime - ts.contextTime; } catch(e){}
   }
-  return clamp(l || 0, 0, 0.5);
+  return clamp((l || 0) + timingLag(), 0, 0.8);
+}
+/* What the timing check measured on this device (seconds, 0 to 0.3): the extra time taps take to arrive that the
+   browser can't see (keyboard, speakers, headphones). Before the check is done, a small 0.03 that fits most laptops. */
+const TIMING_KEY = "ccs-ss-timing";
+function timingLag(){
+  try { const v = parseFloat(localStorage.getItem(TIMING_KEY)); if (v >= 0 && v <= 0.3) return v; } catch(e){}
+  return 0.03;
 }
 /* The audio-clock time a key or pad went down: the event's own time stamp, not the moment this code ran. */
 function pressTime(evTs){
@@ -3354,14 +3448,14 @@ function longPressName(b){
   ["pointerup", "pointercancel", "pointerleave"].forEach(t => b.addEventListener(t, () => clearTimeout(lpTimer)));
   b.addEventListener("contextmenu", e => { if (lpDone === b) e.preventDefault(); });
 }
-["#ss-loop", "#ss-countin"].forEach(s => longPressName($(s)));
-document.addEventListener("click", e => { if (lpDone && e.target.closest && e.target.closest("#ss-loop, #ss-countin") === lpDone){ e.preventDefault(); e.stopImmediatePropagation(); } lpDone = null; }, true);
+["#ss-loop", "#ss-countin", "#ss-timing"].forEach(s => longPressName($(s)));
+document.addEventListener("click", e => { if (lpDone && e.target.closest && e.target.closest("#ss-loop, #ss-countin, #ss-timing") === lpDone){ e.preventDefault(); e.stopImmediatePropagation(); } lpDone = null; }, true);
 
 /* ============================================================
    Keyboard: computer keys play, Ctrl+Z / Ctrl+Y undo and redo, Space plays and stops
    ============================================================ */
 const typing = el => el && (el.tagName === "TEXTAREA" || el.tagName === "SELECT" || (el.tagName === "INPUT" && !/^(range|button|checkbox|radio)$/.test(el.type)));
-const dialogOpen = () => !$("#picker").hidden || !$("#ask").hidden || !$("#help").hidden || !$("#launch").hidden || !$("#lessons").hidden || !$("#sheet").hidden || !$("#export").hidden;
+const dialogOpen = () => !$("#picker").hidden || !$("#ask").hidden || !$("#timing").hidden || !$("#help").hidden || !$("#launch").hidden || !$("#lessons").hidden || !$("#sheet").hidden || !$("#export").hidden;
 document.addEventListener("keydown", e => {
   if (sheetKey(e)) return;
   if (helpKeyDown(e)) return;
@@ -4643,6 +4737,7 @@ document.addEventListener("click", async e => {
   }
   if (act === "theme"){ const t = document.documentElement.getAttribute("data-theme") === "dark" ? "light" : "dark"; applyTheme(t); try { localStorage.setItem(THEME_KEY, t); } catch(err){} return; }
   if (act === "help") return openHelp(b.dataset.topic);
+  if (act === "timing") return openTiming();
   if (act === "open-file") return $("#file-in").click();
   if (act === "lib-close"){ document.body.classList.remove("lib-open"); applyLayout(); return; }
   if (act === "toggle-tracks"){ const inside = !!b.closest(".panel"); toggleTracks(); if (inside) $("#tg-tracks").focus(); return; }
