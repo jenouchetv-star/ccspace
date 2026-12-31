@@ -14,7 +14,7 @@ describe("one promise: Kindergarten to 5th grade", () => {
     expect(childGradeFrom(7)).toBe(null);
     expect(gradeLabel(6)).toBe("5th grade");
     expect(html).not.toContain("4th to 6th grade");
-    expect(html).toContain('if (!/^[0-5]$/.test(grade)){ S.formMsg = "Pick a school grade."');
+    expect(html).toContain('if (!/^[0-5]$/.test(grade)) return fix("Pick a school grade.", "grade");');
   });
 
   it("an age range is said as grades inside K to 5th", () => {

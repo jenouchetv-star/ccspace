@@ -1,0 +1,169 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Area and Perimeter Designer worksheet | Chike's Creative Space</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Lilita+One&family=Patrick+Hand&family=Plus+Jakarta+Sans:wght@500;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/worksheets/kit.css">
+<!-- Area and Perimeter Designer worksheets, K to 5th (2026-12-31): the offline version of
+     games/area-and-perimeter-designer.html and its five parts (Measure the Side, Cover the Space, Fence It In, Plan the
+     Space, Design Your Own Space). At home a "tile" is a sticky note, a cracker or a square of paper, and a "stick" is a
+     craft stick, a toothpick or a paper strip. The tile, stick, ladybug and prop pictures are the Higgsfield line art in
+     /assets/worksheets/art/ap-*.png; every grid, shape, side label and table is drawn here. The numbers match the
+     lesson's model (1 tile = 1 square unit, 1 stick = 1 unit; 2nd grade and up say feet). Every task is count, measure,
+     draw, build or write: no multiple choice. -->
+<style>
+  .ans{ margin:4px 0 0; font-family:"Patrick Hand",cursive; font-size:20px; text-align:center; line-height:1.5; }
+  .row{ display:flex; gap:12px; align-items:center; }
+  .row > .grow{ flex:1; }
+  .shape, .card svg.shape{ display:block; margin:2px auto; height:auto; max-width:100%; }
+</style>
+</head>
+<body>
+<script type="module">
+import { mount, INK, svg, wl, cards, table } from "/worksheets/kit.js";
+
+const ART = "/assets/worksheets/art/ap-";
+const TINT = "#E9E1F1";
+
+/* a line-art picture from the Higgsfield sheet */
+const art = (name, h) => svg("0 0 120 96", '<image href="' + ART + name + '.png" x="3" y="2" width="114" height="92" preserveAspectRatio="xMidYMid meet"/>', ' style="height:' + (h || 84) + 'px"');
+/* rectangle and L cells */
+const rect = (w, h, x = 0, y = 0) => { const a = []; for (let r = 0; r < h; r++) for (let c = 0; c < w; c++) a.push([x + c, y + r]); return a; };
+/* an L: bottom B wide, left side Lh tall, top T wide, lower right side R tall (the notch is top right) */
+const lshape = (B, Lh, T, R) => [...rect(T, Lh - R), ...rect(B, R, 0, Lh - R)];
+/* a shape on a faint grid: cells tinted (or blank squares to count), a thick ink outline, optional side labels
+   o: { cols, rows, s, fill, blank, labels:[[x, y, text]] in cell units, fence (cyan stick outline), dash } */
+function shape(cells, o = {}){
+  const s = o.s || 32, pad = o.pad == null ? 22 : o.pad;
+  const cols = o.cols || Math.max(...cells.map((c) => c[0])) + 1, rows = o.rows || Math.max(...cells.map((c) => c[1])) + 1;
+  const W = cols * s + pad * 2, H = rows * s + pad * 2, X = (c) => pad + c * s, Y = (r) => pad + r * s;
+  let g = "";
+  if (o.grid !== false) for (let c = 0; c <= cols; c++) g += '<line x1="' + X(c) + '" y1="' + Y(0) + '" x2="' + X(c) + '" y2="' + Y(rows) + '" stroke="#B9AFC4" stroke-width=".8"/>';
+  if (o.grid !== false) for (let r = 0; r <= rows; r++) g += '<line x1="' + X(0) + '" y1="' + Y(r) + '" x2="' + X(cols) + '" y2="' + Y(r) + '" stroke="#B9AFC4" stroke-width=".8"/>';
+  const S = new Set(cells.map(([c, r]) => c + "," + r));
+  for (const [c, r] of cells) g += '<rect x="' + (X(c) + 1.5) + '" y="' + (Y(r) + 1.5) + '" width="' + (s - 3) + '" height="' + (s - 3) + '" rx="3" fill="' + (o.blank ? "#fff" : (o.fill || TINT)) + '" stroke="' + INK + '" stroke-width="1.2"/>';
+  const edge = o.fence ? 'stroke="#1BA7C9" stroke-width="5"' : 'stroke="' + INK + '" stroke-width="3.2"';
+  const gap = o.fence ? 4 : 0;   /* fence edges are separate sticks, so each one can be counted */
+  for (const [c, r] of cells){
+    if (!S.has(c + "," + (r - 1))) g += '<line x1="' + (X(c) + gap) + '" y1="' + Y(r) + '" x2="' + (X(c + 1) - gap) + '" y2="' + Y(r) + '" ' + edge + ' stroke-linecap="round"/>';
+    if (!S.has(c + "," + (r + 1))) g += '<line x1="' + (X(c) + gap) + '" y1="' + Y(r + 1) + '" x2="' + (X(c + 1) - gap) + '" y2="' + Y(r + 1) + '" ' + edge + ' stroke-linecap="round"/>';
+    if (!S.has((c - 1) + "," + r)) g += '<line x1="' + X(c) + '" y1="' + (Y(r) + gap) + '" x2="' + X(c) + '" y2="' + (Y(r + 1) - gap) + '" ' + edge + ' stroke-linecap="round"/>';
+    if (!S.has((c + 1) + "," + r)) g += '<line x1="' + X(c + 1) + '" y1="' + (Y(r) + gap) + '" x2="' + X(c + 1) + '" y2="' + (Y(r + 1) - gap) + '" ' + edge + ' stroke-linecap="round"/>';
+  }
+  for (const [x, y, t] of o.labels || []) g += '<rect x="' + (X(x) - 13) + '" y="' + (Y(y) - 11) + '" width="26" height="22" rx="6" fill="#fff" stroke="' + INK + '" stroke-width="1.6"/><text x="' + X(x) + '" y="' + (Y(y) + 5.5) + '" font-size="14" font-weight="800" text-anchor="middle" fill="' + INK + '">' + t + "</text>";
+  return svg("0 0 " + W + " " + H, g, ' class="shape" style="width:' + W + 'px"');
+}
+/* an empty grid to draw on */
+const blank = (cols, rows, s = 24) => shape([], { cols, rows, s, pad: 4 });
+/* a rectangle w x h with its two outside side labels (top and left) */
+const rlab = (w, h, s = 22) => shape(rect(w, h), { s, labels: [[w / 2, -0.55, w], [-0.6, h / 2, h]] });
+const box = (inner) => '<div class="card">' + inner + "</div>";
+const ans = (html) => '<p class="ans">' + html + "</p>";
+const teachRow = (html, pic) => '<div class="row"><div class="grow">' + html + '</div><div style="flex:0 0 auto">' + pic + "</div></div>";
+const lines = (n, w) => '<div class="lines hw">' + Array(n).fill("<p>" + wl(w || 560) + "</p>").join("") + "</div>";
+const TILES = "Make tiles: cut squares of paper all the same size, or use sticky notes or square crackers. Lay them end to end with no gaps and no overlaps.";
+const STICKS = "Make sticks: use craft sticks, toothpicks or paper strips as long as one tile side.";
+const OWN = (what) => '<p class="hw" style="margin:0 0 6px 10px">I designed a ' + wl(140) + " " + (what || "") + "</p>" + blank(18, 9);
+
+const SHEETS = [
+  /* K: measure a side with tiles; color the longer bed; count the sticks */
+  (k) => k.page(1, k.top("Mateo's Flower Beds") + k.nameLine
+      + k.teach("Measure with tiles", teachRow("<p>To measure a side, Mateo lays <b>tiles end to end</b>: no gaps, no overlaps. Then he counts them. This bed is <b>5 tiles</b> long.</p>", art("row", 100)))
+      + k.sec(1, "How long?", "Count the tiles in each bed. Write the number.",
+        cards(3, box(shape(rect(3, 1)) + ans(wl(34) + " tiles")) + box(shape(rect(6, 1)) + ans(wl(34) + " tiles")) + box(shape(rect(4, 1)) + ans(wl(34) + " tiles"))))
+      + k.sec(2, "Color the longer bed", "Count both beds. Color the one that is longer.",
+        cards(2, box(shape(rect(4, 1), { blank: true }) + ans(wl(34) + " tiles")) + box(shape(rect(7, 1), { blank: true }) + ans(wl(34) + " tiles")))))
+    + k.page(2, k.nameLine
+      + k.sec(3, "Measure at home", TILES + " How many tiles long is each thing?",
+        table(["Thing I measured", "Tiles long"], [["A book", ""], ["A spoon", ""], ["My shoe", ""]]))
+      + k.own("Design your own flower bed", "Color a flower bed on the grid. Count how many tiles long it is.",
+        ["I colored tiles side by side", "I left no gaps", "I counted the tiles"],
+        OWN("flower bed") + ans("It is " + wl(34) + " tiles long."))
+      + k.grown('Measure something together with paper squares. Ask: "What happens if two tiles overlap?"')),
+
+  /* 1st: cover the space (count the squares); fence it (count the sticks) */
+  (k) => k.page(1, k.top("Mateo's Garden Cover") + k.nameLine
+      + k.teach("Cover it, then fence it", teachRow("<p>Mateo <b>covers</b> a bed with tiles and counts them: this bed takes <b>6 tiles</b>. Then he puts <b>one stick on every outside edge</b> and counts the sticks: <b>10 sticks</b> go all the way around.</p>", art("fenced", 100)))
+      + k.sec(1, "How many tiles cover it?", "Count the squares inside each bed.",
+        cards(3, box(shape(rect(2, 2)) + ans(wl(34) + " tiles")) + box(shape(rect(3, 2)) + ans(wl(34) + " tiles")) + box(shape(lshape(3, 2, 1, 1)) + ans(wl(34) + " tiles"))))
+      + k.sec(2, "Count the sticks", "Each blue stick is one fence piece. Count all the way around.",
+        cards(2, box(shape(rect(3, 1), { fence: true }) + ans(wl(34) + " sticks")) + box(shape(rect(2, 2), { fence: true }) + ans(wl(34) + " sticks")))))
+    + k.page(2, k.nameLine
+      + k.sec(3, "Cover and fence at home", TILES + " " + STICKS + " Cover a small book with tiles, then fence it with sticks.",
+        table(["What I covered", "Tiles to cover it", "Sticks around it"], [["", "", ""], ["", "", ""]]))
+      + k.own("Design your own garden", "Color a garden on the grid. Count its tiles, then trace its fence in blue and count the sticks.",
+        ["I counted every tile", "I traced every outside edge", "I counted the sticks"],
+        OWN("garden") + ans("Tiles: " + wl(34) + " &nbsp; Sticks: " + wl(34)))
+      + k.grown('Ask: "Why do the corner tiles get two sticks?"')),
+
+  /* 2nd: area and perimeter of rectangles; same tiles, different fence */
+  (k) => k.page(1, k.top("Mateo's Clubhouse Floor") + k.nameLine
+      + k.teach("Area and perimeter", teachRow("<p>Each tile stands for <b>1 square foot</b>. <b>Area</b> is how many tiles cover the space. <b>Perimeter</b> is the fence all the way around: add every side. This 4 by 2 floor has area <b>8 square feet</b> and perimeter 4 + 2 + 4 + 2 = <b>12 feet</b>.</p>", rlab(4, 2, 20)))
+      + k.sec(1, "Find both", "Count the tiles for the area. Add the sides for the perimeter.",
+        cards(3, box(shape(rect(3, 2)) + ans("Area " + wl(30) + " sq ft<br>Perimeter " + wl(30) + " ft")) + box(shape(rect(4, 3)) + ans("Area " + wl(30) + " sq ft<br>Perimeter " + wl(30) + " ft")) + box(shape(rect(5, 1)) + ans("Area " + wl(30) + " sq ft<br>Perimeter " + wl(30) + " ft"))))
+      + k.sec(2, "Same tiles, different fence", "Draw two different gardens that each use 8 tiles. Write each fence count.",
+        cards(2, box(blank(9, 5, 26) + ans("Fence: " + wl(34) + " ft")) + box(blank(9, 5, 26) + ans("Fence: " + wl(34) + " ft")))))
+    + k.page(2, k.nameLine
+      + k.sec(3, "Build it at home", TILES + " " + STICKS + " Make 12 tiles into two different rectangles. Count the sticks around each.",
+        table(["Rectangle", "Long", "Wide", "Area (tiles)", "Perimeter (sticks)"], [["1", "", "", "12", ""], ["2", "", "", "12", ""]]))
+      + k.own("Design your own room", "Draw a room on the grid. Write its area and its perimeter.",
+        ["I counted the area in tiles", "I added every side", "I labeled my room"],
+        OWN("room") + ans("Area " + wl(34) + " sq ft &nbsp; Perimeter " + wl(34) + " ft"))
+      + k.grown('Ask: "Both rectangles use 12 tiles. Why does one need more fence?"')),
+
+  /* 3rd: area = long x wide; same fence, different space */
+  (k) => k.page(1, k.top("Mateo's Playground Plan") + k.nameLine
+      + k.teach("Rows times tiles", teachRow("<p>Counting every tile takes too long. A rectangle is <b>rows of tiles</b>, so its area is <b>long × wide</b>. This sandbox is 5 long and 3 wide: 5 × 3 = <b>15 square feet</b>. Its perimeter is 5 + 3 + 5 + 3 = <b>16 feet</b>.</p>", rlab(5, 3, 18)))
+      + k.sec(1, "Multiply for the area", "Use the side lengths. Write the area and the perimeter.",
+        cards(3, box(rlab(6, 4, 24) + ans("Area " + wl(30) + "<br>Perimeter " + wl(30))) + box(rlab(7, 3, 24) + ans("Area " + wl(30) + "<br>Perimeter " + wl(30))) + box(rlab(5, 5, 24) + ans("Area " + wl(30) + "<br>Perimeter " + wl(30)))))
+      + k.sec(2, "Same fence, different space", "Look at your answers: all three use the same fence. Which one holds the most space? Why do you think so?",
+        lines(2)))
+    + k.page(2, k.nameLine
+      + k.sec(3, "Fence it at home", STICKS + " Use exactly 20 sticks. Make as many different rectangles as you can. Fill in the table.",
+        table(["Long", "Wide", "Perimeter", "Area"], [["", "", "20", ""], ["", "", "20", ""], ["", "", "20", ""], ["", "", "20", ""]]))
+      + k.own("Design your own playground", "Draw a playground with a sandbox, a swing zone and a path. Write the area of each zone.",
+        ["I used long × wide", "I wrote each zone's area", "My zones do not overlap"],
+        OWN("playground"))
+      + k.grown('Ask: "With 20 sticks, which shape gave the most space? Why?"')),
+
+  /* 4th: L-shapes, missing walls (DESIGN: bottom 11, left 7, top 6, lower right 3) */
+  (k) => k.page(1, k.top("Mateo's L-Shaped Garden") + k.nameLine
+      + k.teach("Split the L", teachRow("<p>An L-shape has two <b>inside walls</b>. Find them from the outside walls: across, the bottom is the top plus the inside floor wall; up, the left side is the lower right side plus the inside wall. Then <b>split the L into two rectangles</b> and add their areas. For bottom 7, left 5, top 4, lower right 2: the inside walls are 3 and 3, and the area is 4 × 3 + 7 × 2 = <b>26 square feet</b>.</p>", shape(lshape(7, 5, 4, 2), { s: 14, labels: [[3.5, 5.6, 7], [-0.7, 2.5, 5], [2, -0.6, 4], [7.7, 4, 2]] })))
+      + k.sec(1, "Find the missing walls", "Bottom 11 ft, left 7 ft, top 6 ft, lower right 3 ft. Write the two inside walls, then the perimeter.",
+        shape(lshape(11, 7, 6, 3), { s: 26, labels: [[5.5, 7.6, 11], [-0.7, 3.5, 7], [3, -0.6, 6], [11.7, 5.5, 3], [6.6, 2, "?"], [8.5, 3.6, "?"]] })
+        + ans("Inside walls: " + wl(30) + " ft and " + wl(30) + " ft &nbsp; Perimeter: " + wl(40) + " ft"))
+      + k.sec(2, "Split it for the area", "Draw a line that splits the L into two rectangles. Find each area, then add.",
+        shape(lshape(11, 7, 6, 3), { s: 22, blank: true }) + ans(wl(30) + " × " + wl(30) + " = " + wl(40) + " &nbsp; + &nbsp; " + wl(30) + " × " + wl(30) + " = " + wl(40) + " &nbsp; Area: " + wl(50) + " sq ft")))
+    + k.page(2, k.nameLine
+      + k.sec(3, "Build an L at home", TILES + " Build an L-shape. Measure all six walls, then find the area two ways: count the tiles, and split it.",
+        table(["Wall", "1", "2", "3", "4", "5", "6"], [["Tiles long", "", "", "", "", "", ""]]) + ans("Counted: " + wl(40) + " &nbsp; Split: " + wl(40)))
+      + k.own("Design your own L-shaped space", "Draw an L-shaped garden or room. Label all six walls and write its area and perimeter.",
+        ["I found the inside walls", "I split it into two rectangles", "My area and perimeter match my drawing"],
+        OWN())
+      + k.grown('Ask: "Is there another way to split the L? Do you get the same area?"')),
+
+  /* 5th: same perimeter, different area; plan with the least fence (DESIGN: perimeter 18 table) */
+  (k) => k.page(1, k.top("Mateo's Best Plan") + k.nameLine
+      + k.teach("Closer to a square", teachRow("<p>The same fence can hold very different gardens. With <b>16 feet</b> of fence, a 7 by 1 garden holds 7 square feet, but a 4 by 4 holds <b>16</b>. The closer a rectangle is to a <b>square</b>, the more space a fence holds, and the less fence the same space needs.</p>", art("fenced", 100)))
+      + k.sec(1, "18 feet of fence", "Fill in every rectangle with a perimeter of 18 feet. Circle the one that holds the most.",
+        table(["Long", "Wide", "Perimeter", "Area"], [["8", "1", "18", ""], ["7", "2", "18", ""], ["6", "3", "18", ""], ["5", "4", "18", ""]]))
+      + k.sec(2, "Least fence", "A garden needs 24 square feet. Write every rectangle that covers it and its fence. Circle the plan that uses the least fence.",
+        table(["Long", "Wide", "Area", "Perimeter"], [["", "", "24", ""], ["", "", "24", ""], ["", "", "24", ""], ["", "", "24", ""]])))
+    + k.page(2, k.nameLine
+      + k.sec(3, "Fence test at home", STICKS + " Lay 24 sticks as a rectangle, then change its shape. Count the tiles inside each time.",
+        table(["Long", "Wide", "Perimeter", "Area"], [["", "", "24", ""], ["", "", "24", ""], ["", "", "24", ""]]))
+      + k.own("Design your own space", "Plan a garden, playground or room with an area of exactly 32 square feet. Label every wall and write the perimeter. Try to use as little fence as you can.",
+        ["My area is exactly 32", "I labeled every wall", "I checked another plan uses more fence"],
+        OWN())
+      + k.grown('Ask: "Which plan would cost the least fence to build? How do you know?"'))
+];
+
+mount({ slug: "area-and-perimeter-designer", title: "Area and Perimeter Designer", subject: "math", friend: "mateo", sheets: SHEETS });
+</script>
+</body>
+</html>

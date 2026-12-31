@@ -4451,8 +4451,18 @@ h1.admin-page-title{ font-size:1.7rem; }
 @keyframes pop{ from{ transform:translateY(14px) scale(.94); opacity:0 } to{ transform:none; opacity:1 } }
 @keyframes toast-in{ from{ transform:translateY(12px); opacity:0 } to{ transform:none; opacity:1 } }
 .toast--out{ opacity:0; transform:translateY(10px); }
-.toast__x{ flex:none; display:grid; place-items:center; width:28px; height:28px; margin:-4px -10px -4px 2px; border:0; border-radius:50%;
+/* 44px to tap (friction reducers, 2026-12-31: every target at least 44px); the negative margin keeps the toast's size */
+.toast__x{ flex:none; display:grid; place-items:center; width:44px; height:44px; margin:-12px -18px -12px -6px; border:0; border-radius:50%;
   background:transparent; color:var(--paper); cursor:pointer; }
+.toast__x:focus-visible, .toast__undo:focus-visible{ outline:3px solid #8FC6EA; outline-offset:2px; }
+/* the Undo bar (undoToast): a remove happens at once and this offers it back for 5 seconds */
+.toast--undo{ padding-top:6px; padding-bottom:6px; }
+.toast__undo{ flex:none; display:inline-flex; align-items:center; gap:6px; min-height:44px; padding:0 16px; margin-left:4px; border:0; border-radius:999px;
+  background:#1273B0; color:#fff; font:inherit; font-weight:800; cursor:pointer; }
+.toast__undo:hover{ background:#0F659C; }
+.toast .toast__undo svg{ width:16px; height:16px; color:#fff; }
+/* on a phone the bottom bar sits under the corner: the toasts go above it */
+@media (max-width:760px){ .toast-wrap{ bottom:calc(18px + var(--bottom-nav-h, 0px)); left:12px; right:12px; align-items:stretch; } .toast{ max-width:none; } }
 .toast__x:hover{ background:rgba(250,244,230,.14); }
 .toast .toast__x svg{ width:15px; height:15px; color:var(--paper); }
 @media (prefers-reduced-motion:reduce){ .toast{ animation:none; transition:none; } }
@@ -5173,16 +5183,47 @@ details.more > .more__body{ padding:4px 20px 22px; display:flex; flex-direction:
 /* ---- Learning (approved drafts, 2026-11-30): seven subject doors with plain ink icons and their lesson counts
    (owner: "no colorful icon", "#of activities below"), lesson cards, the grown-ups' note ---- */
 .chip--plum{ background:#EFE6F5; color:var(--plum); }
-.learn-doors{ display:grid; grid-template-columns:repeat(7, minmax(0,1fr)); gap:12px; margin:0 0 34px; }
-.learn-door{ display:flex; flex-direction:column; align-items:center; justify-content:center; gap:6px; min-height:118px; padding:14px 6px 12px;
-  border:var(--line); border-radius:var(--r-lg); background:var(--paper-card); color:var(--ink); text-decoration:none; text-align:center;
-  box-shadow:var(--hard-sm); transition:transform var(--mo-dur-press) var(--mo-ease-press), box-shadow var(--mo-dur-press) var(--mo-ease-press), background .15s; }
-.learn-door:hover{ background:#FFFFFF; }
-.learn-door:active{ transform:translate(3px,3px); box-shadow:1px 1px 0 var(--ink); }
-.learn-door__ic{ width:30px; height:30px; stroke-width:1.9; color:var(--door, var(--ink)); filter:drop-shadow(1.5px 1.5px 0 rgba(22,27,34,.28)); }
-.learn-door--empty{ box-shadow:none; background:transparent; border-color:#B9C0C7; color:#8A93A0; cursor:default; }
-.learn-door--empty .learn-door__ic{ color:#A7ADB2; filter:none; }
-.learn-door--empty small{ color:#8A93A0; }
+/* the subjects are tabs over the lesson cards (owner, 2026-12-31: "turn this into tabs"): All plus the seven STEAMM
+   subjects; the picked one has a bar in its subject color under it. A subject with no lesson yet is grey and can't be picked. */
+/* it stays put under the header while the cards scroll (owner, 2026-12-31: "keep this fixed at the top") */
+.learn-tabs{ display:flex; gap:4px; margin:0 0 26px; padding:6px; border:var(--line); border-radius:var(--r-lg); background:var(--paper-card);
+  overflow-x:auto; scrollbar-width:none; position:sticky; top:var(--learn-tabs-top); z-index:870;
+  box-shadow:0 12px 26px -12px rgba(30,34,38,0); transition:box-shadow .3s cubic-bezier(.22,1,.36,1); }
+/* a soft shadow fades in only while the bar is pinned under the header (owner 2026-12-31) */
+.learn-tabs.is-stuck{ box-shadow:0 12px 26px -12px rgba(30,34,38,.38); }
+:root{ --learn-tabs-top:calc(var(--nav-h) + 14px); }
+.learn-tabs::-webkit-scrollbar{ display:none; }
+.learn-tab{ flex:1 1 auto; display:inline-flex; align-items:center; justify-content:center; gap:7px; padding:11px 9px; border:0; border-radius:11px;
+  background:transparent; font:inherit; font-size:1rem; font-weight:700; color:var(--ink); white-space:nowrap; cursor:pointer; transition:background .15s, color .15s; }
+.learn-tab__ic{ flex:none; width:21px; height:21px; stroke-width:2; color:var(--tab, var(--ink)); }
+.learn-tab small{ font-size:.76rem; font-weight:700; color:var(--ink-soft); background:rgba(30,34,38,.08); border-radius:999px; padding:2px 8px; }
+.learn-tab:hover{ background:var(--paper-2); }
+/* the picked tab is filled with its subject's color (All: ink) */
+.learn-tab[aria-selected="true"]{ background:var(--tab, var(--ink)); color:#fff; }
+.learn-tab[aria-selected="true"] .learn-tab__ic{ color:#fff; }
+.learn-tab[aria-selected="true"] small{ background:#fff; color:var(--ink); }
+.learn-tab:focus-visible{ outline:3px solid #1273B0; outline-offset:2px; }
+.learn-tab--empty, .learn-tab--empty:hover{ color:#8A93A0; background:transparent; cursor:default; }
+.learn-tab--empty .learn-tab__ic{ color:#A7ADB2; }
+/* "Keep going" above the subject tabs (site friction reducers, 2026-12-31): up to 3 lessons left part way, newest first.
+   The cards are still (no shadow); only the Continue pill and the x are buttons. */
+.learn-resume{ margin:0 0 18px; }
+.learn-resume__head{ margin:0 0 10px; font-size:1.1rem; }
+.learn-resume__list{ display:grid; grid-template-columns:repeat(auto-fit, minmax(min(100%, 330px), 1fr)); gap:12px; margin:0; padding:0; list-style:none; }
+.learn-resume__card{ display:flex; align-items:center; gap:12px; min-height:84px; padding:10px 6px 10px 10px; border:var(--line); border-radius:var(--r-lg); background:var(--paper-card); }
+.learn-resume__pic{ flex:none; display:grid; place-items:center; width:64px; height:64px; border-radius:10px; border:var(--line); background:var(--paper-2) center / cover no-repeat; }
+.learn-resume__pic svg{ width:26px; height:26px; }
+.learn-resume__text{ flex:1 1 auto; min-width:0; display:flex; flex-direction:column; gap:2px; }
+.learn-resume__title{ font-weight:800; line-height:1.2; overflow-wrap:anywhere; }
+.learn-resume__part{ font-size:.86rem; line-height:1.25; color:var(--ink-soft); overflow-wrap:anywhere; }
+.learn-resume__go{ flex:none; min-height:44px; padding:0 18px; border:0; border-radius:999px; background:#1273B0; color:#fff; font:inherit; font-weight:800; cursor:pointer;
+  box-shadow:0 2px 0 rgba(10,82,128,.55); }
+.learn-resume__go:hover{ background:#0F659C; }
+.learn-resume__x{ flex:none; display:grid; place-items:center; width:44px; height:44px; border:0; border-radius:50%; background:transparent; color:var(--ink-soft); cursor:pointer; }
+.learn-resume__x:hover{ background:var(--paper-2); color:var(--ink); }
+.learn-resume__x svg{ width:18px; height:18px; }
+.learn-resume__go:focus-visible, .learn-resume__x:focus-visible{ outline:3px solid #1273B0; outline-offset:2px; }
+@media (max-width:520px){ .learn-resume__go{ padding:0 14px; } .learn-resume__pic{ width:56px; height:56px; } }
 
 /* ---------- the admins' business cards (owner, 2026-12-03): the full-screen card and /card/<slug> ---------- */
 /* a soft site-blue glow sits behind the card (owner, 2026-12-03) */
@@ -5282,10 +5323,6 @@ body.bcard-open{ overflow:hidden; }
 .cardpage__send{ width:100%; font:inherit; font-size:1rem; font-weight:700; padding:16px; border:0; border-radius:12px; background:#1273B0; color:#fff; cursor:pointer; display:inline-flex; justify-content:center; align-items:center; gap:8px; }
 .cardpage__send:hover{ background:#0A5280; }
 .cardpage__send:disabled{ opacity:.7; cursor:default; }
-.learn-door--empty:hover{ background:transparent; }
-.learn-door--empty:active{ transform:none; box-shadow:none; }
-.learn-door b{ font-size:.95rem; line-height:1.15; }
-.learn-door small{ font-size:.8rem; font-weight:600; color:var(--ink-mute); }
 .learn-head{ display:flex; flex-wrap:wrap; align-items:baseline; gap:6px 14px; }
 .learn-head h2{ margin:0; }
 .learn-grade{ margin:0 0 18px; color:var(--ink-mute); font-weight:600; }
@@ -5313,20 +5350,23 @@ body.bcard-open{ overflow:hidden; }
 .lcard__title{ font-size:1.02rem; line-height:1.2; }
 .lcard__blurb{ font-size:.88rem; line-height:1.4; color:var(--ink-soft); }
 .lcard__chips{ display:flex; flex-wrap:wrap; gap:6px; margin-top:auto; padding-top:8px; }
-.learn-end{ --guide-gap:clamp(40px,5vw,64px); }
+.learn-end{ --guide-gap:clamp(40px,5vw,64px); display:grid; grid-template-columns:minmax(0,5fr) minmax(0,6fr); align-items:center; gap:clamp(24px,4vw,56px); text-align:left; }
+.learn-end__pic{ display:block; width:100%; height:auto; border:var(--line); border-radius:var(--r-lg); }
+.learn-end__text h3{ margin-top:0; font-size:clamp(1.5rem,2.4vw,2rem); }
+.learn-end__text .lede{ margin:0; }
+.learn-end__row{ margin-top:22px; }
+@media (max-width:767px){ .learn-end{ grid-template-columns:1fr; text-align:center; } .learn-end__row{ justify-content:center; } }
 .learn-count{ font-size:.55em; font-weight:700; color:var(--ink-mute); margin-left:6px; }
 .learn-subhead{ display:flex; flex-wrap:wrap; justify-content:space-between; align-items:flex-start; gap:14px; margin-bottom:6px; }
 .learn-subhead__h{ display:flex; align-items:center; gap:10px; margin:0 0 6px; }
 .learn-subhead__h svg{ width:.9em; height:.9em; }
-@media (max-width:1080px){ .learn-doors{ grid-template-columns:repeat(4, minmax(0,1fr)); } .lcards{ grid-template-columns:repeat(3, minmax(0,1fr)); } }
+@media (max-width:1080px){ .learn-tab{ flex:0 0 auto; } .lcards{ grid-template-columns:repeat(3, minmax(0,1fr)); } }
 @media (max-width:767px){
-  .learn-doors{ grid-template-columns:repeat(2, minmax(0,1fr)); gap:10px; }
-  .learn-door{ min-height:96px; }
-  .learn-door:last-child{ grid-column:1 / -1; }
+  .learn-tab{ padding:10px 11px; font-size:.94rem; }
   .lcards{ grid-template-columns:repeat(2, minmax(0,1fr)); gap:12px; }
 }
 @media (max-width:420px){ .lcards{ grid-template-columns:1fr; } }
-@media (prefers-reduced-motion: reduce){ .learn-door, .lcard{ transition:none; } .learn-door:active, .lcard:active{ transform:none; } }
+@media (prefers-reduced-motion: reduce){ .learn-tabs, .learn-tab, .lcard{ transition:none; } .lcard:active{ transform:none; } }
 /* the crumb's way back is a back button: a back arrow in a pill, at every width (owner, 2026-11-30: "Add a back icon
    for mobile", "make this a back button", then "add back button" on desktop). On a phone the page's own name is the
    heading just under it, so only the button shows there. */
@@ -5668,6 +5708,20 @@ img.av-svg{ display:block; width:100%; height:100%; object-fit:cover; }
 .pr-form .pr-field{ width:auto; flex:0 1 200px; }
 .pr-form .pr-field--name{ flex:1 1 220px; }
 .pr-msg{ margin:14px 0 0; padding:8px 12px; border-radius:var(--r); background:var(--paper-2); font-weight:700; color:var(--ink); }
+/* one save status line in a child form: Saving…, Saved, or the problem in words with an icon */
+.pr-save{ flex-basis:100%; display:flex; flex-wrap:wrap; align-items:center; gap:6px 8px; margin:0; font-size:.92rem; font-weight:700; color:var(--ink-soft); }
+.pr-save[hidden]{ display:none; }
+.pr-save svg{ flex:none; width:17px; height:17px; }
+.pr-save > span{ flex:1 1 12em; min-width:0; }
+.pr-save--ok > span{ flex:0 1 auto; }
+.pr-save .btn__spin{ width:14px; height:14px; }
+.pr-save--ok svg{ color:#0F8C76; }
+.pr-save--bad{ color:#A32A1F; }
+.pr-save__again{ display:inline-flex; align-items:center; gap:6px; min-height:44px; padding:0 16px; border:0; border-radius:999px; background:#1273B0; color:#fff; font:inherit; font-weight:800; cursor:pointer; }
+.pr-save__again svg{ color:#fff; width:15px; height:15px; }
+.pr-save__again:focus-visible{ outline:3px solid #1273B0; outline-offset:2px; }
+.pr-field[aria-invalid="true"]{ border-color:#A32A1F; box-shadow:0 0 0 2px rgba(163,42,31,.18); }
+.pr-kidlist li > .pr-save--ok{ flex-basis:auto; }
 .pr-confirm{ margin-top:22px; padding-top:18px; border-top:2px dashed rgba(30,34,38,.16); display:flex; flex-wrap:wrap; align-items:center; gap:10px 16px; }
 .pr-confirm p{ font-weight:700; flex:1 1 300px; margin:0; }
 /* in the child's own row, in place of the name and the two round buttons */
@@ -5695,6 +5749,8 @@ img.av-svg{ display:block; width:100%; height:100%; object-fit:cover; }
 /* a Join form's problem, written under the field (draft M) */
 .join-err{ display:flex; align-items:flex-start; gap:6px; margin:6px 0 10px; font-size:.88rem; font-weight:700; color:#A32A1F; text-align:left; }
 .join-err svg{ flex:none; width:16px; height:16px; margin-top:2px; }
+/* the box a problem is about is marked too (the words and the icon say it, not the color alone) */
+.field .inp[aria-invalid="true"], .field .txt[aria-invalid="true"], .joinbox__form .inp[aria-invalid="true"]{ border-color:#A32A1F; box-shadow:0 0 0 2px rgba(163,42,31,.16); }
 .foot__news .join-err{ color:#FFB4A8; flex-basis:100%; }   /* on the dark footer */
 .btn__spin{ display:inline-block; width:15px; height:15px; border-radius:50%; border:2.5px solid currentColor; border-right-color:transparent; animation:pgate-spin .8s linear infinite; }   /* the page heading takes focus after a page change (draft M); it isn't a control */   /* the title takes focus when the box opens, so no answer looks picked already */
 .modal.modal--lock{ padding:0; }   /* the box's own padding is .lockgate's, so the close button sits in the corner */
@@ -9535,7 +9591,7 @@ function newsletterCodeHTML(email, game, go, member, next){
     + '<div style="margin:0 auto 16px;width:56px;height:56px;border-radius:50%;background:var(--teal);color:#F2FBF9;display:flex;align-items:center;justify-content:center">' + ic("mail","i-lg") + '</div>'
     + '<h3 style="margin:0 0 8px;font-size:1.5rem">Check your email</h3>'
     + '<p style="margin:0 0 16px">' + sentLine + (game ? 'Type it here to play.' : 'Type it here to finish.') + '</p>'
-    + '<form data-act="newsletter-code" style="text-align:left">'
+    + '<form data-act="newsletter-code" style="text-align:left" novalidate>'
     + '<input type="hidden" name="email" value="' + E(email) + '">'
     /* the right code opens the game, or the page a Sign in was for (the top bar's Sign in: the portal) */
     + (game || go ? '<input type="hidden" name="go" value="1">' : "")
@@ -11093,7 +11149,7 @@ function navigate(target){ Router.go(target); }
 
 /** A Join form's problem, written under the control it is about (the email box, the grown-up tick box), or above
     the button when it is about the sending (draft M). "" clears it. The box is marked invalid and points at the words. */
-function joinFieldError(form, msg, control){
+function joinFieldError(form, msg, control, noFocus){
   if (!form) return;
   form.querySelectorAll(".join-err").forEach(el => el.remove());
   form.querySelectorAll('[aria-invalid="true"]').forEach(el => { el.removeAttribute("aria-invalid"); el.removeAttribute("aria-describedby"); });
@@ -11109,8 +11165,53 @@ function joinFieldError(form, msg, control){
   else form.appendChild(el);
   if (control){ control.setAttribute("aria-invalid", "true"); control.setAttribute("aria-describedby", el.id); }
   drawIcons();
-  if (control && typeof control.focus === "function") control.focus();
+  if (!noFocus && control && typeof control.focus === "function") control.focus();
 }
+
+/* Fix it where it is, on the site's forms (friction reducers, 2026-12-31; FRICTION.md 5): an email box is checked as
+   soon as it is left (not only on Send), and the words go under it with an icon; typing a good address takes them away.
+   What was typed always stays. The email suggestions (assets/lib/email-suggest.js) keep focus in the box while one is
+   picked, so picking one never counts as leaving. */
+const CHECKED_FORMS = ["newsletter-submit", "ticket-submit", "business-ticket-submit", "report-problem-submit"];
+function formEmailProblem(v){
+  const email = String(v || "").trim();
+  if (!email) return "";
+  if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return "That does not look like an email address. Check it has an @ and a dot, like name@example.com.";
+  if (isFakeEmail(email)) return "Please use a real email address, not a placeholder or test one.";
+  return "";
+}
+function checkedFormBox(target){
+  if (!target || target.name !== "email" || target.type !== "email") return null;
+  const form = target.closest("form");
+  return form && CHECKED_FORMS.indexOf(form.getAttribute("data-act")) >= 0 ? form : null;
+}
+document.addEventListener("focusout", (e) => {
+  const form = checkedFormBox(e.target);
+  if (!form) return;
+  const box = e.target;
+  setTimeout(() => {
+    if (!box.isConnected || document.activeElement === box) return;
+    const problem = formEmailProblem(box.value);
+    if (problem) joinFieldError(form, problem, box, true);
+    else if (box.getAttribute("aria-invalid") === "true") joinFieldError(form, "");
+  }, 0);
+}, true);
+document.addEventListener("input", (e) => {
+  const t = e.target;
+  if (!t || t.getAttribute("aria-invalid") !== "true") return;
+  const form = t.closest("form");
+  if (!form || (CHECKED_FORMS.indexOf(form.getAttribute("data-act")) < 0 && form.getAttribute("data-act") !== "newsletter-code")) return;
+  /* the words go as soon as the box is right again */
+  const fine = t.name === "email" ? !formEmailProblem(t.value) && String(t.value).trim() !== ""
+    : t.type === "checkbox" ? t.checked : String(t.value || "").trim() !== "";
+  if (fine) joinFieldError(form, "");
+}, true);
+document.addEventListener("change", (e) => {
+  const t = e.target;
+  if (!t || t.type !== "checkbox" || t.getAttribute("aria-invalid") !== "true" || !t.checked) return;
+  const form = t.closest("form");
+  if (form && CHECKED_FORMS.indexOf(form.getAttribute("data-act")) >= 0) joinFieldError(form, "");
+}, true);
 
 /** Says the new page's name to a screen reader after a page change (draft M). The live region sits outside #app, which
     is drawn again on every page, so it is there before its words change (a region made with its words isn't read). */
@@ -11148,6 +11249,38 @@ function toast(message, kind){
   el.addEventListener("mouseenter", hold); el.addEventListener("mouseleave", resume);
   el.addEventListener("focusin", hold); el.addEventListener("focusout", resume);
   el.querySelector(".toast__x").addEventListener("click", gone);
+}
+
+/* Undo instead of "are you sure?" (site friction reducers, 2026-12-31; FRICTION.md 2): something a person can make
+   again is removed at once, and this bar offers it back for 5 seconds: "[thing] removed  [Undo]". Only one is shown
+   at a time (a new remove replaces the last bar, and the last remove stays done). The bar waits while the pointer or
+   focus is on it. Kept for real confirms: a child's whole profile, accounts, payments and anything that emails people. */
+const UNDO_MS = 5000;
+function undoToast(message, onUndo){
+  const wrap = $("#toasts");
+  if (!wrap) return null;
+  wrap.querySelectorAll(".toast--undo").forEach(t => t.remove());
+  const el = document.createElement("div");
+  el.className = "toast toast--undo";
+  el.setAttribute("role", "status");
+  el.innerHTML = "<span>" + E(message) + "</span>"
+    + '<button type="button" class="toast__undo">' + ic("undo-2") + ' Undo</button>'
+    + '<button type="button" class="toast__x" aria-label="Close message">' + ic("x") + '</button>';
+  wrap.appendChild(el);
+  drawIcons();
+  let used = false;
+  const gone = () => { if (!el.isConnected) return; el.classList.add("toast--out"); setTimeout(() => el.remove(), 260); };
+  let timer = setTimeout(gone, UNDO_MS);
+  const hold = () => clearTimeout(timer), resume = () => { clearTimeout(timer); timer = setTimeout(gone, 2500); };
+  el.addEventListener("mouseenter", hold); el.addEventListener("mouseleave", resume);
+  el.addEventListener("focusin", hold); el.addEventListener("focusout", resume);
+  el.querySelector(".toast__x").addEventListener("click", gone);
+  el.querySelector(".toast__undo").addEventListener("click", () => {
+    if (used) return;
+    used = true; clearTimeout(timer); gone();
+    try { onUndo(); } catch (_e) { toast("That couldn’t come back just now.", "bad"); }
+  });
+  return el;
 }
 
 /* The announcement currently on screen. Closing by any route - the button,
@@ -14746,7 +14879,7 @@ const LEARN_SUBJECTS = [
   { id:"art", color:"#D9473F", label:"Art", icon:"palette" },
   { id:"math", color:"#6C3E8C", label:"Math", icon:"calculator" },
   { id:"music", color:"#B5487A", label:"Music", icon:"music" },
-  { id:"reading", color:"#0F8C76", label:"Reading and Writing", icon:"book-open-text" }
+  { id:"reading", color:"#0F8C76", label:"Reading & Writing", icon:"book-open-text" }
 ];
 /* the 29 approved lessons (draft part 7). account: opens with a free family account; grit: the "Grit and feelings"
    label. A lesson whose questions are written is in LESSONS_READY; the others are drafts (owner, 2026-12-03: "set the
@@ -14756,17 +14889,20 @@ const LESSONS = [
   { id:"five-senses-safari", title:"Five Senses Safari", friend:"averi", subject:"science", icon:"ear", account:true, blurb:"See, hear, touch, smell and taste: which sense helps?", picture:"assets/learning/cards/five-senses-safari.webp", worksheet:"worksheets/five-senses-safari.html" },
   { id:"life-cycle-garden", title:"Life Cycle Garden", friend:"mateo", subject:"science", icon:"sprout", blurb:"Seeds, sprouts, eggs and frogs: put each life cycle in order.", picture:"assets/learning/cards/life-cycle-garden.webp", worksheet:"worksheets/life-cycle-garden.html" },
   { id:"map-makers", title:"Map Makers", friend:"zech", subject:"science", icon:"map", blurb:"Next to, behind, north and south: read a map, then make one.", picture:"assets/learning/cards/map-makers.webp", worksheet:"worksheets/map-makers.html" },
-  { id:"water-cycle-workshop", title:"Water Cycle Workshop", friend:"chike", subject:"science", icon:"droplets", blurb:"Ice, water and steam, and where the rain comes from." },
+  { id:"water-cycle-workshop", title:"Water Cycle Workshop", friend:"chike", subject:"science", icon:"droplets", path:"games/water-cycle-workshop.html", blurb:"Ice, water and steam, and where the rain comes from.", picture:"assets/learning/cards/water-cycle-workshop.webp", worksheet:"worksheets/water-cycle-workshop.html" },
+  { id:"feathered-friends-field-lab", title:"Feathered Friends Field Lab", friend:"zech", subject:"science", icon:"bird", account:true, path:"games/feathered-friends.html", blurb:"Match beaks to food and feet to homes with Zech, keep a field journal, then fold your own paper bird.", picture:"assets/learning/cards/feathered-friends-field-lab.webp", worksheet:"worksheets/feathered-friends-field-lab.html" },
   { id:"postcards-from-everywhere", title:"Postcards From Everywhere", friend:"zech", subject:"science", icon:"mail", account:true, blurb:"Land or water? Visit places all around the world." },
   { id:"chikes-step-by-step", title:"Chike's Step-by-Step", friend:"chike", subject:"technology", icon:"list-ordered", path:"games/step-by-step.html", blurb:"Put steps in order, write arrow programs for Chike's robot, fix bugs, then build your own course.", picture:"assets/learning/cards/chikes-step-by-step.webp", worksheet:"worksheets/chikes-step-by-step.html" },
   { id:"loop-lane", title:"Loop Lane", friend:"corey", subject:"technology", icon:"repeat", account:true, path:"games/loop-lane.html", blurb:"Program Corey's toy carnival: spot what repeats, pack it into a loop, count the times, fix the bug, then run your own show.", picture:"assets/learning/cards/loop-lane.webp", worksheet:"worksheets/loop-lane.html" },
   { id:"smart-or-not", title:"Smart or Not?", friend:"chike", subject:"technology", icon:"cpu", account:true, path:"games/smart-or-not.html", blurb:"Train a sorting machine with Chike, catch its mistakes, check its answers and keep your info private.", picture:"assets/learning/cards/smart-or-not.webp", worksheet:"worksheets/smart-or-not.html" },
   { id:"zechs-paper-bridge", title:"Zech's Paper Bridge", friend:"zech", subject:"engineering", icon:"spline", account:true, path:"games/paper-bridge.html", blurb:"Fold paper into strong shapes with Zech, test how many pennies each bridge holds, compare fairly and design your own.", picture:"assets/learning/cards/zechs-paper-bridge.webp", worksheet:"worksheets/zechs-paper-bridge.html" },
   { id:"ramp-racers", title:"Ramp Racers", friend:"corey", subject:"engineering", icon:"car", account:true, path:"games/ramp-racers.html", blurb:"Push, pull, tilt and test: design a ramp that parks the car on the spot.", picture:"assets/learning/cards/ramp-racers.webp", worksheet:"worksheets/ramp-racers.html" },
+  { id:"earthquake-proof-city", title:"Earthquake-Proof City", friend:"corey", subject:"engineering", icon:"building-2", account:true, path:"games/earthquake-proof-city.html", blurb:"Build a toy-block city on Corey's shake table, test it, find the weak spot and make every building steady.", picture:"assets/learning/cards/earthquake-proof-city.webp", worksheet:"worksheets/earthquake-proof-city.html" },
   { id:"try-again-tower", title:"The Try-Again Tower", friend:"mateo", subject:"engineering", icon:"castle", account:true, grit:true, path:"games/try-again-tower.html", blurb:"Build a cup-and-card tower, test it with wind and a book, find the weak spot, then make it better.", picture:"assets/learning/cards/try-again-tower.webp", worksheet:"worksheets/try-again-tower.html" },
   { id:"kiyahs-color-kitchen", title:"Kiyah's Color Kitchen", friend:"kiyah", subject:"art", icon:"palette", blurb:"Bake with color: mix frosting, then pick the right colors for every treat.", picture:"assets/learning/cards/kiyahs-color-kitchen.webp", worksheet:"worksheets/kiyahs-color-kitchen.html" },
   { id:"averis-feeling-faces", title:"Averi's Feeling Faces", friend:"averi", subject:"art", icon:"smile", grit:true, blurb:"Show a feeling with a face, then draw it." },
   { id:"pattern-parade", title:"Pattern Parade", friend:"kiyah", subject:"art", icon:"shapes", blurb:"Lines, textures and patterns that repeat.", picture:"assets/learning/cards/pattern-parade.webp", worksheet:"worksheets/pattern-parade.html" },
+  { id:"comic-strip-creator", title:"Comic Strip Creator", friend:"kiyah", subject:"art", icon:"book-open", account:true, path:"games/comic-strip-creator.html", blurb:"Plan a beginning, a problem and an end, then tell it in panels with close-ups, bubbles and sound effects.", picture:"assets/learning/cards/comic-strip-creator.webp", worksheet:"worksheets/comic-strip-creator.html" },
   { id:"mateos-shape-sculptures", title:"Mateo's Shape Sculptures", friend:"mateo", subject:"art", icon:"box", account:true, blurb:"Flat shapes and solid shapes you can build." },
   /* its own lesson file, not the lesson player: a clock and a calendar to move (owner, 2026-12-03, PRD "Telling Time"
      v1.2; draft docs/mockups/lessons/lessons-and-time-draft.html) */
@@ -14776,9 +14912,11 @@ const LESSONS = [
   { id:"shapes", title:"Shapes with Kiyah", friend:"kiyah", subject:"math", icon:"shapes", path:"games/shapes.html", isNew:true, blurb:"Watch Kiyah draw flat and solid shapes, count their sides, find them in real things, then draw your own.", picture:"assets/learning/cards/shapes.webp", worksheet:"worksheets/shapes.html" },
   { id:"corey-toy-count", title:"Corey's Toy Count", friend:"corey", subject:"math", icon:"blocks", blurb:"Count, add and share Corey's toys, from 20 cars to big boxes of blocks.", picture:"assets/learning/cards/corey-toy-count.webp", worksheet:"worksheets/corey-toy-count.html" },
   { id:"block-tower-tens", title:"Block Tower Tens", friend:"corey", subject:"math", icon:"blocks", blurb:"Ones, tens and hundreds: build numbers with block towers.", picture:"assets/learning/cards/block-tower-tens.webp", worksheet:"worksheets/block-tower-tens.html" },
+  { id:"area-and-perimeter-designer", title:"Area and Perimeter Designer", friend:"mateo", subject:"math", icon:"grid-3x3", account:true, path:"games/area-and-perimeter-designer.html", blurb:"Measure sides, cover a space with squares, fence it in, then plan and design your own space with Mateo.", picture:"assets/learning/cards/area-and-perimeter-designer.webp", worksheet:"worksheets/area-and-perimeter-designer.html" },
   { id:"fold-and-share-fractions", title:"Zech's Fold-and-Share Fractions", friend:"zech", subject:"math", icon:"pie-chart", account:true, blurb:"Fold paper into equal parts and share it fairly." },
   { id:"steady-beat", title:"Stacey's Steady Beat", friend:"stacey", subject:"music", icon:"drum", account:true, path:"games/steady-beat.html", blurb:"Feel the beat with Stacey: loud and soft, fast and slow, clap the rhythm of words and make your own beat.", picture:"assets/learning/cards/steady-beat.webp", worksheet:"worksheets/steady-beat.html" },
   { id:"high-note-low-note", title:"High Note, Low Note", friend:"stacey", subject:"music", icon:"music", account:true, path:"games/high-note-low-note.html", blurb:"Is it high or low? Listen with Stacey, follow a tune up and down, step and leap, then write your own tune.", picture:"assets/learning/cards/high-note-low-note.webp", worksheet:"worksheets/high-note-low-note.html" },
+  { id:"instrument-match-up", title:"Instrument Match-Up", friend:"stacey", subject:"music", icon:"guitar", account:true, path:"games/instrument-match-up.html", blurb:"Pluck it, blow it, tap it. Meet the string family, build a straw flute and can drums with Stacey, then name instruments by ear.", picture:"assets/learning/cards/instrument-match-up.webp", worksheet:"worksheets/instrument-match-up.html" },
   { id:"rhythm-code", title:"Rhythm Code", friend:"stacey", subject:"music", icon:"music-4", account:true, path:"games/rhythm-code.html", blurb:"Notes are a code for long and short sounds. Read it, crack it, then write your own drum code with Stacey.", picture:"assets/learning/cards/rhythm-code.webp", worksheet:"worksheets/rhythm-code.html" },
   { id:"yunas-letter-lanterns", title:"Yuna's Letter Lanterns", friend:"yuna", subject:"reading", icon:"lamp", blurb:"Light a lantern for each letter sound.", picture:"assets/learning/cards/yunas-letter-lanterns.webp", worksheet:"worksheets/yunas-letter-lanterns.html" },
   { id:"kiyahs-letter-studio", title:"Kiyah's Letter Studio", friend:"kiyah", subject:"reading", icon:"pencil-line", blurb:"Trace letters, then write them on your own." },
@@ -14837,24 +14975,45 @@ function lessonCardHTML(l){
    activities page"); they left Lessons. */
 /** How many lessons a subject's door counts. */
 function lessonCount(subject){ return lessonsIn(subject).length; }
-function learnDoorsHTML(){
-  return '<div class="learn-doors">' + LEARN_SUBJECTS.map(s => {
+/** On a narrow screen the tab bar scrolls sideways: bring the picked tab into view (sideways only, the page never moves). */
+/* marks the subject bar "is-stuck" while it is pinned under the header, so its shadow fades in */
+function learnTabsStuck(){
+  const bar = document.querySelector(".learn-tabs");
+  if (!bar) return;
+  const top = parseFloat(getComputedStyle(bar).top) || 0;
+  bar.classList.toggle("is-stuck", window.scrollY > 0 && bar.getBoundingClientRect().top <= top + 1);
+}
+if (!window.__learnTabsStuckOn){ window.__learnTabsStuckOn = true; window.addEventListener("scroll", learnTabsStuck, { passive:true }); window.addEventListener("resize", learnTabsStuck); }
+function learnTabsCenter(){
+  learnTabsStuck();
+  const t = document.querySelector('.learn-tab[aria-selected="true"]');
+  if (!t) return;
+  const bar = t.parentElement;
+  if (bar.scrollWidth > bar.clientWidth) bar.scrollLeft = Math.max(0, t.offsetLeft - (bar.clientWidth - t.offsetWidth) / 2);
+}
+function learnTabsHTML(active){
+  const all = LESSONS.filter(lessonShown).length;
+  const tab = (id, label, icon, color, n) => '<button type="button" class="learn-tab" role="tab" aria-selected="' + (active === id) + '" data-act="learn-tab" data-sub="' + id + '"'
+    + (color ? ' style="--tab:' + color + '"' : "") + '>' + ic(icon, "i learn-tab__ic") + E(label) + '<small>' + n + '</small></button>';
+  return '<div class="learn-tabs" role="tablist" aria-label="Subjects">' + tab("", "All", "layout-grid", "", all) + LEARN_SUBJECTS.map(s => {
     const n = lessonCount(s.id);
-    /* all of STEAMM shows (owner, 2026-12-03: "show the full STEAMM"): a subject with lessons has its color and the
-       raised look; one without is grey and flat, and not a link */
-    if (!n) return '<div class="learn-door learn-door--empty" aria-disabled="true">' + ic(s.icon, "i learn-door__ic") + '<b>' + E(s.label) + '</b><small>Coming soon</small></div>';
-    return '<a class="learn-door" href="#/lessons/' + s.id + '" style="--door:' + s.color + '">' + ic(s.icon, "i learn-door__ic") + '<b>' + E(s.label) + '</b><small>' + n + ' lesson' + (n === 1 ? "" : "s") + '</small></a>';
+    /* all of STEAMM shows (owner, 2026-12-03: "show the full STEAMM"): a subject with no lesson yet is grey and can't be picked */
+    if (!n) return '<button type="button" class="learn-tab learn-tab--empty" role="tab" aria-selected="false" aria-disabled="true" disabled>' + ic(s.icon, "i learn-tab__ic") + E(s.label) + '<small>Soon</small></button>';
+    return tab(s.id, s.label, s.icon, s.color, n);
   }).join("") + '</div>';
 }
 /* the closing card, made like the Family account page's "Ready to see what they can do?" (owner, 2026-12-03) */
 function learnGrownupsHTML(){
   const member = portalHasAccess();
-  return '<div class="panel guide__end learn-end"><h3>Ready to see what they can do?</h3><p class="lede" style="margin-inline:auto">'
+  /* a parent looking at their child's progress beside the words (owner, 2026-12-30: "generate an image of a parent viewing
+     their child's progress"; 2026-12-31: "yes, generate the parent picture", then "this should be a realistic image": a real photo) */
+  return '<div class="panel guide__end learn-end"><img class="learn-end__pic" src="assets/learning/parent-progress.webp" width="1000" height="750" loading="lazy" alt="A mom and her daughter on the sofa, smiling at the daughter\u2019s progress report on a laptop">'
+    + '<div class="learn-end__text"><h3>Ready to see what they can do?</h3><p class="lede">'
     + (member ? "Every lesson here is free. Each child’s answers show up in their progress report in the Family Portal."
       : "Every lesson here is free. Join for free to open the rest, save each child’s progress and print the worksheets.") + '</p>'
-    + '<div class="row" style="justify-content:center;margin-top:18px">'
+    + '<div class="row learn-end__row">'
     + (member ? '<a class="btn btn--cyan" href="#/family">' + ic("door-open") + ' Open the Family Portal</a>'
-      : '<button type="button" class="btn btn--cyan" data-act="open-mailing-list">' + ic("mail") + ' Join free</button>') + '</div></div>';
+      : '<button type="button" class="btn btn--cyan" data-act="open-mailing-list">' + ic("mail") + ' Join free</button>') + '</div></div></div>';
 }
 /** An old /learn address shows the page, and the address bar says /lessons (the page was renamed, owner 2026-12-03). */
 function lessonsAddress(sub){
@@ -14865,24 +15024,98 @@ function lessonsAddress(sub){
     if (/^learn(\/|$)/.test(rest)) history.replaceState(history.state, "", (typeof SITE_BASE === "string" ? SITE_BASE : "/") + "lessons" + (sub ? "/" + sub : "") + location.search);
   } catch(_e){ /* the address stays as it was */ }
 }
-function viewLearn(){
-  lessonsAddress("");
-  /* every lesson, finished ones first (an admin also sees the drafts) (owner, 2026-12-03: "show all the lessons on this page") */
-  const all = LESSONS.filter(lessonReady).concat(LESSONS.filter(l => !lessonReady(l) && lessonShown(l)));
+/* "Keep going" (site friction reducers, 2026-12-31): each lesson keeps its place in localStorage under
+   ccs-<lesson id>-resume, as { part, name, grade, t } (part counts from 0, as the lessons' curPart does; older lessons
+   keep only { part, band, taught }). Water Cycle Workshop's key is shorter. Anything that doesn't read is skipped. */
+const LESSON_RESUME_KEYS = { "water-cycle-workshop": "ccs-water-cycle-resume" };
+function lessonResumeKey(id){ return LESSON_RESUME_KEYS[id] || ("ccs-" + id + "-resume"); }
+/** One lesson's saved place, or null. */
+function lessonResumeRead(l){
+  let raw = null;
+  try { raw = localStorage.getItem(lessonResumeKey(l.id)); } catch (_e) { return null; }
+  if (!raw) return null;
+  let r;
+  try { r = JSON.parse(raw); } catch (_e) { return null; }
+  if (!r || typeof r !== "object" || Array.isArray(r)) return null;
+  const part = Number(r.part);
+  if (!Number.isInteger(part) || part < 0 || part > 40) return null;
+  const name = typeof r.name === "string" ? r.name.replace(/\s+/g, " ").trim().slice(0, 60) : "";
+  const t = Number(r.t);
+  return { part: part, name: name, t: Number.isFinite(t) && t > 0 ? t : 0, raw: raw };
+}
+/** Up to 3 lessons left part way that this person can open, the most recent first (no time: the list's order). */
+function learnResumes(){
+  const out = [];
+  LESSONS.forEach((l, i) => {
+    if (!lessonShown(l) || (l.account && !portalHasAccess())) return;
+    const r = lessonResumeRead(l);
+    if (r) out.push({ l: l, i: i, part: r.part, name: r.name, t: r.t });
+  });
+  return out.sort((a, b) => (b.t - a.t) || (a.i - b.i)).slice(0, 3);
+}
+const lessonPartLabel = (r) => "Part " + (r.part + 1) + (r.name ? ": " + r.name : "");
+/** The row above the subject tabs; "" when nothing was left part way. */
+function learnResumeHTML(){
+  const list = learnResumes();
+  if (!list.length) return "";
+  return '<section class="learn-resume" aria-labelledby="learn-resume-h"><h2 class="learn-resume__head" id="learn-resume-h">Keep going</h2>'
+    + '<ul class="learn-resume__list">' + list.map(r => {
+      const l = r.l;
+      return '<li class="learn-resume__card" data-id="' + E(l.id) + '">'
+        + (l.picture ? '<span class="learn-resume__pic" style="background-image:url(' + E(l.picture) + ')"></span>'
+          : '<span class="learn-resume__pic">' + ic(l.icon) + '</span>')
+        + '<span class="learn-resume__text"><b class="learn-resume__title">' + E(l.title) + '</b>'
+        + '<span class="learn-resume__part">' + E(lessonPartLabel(r)) + '</span></span>'
+        + '<button type="button" class="learn-resume__go" data-act="open-lesson" data-id="' + E(l.id) + '" aria-label="Continue ' + E(l.title) + ', ' + E(lessonPartLabel(r)) + '">Continue</button>'
+        + '<button type="button" class="learn-resume__x" data-act="learn-resume-hide" data-id="' + E(l.id) + '" aria-label="Remove ' + E(l.title) + ' from Keep going">' + ic("x") + '</button>'
+        + '</li>';
+    }).join("") + '</ul></section>';
+}
+/** Redraws only the Keep going row (a card hidden, or brought back with Undo); the tabs and cards stay as they are. */
+function learnResumePaint(){
+  const old = document.querySelector(".learn-resume");
+  const tabs = document.querySelector(".learn-tabs");
+  const html = learnResumeHTML();
+  if (old){ if (html) old.outerHTML = html; else old.remove(); }
+  else if (html && tabs) tabs.insertAdjacentHTML("beforebegin", html);
+  drawIcons();
+}
+/** The x on a Keep going card: the lesson forgets its place at once, and Undo puts it back. */
+function learnResumeHide(id){
+  const l = LESSONS.find(x => x.id === id);
+  if (!l) return;
+  const key = lessonResumeKey(id);
+  let raw = null;
+  try { raw = localStorage.getItem(key); localStorage.removeItem(key); } catch (_e) { return; }
+  learnResumePaint();
+  const next = document.querySelector(".learn-resume__x") || document.querySelector(".learn-tab[aria-selected=\"true\"]");
+  if (next) next.focus();
+  undoToast(l.title + " removed from Keep going", () => {
+    try { if (raw !== null) localStorage.setItem(key, raw); } catch (_e) { /* private mode */ }
+    learnResumePaint();
+  });
+}
+function viewLearn(sub){
+  const s = sub ? learnSubject(sub) : null;
+  lessonsAddress(s ? s.id : "");
+  setTimeout(learnTabsCenter, 0);
+  /* every lesson, finished ones first (an admin also sees the drafts) (owner, 2026-12-03: "show all the lessons on this page");
+     a subject tab shows only its own */
+  const all = s ? lessonsIn(s.id) : LESSONS.filter(lessonReady).concat(LESSONS.filter(l => !lessonReady(l) && lessonShown(l)));
   return cmsHeader("learn", "", '<span class="hl">Lessons</span> for every STEAMM subject',
       "Short, hands-on lessons, plus reading and writing. Pick a subject, or start with a lesson below.",
       gradePickHTML(), { gradient:true })
     + '<section class="section"><div class="shell">'
-    + learnDoorsHTML()
-    + '<div class="listhead learn-head"><h2>All lessons <small class="learn-count">' + plural(all.length, "lesson") + '</small></h2><p class="learn-grade">' + E(learnGradeLine()) + '</p></div>'
-    + '<div class="lcards">' + all.map(lessonCardHTML).join("") + '</div>'
+    + learnResumeHTML()
+    + learnTabsHTML(s ? s.id : "")
+    + '<div class="listhead learn-head"><h2>' + (s ? E(s.label) + ' lessons' : 'All lessons') + ' <small class="learn-count">' + plural(all.length, "lesson") + '</small></h2><p class="learn-grade">' + E(learnGradeLine()) + '</p></div>'
+    + '<div class="lcards" role="tabpanel">' + all.map(lessonCardHTML).join("") + '</div>'
     + learnGrownupsHTML()
     + '</div></section>';
 }
 function viewLearnSubject(id, lessonId){
   const s = learnSubject(id);
   if (!s) return notFound("page");
-  lessonsAddress(s.id);
   const list = lessonsIn(s.id);
   const n = list.length;
   if (!n) return notFound("page");   /* no finished lesson in this subject yet: drafts stay hidden */
@@ -14893,20 +15126,15 @@ function viewLearnSubject(id, lessonId){
     try { history.replaceState(history.state, "", Router.href("/lessons/" + s.id) + location.search); } catch (_e) { /* the address stays */ }
     if (l) setTimeout(() => openLesson(l.id), 0);
   }
-  return '<section class="section"><div class="shell">'
-    + '<div class="crumb no-print"><a href="#/lessons">Lessons</a>' + ic("chevron-right") + '<span>' + E(s.label) + '</span></div>'
-    + '<div class="learn-subhead"><div><h1 class="learn-subhead__h">' + ic(s.icon, "i") + ' ' + E(s.label) + '</h1>'
-    + '<p class="lede">' + n + ' lesson' + (n === 1 ? "" : "s") + '</p></div>' + gradePickHTML() + '</div>'
-    + '<p class="learn-grade">' + E(learnGradeLine()) + '</p>'
-    + (list.length ? '<div class="lcards">' + list.map(lessonCardHTML).join("") + '</div>' : "")
-    + learnGrownupsHTML()
-    + '</div></section>';
+  /* the subject page is the Lessons page with that subject's tab picked */
+  return viewLearn(s.id);
 }
 /** Opens a lesson in the game stage: games/lesson-player.html reads its questions (Tell Time is its own file); the grade
     goes in as for a game. */
 function openLesson(id){
   const l = LESSONS.find(x => x.id === id);
-  if (!l || !lessonReady(l)) return;
+  /* a draft opens only for an admin (lessonShown), from Keep going: its card on the page stays a Draft card */
+  if (!l || !lessonShown(l)) return;
   if (l.account && !portalHasAccess()) return;
   /* an open lesson is a step in the browser's history, so Back closes it and stays on Lessons instead of leaving for the page
      before (owner 2026-12-19: "when I click on the back button on the browser while on a lessons page, it takes me to Games") */
@@ -15793,6 +16021,8 @@ function closeGameStage(){
   document.body.classList.remove("no-scroll");
   /* Art Space or Sound Space closed with a save still on its way: its card shows in the corner (owner, 2026-11-25) */
   bgSaveReveal();
+  /* a lesson closed part way (or finished) on Lessons: Keep going shows where it is now */
+  if (document.querySelector(".learn-tabs")) learnResumePaint();
   return true;
 }
 
@@ -17133,7 +17363,7 @@ function contactForm(){
       + '</div></div>';
   }
   CONTACT_FORM_OPENED = Date.now();
-  return '<form class="panel" data-act="ticket-submit">'
+  return '<form class="panel" data-act="ticket-submit" novalidate>'
     + '<div class="trap" aria-hidden="true">'
     + '<label for="t-website">Leave this empty</label>'
     + '<input id="t-website" name="website" type="text" tabindex="-1" autocomplete="off"></div>'
@@ -17173,7 +17403,7 @@ function businessContactForm(){
       + '</div></div>';
   }
   BUSINESS_FORM_OPENED = Date.now();
-  return '<form class="panel bizform" id="business-form" data-act="business-ticket-submit">'
+  return '<form class="panel bizform" id="business-form" data-act="business-ticket-submit" novalidate>'
     + '<div class="trap" aria-hidden="true">'
     + '<label for="b-website">Leave this empty</label>'
     + '<input id="b-website" name="website" type="text" tabindex="-1" autocomplete="off"></div>'
@@ -17206,7 +17436,7 @@ function businessContactForm(){
     surface someone might use without expecting a reply. */
 function reportProblemFormHTML(){
   REPORT_PROBLEM_OPENED = Date.now();
-  return '<form data-act="report-problem-submit">'
+  return '<form data-act="report-problem-submit" novalidate>'
     + '<div class="modal__head"><div><h3 style="margin:0">Report a problem</h3></div>'
     + '<button type="button" class="btn btn--ghost btn--icon" data-act="close-modal" aria-label="Close">' + ic("x","i-lg") + '</button></div>'
     + '<div class="trap" aria-hidden="true">'
@@ -18626,7 +18856,10 @@ const ProgressState = {
   editing: "",         /* the child being renamed or given a new grade */
   removing: "",        /* the child waiting for the Remove question */
   draft: null,         /* what was typed into a child form, kept when it is drawn again */
-  busy: false, formMsg: ""
+  busy: false, formMsg: "",
+  /* one save status line in the child's own form (friction reducers, 2026-12-31): which form ("" = Add a child) the
+     line belongs to, which box a problem is about ("name", "grade" or "" for the sending), and the last "Saved" */
+  formFor: null, formField: "", saved: null
 };
 
 /** Signed out (or the server no longer takes the sign-in): nothing of the last member's children is kept. */
@@ -19341,12 +19574,24 @@ function progressChildrenHTML(){
   const level = g => (g <= 1 ? "Chike’s quizzes for Kindergarten and 1st grade, read aloud."
     : g <= 3 ? "Chike’s quizzes for 2nd and 3rd grade." : "Chike’s quizzes for 4th and 5th grade.");
   const draft = (id) => (S.draft && S.draft.id === id ? S.draft : null);
-  const grades = (raw) => { const picked = raw === null ? null : childGradeFrom(raw); return '<select class="sel pr-field" name="grade" aria-label="School grade" required>'
+  /* a problem is marked on the box it is about, and the box points at the words under it */
+  const bad = (fid, field) => (S.formMsg && S.formFor === fid && S.formField === field ? ' aria-invalid="true" aria-describedby="pr-save-' + E(fid || "new") + '"' : "");
+  const grades = (raw, fid) => { const picked = raw === null ? null : childGradeFrom(raw); return '<select class="sel pr-field" name="grade" aria-label="School grade" required' + bad(fid, "grade") + '>'
     + (picked === null ? '<option value="" selected disabled>School grade</option>' : "")
     + GRADE_LABELS.map((l, i) => '<option value="' + i + '"' + (i === picked ? " selected" : "") + '>' + E(l) + '</option>').join("")
     + '</select>'; };
-  const nameBox = (value, focus) => '<input class="inp pr-field pr-field--name" name="name" type="text" maxlength="24" autocomplete="off" spellcheck="false"'
-    + ' placeholder="First name or nickname" aria-label="First name or nickname" required value="' + E(value) + '"' + (focus ? ' data-autofocus' : "") + '>';
+  const nameBox = (value, focus, fid) => '<input class="inp pr-field pr-field--name" name="name" type="text" maxlength="24" autocomplete="off" spellcheck="false"'
+    + ' placeholder="First name or nickname" aria-label="First name or nickname" required value="' + E(value) + '"' + (focus ? ' data-autofocus' : "") + bad(fid, "name") + '>';
+  /* One save status line in each child form (friction reducers, 2026-12-31; FRICTION.md 4): "Saving…", then "Saved",
+     or what went wrong, in words with an icon (never color alone), and Try again when it was the sending. */
+  const status = (fid) => {
+    const id = 'pr-save-' + E(fid || "new");
+    if (S.busy && S.formFor === fid) return '<p class="pr-save" id="' + id + '" role="status"><span class="btn__spin" aria-hidden="true"></span>Saving…</p>';
+    if (S.formMsg && S.formFor === fid) return '<p class="pr-save pr-save--bad" id="' + id + '" role="alert">' + ic("triangle-alert") + '<span>' + E(S.formMsg) + '</span>'
+      + (S.formField ? "" : '<button type="submit" class="pr-save__again">' + ic("rotate-ccw") + ' Try again</button>') + '</p>';
+    if (S.saved && S.saved.id === fid && Date.now() - S.saved.at < 5000) return '<p class="pr-save pr-save--ok" id="' + id + '" role="status">' + ic("check") + '<span>' + E(S.saved.text) + '</span></p>';
+    return '<p class="pr-save" id="' + id + '" role="status" hidden></p>';
+  };
   const busy = S.busy ? " disabled" : "";
   /* the 20 avatars as one group of round choices (owner, 2026-11-22; docs/mockups/child-avatars-draft.html) */
   const avatars = (picked, who) => '<fieldset class="pr-avpick"><legend>Avatar <span>Pick the one that fits ' + E(who) + ' best.</span></legend>'
@@ -19371,12 +19616,12 @@ function progressChildrenHTML(){
       const av = d && d.avatar ? d.avatar : avatarFor(c);
       return '<li><span class="kid-av" data-av-preview>' + avatarSVG(av) + '</span>'
         + '<form class="pr-form pr-form--edit" data-act="progress-save" data-id="' + E(c.id) + '" novalidate>'
-        + '<div class="pr-form__row">' + nameBox(d ? d.name : c.name, true) + grades(d && d.grade !== "" ? Number(d.grade) : c.grade) + '</div>'
+        + '<div class="pr-form__row">' + nameBox(d ? d.name : c.name, true, c.id) + grades(d && d.grade !== "" ? Number(d.grade) : c.grade, c.id) + '</div>'
         + avatars(av, c.name)
         + '<div class="pr-form__row"><button class="btn btn--cyan btn--sm" type="submit"' + busy + '>Save</button>'
-        + '<button class="btn btn--ghost btn--sm" type="button" data-act="progress-edit-cancel">Cancel</button></div></form></li>';
+        + '<button class="btn btn--ghost btn--sm" type="button" data-act="progress-edit-cancel">Cancel</button></div>' + status(c.id) + '</form></li>';
     }
-    return '<li><span class="kid-av">' + avatarSVG(avatarFor(c)) + '</span>' + whoParts(c)
+    return '<li><span class="kid-av">' + avatarSVG(avatarFor(c)) + '</span>' + whoParts(c) + (S.saved && S.saved.id === c.id ? status(c.id) : "")
       + '<span class="pr-acts"><button type="button" class="btn btn--ghost btn--sm pr-iconbtn" data-act="progress-edit" data-id="' + E(c.id) + '" data-focus="name"'
       + ' aria-label="Edit ' + E(c.name) + '" title="Edit ' + E(c.name) + '">' + ic("pencil") + '</button>'
       + '<button type="button" class="btn btn--ghost btn--sm pr-iconbtn pr-iconbtn--remove" data-act="progress-remove" data-id="' + E(c.id) + '"'
@@ -19386,13 +19631,12 @@ function progressChildrenHTML(){
   const add = kids.length >= PROGRESS_MAX_CHILDREN
     ? '<li><p class="pr-small" style="margin:0">That’s ' + PROGRESS_MAX_CHILDREN + ' children, the most there can be. Remove one to add another.</p></li>'
     : '<li><form class="pr-form" data-act="progress-save" data-id="" novalidate>'
-      + nameBox(d ? d.name : "", false) + grades(d && d.grade !== "" ? Number(d.grade) : null)
-      + '<button class="btn btn--cyan btn--sm" type="submit"' + busy + '>' + ic("plus") + ' Add a child</button></form></li>';
+      + nameBox(d ? d.name : "", false, "") + grades(d && d.grade !== "" ? Number(d.grade) : null, "")
+      + '<button class="btn btn--cyan btn--sm" type="submit"' + busy + '>' + ic("plus") + ' Add a child</button>' + status("") + '</form></li>';
   return '<section class="pr-part box" id="your-children" aria-labelledby="pr-kids-title">'
     + '<h2 id="pr-kids-title">Your children<small>Up to 3 children. Just a first name or a nickname, their school grade and an avatar (change it with the pencil). Grades move up on their own each August.</small></h2><div>'
     + (kids.length ? "" : '<p class="pr-intro">Add a child to start. Then, on the device your child uses, Chike asks who’s playing and keeps track of what they finish.</p>')
     + '<ul class="pr-kidlist">' + rows + add + '</ul>'
-    + (S.formMsg ? '<p class="pr-msg" role="alert">' + E(S.formMsg) + '</p>' : "")
     + '<p class="pr-small" style="margin-top:18px">To record what your children do, stay signed in to your family account on the device each child uses. Nothing is recorded for anyone who isn’t signed in.</p>'
     + '</div></section>';
 }
@@ -19413,32 +19657,45 @@ async function progressSaveChild(form){
   /* the edit form has the avatar choices; a new child gets one at random from the server */
   const avatar = form.elements.avatar ? String(form.elements.avatar.value || "") : "";
   S.draft = { id: id, name: name, grade: grade, avatar: avatar };
-  if (!/^[\p{L} '.-]{1,24}$/u.test(name) || !/\p{L}/u.test(name)){
-    S.formMsg = "Type a first name or a nickname: up to 24 letters.";
-    return rerender();
-  }
-  if (!/^[0-5]$/.test(grade)){ S.formMsg = "Pick a school grade."; return rerender(); }
+  S.formFor = id; S.saved = null;
+  /* a problem goes under the form, the box is marked, and the cursor goes back to it (what was typed stays) */
+  const fix = (msg, field) => { S.formMsg = msg; S.formField = field; rerender(); progressFocusField(id, field); };
+  if (!/^[\p{L} '.-]{1,24}$/u.test(name) || !/\p{L}/u.test(name)) return fix("Type a first name or a nickname: up to 24 letters.", "name");
+  if (!/^[0-5]$/.test(grade)) return fix("Pick a school grade.", "grade");
   const child = { name: name, grade: Number(grade) };
   if (id) child.id = id;
   if (AVATAR_IDS.includes(avatar)) child.avatar = avatar;
-  S.busy = true; S.formMsg = "";
+  S.busy = true; S.formMsg = ""; S.formField = "";
   rerender();
   const r = await kidCall("child_save", { child: child });
   S.busy = false;
   if (progressSessionEnded(r)) return;
   if (r && r.ok){
-    S.editing = ""; S.draft = null;
-    toast(id ? "Saved." : name + " is added.");
+    S.editing = ""; S.draft = null; S.formFor = null;
+    /* "Saved" in the form's own status line (no corner toast), gone after a few seconds */
+    S.saved = { id: id || "", at: Date.now(), text: id ? "Saved" : "Saved. " + name + " is added." };
     await progressLoadChildren();
+    const at = S.saved.at;
+    setTimeout(() => { if (S.saved && S.saved.at === at){ S.saved = null; document.querySelectorAll("#your-children .pr-save--ok").forEach(el => el.remove()); } }, 5000);
     return;
   }
+  /* Try again only when it was the sending; a name the server didn't take marks the name box */
+  const known = r && ["invalid", "full", "not_found"].indexOf(r.error) >= 0;
+  S.formField = !known ? "" : r.error === "invalid" ? "name" : "none";
   S.formMsg = {
     invalid: "Type a first name or a nickname (up to 24 letters), pick a school grade and an avatar.",
     full: "That’s 3 children, the most there can be.",
     not_found: "That child isn’t here any more."
-  }[r && r.error] || "We couldn’t save that just now. Check your connection and try again.";
-  if (r && r.error === "not_found"){ S.editing = ""; S.draft = null; progressLoadChildren(); }
+  }[r && r.error] || "Couldn’t save. Check your connection, then try again.";
+  if (r && r.error === "not_found"){ S.editing = ""; S.draft = null; S.formFor = null; progressLoadChildren(); }
   if (progressOnRoute()) rerender();
+}
+
+/** Puts the cursor back in the box a child form's problem is about. */
+function progressFocusField(id, field){
+  if (!field) return;
+  const f = document.querySelector('#your-children form[data-id="' + CSS.escape(id || "") + '"] [name="' + field + '"]');
+  if (f) f.focus();
 }
 
 /** Remove a child (asked first): everything kept for them goes with them. */
@@ -35377,7 +35634,15 @@ const ACTIONS = {
   "portal-photo-del": (el) => {
     const row = el.closest(".pphoto");
     const wrap = row && row.parentNode;
-    if (row){ row.remove(); portalPhotosSync(wrap); }
+    if (!row) return;
+    /* removed at once with Undo: the row goes back in the same place (nothing is saved until the editor's Save) */
+    const after = row.nextElementSibling;
+    row.remove(); portalPhotosSync(wrap);
+    undoToast("Photo removed", () => {
+      if (!wrap.isConnected) return;
+      if (after && after.parentNode === wrap) wrap.insertBefore(row, after); else wrap.appendChild(row);
+      portalPhotosSync(wrap);
+    });
   },
 
   /* ---- site tour ---- */
@@ -35488,12 +35753,12 @@ const ACTIONS = {
     const sb = AppState.admin.storyBuilder;
     const pid = el.getAttribute("data-page-id");
     if (sb.pages.length <= 1){ toast("A book needs at least one page.", "bad"); return; }
-    confirmDelete("this page", () => {
-      sb.pages = sb.pages.filter(p => p.id !== pid);
-      if (sb.selectedPageId === pid) sb.selectedPageId = sb.pages[0].id;
-      sb.dirty = true;
-      rerender();
-    });
+    /* removed at once with Undo (friction reducers): the click already took an undo snapshot, and nothing is saved until Save */
+    sb.pages = sb.pages.filter(p => p.id !== pid);
+    if (sb.selectedPageId === pid) sb.selectedPageId = sb.pages[0].id;
+    sb.dirty = true;
+    rerender();
+    undoToast("Page removed", storyBuilderUndo);
   },
   "story-build-undo": () => { storyBuilderUndo(); },
   "story-build-redo": () => { storyBuilderRedo(); },
@@ -35658,12 +35923,12 @@ const ACTIONS = {
     const page = currentBuilderPage();
     if (!page) return;
     const lid = el.getAttribute("data-layer-id");
-    confirmDelete("this layer", () => {
-      page.layers = page.layers.filter(l => l.id !== lid);
-      if (AppState.admin.storyBuilder.selectedLayerId === lid) AppState.admin.storyBuilder.selectedLayerId = "";
-      AppState.admin.storyBuilder.dirty = true;
-      rerender();
-    });
+    /* removed at once with Undo, like a page */
+    page.layers = page.layers.filter(l => l.id !== lid);
+    if (AppState.admin.storyBuilder.selectedLayerId === lid) AppState.admin.storyBuilder.selectedLayerId = "";
+    AppState.admin.storyBuilder.dirty = true;
+    rerender();
+    undoToast("Layer removed", storyBuilderUndo);
   },
 
   "nav-toggle": () => {
@@ -35672,8 +35937,9 @@ const ACTIONS = {
   },
 
   "clear-recent": () => {
-    const d = db.get(); d.recentlyViewed = []; db.saveLocal();
-    toast("History cleared"); rerender();
+    const d = db.get(); const kept = (d.recentlyViewed || []).slice(); d.recentlyViewed = []; db.saveLocal();
+    rerender();
+    undoToast("History cleared", () => { db.get().recentlyViewed = kept; db.saveLocal(); rerender(); });
   },
 
   "print": () => window.print(),
@@ -36039,6 +36305,27 @@ const ACTIONS = {
     if (path) openGameStage({ id: "activity-" + a.id, title: a.title, path: path, icon: "pencil", sharePath: "/activity/" + a.id });
   },
   "open-lesson": (el) => openLesson(el.getAttribute("data-id")),
+  "learn-resume-hide": (el) => learnResumeHide(el.getAttribute("data-id") || ""),
+  /* a subject tab on Lessons: the cards below change in place, the address becomes /lessons/<subject> (so it can be shared)
+     without a new history step, and the page doesn't fade or jump, since only the cards changed */
+  "learn-tab": (el) => {
+    const sub = el.getAttribute("data-sub") || "";
+    if (sub && !learnSubject(sub)) return;
+    const keyboard = el.matches(":focus-visible");   /* the focus ring comes back only for a keyboard pick */
+    /* picked while the bar is pinned under the header: the new list starts right under it, not part way down */
+    const bar = el.closest(".learn-tabs");
+    const pinned = bar && bar.getBoundingClientRect().top <= parseFloat(getComputedStyle(bar).top) + 2 && window.scrollY > 0;
+    try { history.replaceState(history.state, "", Router.href(sub ? "/lessons/" + sub : "/lessons") + (Router.mode === "path" ? location.search : "")); } catch (_e) { /* the address stays */ }
+    Motion.lastPath = String(Router.current()).split("?")[0];
+    rerender();
+    const t = document.querySelector('.learn-tab[data-sub="' + sub + '"]');
+    if (t && keyboard) t.focus({ preventScroll: true });
+    if (pinned){
+      const nb = document.querySelector(".learn-tabs");
+      const shell = nb && nb.parentElement;
+      if (shell) window.scrollTo({ top: shell.getBoundingClientRect().top + window.scrollY - parseFloat(getComputedStyle(nb).top), behavior: "instant" });
+    }
+  },
   "close-game": () => { if (closeGameStage()){ leaveBookAddress(); leaveLessonStep(); } },
   "game-tv": (el) => openTvPanel(el),
   /* the game bar's sound button: flips the site's setting and tells the game (a sealed game can't see storage) */
@@ -36147,9 +36434,19 @@ const ACTIONS = {
   "cart-remove": async (el) => {
     const id = el.getAttribute("data-id");
     const existing = db.list("cart").find(c => c.productId === id);
-    if (existing) await db.remove("cart", existing.id);
+    if (!existing) return;
+    const at = db.list("cart").indexOf(existing);
+    const kept = JSON.parse(JSON.stringify(existing));
+    await db.remove("cart", existing.id);
     refreshCartSheet();
     rerender();
+    /* removed at once, with Undo (the cart only lives in this browser, so it goes back exactly where it was) */
+    const p = db.find("products", id);
+    undoToast((p && p.title ? p.title : "Item") + " removed", () => {
+      const d = db.get(); d.cart = d.cart || [];
+      if (!d.cart.some(c => c.id === kept.id)) d.cart.splice(Math.min(at, d.cart.length), 0, kept);
+      db.saveLocal(); refreshCartSheet(); rerender();
+    });
   },
   "cart-checkout": () => toast("Prototype build: there is no real checkout yet, so nothing can be bought or charged.", "bad"),
 
@@ -37497,20 +37794,25 @@ const ACTIONS = {
     openModal(pageListEditorHTML(pageKey, field), null, "admin-modal");
     rerender();
   },
-  "page-list-delete-item": (el) => {
+  "page-list-delete-item": async (el) => {
     const pageKey = el.getAttribute("data-page"), field = el.getAttribute("data-field");
     const index = parseInt(el.getAttribute("data-index"), 10);
     const cfg = pageListBlockCfg(pageKey, field);
     const items = pageListItems(pageKey, field);
     const item = items[index];
     if (!cfg || !item) return;
-    confirmDelete(cfg.display(item), async () => {
-      const next = items.slice();
-      next.splice(index, 1);
-      const rec = pageRec(pageKey);
-      try { if (rec) await db.update("pages", rec.id, { [field]: next }); } catch(_e){ return; }
-      openModal(pageListEditorHTML(pageKey, field), null, "admin-modal");
-      toast("Removed");
+    /* removed at once with Undo (friction reducers): Undo writes the list back as it was */
+    const before = items.slice();
+    const next = items.slice();
+    next.splice(index, 1);
+    const rec = pageRec(pageKey);
+    try { if (rec) await db.update("pages", rec.id, { [field]: next }); } catch(_e){ return; }
+    openModal(pageListEditorHTML(pageKey, field), null, "admin-modal");
+    rerender();
+    undoToast("“" + cfg.display(item) + "” removed", async () => {
+      const r = pageRec(pageKey);
+      try { if (r) await db.update("pages", r.id, { [field]: before }); } catch(_e){ return; }
+      if ($("#modal-root .modal")) openModal(pageListEditorHTML(pageKey, field), null, "admin-modal");
       rerender();
     });
   }
@@ -38108,12 +38410,15 @@ async function handleSubmit(form, act){
   if (act === "newsletter-code"){
     const email = String(form.elements["email"].value || "");
     const code = String(form.elements["code"].value || "").replace(/\D/g, "");
-    if (code.length !== 6){ toast("Type the 6 numbers from the email.", "bad"); return; }
+    /* a problem goes under the code box, and the cursor goes back into it */
+    const codeBox = form.elements["code"];
+    joinFieldError(form, "");
+    if (code.length !== 6){ joinFieldError(form, "Type the 6 numbers from the email.", codeBox); return; }
     const btn = form.querySelector('[type="submit"]');
     if (btn) btn.disabled = true;
     const r = await portalCall("verify_code", { email: email, code: code });
     if (btn) btn.disabled = false;
-    if (!r || !r.ok){ toast(CODE_ERRORS[r && r.error] || "We could not check the code just now. Check your connection and try again.", "bad"); return; }
+    if (!r || !r.ok){ joinFieldError(form, CODE_ERRORS[r && r.error] || "We could not check the code just now. Check your connection and try again.", codeBox); return; }
     /* signed in: keep the session like an emailed link would; from a game, open it in the portal, otherwise stay here
        (the top bar now shows the Subscriber’s Portal link) */
     portalSaveSession(r.session);
@@ -38128,67 +38433,76 @@ async function handleSubmit(form, act){
   }
 
   if (act === "business-ticket-submit"){
-    const blocked = ticketGate(form, BUSINESS_FORM_OPENED);
-    if (blocked){ toast(blocked, "bad"); return; }
+    /* each problem goes under its own box, in order, and the cursor goes to the first one (friction reducers) */
+    joinFieldError(form, "");
     const subject = form.elements["subject"].value.trim();
     const body    = form.elements["body"].value.trim();
     const email   = form.elements["email"].value.trim();
-    if (!subject || !body){ toast("Add a subject and a message.", "bad"); return; }
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)){ toast("That email doesn't look quite right.", "bad"); return; }
-    if (isFakeEmail(email)){ toast("Please use a real email address, not a placeholder or test one.", "bad"); return; }
+    if (!subject){ joinFieldError(form, "Add a subject: a few words about what this is.", form.elements["subject"]); return; }
+    if (!email){ joinFieldError(form, "Add your email, so we can reply.", form.elements["email"]); return; }
+    if (formEmailProblem(email)){ joinFieldError(form, formEmailProblem(email), form.elements["email"]); return; }
+    if (!body){ joinFieldError(form, "Add your message.", form.elements["body"]); return; }
+    /* the boxes first, so a person sees what to fix; then the too-fast check */
+    const blocked = ticketGate(form, BUSINESS_FORM_OPENED);
+    if (blocked){ joinFieldError(form, blocked); return; }
     const token = turnstileToken("business_contact");
-    if (!token){ toast("Please complete the verification.", "bad"); return; }
+    if (!token){ joinFieldError(form, "Please finish the quick check above the button first."); return; }
     const error = await submitTicket({
       kind: "business", turnstileToken: token,
       subject: subject, message: body, email: email,
       org: form.elements["org"].value.trim(), ticketKind: form.elements["kind"].value
     });
     resetTurnstileWidget("business_contact");
-    if (error){ toast(error, "bad"); return; }
+    if (error){ joinFieldError(form, error); return; }
     AppState.contactFormSent.business = true;
     rerender();
     return;
   }
   if (act === "ticket-submit"){
-    const blocked = ticketGate(form, CONTACT_FORM_OPENED);
-    if (blocked){ toast(blocked, "bad"); return; }
+    joinFieldError(form, "");
     const subject = form.elements["subject"].value.trim();
     const body    = form.elements["body"].value.trim();
     const email   = form.elements["email"].value.trim();
-    if (!subject || !body){ toast("Add a subject and a message.", "bad"); return; }
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)){ toast("That email doesn't look quite right.", "bad"); return; }
-    if (isFakeEmail(email)){ toast("Please use a real email address, not a placeholder or test one.", "bad"); return; }
+    /* in the order the boxes are on the page: the first problem gets the cursor */
+    if (!subject){ joinFieldError(form, "Add a subject: a few words about what this is.", form.elements["subject"]); return; }
+    if (!email){ joinFieldError(form, "Add your email, so we can reply.", form.elements["email"]); return; }
+    if (formEmailProblem(email)){ joinFieldError(form, formEmailProblem(email), form.elements["email"]); return; }
+    if (!body){ joinFieldError(form, "Add your message.", form.elements["body"]); return; }
+    /* the boxes first, so a person sees what to fix; then the too-fast check */
+    const blocked = ticketGate(form, CONTACT_FORM_OPENED);
+    if (blocked){ joinFieldError(form, blocked); return; }
     const token = turnstileToken("contact");
-    if (!token){ toast("Please complete the verification.", "bad"); return; }
+    if (!token){ joinFieldError(form, "Please finish the quick check above the button first."); return; }
     const error = await submitTicket({
       kind: "contact", turnstileToken: token,
       subject: subject, message: body, email: email,
       from: form.elements["from"].value, ticketKind: form.elements["type"].value
     });
     resetTurnstileWidget("contact");
-    if (error){ toast(error, "bad"); return; }
+    if (error){ joinFieldError(form, error); return; }
     AppState.contactFormSent.ticket = true;
     rerender();
     return;
   }
 
   if (act === "report-problem-submit"){
-    const blocked = ticketGate(form, REPORT_PROBLEM_OPENED);
-    if (blocked){ toast(blocked, "bad"); return; }
+    joinFieldError(form, "");
     const message = form.elements["body"].value.trim();
     const email   = form.elements["email"].value.trim();
-    if (!message){ toast("Tell us what went wrong.", "bad"); return; }
-    if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)){ toast("That email doesn't look quite right.", "bad"); return; }
-    if (email && isFakeEmail(email)){ toast("Please use a real email address, not a placeholder or test one.", "bad"); return; }
+    if (!message){ joinFieldError(form, "Tell us what went wrong.", form.elements["body"]); return; }
+    if (email && formEmailProblem(email)){ joinFieldError(form, formEmailProblem(email), form.elements["email"]); return; }
+    /* the boxes first, so a person sees what to fix; then the too-fast check */
+    const blocked = ticketGate(form, REPORT_PROBLEM_OPENED);
+    if (blocked){ joinFieldError(form, blocked); return; }
     const token = turnstileToken("report_problem");
-    if (!token){ toast("Please complete the verification.", "bad"); return; }
+    if (!token){ joinFieldError(form, "Please finish the quick check above the button first."); return; }
     const error = await submitTicket({
       kind: "report", turnstileToken: token,
       message: message, email: email,
       route: AppState.route.name, url: location.href
     });
     resetTurnstileWidget("report_problem");
-    if (error){ toast(error, "bad"); return; }
+    if (error){ joinFieldError(form, error); return; }
     openModal(reportProblemThankYouHTML(), null);
     return;
   }

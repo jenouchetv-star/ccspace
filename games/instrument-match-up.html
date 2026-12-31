@@ -1,0 +1,2407 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style id="ccsLoadCss">
+  /* the Chike's Creative Space loading screen (draft: docs/mockups/game-loader-draft.html) */
+  #ccsLoad{position:fixed;inset:0;z-index:2147483000;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:22px;padding:24px;box-sizing:border-box;margin:0;
+    background:radial-gradient(ellipse at 50% 42%,#1f3f86 0,#0f1d45 52%,#081028 100%);font-family:system-ui,-apple-system,"Segoe UI",sans-serif;
+    transition:opacity .45s cubic-bezier(.2,.7,.2,1),visibility 0s linear .45s}
+  #ccsLoad.gone{opacity:0;visibility:hidden;pointer-events:none}
+  #ccsLoad .ccsl-lg{display:block;width:min(320px,70vw);height:auto;opacity:0;transform:translateY(10px) scale(.96);animation:ccsLoadIn .7s cubic-bezier(.2,.7,.2,1) .05s forwards;filter:drop-shadow(0 8px 18px rgba(0,0,0,.45))}
+  #ccsLoad .ccsl-bar{width:min(240px,56vw);height:10px;border-radius:999px;background:rgba(255,255,255,.14);overflow:hidden;box-shadow:inset 0 0 0 2px rgba(0,0,0,.25)}
+  #ccsLoad .ccsl-bar i{display:block;height:100%;width:0;border-radius:999px;background:#ffd23f;animation:ccsLoadFill 2.4s cubic-bezier(.2,.7,.2,1) .2s forwards}
+  #ccsLoad.ready .ccsl-bar i{animation:none;width:100%;transition:width .3s cubic-bezier(.2,.7,.2,1)}
+  #ccsLoad .ccsl-gn{font-weight:800;font-size:16px;letter-spacing:.02em;line-height:1.3;color:#fff;text-align:center;opacity:0;animation:ccsLoadIn .6s cubic-bezier(.2,.7,.2,1) .25s forwards}
+  #ccsLoad .ccsl-gn small{display:block;font-weight:600;font-size:12px;letter-spacing:.12em;text-transform:uppercase;color:#9fb6e8;margin-bottom:4px}
+  @keyframes ccsLoadIn{to{opacity:1;transform:none}}
+  @keyframes ccsLoadFill{0%{width:0}100%{width:86%}}
+  @media (prefers-reduced-motion: reduce){ #ccsLoad .ccsl-lg,#ccsLoad .ccsl-gn{animation:none;opacity:1;transform:none} #ccsLoad .ccsl-bar i{animation:none;width:60%} #ccsLoad{transition:none} }
+  /* inside the site the lesson's header is the only bar (the site's is hidden), so it carries Close; it stays at the top
+     while the page scrolls (owner 2026-12-19: "keep the lesson header fixed") */
+  .top{ position:sticky !important; top:0; z-index:30; }
+  .xclose{ flex:none; display:inline-flex; align-items:center; gap:6px; height:38px; padding:0 14px 0 10px; border:2px solid var(--ink); border-radius:999px; background:#fff; color:var(--ink);
+    font:800 14px/1 "Plus Jakarta Sans", system-ui, sans-serif; cursor:pointer; box-shadow:2px 2px 0 var(--ink); }
+  .xclose svg{ width:18px; height:18px; fill:none; stroke:currentColor; stroke-width:2.6; stroke-linecap:round; }
+  @media (hover:hover){ .xclose:hover{ transform:translate(-1px,-1px); box-shadow:3px 3px 0 var(--ink); } }
+  @media (max-width:680px){ .xclose{ padding:0 10px; } .xclose span{ display:none; } }
+</style>
+<title>Instrument Match-Up | Chike's Creative Space</title>
+<!-- Instrument Match-Up (owner premise: children identify instruments by their sound and explore how the families make
+     sound through strings, air or percussion), a K-5 Music lesson with Stacey in five parts on the Shapes with Kiyah shell:
+     Pluck It: Strings (the real string family and the harp), Blow It: Air (a straw pan flute), Tap It: Percussion (balloon
+     can drums), Instrument Match-Up (name the family by ear), Your Own Band (make-your-own, saved on this device, not scored).
+     Every sound is a recorded Sound Space sample, pitched the way Sound Space's engine does it: the nearest recording at a
+     playbackRate. Nothing is synthesized. The homemade straw flute and can drums play stand-in recordings (recorder, hand
+     drums) through the HOMEMADE map, so they can be swapped later. Every line Stacey says is a Kokoro clip in
+     /assets/learning/voice (scripts/instrument-match-up-lines.mjs lists them). Badges stay on this device; answers post
+     { ccsAnswer } as "lesson-instrument-match-up". -->
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Lilita+One&family=Plus+Jakarta+Sans:wght@400;600;700;800&display=swap" rel="stylesheet">
+<style>
+  :root{ --ink:#1E2226; --mute:#616A70; --paper:#FAF4E6; --blue:#1273B0; --sun:#F2C230; --line:3px solid var(--ink); }
+  *{ box-sizing:border-box; }
+  [hidden]{ display:none !important; }
+  /* the lesson screen matches the lesson (owner 2026-12-19: "all of the ui has the same aesthetics ... use similar UI and
+     format as the lesson"): the dotted blue-to-cream page, the logo bar with the dot stepper, the host and the lesson card on the
+     left, the work on the right with the light blue button ledge under it, and the site's buttons */
+  body{ margin:0; min-height:100vh; color:var(--ink); font:16px/1.5 "Plus Jakarta Sans", system-ui, sans-serif;
+    background:radial-gradient(circle at center, rgba(30,52,62,.09) 1px, transparent 1.2px), linear-gradient(152deg, #CFE4EC 0%, #F0E7D2 60%, #FFF6E2 100%); background-size:7px 7px, 100% 100%; background-attachment:fixed; }
+  button{ font-family:inherit; color:inherit; }
+
+  .top{ display:flex; align-items:center; gap:10px 20px; padding:8px 22px 8px 18px; flex-wrap:wrap; background:rgba(255,251,243,.94); border-bottom:var(--line); position:relative; z-index:2; }
+  .brand{ display:block; flex:none; }
+  .brand img{ height:46px; width:auto; display:block; }
+  .ttl{ display:flex; align-items:center; gap:10px; padding:0 0 0 16px; border:0; border-left:2px solid rgba(30,34,38,.18); background:none; cursor:pointer; text-align:left; }
+  .ttl__back{ width:34px; height:34px; border-radius:50%; border:2px solid var(--ink); background:#fff; display:grid; place-items:center; box-shadow:2px 2px 0 var(--ink); transition:transform .2s cubic-bezier(.2,.7,.2,1), box-shadow .2s cubic-bezier(.2,.7,.2,1); }
+  .ttl__back svg{ width:18px; height:18px; fill:none; stroke:currentColor; stroke-width:2.4; stroke-linecap:round; stroke-linejoin:round; }
+  .ttl:hover .ttl__back{ transform:translate(-1px,-1px); box-shadow:3px 3px 0 var(--ink); }
+  body.landing .ttl{ cursor:default; pointer-events:none; }
+  body.landing .ttl__back{ display:none; }
+  .ttl__name{ display:block; font-family:"Lilita One", system-ui, sans-serif; font-weight:400; font-size:25px; line-height:1; }
+  .tags{ display:flex; gap:6px; margin-top:4px; }
+  .tag{ font-size:11px; font-weight:800; letter-spacing:.06em; text-transform:uppercase; border:2px solid var(--ink); border-radius:999px; padding:0 9px; line-height:17px; background:var(--blue); color:#fff; }
+  .path{ margin-left:auto; display:flex; flex-direction:column; align-items:center; }
+  body.landing .path{ visibility:hidden; }
+  .path ol{ display:flex; list-style:none; margin:0; padding:0; }
+  .stp{ position:relative; width:128px; display:flex; justify-content:center; }
+  .stp + .stp::before{ content:""; position:absolute; top:16px; left:calc(-50% + 22px); width:calc(100% - 44px); height:4px; border-radius:2px;
+    background:repeating-linear-gradient(90deg, rgba(30,34,38,.32) 0 6px, transparent 6px 11px); }
+  .stp.done + .stp::before{ background:#3A7A37; }
+  .part{ display:flex; flex-direction:column; align-items:center; gap:4px; background:none; border:0; padding:0; cursor:pointer; }
+  .part .dot{ width:36px; height:36px; border-radius:50%; border:2.5px solid var(--ink); background:#fff; display:grid; place-items:center; font:400 17px/1 "Lilita One", system-ui, sans-serif;
+    box-shadow:2px 2px 0 var(--ink); transition:transform .2s cubic-bezier(.2,.7,.2,1), box-shadow .2s cubic-bezier(.2,.7,.2,1); }
+  .part .dot svg{ width:17px; height:17px; fill:none; stroke:#fff; stroke-width:3.6; stroke-linecap:round; stroke-linejoin:round; }
+  .part:hover .dot{ transform:translate(-1px,-1px); box-shadow:3px 3px 0 var(--ink); }
+  .part .nm{ font-size:12px; font-weight:800; color:var(--mute); white-space:nowrap; line-height:1.1; border:2px solid transparent; border-radius:999px; padding:1px 8px; }
+  .stp.done .dot{ background:#3A7A37; }
+  .stp.now .dot{ background:var(--sun); color:var(--ink); }
+  .stp.now .nm{ color:var(--ink); background:var(--sun); border-color:var(--ink); }
+  .sound{ display:flex; padding-left:16px; border-left:2px solid rgba(30,34,38,.18); }
+  @media (max-width:1199px){ .path{ order:5; margin-left:0; width:100%; } .stp{ width:96px; } .sound{ margin-left:auto; } }
+  /* the progress stepper sits in the middle of the top bar, centered on the page, in every lesson (owner 2026-12-19: "center all progress steppers in all of the lessons"); the lesson name stays on the left, sound and score on the right */
+  @media (min-width:1200px){
+    .top{ min-height:84px; }
+    .path{ position:absolute; left:410px; right:410px; top:50%; transform:translateY(-50%); margin:0; }
+    .path ol{ justify-content:center; width:100%; }
+    .stp{ flex:0 1 128px; width:auto; min-width:0; }
+    .part .nm{ max-width:100%; white-space:normal; text-align:center; }
+    .sound{ margin-left:auto; }
+  }
+
+  /* the landing page (owner, 2026-12-19: "a landing page for every lesson"): a painted banner with the title
+     on its label, then the lesson's path on a page of graph paper, one stop per part with the badge it earns, then
+     Start lesson. Same build as the lesson player's landing pages; this one's theme is Stacey's instrument corner. */
+  body.landing .wrap{ display:none; }
+  .land{ max-width:1200px; margin:0 auto; padding:18px 22px 30px; }
+  .land__card{ background:#fff; border:var(--line); border-radius:14px; overflow:hidden; }
+  .lbanner{ position:relative; display:flex; align-items:flex-end; padding:16px 20px; min-height:clamp(220px, min(30vw, 100vh - 470px), 360px); border-bottom:var(--line); overflow:hidden; background:#CFE4EC; }
+  .lbanner img{ position:absolute; inset:0; width:100%; height:100%; object-fit:cover; object-position:50% 40%; display:block; }
+  .lbanner .ht{ position:relative; z-index:1; max-width:min(540px, 64%); background:#fff; border:var(--line); border-radius:14px; padding:12px 18px 14px; }
+  .eyebrow{ display:inline-block; margin:0; font-weight:800; font-size:12px; letter-spacing:.12em; text-transform:uppercase; color:#fff; background:var(--blue); border-radius:999px; padding:3px 12px; }
+  .lbanner h1{ font-family:"Lilita One", system-ui, sans-serif; font-weight:400; font-size:clamp(30px, 4.6vw, 44px); line-height:1.05; margin:6px 0 4px; }
+  .lbanner h1 span{ background:linear-gradient(transparent 60%, var(--sun) 60%); padding:0 6px 0 2px; }
+  .lbanner .sum{ margin:0 0 2px; color:#3E464C; font-size:16px; }
+  .lbanner .facts{ margin:0; font-size:13px; font-weight:700; color:var(--mute); }
+  .land__body{ padding:14px 22px 20px; text-align:center; }
+  .land__body h2{ font-size:16px; font-weight:800; margin:2px 0 10px; text-align:center; }
+  /* the path: graph paper with a pencil line from stop to stop */
+  .sketchpath{ position:relative; border:var(--line); border-radius:14px; overflow:hidden; padding:16px 14px 14px;
+    background:linear-gradient(rgba(18,115,176,.10) 1px, transparent 1px) 0 0 / 24px 24px,
+      linear-gradient(90deg, rgba(18,115,176,.10) 1px, transparent 1px) 0 0 / 24px 24px, #FFFDF6; }
+  .sketchpath svg.trail{ position:absolute; left:0; top:0; width:100%; height:120px; pointer-events:none; }
+  .srow{ position:relative; display:flex; gap:8px; justify-content:center; align-items:flex-start; }
+  .sstop{ flex:1 1 0; min-width:0; display:flex; flex-direction:column; align-items:center; background:none; border:0; padding:4px 4px 8px; cursor:pointer; border-radius:14px; font:inherit; color:inherit; }
+  .sstop:hover .sart img, .sstop:focus-visible .sart img{ transform:translateY(-3px); }
+  .sstop:focus-visible{ outline:3px solid var(--blue); outline-offset:2px; }
+  .sart{ position:relative; width:104px; height:104px; }
+  .sart img{ position:absolute; inset:0; width:100%; height:100%; object-fit:contain; transition:transform .25s cubic-bezier(.2,.7,.2,1); }
+  .snum{ position:absolute; left:-4px; top:-4px; z-index:1; width:28px; height:28px; border-radius:50%; background:var(--blue); color:#fff; border:2px solid var(--ink);
+    font-family:"Lilita One", system-ui, sans-serif; font-size:15px; line-height:24px; text-align:center; }
+  .sname{ font-family:"Lilita One", system-ui, sans-serif; font-size:20px; line-height:1.1; margin:6px 0 4px; }
+  .sline{ margin:0; font-size:13px; line-height:1.35; color:#3E464C; max-width:200px; background:rgba(255,253,246,.9); border-radius:8px; padding:0 4px; }
+  .sgot{ display:inline-block; margin-top:6px; font-size:11px; font-weight:800; letter-spacing:.06em; text-transform:uppercase; color:#fff; background:#2E9E6B; border-radius:999px; padding:2px 10px; }
+  .land__go{ display:flex; justify-content:center; margin-top:16px; }
+  .land__sound{ display:flex; align-items:center; justify-content:center; gap:8px; margin:12px auto 0; max-width:560px; font-size:14px; font-weight:700; line-height:1.35; color:var(--ink); text-align:left; }
+  .land__sound svg{ flex:none; width:22px; height:22px; }
+  /* Start lesson / Practice again use the site's button (index.html .btn--lg .btn--cyan, like Play now): Plus Jakarta Sans 800, hard ink shadow that lifts on hover and presses in (owner 2026-12-19); fully rounded like Play now (owner 2026-12-19) */
+  #bStart{ display:inline-flex; align-items:center; justify-content:center; gap:10px; min-height:58px; padding:0 36px; border:var(--line); border-radius:999px; background:#1273B0; color:#FFF6EE; cursor:pointer;
+    font-family:"Plus Jakarta Sans", system-ui, sans-serif; font-weight:800; font-size:19px; letter-spacing:.005em; box-shadow:4px 4px 0 var(--ink);
+    transition:transform .14s cubic-bezier(.2,.9,.3,1), box-shadow .14s cubic-bezier(.2,.9,.3,1), background .14s; }
+  @media (hover:hover){ #bStart:hover{ transform:translate(-2px,-2px); box-shadow:6px 6px 0 var(--ink); background:#0F659C; } }
+  #bStart:active{ transform:translate(3px,3px); box-shadow:1px 1px 0 var(--ink); transition-duration:.07s; }
+  #bStart:focus-visible{ outline:3px solid var(--sun); outline-offset:3px; }
+  .land.in .sstop{ animation:sIn .5s cubic-bezier(.2,.7,.2,1) both; }
+  .land.in .sstop:nth-child(2){ animation-delay:.06s } .land.in .sstop:nth-child(3){ animation-delay:.12s }
+  .land.in .sstop:nth-child(4){ animation-delay:.18s } .land.in .sstop:nth-child(5){ animation-delay:.24s }
+  @keyframes sIn{ from{ opacity:0; transform:translateY(6px); } to{ opacity:1; transform:none; } }
+  /* laptops: a smaller path so Start lesson stays above the fold (owner: "the CTA is hidden on laptop") */
+  @media (max-height:900px) and (min-width:761px){
+    .land{ padding-top:12px; } .sart{ width:82px; height:82px; } .sname{ font-size:18px; margin-top:4px; }
+    .land__body{ padding:10px 20px 14px; } .land__go{ margin-top:12px; } #bStart{ min-height:54px; font-size:18px; }
+    .lbanner .ht{ padding:10px 16px 12px; } .lbanner .sum{ font-size:15px; }
+  }
+  @media (max-width:760px){
+    .land{ padding:12px 12px 24px; }
+    .lbanner{ display:block; min-height:0; padding:0; background:none; border-bottom:0; }
+    .lbanner img{ position:static; height:190px; border-bottom:var(--line); }
+    .lbanner .ht{ max-width:none; margin:-40px 12px 0; }
+    .srow{ flex-wrap:wrap; gap:12px 8px; } .sstop{ flex:0 0 calc(50% - 8px); } .sstop:last-child{ flex-basis:100%; }
+    .sketchpath svg.trail{ display:none; }
+  }
+  @media (prefers-reduced-motion: reduce){ .land.in .sstop{ animation:none; } .sart img{ transition:none; } }
+
+  /* right side: the host, the shape card, the buttons */
+  .panel{ display:flex; flex-direction:column; gap:16px; padding-top:4px; }
+  /* the host talks in a speech bubble (soft, rounded, a tail pointing at her), so it never reads as another card */
+  .host{ display:grid; grid-template-columns:96px 1fr; gap:14px; align-items:end; }
+  .host__pic{ width:96px; height:auto; display:block; }
+  .bubble{ position:relative; align-self:center; background:#fff; border:2px solid var(--ink); border-radius:26px 26px 26px 8px;
+    padding:12px 16px 13px; font-weight:600; font-size:17px; line-height:1.4; min-height:58px; }
+  .bubble::before, .bubble::after{ content:""; position:absolute; left:-15px; bottom:14px; width:0; height:0; border-style:solid; }
+  .bubble::before{ border-width:9px 16px 9px 0; border-color:transparent var(--ink) transparent transparent; }
+  .bubble::after{ left:-11px; bottom:16px; border-width:7px 13px 7px 0; border-color:transparent #fff transparent transparent; }
+  .bubble b{ position:absolute; top:-12px; left:14px; font-size:11px; font-weight:800; letter-spacing:.08em; text-transform:uppercase; color:#fff; background:var(--blue); border:2px solid var(--ink); border-radius:999px; padding:1px 9px; line-height:16px; }
+  .bubble{ padding-top:16px; }
+  /* the lesson card: an index card taped down, like Color Kitchen's */
+  .card{ position:relative; margin-top:6px; padding:16px 18px 14px 34px; border:2.5px solid var(--ink); border-radius:6px; transform:rotate(.6deg);
+    background:linear-gradient(90deg, transparent 23px, rgba(217,71,63,.45) 23px 25px, transparent 25px), linear-gradient(#FFFBF3 0 50px, transparent 50px), repeating-linear-gradient(#FFFBF3 0 25px, #CFE0EA 25px 26px); }
+  .card::before{ content:""; position:absolute; top:-13px; left:50%; width:96px; height:24px; margin-left:-48px; background:rgba(242,194,48,.8); transform:rotate(-3deg);
+    clip-path:polygon(3% 0, 97% 4%, 100% 30%, 96% 55%, 100% 80%, 97% 100%, 2% 96%, 0 70%, 4% 45%, 0 20%); }
+  .card h2{ margin:0 0 10px; font-family:"Lilita One", system-ui, sans-serif; font-weight:400; font-size:26px; line-height:28px; display:flex; align-items:center; gap:10px; }
+  .swatch{ width:20px; height:20px; border-radius:6px; border:2px solid var(--ink); flex:none; }
+  .facts{ margin:0; padding:0; list-style:none; display:grid; grid-template-columns:repeat(auto-fit, minmax(96px, 1fr)); gap:8px; }
+  .facts li{ display:flex; flex-direction:column-reverse; align-items:flex-start; gap:0; background:#fff; border:2px solid var(--ink); border-radius:10px; padding:6px 12px 7px; }
+  .facts li span{ font-size:13px; font-weight:700; color:var(--mute); }
+  .facts li b{ font-size:26px; line-height:1.1; font-weight:800; }
+  .card p{ margin:12px 0 0; font-size:15px; line-height:1.5; color:#3A4148; }
+  /* the button ledge: the CCS light blue strip under the sketchbook, so the buttons and their hover lift show up */
+  .ledge{ display:flex; align-items:center; gap:12px; flex-wrap:wrap; min-height:72px; margin:30px 0 0; padding:12px 16px; border:var(--line); border-radius:14px; background:#E6F0F2; position:relative; z-index:5; }
+  /* the site's button: thick ink outline, hard ink shadow, lifts toward the shadow on hover, presses into it */
+  .btn{ display:inline-flex; align-items:center; gap:8px; border:3px solid var(--ink); border-radius:999px; background:#fff; font:inherit; font-weight:800; font-size:15px; padding:9px 16px; min-height:46px; cursor:pointer; color:var(--ink); white-space:nowrap;
+    box-shadow:4px 4px 0 var(--ink); transition:transform .16s cubic-bezier(.2,.7,.2,1), box-shadow .16s cubic-bezier(.2,.7,.2,1), background .16s; }
+  @media (hover:hover){ .btn:hover:not(:disabled){ transform:translate(-2px,-2px); box-shadow:6px 6px 0 var(--ink); } }
+  .btn:active:not(:disabled){ transform:translate(3px,3px); box-shadow:1px 1px 0 var(--ink); transition-duration:.07s; }
+  .btn:focus-visible{ outline:3px solid var(--blue); outline-offset:3px; }
+  .btn--blue{ order:9; margin-left:auto; background:var(--blue); color:#fff; font-size:17px; padding:11px 24px; min-height:52px; }
+  .btn--quiet{ border-color:transparent; background:transparent; box-shadow:none; text-decoration:underline; text-underline-offset:3px; padding:9px 6px; }
+  @media (hover:hover){ .btn--quiet:hover:not(:disabled){ box-shadow:none; transform:none; } }
+  .btn:disabled{ opacity:.45; cursor:default; }
+  .nexthint{ order:8; margin-left:auto; font-size:14px; font-weight:700; color:#3E464C; }
+  .nexthint + .btn--blue, .nexthint ~ .btn--next{ margin-left:0; }
+  .btn--next{ order:10; }
+  .goal{ display:flex; align-items:center; gap:10px; margin:12px 0 0; font-size:14px; font-weight:600; line-height:1.3; }
+  .goal img{ width:34px; height:34px; flex:none; filter:grayscale(1); opacity:.55; }
+  .goal.on img{ filter:none; opacity:1; }
+  .goal b{ display:block; font-weight:800; }
+  .note{ font-size:12px; line-height:1.5; color:var(--mute); margin:0; }
+  /* the badge screen */
+  .award{ position:absolute; inset:0; display:flex; flex-direction:column; align-items:center; justify-content:center; text-align:center; padding:8px 20px; }
+  .award__badge{ width:min(40%, 200px); height:auto; animation:awardIn .7s cubic-bezier(.2,.7,.2,1) both; }
+  .award__kicker{ margin:6px 0 0; font-size:14px; font-weight:800; color:var(--mute); }
+  .award__name{ margin:0; font-size:30px; line-height:1.15; font-weight:800; }
+  .award__score{ margin:2px 0 12px; font-size:16px; color:#3A4148; }
+  .shelf{ display:flex; gap:10px; justify-content:center; flex-wrap:wrap; }
+  .shelf figure{ margin:0; width:84px; display:flex; flex-direction:column; align-items:center; gap:2px; }
+  .shelf img{ width:52px; height:52px; filter:grayscale(1); opacity:.35; }
+  .shelf .on img{ filter:none; opacity:1; }
+  .shelf figcaption{ font-size:11px; line-height:1.25; font-weight:700; color:var(--mute); }
+  .shelf .on figcaption{ color:var(--ink); }
+  .sr{ position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0 0 0 0); }
+  @keyframes awardIn{ from{ opacity:0; transform:scale(.86); } to{ opacity:1; transform:none; } }
+  /* Part 3: the question, the five progress dots, the answer buttons */
+  .qtext{ position:absolute; left:0; right:0; top:2px; text-align:center; font-weight:800; font-size:24px; z-index:2; pointer-events:none; padding:0 110px; line-height:1.25; }
+  .prog{ position:absolute; right:6px; top:8px; display:flex; gap:6px; z-index:3; }
+  .prog i{ width:14px; height:14px; border-radius:50%; border:2.5px solid var(--ink); background:#fff; }
+  .prog i.now{ background:#FFE9A8; } .prog i.ok{ background:#2E9E6B; } .prog i.retry{ background:#F2C230; }
+  .answers{ position:absolute; left:0; right:0; bottom:6px; display:flex; justify-content:center; flex-wrap:wrap; gap:10px; z-index:3; }
+  .ans{ min-width:70px; min-height:62px; padding:4px 16px; border:var(--line); border-radius:12px; background:#fff; font:inherit; font-weight:800; font-size:28px; color:var(--ink); cursor:pointer; }
+  .ans--word{ font-size:19px; }
+  .ans:hover:not(:disabled){ box-shadow:0 4px 0 rgba(30,34,38,.2); }
+  .ans.right, .tile.right{ background:#2E9E6B; color:#fff; }
+  .ans.wrong, .tile.wrong{ background:#F1ECE4; color:#8A9096; border-color:#B8BDC2; cursor:default; }
+  .fadein{ animation:fadein .6s cubic-bezier(.2,.7,.2,1) both; }
+  @keyframes fadein{ from{ opacity:0; } to{ opacity:1; } }
+
+  .wrap{ max-width:1320px; margin:0 auto; padding:18px 22px 30px; display:grid; grid-template-columns:330px minmax(0,1fr); gap:24px; align-items:start; }
+  .wrap > .panel{ order:-1; }
+  .work{ min-width:0; width:100%; max-width:calc((100vh - 330px) * 1.43 + 60px); justify-self:center; }
+  @media (max-width:980px){ .wrap{ grid-template-columns:1fr; } }
+  /* the landing path in Stacey's instrument corner: five faint lines, like strings */
+  .sketchpath{ background:repeating-linear-gradient(transparent 0 15px, rgba(181,72,122,.16) 15px 17px, transparent 17px 30px) 0 0 / 100% 150px, #FBF1F6; }
+  .lbanner img{ object-position:50% 40%; }
+  .chips{ display:flex; flex-wrap:wrap; gap:8px; margin:0 0 10px; min-height:0; }
+  .chip{ border:2px solid var(--ink); border-radius:999px; background:#fff; padding:5px 13px; font-weight:800; font-size:14px; cursor:pointer; }
+  .chip[aria-pressed="true"]{ background:var(--ink); color:#fff; }
+  /* Stacey's instrument corner: a pale plum board with a faint grid */
+  .board{ position:relative; border:var(--line); border-radius:18px; padding:12px;
+    background:linear-gradient(rgba(181,72,122,.07) 1px, transparent 1px) 0 0 / 28px 28px, linear-gradient(90deg, rgba(181,72,122,.07) 1px, transparent 1px) 0 0 / 28px 28px, #FBF1F6; }
+  .stage{ position:relative; width:100%; aspect-ratio:600/420; user-select:none; -webkit-user-select:none; }
+  .stage > svg{ position:absolute; inset:0; width:100%; height:100%; display:block; }
+  .stage .tap{ cursor:pointer; outline:none; }
+  .stage .tap:focus-visible{ stroke:#F2C230; stroke-width:4; }
+  .board .qtext{ color:var(--ink); font-size:23px; top:6px; padding:0 120px 0 20px; text-align:left; }
+  .board .prog i{ border-color:var(--ink); }
+  .num{ transform-box:fill-box; transform-origin:center; animation:pop .45s cubic-bezier(.2,.7,.2,1) both; }
+  @keyframes pop{ from{ transform:scale(.2); opacity:0; } to{ transform:scale(1); opacity:1; } }
+  /* the control card on the right of the floor */
+  .ctl{ position:absolute; left:61%; right:1%; top:19%; bottom:2%; background:#FFFDF6; border:var(--line); border-radius:14px; padding:10px 12px; display:flex; flex-direction:column; gap:7px; overflow:auto; }
+  .ctl h3{ margin:2px 0 0; font-size:12px; font-weight:800; letter-spacing:.08em; text-transform:uppercase; color:var(--mute); }
+  .strip{ display:flex; flex-wrap:wrap; gap:6px; align-items:center; min-height:44px; }
+  .tile-a{ position:relative; flex:none; width:40px; height:40px; border-radius:10px; background:var(--blue); color:#fff; border:2.5px solid var(--ink); display:grid; place-items:center; padding:0; font:inherit;
+    transition:background .2s, transform .2s cubic-bezier(.2,.7,.2,1); }
+  .tile-a svg{ width:26px; height:26px; }
+  .tile-a b{ position:absolute; right:-7px; bottom:-8px; background:var(--sun); color:var(--ink); border:2px solid var(--ink); border-radius:999px; font-size:12px; line-height:16px; padding:0 5px; }
+  .tile-a.on{ background:var(--sun); color:var(--ink); transform:translateY(-3px); }
+  .tile-a.bad{ background:#E5534B; }
+  .tile-a.ring{ outline:4px solid #E5534B; outline-offset:2px; }
+  button.tile-a:not(:disabled){ cursor:pointer; box-shadow:0 3px 0 var(--ink); }
+  @media (hover:hover){ button.tile-a:not(:disabled):hover{ transform:translateY(-2px); } }
+  .opt--pic{ padding:6px 10px; font-weight:800; font-size:17px; }
+  .opt--pic img{ width:50px; height:50px; object-fit:contain; flex:none; }
+  .optlist{ display:flex; flex-direction:column; gap:8px; }
+  .drumpad{ display:flex; flex-direction:column; align-items:center; justify-content:center; gap:2px; width:100%; min-height:100px; padding:6px; border:var(--line); border-radius:16px; background:#fff; font:inherit; font-weight:800; font-size:16px; color:var(--ink); cursor:pointer; box-shadow:0 4px 0 var(--ink); touch-action:manipulation; }
+  .drumpad img{ width:72px; height:72px; object-fit:contain; pointer-events:none; }
+  /* the button bar keeps one row: the badge hint wraps in its own space instead of pushing Next to a second row */
+  #btns{ flex-wrap:nowrap; } #btns .nexthint{ flex:1 1 0; min-width:0; text-align:right; line-height:1.25; }
+  .drumpad:disabled{ opacity:.5; cursor:default; }
+  .drumpad:focus-visible{ outline:4px solid var(--blue); outline-offset:2px; }
+  .drumpad.hit img{ animation:padHit .18s ease-out; }
+  @keyframes padHit{ from{ transform:scale(.88); } to{ transform:scale(1); } }
+  .pads2{ display:grid; grid-template-columns:1fr 1fr; gap:8px; }
+  .pads2 .drumpad{ min-height:110px; } .pads2 .drumpad img{ width:70px; height:70px; }
+  .maker{ position:absolute; left:2%; right:2%; top:12%; bottom:2%; display:flex; flex-direction:column; gap:6px; }
+  .mwrap{ position:relative; flex:1; min-height:0; display:flex; flex-direction:column; gap:4px; }
+  .mgrid{ position:relative; flex:1; min-height:0; background:#FFFDF6; border:var(--line); border-radius:14px; padding:6px 8px; display:flex; flex-direction:column; gap:3px; }
+  .mrow{ flex:1; min-height:0; display:grid; grid-template-columns:96px repeat(8, 1fr); gap:5px; align-items:stretch; }
+  .mlab{ position:relative; display:flex; align-items:center; gap:4px; }
+  .mlab i{ display:block; height:62%; border:2px solid var(--ink); border-radius:4px; background:#FFF3D6; }
+  .mlab img{ position:absolute; right:-4px; width:44px; height:44px; object-fit:contain; }
+  .mcell{ min-height:0; border:2px solid rgba(30,34,38,.35); border-radius:8px; background:#fff; cursor:pointer; padding:0; }
+  .mcell:hover{ border-color:var(--ink); }
+  .mcell.on{ background:#F2C230; border-color:var(--ink); }
+  .mcell.now{ outline:3px solid #1273B0; outline-offset:1px; }
+  .mshape{ position:absolute; inset:0; width:100%; height:100%; pointer-events:none; }
+  .qtext span{ background:rgba(255,253,246,.92); border-radius:12px; padding:2px 12px; -webkit-box-decoration-break:clone; box-decoration-break:clone; }
+  .stage svg.bench{ border-radius:12px; overflow:hidden; }
+  .opt--pic img{ width:66px; height:66px; }
+  .drumpad img, .pads2 .drumpad img{ width:88px; height:88px; }
+  .ctl{ bottom:auto; max-height:79%; }
+  .crow{ margin-top:8px; }
+  .ledge:empty{ display:none; }
+  .mlab i{ background:linear-gradient(90deg,#FFFBEF,#F9E2A6) !important; border-width:2.5px !important; box-shadow:inset 4px 0 0 rgba(255,255,255,.8); }
+  .mstaff{ display:block; width:100%; height:86px; background:#FFFDF6; border:2px solid var(--ink); border-radius:12px; flex:none; }
+  .mstaff[hidden]{ display:none; }
+  .mbar{ display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
+  .mtempo{ display:flex; gap:6px; }
+  .mbar .chip{ background:#fff; }
+  .mbar .chip[aria-pressed="true"]{ background:var(--ink); color:#fff; }
+  .mbar .runb{ margin-left:auto; }
+  .mine{ display:flex; flex-wrap:wrap; gap:6px; align-items:center; min-height:30px; }
+  .mbook{ width:30px; height:30px; object-fit:contain; }
+  .board .mine .ph{ color:var(--mute); }
+  /* note chips, arrow tiles and small pictures on the control card */
+  .nchips{ display:flex; gap:8px; flex-wrap:wrap; }
+  .nchip{ width:52px; height:52px; border-radius:50%; border:var(--line); background:var(--c); color:var(--ink); display:grid; place-items:center; cursor:pointer; box-shadow:0 3px 0 var(--ink); padding:0; }
+  .nchip svg{ width:24px; height:24px; }
+  .nchip.sel{ outline:4px solid var(--ink); outline-offset:2px; }
+  .nchip.used{ opacity:.45; box-shadow:none; }
+  .tiles{ gap:8px; }
+  .ctile{ width:50px; height:50px; border:2.5px solid var(--ink); border-radius:12px; background:#fff; color:var(--ink); display:grid; place-items:center; padding:0; font:inherit; }
+  button.ctile{ cursor:pointer; box-shadow:0 3px 0 var(--ink); }
+  .ctile svg{ width:30px; height:30px; } .ctile img{ width:40px; height:40px; object-fit:contain; } .ctile b{ font-size:22px; color:var(--mute); }
+  .ctile.good{ background:#DDF3E8; border-color:#2E9E6B; } .ctile.bad{ background:#F8C9C5; border-color:#E5534B; }
+  .ctlpic{ width:84px; height:84px; object-fit:contain; align-self:center; }
+  .pads2.pics{ align-items:center; justify-items:center; } .pads2.pics img{ width:70px; height:70px; object-fit:contain; }
+  .bigarrow{ display:grid; place-items:center; width:64px; height:64px; color:#2E9E6B; } .bigarrow svg{ width:56px; height:56px; }
+  .mini-map{ width:96px; height:48px; flex:none; background:#FFFDF6; border:2px solid rgba(30,34,38,.25); border-radius:8px; }
+  .ph{ font-size:14px; font-weight:700; color:var(--mute); }
+  .opt{ display:flex; align-items:center; gap:8px; width:100%; padding:8px; border:var(--line); border-radius:12px; background:#fff; cursor:pointer; text-align:left; font:inherit; color:var(--ink); box-shadow:0 3px 0 var(--ink); }
+  .opt .strip{ min-height:0; gap:4px; }
+  .opt .tile-a{ width:30px; height:30px; border-width:2px; border-radius:8px; } .opt .tile-a svg{ width:19px; height:19px; }
+  .opt .tile-a b{ font-size:11px; line-height:14px; right:-8px; bottom:-8px; }
+  .opt em{ font-style:normal; font-family:"Lilita One", system-ui, sans-serif; font-size:20px; width:22px; flex:none; }
+  @media (hover:hover){ .opt:not(:disabled):hover{ transform:translateY(-2px); } }
+  .opt:disabled{ cursor:default; }
+  .opt.right{ background:#DDF3E8; border-color:#2E9E6B; }
+  .opt.wrong{ opacity:.45; box-shadow:none; }
+  .opt--show{ cursor:default; box-shadow:none; }
+  .pad{ display:grid; grid-template-columns:repeat(3, 46px); grid-template-rows:repeat(2, 46px); gap:6px; justify-content:center; margin-top:2px; }
+  .padb{ width:46px; height:46px; display:grid; place-items:center; padding:0; border:var(--line); border-radius:12px; background:var(--blue); color:#fff; cursor:pointer; box-shadow:0 3px 0 var(--ink); }
+  .padb svg{ width:28px; height:28px; }
+  .padb:active:not(:disabled){ transform:translateY(2px); box-shadow:0 1px 0 var(--ink); }
+  .padb:disabled{ opacity:.4; cursor:default; }
+  .padb.wrong{ background:#B8BDC2; }
+  .padb--U{ grid-column:2; grid-row:1; } .padb--L{ grid-column:1; grid-row:2; } .padb--D{ grid-column:2; grid-row:2; } .padb--R{ grid-column:3; grid-row:2; }
+  .fixes{ display:flex; gap:8px; justify-content:center; }
+  .crow{ display:flex; gap:8px; align-items:center; margin-top:auto; }
+  .btn-s{ border:2.5px solid var(--ink); border-radius:999px; background:#fff; font:inherit; font-weight:800; font-size:14px; padding:6px 12px; cursor:pointer; box-shadow:0 3px 0 var(--ink); }
+  .btn-s:disabled{ opacity:.4; cursor:default; }
+  .runb{ margin-left:auto; border:var(--line); border-radius:999px; background:var(--blue); color:#fff; font:inherit; font-weight:800; font-size:17px; padding:7px 24px; cursor:pointer; box-shadow:0 4px 0 var(--ink); }
+  .runb:disabled{ opacity:.45; cursor:default; }
+  .runb:active:not(:disabled){ transform:translateY(3px); box-shadow:0 1px 0 var(--ink); }
+  .ask{ margin:4px 0 0; font-weight:800; font-size:16px; line-height:1.3; }
+  .nums{ display:flex; flex-wrap:wrap; gap:8px; justify-content:center; }
+  .keyrow{ display:flex; gap:10px; flex-wrap:wrap; }
+  .keyrow span{ display:flex; flex-direction:column; align-items:center; gap:2px; } .keyrow small{ font-weight:700; color:var(--mute); }
+  .tools{ display:flex; gap:6px; flex-wrap:wrap; }
+  .eqline{ margin:4px 0 0; text-align:center; font-weight:800; font-size:28px; }
+  /* Part 1: picture cards */
+  .seq{ position:absolute; left:2%; right:2%; top:17%; bottom:3%; display:flex; flex-direction:column; justify-content:space-around; gap:14px; }
+  .slots, .pool{ display:flex; justify-content:center; gap:12px; }
+  .slot{ position:relative; flex:0 1 168px; aspect-ratio:1; border:3px dashed rgba(255,255,255,.6); border-radius:14px; display:grid; place-items:center; }
+  .slot.filled, .slot:has(img){ background:#fff; border:var(--line); }
+  .slot > img, .slot > div{ width:90%; height:90%; } .slot img, .card3 img, .mini img{ width:100%; height:100%; object-fit:contain; display:block; pointer-events:none; }
+  .slot b{ position:absolute; top:-13px; left:50%; transform:translateX(-50%); z-index:1; background:var(--sun); border:2px solid var(--ink); border-radius:999px; font-size:12px; line-height:18px; padding:0 9px; white-space:nowrap; color:var(--ink); }
+  .qm{ font-family:"Lilita One", system-ui, sans-serif; font-size:46px; color:#fff; }
+  .card3{ flex:0 1 168px; aspect-ratio:1; padding:6px; background:#fff; border:var(--line); border-radius:14px; cursor:pointer; box-shadow:0 4px 0 var(--ink); transition:transform .2s cubic-bezier(.2,.7,.2,1); }
+  
+  @media (hover:hover){ .card3:not(:disabled):hover{ transform:translateY(-3px); } }
+  .card3.used{ visibility:hidden; }
+  .card3.right{ background:#DDF3E8; border-color:#2E9E6B; }
+  .card3:disabled{ cursor:default; }
+  .card3:disabled:not(.right){ opacity:.5; box-shadow:none; }
+  .pool--big .card3{ flex-basis:210px; }
+  .no{ animation:shake .4s cubic-bezier(.2,.7,.2,1); }
+  @keyframes shake{ 0%,100%{ transform:none; } 25%{ transform:translateX(-6px); } 75%{ transform:translateX(6px); } }
+  .mixed{ position:relative; display:flex; gap:8px; padding:12px 14px 10px; border:3px solid #E5534B; border-radius:14px; background:rgba(255,255,255,.95); }
+  .mini{ width:74px; height:74px; }
+  .tagx{ position:absolute; top:-13px; left:12px; background:#E5534B; color:#fff; border:2px solid var(--ink); border-radius:999px; font-size:12px; font-weight:800; line-height:18px; padding:0 9px; }
+  .award{ position:absolute; inset:4% 8%; background:#FFFDF6; border:var(--line); border-radius:16px; }
+  /* Instrument Match-Up: the higher / lower / same pill, two-sound setters, picture chips, the home kit and the band maker */
+  .relpill{ margin:2px 0 0; min-height:30px; font-weight:800; font-size:16px; text-align:center; border-radius:999px; padding:3px 10px; }
+  .relpill:empty{ visibility:hidden; }
+  .relpill.up{ background:#BFF0D3; } .relpill.down{ background:#D8F1FB; } .relpill.same{ background:#F2C230; }
+  .crow--top{ margin-top:0; }
+  .fixes .btn-s{ flex:1; }
+  .pchip{ width:66px; height:66px; border-radius:14px; border:var(--line); background:#fff; display:grid; place-items:center; cursor:pointer; box-shadow:0 3px 0 var(--ink); padding:2px; overflow:hidden; }
+  .pchip img{ width:58px; height:58px; object-fit:contain; pointer-events:none; }
+  .pchip.sel{ outline:4px solid var(--ink); outline-offset:2px; } .pchip.used{ opacity:.45; box-shadow:none; }
+  .nchip b{ font-size:20px; }
+  .twoset{ display:flex; flex-direction:column; gap:8px; }
+  .tsrow{ display:flex; gap:8px; align-items:center; }
+  .tsval{ flex:1; display:flex; align-items:center; gap:8px; min-height:58px; border:var(--line); border-radius:12px; background:#fff; font:inherit; font-weight:800; font-size:16px; color:var(--ink); cursor:pointer; box-shadow:0 3px 0 var(--ink); padding:4px 10px; text-align:left; }
+  .tsval img{ width:46px; height:46px; object-fit:contain; }
+  .tsval.good{ background:#DDF3E8; border-color:#2E9E6B; } .tsval.bad{ background:#F8C9C5; border-color:#E5534B; }
+  .tsval:disabled{ cursor:default; }
+  .kit{ list-style:none; margin:6px 0; padding:0; display:flex; flex-direction:column; gap:6px; }
+  .kit li{ display:flex; align-items:center; gap:10px; font-weight:800; }
+  .kit img{ width:44px; height:44px; object-fit:contain; }
+  .band{ top:11%; }
+  .spots{ display:grid; grid-template-columns:repeat(3, 1fr); gap:8px; flex:none; }
+  .spot{ background:#FFFDF6; border:var(--line); border-top:8px solid var(--c); border-radius:14px; padding:6px 8px; display:grid; grid-template-columns:76px 1fr; column-gap:8px; row-gap:2px; align-items:center; }
+  .spot__fam{ grid-column:2; font-size:12px; letter-spacing:.06em; text-transform:uppercase; color:var(--mute); }
+  .spot__pic{ grid-column:1; grid-row:1 / span 3; width:76px; height:76px; border:2.5px solid var(--ink); border-radius:12px; background:#fff; padding:2px; cursor:pointer; box-shadow:0 3px 0 var(--ink); }
+  .spot__pic img{ width:100%; height:100%; object-fit:contain; pointer-events:none; }
+  .spot__name{ grid-column:2; font-weight:800; font-size:16px; }
+  .spot__sizes{ grid-column:2; display:flex; gap:4px; flex-wrap:wrap; }
+  .spot__sizes .chip{ padding:2px 9px; font-size:13px; }
+  .bgrid{ flex:1; min-height:0; background:#FFFDF6; border:var(--line); border-radius:14px; padding:6px 8px; display:flex; flex-direction:column; gap:5px; }
+  .brow{ flex:1; min-height:0; display:grid; grid-template-columns:60px repeat(8, 1fr); gap:5px; }
+  .bhead{ display:grid; place-items:center; } .bhead img{ width:52px; height:52px; object-fit:contain; }
+  .band .mcell.on{ background:var(--c); }
+  .bname{ flex:1; min-width:140px; border:2.5px solid var(--ink); border-radius:999px; padding:6px 12px; font:inherit; font-weight:700; font-size:14px; background:#fff; }
+  .bandchip{ display:inline-flex; gap:2px; }
+  .chip--del{ font-size:12px; padding:3px 9px; }
+  .sr{ position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0 0 0 0); }
+  .optgrid{ display:grid; grid-template-columns:1fr 1fr; gap:6px; }
+  .optgrid .opt{ justify-content:center; padding:8px 4px; font-weight:800; font-size:16px; }
+  .optsm{ gap:6px; } .optsm .opt{ padding:4px 10px; min-height:0; } .optsm .opt--pic img{ width:46px; height:46px; }
+  /* drag and tap, the same everywhere (FRICTION.md 1): only draggables stop touch scrolling */
+  .drag{ touch-action:none; cursor:grab; }
+  .ghost{ position:fixed; z-index:60; margin:0; pointer-events:none; transform:scale(1.05); box-shadow:0 12px 24px rgba(30,34,38,.28); cursor:grabbing; }
+  .ghostcard{ box-sizing:border-box; background:#FFFDF6; border:4px solid var(--ink); border-radius:18px; display:grid; place-items:center; }
+  .ghostcard img{ width:78%; height:78%; object-fit:contain; }
+  .lifted{ opacity:.35; }
+  button.carried{ outline:3px solid #1273B0; outline-offset:3px; transform:scale(1.05); box-shadow:0 8px 18px rgba(30,34,38,.25); }
+  g.picked > rect:first-child, g.carried > rect:first-child{ stroke:#1273B0; stroke-width:6; }
+  .stage [data-drag="can"]{ stroke:#1273B0; stroke-width:3.5; stroke-dasharray:7 6; }
+  .stage [data-drag="near"]{ stroke:#1273B0; stroke-width:6; stroke-dasharray:none; }
+  /* Undo bar (FRICTION.md 2) */
+  .undobar{ position:fixed; left:50%; bottom:18px; transform:translateX(-50%); z-index:70; display:flex; align-items:center; gap:14px; max-width:calc(100vw - 24px); background:var(--ink); color:#fff; border-radius:999px; padding:6px 6px 6px 20px; font-weight:800; font-size:16px; white-space:nowrap; }
+  .undobar[hidden]{ display:none; }
+  .undobar button{ min-height:44px; border:2.5px solid #fff; border-radius:999px; background:#1273B0; color:#fff; font:inherit; padding:0 20px; cursor:pointer; }
+  /* Continue where you left off (FRICTION.md 3) */
+  .land__resume{ display:flex; flex-direction:column; align-items:center; gap:10px; margin-top:16px; text-align:center; }
+  .land__resume[hidden], .land__go[hidden]{ display:none; }
+  .land__resume p{ margin:0; font-weight:700; font-size:17px; color:var(--ink); }
+  .rbtns{ display:flex; gap:12px; flex-wrap:wrap; justify-content:center; }
+  .rgo, .rover{ min-height:52px; padding:0 30px; border:var(--line); border-radius:999px; font:inherit; font-weight:800; font-size:19px; cursor:pointer; box-shadow:0 4px 0 var(--ink); }
+  .rgo{ background:#1273B0; color:#fff; } .rover{ background:#fff; color:var(--ink); }
+  /* one save status (FRICTION.md 4) */
+  .savest{ display:inline-flex; align-items:center; gap:8px; font-weight:700; font-size:14px; color:var(--mute); }
+  .savest:empty{ display:none; }
+  /* the basics: a visible focus ring and 44 px targets (FRICTION.md 8) */
+  .wrap button:focus-visible, .land button:focus-visible, .wrap input:focus-visible, .undobar button:focus-visible{ outline:3px solid #1273B0; outline-offset:2px; }
+  .stage .tap:focus-visible{ stroke:#1273B0; stroke-width:4; }
+  .btn-s{ min-height:44px; }
+  .spot{ grid-template-columns:60px 1fr; }
+  .spot__pic{ width:60px; height:60px; grid-row:1 / span 2; }
+  .spot__sizes{ grid-column:1 / -1; flex-wrap:nowrap; }
+  .spot__sizes .chip{ flex:1; min-height:44px; padding:0 4px; font-size:14px; }
+  .mine .chip{ min-height:44px; }
+  @media (prefers-reduced-motion:reduce){ .ghost, button.carried{ transform:none; } }
+  .drag, body.dragging{ user-select:none; -webkit-user-select:none; }
+  /* ---------- roomy layout (owner 2026-12-31: no tight UX/UI) ----------
+     The work area takes all the width right of Stacey. Only a full painted scene (Stacey's lessons, the badge) keeps a
+     height-based width so it fits the screen; a question puts the scene beside a roomy side card; the band fills the width. */
+  .work{ max-width:none; }
+  .stage:not(.split):not(.solo):not(.bandv){ max-width:calc((100vh - 330px) * 1.43); margin:0 auto; }
+  .stage.split{ container-type:inline-size; aspect-ratio:auto; display:grid; grid-template-columns:auto minmax(0, 1fr); grid-template-areas:"q q" "scene card" "bar bar"; gap:16px; align-items:start; }
+  .stage.split > .qtext, .stage.solo > .qtext{ position:static; grid-area:q; padding:0 120px 0 4px; }
+  /* the scene is the hero: about 63 % of the width, never taller than the screen leaves room for */
+  .stage.split > svg{ position:static; grid-area:scene; inset:auto; width:min(63cqw, calc((100vh - 310px) * 492 / 420)); height:auto; aspect-ratio:492/420; }
+  /* the card is only as tall as what is in it */
+  .stage.split > .ctl{ position:static; grid-area:card; inset:auto; align-self:start; max-height:none; overflow:visible; padding:24px; gap:16px; font-size:17px; }
+  .stage > .ctl[hidden]{ display:none; }
+  /* no side card: the whole room, as wide as the screen's height allows, the hint and buttons in the bar under it */
+  .stage.solo{ aspect-ratio:auto; display:grid; grid-template-columns:minmax(0, 1fr); grid-template-areas:"q" "scene" "bar"; gap:16px; }
+  .stage.solo > svg{ position:static; grid-area:scene; inset:auto; justify-self:center; width:min(100%, calc((100vh - 320px) * 600 / 420)); height:auto; aspect-ratio:600/420; }
+  .stage.split > .actbar, .stage.solo > .actbar{ grid-area:bar; display:flex; flex-wrap:wrap; justify-content:flex-end; align-items:center; gap:16px; }
+  .bhint{ margin-right:auto; display:flex; flex-direction:column; gap:4px; min-width:0; flex:1 1 260px; }
+  .bhint:empty{ display:none; }
+  .bhint .ph{ margin:0; font-size:15px; font-weight:700; color:var(--ink); line-height:1.4; }
+  .stage g.listen.tap:focus-visible > rect:first-child{ stroke:#1273B0; stroke-width:6; }
+  .ghostcard svg{ width:78%; height:78%; }
+  .actbar .runb{ margin-left:0; min-height:48px; padding:0 32px; }
+  /* side card text: at least 15 px, in ink */
+  .ctl h3{ margin:0; font-size:19px; letter-spacing:0; text-transform:none; color:var(--ink); line-height:1.3; }
+  .ctl .ph, .board .band .ph{ margin:0; font-size:15px; font-weight:700; color:var(--ink); line-height:1.4; }
+  .ctl .crow{ margin-top:auto; gap:8px; } .ctl .crow--top{ margin-top:0; }
+  .btn-s{ font-size:15px; padding:0 16px; }
+  .optlist, .optgrid, .optsm, .nchips, .twoset{ gap:8px; }
+  .optsm .opt{ min-height:48px; }
+  /* Your Own Band fills the width; every box at least 44 px */
+  .stage.bandv{ aspect-ratio:auto; display:flex; flex-direction:column; gap:16px; }
+  .stage.bandv > .qtext{ position:static; padding:0 4px; }
+  .stage.bandv > .band{ position:static; inset:auto; display:flex; flex-direction:column; gap:16px; }
+  .spots{ gap:16px; }
+  .spot{ padding:16px; column-gap:16px; row-gap:8px; }
+  .spot__fam{ font-size:15px; letter-spacing:0; text-transform:none; color:var(--ink); }
+  .spot__sizes{ gap:8px; } .spot__sizes .chip{ font-size:15px; }
+  .bgrid{ padding:16px; gap:8px; }
+  .brow{ grid-template-columns:64px repeat(8, minmax(44px, 1fr)); gap:8px; min-height:56px; }
+  .band .mcell{ min-height:44px; min-width:44px; }
+  .mbar{ gap:16px; }
+  .mbar .bname{ flex:1 1 200px; max-width:340px; min-height:44px; font-size:15px; }
+  .mbtns{ margin-left:auto; display:flex; gap:8px; align-items:center; flex-wrap:wrap; justify-content:flex-end; }
+  .mbar .runb{ margin-left:8px; min-height:48px; padding:0 32px; }
+  .savest{ font-size:15px; color:var(--ink); }
+  .chip--del{ font-size:15px; }
+  .mine{ display:flex; flex-wrap:wrap; gap:8px; align-items:center; }
+  /* phones: question, scene, card and action bar stack; four beat boxes a line so each stays at least 44 px */
+  @media (max-width:700px){
+    .stage.split{ grid-template-columns:minmax(0, 1fr); grid-template-areas:"q" "scene" "card" "bar"; }
+    .stage.split > .qtext{ padding:0 96px 0 0; font-size:19px; }
+    .stage.split > svg, .stage.solo > svg{ width:100%; height:auto; }
+    .stage.solo > .qtext{ padding:0 96px 0 0; font-size:19px; }
+    .stage.split > .ctl{ padding:16px; }
+    .spots{ grid-template-columns:1fr; }
+    .brow{ grid-template-columns:44px repeat(4, minmax(44px, 1fr)); grid-auto-rows:44px; min-height:0; }
+    .brow .bhead{ grid-row:span 2; }
+    .brow .mcell:nth-of-type(5){ grid-column-start:2; }
+    .bhead img{ width:40px; height:40px; }
+    .mbar .bname{ max-width:none; flex-basis:100%; }
+    .mbtns{ width:100%; }
+    #btns{ flex-wrap:wrap; }
+    .undobar{ bottom:10px; }
+    /* the part path fits a phone: five numbered dots (the part card below names the part) */
+    .top .stp{ width:64px; }
+    .top .path ol{ justify-content:center; }
+    .top .part .nm{ display:none; }
+  }
+  @media (prefers-reduced-motion:reduce){ .num, .no, .fadein{ animation:none; } .tile-a, .card3{ transition:none; } }
+
+</style>
+<style id="ccs-phone-header">
+  /* phones: the lesson header scrolls away with the page instead of staying pinned, so it never covers the lesson,
+     and it is solid so nothing shows through it (owner 2026-12-31: "fix the phone header on all lessons now") */
+  @media (max-width:767px){
+    .top{ position:relative !important; top:auto !important; background:#FFFBF3 !important; padding:8px 12px !important; gap:6px 10px !important; max-width:100vw; box-sizing:border-box; }
+    .top .path{ width:100%; max-width:100%; min-width:0; overflow-x:auto; overflow-y:hidden; scrollbar-width:none; }
+    .top .path::-webkit-scrollbar{ display:none; }
+    body.landing .top .path{ display:none; }
+    html, body{ overflow-x:clip; }
+  }
+</style>
+</head>
+<body class="landing">
+<div id="ccsLoad" role="status" aria-live="polite" data-name="Instrument Match-Up"><img class="ccsl-lg" src="/assets/brand/logo.webp" alt="Chike's Creative Space"><div class="ccsl-bar"><i></i></div><div class="ccsl-gn"><small>Loading</small><b></b></div></div>
+<script id="ccsLoadJs">(function(){ var el = document.getElementById("ccsLoad"); if (!el) return; var t0 = Date.now(), gone = false, hold = 1000, snd = null; var b = el.querySelector(".ccsl-gn b"); if (b) b.textContent = el.getAttribute("data-name") || "";
+  /* the logo sound (owner's pick 1A, 2026-11-17): played a bit faster; quiet when sound is off on the site or the browser blocks it */
+  var on = window.CCS_SOUND === "on"; if (!window.CCS_SOUND){ try { on = localStorage.getItem("ccs-sound") === "on"; } catch (e) { /* a sealed frame gets the site's setting as window.CCS_SOUND */ } }
+  if (on){ try { snd = new Audio("/assets/games/loader/logo-intro.mp3"); snd.volume = 0.7; snd.playbackRate = 1.5; var p = snd.play(); if (p && p.then) p.then(function(){ hold = 1600; }, function(){ snd = null; }); } catch (e) { snd = null; } }
+  function fade(){ var a = snd; if (!a) return; var t = setInterval(function(){ a.volume = Math.max(0, a.volume - 0.07); if (a.volume <= 0){ clearInterval(t); a.pause(); } }, 90); }
+  function hide(){ if (gone) return; gone = true; el.className = "ready"; setTimeout(function(){ el.className = "ready gone"; fade(); setTimeout(function(){ if (el.parentNode) el.parentNode.removeChild(el); }, 500); }, 320); }
+  function done(){ setTimeout(function(){ setTimeout(hide, Math.max(0, hold - (Date.now() - t0))); }, 60); }
+  if (document.readyState === "complete") done(); else window.addEventListener("load", done);
+  setTimeout(function(){ hide(); }, 9000); })();</script>
+<header class="top">
+  <a class="brand" href="/" aria-label="Chike's Creative Space home"><img src="/assets/brand/logo.webp" alt="" width="603" height="320"></a>
+  <button class="ttl" id="home" type="button" aria-label="Back to the lesson home">
+    <span class="ttl__back" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></span>
+    <span><span class="ttl__name">Instrument Match-Up</span><span class="tags"><span class="tag">Music</span></span></span>
+  </button>
+  <nav class="path" aria-label="Lesson parts"><ol id="parts">
+    <li class="stp"><button class="part" type="button"><span class="dot">1</span><span class="nm">Pluck It: Strings</span></button></li>
+    <li class="stp"><button class="part" type="button"><span class="dot">2</span><span class="nm">Blow It: Air</span></button></li>
+    <li class="stp"><button class="part" type="button"><span class="dot">3</span><span class="nm">Tap It: Percussion</span></button></li>
+    <li class="stp"><button class="part" type="button"><span class="dot">4</span><span class="nm">Instrument Match-Up</span></button></li>
+    <li class="stp"><button class="part" type="button"><span class="dot">5</span><span class="nm">Your Own Band</span></button></li>
+  </ol></nav>
+  <span class="sound" id="soundSlot"></span>
+  <button class="xclose" id="xclose" type="button" aria-label="Close the lesson" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg><span>Close</span></button>
+</header>
+
+<section class="land" id="landing" aria-labelledby="landTitle">
+  <div class="land__card">
+    <div class="lbanner"><img src="/assets/learning/banners/instrument-match-up.webp" alt="" decoding="async">
+      <div class="ht">
+        <p class="eyebrow">Music</p>
+        <h1 id="landTitle"><span>Instrument Match-Up</span></h1>
+        <p class="sum">Pluck it, blow it, tap it. Meet the string family, build a straw flute and can drums with Stacey, name instruments by ear, then start your own band.</p>
+        <p class="facts">5 parts. Grades K to 5. A badge for each part.</p>
+      </div>
+    </div>
+    <div class="land__body">
+      <h2>Here's what you'll do</h2>
+      <div class="sketchpath">
+        <svg class="trail" viewBox="0 0 1000 120" preserveAspectRatio="none" aria-hidden="true"><path d="M90 58 H910" fill="none" stroke="#1273B0" stroke-width="2.5" stroke-dasharray="7 9" stroke-linecap="round" vector-effect="non-scaling-stroke"/></svg>
+        <div class="srow" id="stops"></div>
+      </div>
+      <div class="land__resume" id="resume" hidden><p>Continue where you left off: <b id="resumeWhere"></b></p><div class="rbtns"><button id="bContinue" class="rgo" type="button">Continue</button><button id="bOver" class="rover" type="button">Start over</button></div></div>
+      <div class="land__go"><button id="bStart" type="button">Start lesson</button></div>
+      <p class="land__sound" style="display:flex;align-items:center;justify-content:center;gap:8px;margin:12px auto 0;max-width:560px;font-size:14px;font-weight:700;line-height:1.35;color:var(--ink);text-align:left"><svg viewBox="0 0 24 24" aria-hidden="true" style="flex:none;width:22px;height:22px"><path d="M4 9v6h4l5 4V5L8 9H4z" fill="#1273B0"/><path d="M16 8.5a5 5 0 0 1 0 7M18.5 6a8.5 8.5 0 0 1 0 12" fill="none" stroke="#1273B0" stroke-width="2" stroke-linecap="round"/></svg>This lesson uses sound. Check that your speakers or headphones work, then turn on the sound button at the top right.</p>
+    </div>
+  </div>
+</section>
+
+<div class="wrap">
+  <div class="work">
+    <div class="chips" id="chips"></div>
+    <div class="board">
+      <div class="stage" id="stage"></div>
+    </div>
+    <div class="ledge" id="btns"></div>
+  </div>
+  <aside class="panel">
+    <div class="host">
+      <img class="host__pic" id="hostPic" src="/assets/characters/poses/web/stacey-explain.webp" alt="Stacey" width="248" height="480">
+      <div class="bubble" role="status" aria-live="polite"><b>Stacey</b><span id="say">Hi! I'm Stacey. Let's find out how instruments make their sounds.</span></div>
+    </div>
+    <div class="card" id="card"></div>
+    <p class="note">Finish each part to earn its badge.</p>
+  </aside>
+</div>
+<script src="/games/game-sound.js"></script>
+<script>
+"use strict";
+const NAME = "Stacey";   /* one place for the host's on-screen name */
+const NS = "http://www.w3.org/2000/svg";
+const REDUCED = matchMedia("(prefers-reduced-motion: reduce)").matches;
+const $ = (id) => document.getElementById(id);
+const el = (tag, attrs, parent) => { const e = document.createElementNS(NS, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); if (parent) parent.appendChild(e); return e; };
+const rand = (a, b) => a + Math.random() * (b - a);
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const easeOut = (t) => 1 - Math.pow(1 - t, 3);
+const easeInOut = (t) => t < .5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
+let skip = false, run = 0;
+const fast = () => skip || REDUCED;
+const say = (t) => { $("say").textContent = t; speak(t); };
+
+/* BEGIN voice-pure (the lesson player's clip names: games/lesson-player.html) */
+const FRACTION = { 2: ["half", "halves"], 3: ["third", "thirds"], 4: ["fourth", "fourths"], 5: ["fifth", "fifths"], 6: ["sixth", "sixths"], 7: ["seventh", "sevenths"], 8: ["eighth", "eighths"], 9: ["ninth", "ninths"], 10: ["tenth", "tenths"], 12: ["twelfth", "twelfths"] };
+const SUPER = { "⁰": "0", "¹": "1", "²": "2", "³": "3", "⁴": "4", "⁵": "5", "⁶": "6", "⁷": "7", "⁸": "8", "⁹": "9" };
+function spoken(t){
+  return String(t)
+    .replace(/[⁰¹²³⁴⁵⁶⁷⁸⁹]+/g, (m) => " to the power of " + m.split("").map(c => SUPER[c]).join("") + " ")
+    .replace(/\b(\d+)\/(\d+)\b/g, (m, a, b) => FRACTION[b] ? a + " " + FRACTION[b][a === "1" ? 0 : 1] : a + " over " + b)
+    .replace(/×/g, " times ").replace(/÷/g, " divided by ")
+    .replace(/(\d) - (\d)/g, "$1 minus $2").replace(/ = /g, " equals ").replace(/ \? /g, " what number ")
+    .replace(/\s+/g, " ").trim();
+}
+/** The clip name for a line (FNV-1a, 32 bit, base 36, of the line as said). */
+function lineKey(text){ const t = spoken(text); let h = 0x811c9dc5; for (let i = 0; i < t.length; i++){ h ^= t.charCodeAt(i); h = Math.imul(h, 0x01000193) >>> 0; } return h.toString(36); }
+/* END voice-pure */
+/* Stacey's voice: a new line stops the one before; no clip means silence (the words still show). Voices at 80% of the
+   volume panel's Game sounds level (owner, 2026-11-23). */
+const voice = typeof Audio === "function" ? new Audio() : null;
+function speak(t){
+  if (!voice) return;
+  try { voice.pause(); } catch (_e) {}
+  if (window.CCSSound && CCSSound.isOn && !CCSSound.isOn()) return;
+  try {
+    voice.src = "/assets/learning/voice/" + lineKey(t) + ".mp3";
+    voice.volume = Math.max(0, Math.min(1, 0.8 * (window.CCSSound && CCSSound.volume ? CCSSound.volume("sfx") : 1)));
+    const p = voice.play(); if (p && p.catch) p.catch(() => {});
+  } catch (_e) { /* no sound */ }
+}
+
+/* a tween that stops when a new run starts (another shape picked) */
+function tween(ms, fn){
+  const my = run;
+  return new Promise((res) => {
+    if (fast() || ms <= 0){ fn(1); return res(); }
+    const t0 = performance.now();
+    const f = (now) => { if (my !== run) return res(); const t = Math.min(1, (now - t0) / ms); fn(t); if (t < 1) requestAnimationFrame(f); else res(); };
+    requestAnimationFrame(f);
+  });
+}
+const wait = (ms) => new Promise((r) => setTimeout(r, fast() ? 0 : ms));
+const alive = (my) => my === run;
+/* ======================= Stacey's instrument corner ======================= */
+const pick = (a) => a[Math.floor(Math.random() * a.length)];
+const shuffle = (a) => { a = a.slice(); for (let i = a.length - 1; i > 0; i--){ const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+const rint = (a, b) => a + Math.floor(Math.random() * (b - a + 1));
+const INK = "#1E2226";
+const BANDS = ["K-1", "2-3", "4-5"];
+
+/* ---------- the sounds: every one a recorded Sound Space sample (assets/apps/sound-space/samples) ----------
+   Pitched sets have six recordings named by MIDI note; a note plays the nearest one at a playbackRate, the way Sound
+   Space's engine does it. Percussion hits are single recordings named 0 to 7. Nothing is synthesized. */
+const INST = {
+  violin: ["violin", [55, 64, 73, 82, 91, 100]], viola: ["viola-section", [48, 56, 64, 72, 80, 88]],
+  cello: ["cello-section", [36, 43, 50, 58, 65, 72]], bass: ["double-bass", [28, 34, 41, 47, 54, 60]],
+  bassPluck: ["plucked-double-bass", [28, 34, 41, 47, 54, 60]], harp: ["concert-harp", [24, 40, 56, 71, 87, 103]],
+  folkHarp: ["folk-harp", [36, 47, 58, 69, 80, 91]], psaltery: ["psaltery", [48, 55, 62, 70, 77, 84]],
+  bowedPsaltery: ["bowed-psaltery", [70, 75, 80, 85, 90]],
+  flute: ["flute", [60, 67, 74, 82, 89, 96]], recorder: ["recorder", [72, 78, 83, 89, 94, 100]], ocarina: ["ocarina", [69, 74, 79, 83, 88, 93]],
+  clarinet: ["clarinet", [50, 59, 68, 76, 85, 94]], bassoon: ["bassoon", [34, 42, 50, 59, 67, 75]], trumpet: ["trumpet", [52, 59, 66, 74, 81, 88]],
+  trombone: ["trombone", [40, 46, 53, 59, 66, 72]], horn: ["french-horn", [34, 43, 51, 60, 68, 77]], organ: ["pipe-organ", [24, 38, 53, 67, 82, 96]],
+  harmonica: ["harmonica", [60, 67, 74, 82, 89, 96]], timpani: ["timpani", [40, 45, 50, 54, 59, 64]], xylophone: ["xylophone", [65, 74, 82, 91, 99, 108]]
+};
+/* the homemade instruments' sounds. The owner has not recorded a real straw flute or balloon can drum yet, so these are
+   real instruments that work the same way (a recorder: air in a tube; hand drums: a skin on a shell). Swap them here. */
+const HOMEMADE = {
+  straw: { inst: "recorder", full: 72 },                 /* a whole straw plays MIDI 72; shorter plays higher */
+  cans: { small: "hand-drums/3", mid: "hand-drums/4", big: "hand-drums/1", huge: "hand-drums/0" },   /* bongo, quinto, conga, tumba */
+  skin: { inst: "timpani", loose: 47 }                   /* stretching a balloon skin tighter: a skin tuned higher */
+};
+/* every instrument the lesson names: its picture, family and the sound it plays (s: pitched [inst, midi]; hit: a recording) */
+const INSTR = {
+  violin: { name: "violin", fam: "strings", s: ["violin", 76] }, viola: { name: "viola", fam: "strings", s: ["viola", 64] },
+  cello: { name: "cello", fam: "strings", s: ["cello", 50] }, bass: { name: "double bass", pic: "double-bass", fam: "strings", s: ["bass", 40] },
+  harp: { name: "harp", fam: "strings", s: ["harp", 67] }, folkHarp: { name: "small harp", pic: "folk-harp", fam: "strings", s: ["folkHarp", 69] },
+  psaltery: { name: "psaltery", fam: "strings", s: ["psaltery", 70] }, bowedPsaltery: { name: "bowed psaltery", pic: "bowed-psaltery", fam: "strings", s: ["bowedPsaltery", 77] },
+  flute: { name: "flute", fam: "air", s: ["flute", 74] }, recorder: { name: "recorder", fam: "air", s: ["recorder", 79] },
+  clarinet: { name: "clarinet", fam: "air", s: ["clarinet", 62] }, bassoon: { name: "bassoon", fam: "air", s: ["bassoon", 46] },
+  trumpet: { name: "trumpet", fam: "air", s: ["trumpet", 67] }, trombone: { name: "trombone", fam: "air", s: ["trombone", 53] },
+  horn: { name: "French horn", pic: "french-horn", fam: "air", s: ["horn", 60] }, organ: { name: "pipe organ", pic: "organ-pipes", fam: "air", s: ["organ", 67] },
+  harmonica: { name: "harmonica", fam: "air", s: ["harmonica", 72] },
+  timpani: { name: "timpani", fam: "percussion", s: ["timpani", 50] }, bongos: { name: "bongos", fam: "percussion", hit: "hand-drums/3" },
+  congas: { name: "conga", fam: "percussion", hit: "hand-drums/1" }, frameDrum: { name: "frame drum", pic: "frame-drum", fam: "percussion", hit: "frame-drum/0" },
+  gongs: { name: "gong", fam: "percussion", hit: "gongs-and-cymbals/0" }, maracas: { name: "maracas", fam: "percussion", hit: "latin-percussion/6" },
+  guiro: { name: "guiro", fam: "percussion", hit: "latin-percussion/1" }, xylophone: { name: "xylophone", fam: "percussion", s: ["xylophone", 79] },
+  woodblock: { name: "woodblock", fam: "percussion", hit: "woodblocks-and-claps/0" }, toms: { name: "drums", fam: "percussion", hit: "orchestra-kit/5" },
+  straw: { name: "straw flute", pic: "pan-flute", fam: "air", home: true }, cans: { name: "can drums", pic: "can-mid", fam: "percussion", home: true }
+};
+const picOf = (id) => INSTR[id].pic || id;
+const FAMS = [
+  { id: "strings", name: "Strings", pic: "harp", color: "#2BB3D9", how: "a string shakes" },
+  { id: "air", name: "Air", pic: "pan-flute", color: "#2E9E6B", how: "air shakes in a tube" },
+  { id: "percussion", name: "Percussion", pic: "can-mid", color: "#F2C230", how: "hit, shaken or scraped" }
+];
+
+/* ---------- the pitch model (MIDI numbers; 12 steps make the note twice as high) ---------- */
+const log2 = (x) => Math.log(x) / Math.LN2;
+/** a string stopped at step s (0 = open, 12 = half its length) */
+const stopFrac = (s) => Math.pow(2, -s / 12);
+/** a straw cut to step s (0 = a whole straw) */
+const strawFrac = (s) => Math.pow(2, -s / 12);
+const strawMidi = (s) => HOMEMADE.straw.full + s;
+/** the harp's eight strings, long and low (0) to short and high (7) */
+const HARP = [48, 50, 52, 53, 55, 57, 59, 60];
+/** the semitone difference that counts as a match */
+const near = (a, b) => Math.abs(a - b) < .5;
+
+/* ---------- every line Stacey says (scripts/instrument-match-up-lines.mjs records them in Kokoro's voice) ---------- */
+const LINE = {
+  part: [
+    "Pluck or bow a string, and it shakes back and forth. That shaking is the sound.",
+    "Blow across a straw, and the air inside it shakes. Here, the air is what shakes.",
+    "A drum is a skin pulled tight. Hit it, and the skin shakes.",
+    "Every instrument is in a family, by how it makes its sound.",
+    "Make your own band! Pick one from each family, then tap the boxes and press Play."
+  ],
+  badge: (name) => `You earned the ${name} badge!`
+};
+/* each grade band's story: Stacey's band */
+const STORY = {
+  "K-1": [
+    "It's Grandpa's birthday on Saturday. Grandpa plays the big double bass, and my big cousin plays the little violin.",
+    "My little cousins want to play too, so I opened the recycling bin. First, straws to blow!",
+    "Next, cans with balloons stretched on top. Now we can tap them like drums.",
+    "At the party, my cousins hid behind the couch and played one at a time. I guessed each one by its sound!",
+    "Now make a band of your own for a party."
+  ],
+  "2-3": [
+    "I run the instrument table at the library's Maker Day. A string quartet came to visit: a violin, a viola, a cello and a double bass.",
+    "A boy at Maker Day said his straw flute only squeaks. His straws were all the same length.",
+    "Another kid said her can drums sound the same as everyone's. Let's fix that.",
+    "To end Maker Day, I played recordings, and the kids guessed each instrument and its family.",
+    "Make a band like the Maker Day kids did: one from each family."
+  ],
+  "4-5": [
+    "My class is making a band for the school Earth Day concert. First, I tune the school's harp.",
+    "We built straw pipes from recycling. They have to play the same notes as the school recorders.",
+    "Our can drums have to match the school's timpani, so I tune them too.",
+    "Then I sorted the school's instrument closet into families, by how each one makes sound.",
+    "Plan a band for a concert of your own, with real and homemade instruments."
+  ]
+};
+const SAY = {
+  hi: "Hi! I'm Stacey. Let's find out how instruments make their sounds.",
+  turn: "Your turn! Tap Now you try.",
+  real: "On the screen, you'll hear a real instrument that works the same way. Your straw flute at home will sound breathier.",
+  /* Part 1: strings */
+  s1pair: "Here's a little violin and a big double bass. They are in the same family.",
+  s1violin: "The violin has short strings. Listen.",
+  s1bass: "The double bass has long strings. Listen.",
+  s1rule: "A short string shakes fast and sounds high. A long string shakes slowly and sounds low.",
+  s1harp: "A harp has long strings at the back and short strings at the front.",
+  s1harpLong: "A long string. Low.",
+  s1harpShort: "A short string. High.",
+  s1finger: "Watch me first. When I press a finger on a string, the shaking part gets shorter.",
+  s1fingerUp: "I slide my finger up. The string gets shorter, and the note gets higher.",
+  s1fingerDown: "I slide back down. The string gets longer, and the note gets lower.",
+  s1whichEx: "I'll play a note from behind a curtain. A low note means the big double bass.",
+  s1thin: "Strings can be thin or thick. A thin string shakes faster, so it sounds higher.",
+  s1thinEx: "This thin string sounds high. This thick string sounds low.",
+  s1match: "To match a note, I listen, slide my finger, and listen again. Higher than mine? Slide back. Lower? Slide up.",
+  s1quartet: "The smallest one has the shortest, thinnest strings, so it sounds the highest.",
+  s1quartetEx: "The viola is a bit bigger than the violin, so it sounds lower. The cello is lower still.",
+  s1tight: "A tighter string sounds higher too. Turning the peg makes the string tighter or looser.",
+  s1tightEx: "This string is a little low. I turn the peg, tighter, tighter. Now it matches.",
+  s1bow: "A bow rubs the string. A finger plucks it. Either way, the string shakes.",
+  s1bowEx: "First the bow, a long smooth sound. Then a pluck, a short ringing sound.",
+  s1three: "Three ways to make a string higher: make it shorter, thinner, or tighter.",
+  /* Part 2: air */
+  a1straws: "Here are three straws: long, middle and short.",
+  a1rule: "A long tube holds a long column of air. It shakes slowly, so it sounds low. A short tube sounds high.",
+  a1flute: "I tape them together from long to short, and I have a pan flute.",
+  a1cut: "Watch me first. I cut my straw shorter, and the note goes up.",
+  a1cutEx: "Happy birthday to you! A short straw for the high part. A long straw for the low part.",
+  a1which: "When I play one straw, I listen. A low note is the long straw.",
+  a1steps: "For a flute, I cut each straw a little shorter than the one before. Now it plays low to high.",
+  a1match: "To match a note, I cut a little at a time, then blow again. Too low? Cut a little more. Too high? Start a new straw.",
+  a1pipes: "Real instruments work the same way. A bassoon is a long tube, so it sounds low. A flute is shorter, so it sounds higher.",
+  a1slide: "A trombone is a tube you can stretch. Slide out: a longer tube, a lower note.",
+  a1fat: "A fat tube sounds lower than a thin one, even when they are the same length.",
+  a1organ: "Organ pipes go from tall to short. Tall pipes sound low. Short pipes sound high.",
+  /* Part 3: percussion */
+  p1cans: "Here are three can drums: small, middle and big.",
+  p1rule: "A big skin shakes slowly and sounds low. A small skin shakes fast and sounds high.",
+  p1find: "Watch me first. Grandpa's song starts with a low boom, so I use the big can.",
+  p1line: "To line them up, I tap each one, then put them in order: the big one is lowest.",
+  p1tight: "Pull the skin tighter, and the drum sounds higher, just like a string.",
+  p1tightEx: "These two cans sound the same. I stretch this skin tighter. Now they sound different.",
+  p1ways: "Some percussion is hit. Some is shaken, like maracas. Some is scraped, like a guiro.",
+  p1waysEx: "A woodblock is hit. Maracas are shaken. A guiro is scraped.",
+  p1timpani: "A timpani has a pedal. Press it down, and the skin gets tighter and the note goes up.",
+  p1timpaniEx: "My can drum is low next to the timpani, so I stretch its skin tighter.",
+  p1gong: "Big gongs sound low. Small gongs sound high.",
+  p1why: "When two drums sound different, I ask: is one bigger, or is its skin tighter?",
+  p1bars: "A mallet hits a bar or a block. That's percussion too.",
+  /* Part 4: families */
+  m1rule: "Strings shake a string. Air instruments shake air in a tube. Percussion is hit, shaken or scraped.",
+  m1ex: "Listen. It rings like a plucked string. That's a string. It's a harp!",
+  m1ex23: "A trumpet has no string. My lips buzz, and the air in the tube shakes. Air family.",
+  m1shake: "Then I find the part that shakes: the strings, the air in the tube, or the drum skin.",
+  m1cousin: "Every real instrument has a homemade cousin. A recorder is a tube, like my straw flute.",
+  m1size: "In each family, the biggest one sounds lowest. A bassoon is lower than a flute.",
+  m1piano: "A piano has keys, but inside, a hammer hits a string. Musicians argue about its family, so we'll leave it out of the closet.",
+  /* the band maker */
+  bkPlay: "Press Play to hear your band.",
+  fixIt: "Now move the ones marked Not here.",
+  bkNotes: "Give each instrument at least one note, then press Play.",
+  bkSaved: "Saved in My bands.",
+  bkK1: "Try a big drum boom on the first box.",
+  bk23: "Let your instruments take turns.",
+  bk45: "Try one instrument big and low, and one small and high.",
+  /* Stacey's reaction to a saved band (something true about it, never a score) */
+  rTurns: "Your instruments take turns. Nice.",
+  rTogether: "Everyone plays together. What a big sound!",
+  rLowHigh: "Your band goes from low to high. I love that.",
+  rHome: "A homemade instrument in a real band. That's my favorite kind.",
+  rBand: "That's a real band: one to pluck or bow, one to blow, one to hit.",
+  /* right answers */
+  ok1: "That's it!", ok2: "Great job!", ok3: "You got it!", ok4: "Your ears are sharp!"
+};
+/* the question each kind asks */
+const QTEXT = {
+  stringUp: "Slide your finger so your note is higher than mine.",
+  stringDown: "Slide your finger so your note is lower than mine.",
+  stringMatch: "Slide your finger until your note matches mine.",
+  whichInst: "Which one played? The little violin or the big double bass?",
+  whichHarp: "Which harp string played? Tap it.",
+  thinThick: "Was that the thin string or the thick string?",
+  quartet: "Put the sounds in order, from the highest to the lowest.",
+  family4: "Match each sound to its instrument.",
+  harpTune: "Tune the harp string until it matches my note.",
+  harpPick: "Tap the string that plays my note, then tune it with the peg.",
+  bowPluck: "Was each sound bowed or plucked? Set both, then press Check.",
+  whichChange: "My string went from low to high. What could I have changed?",
+  cutUp: "Cut your straw so it plays higher than mine.",
+  cutDown: "Cut your straw a little, but keep it lower than mine.",
+  whichStraw: "Which straw played? Tap it.",
+  buildFlute: "Cut the four straws so your flute goes from low to high.",
+  cutMatch: "Cut your straw until it matches my note.",
+  longShort: "Is each one a long pipe or a short pipe? Set both, then press Check.",
+  slide: "Move the slide until your note matches mine.",
+  fatTube: "These two tubes are the same length. Which one sounds lower?",
+  organ: "Match each sound to its organ pipe.",
+  findCan: "Which can drum played? Tap it.",
+  lineUp: "Put the can drums in order, from lowest to highest.",
+  tighten: "Stretch your can's skin until it sounds higher than mine.",
+  hitShake: "Is it hit, shaken or scraped?",
+  timpani: "Press the pedal until the timpani matches my note.",
+  gong: "Was that the big gong or the small gong?",
+  sizeSkin: "The second drum sounds lower. Why could that be?",
+  family: "Listen. Which family is it in?",
+  shake: "What shakes to make this sound? Tap it.",
+  cousin: "Which homemade cousin works like this? Then cut it to match.",
+  sizeOrder: "Match each sound to its instrument."
+};
+/* what Stacey says after a miss (the page also replays the picture from the lesson) */
+const HINT = {
+  stringUp: "Slide your finger up the string. A shorter string sounds higher.",
+  stringDown: "Slide your finger back down. A longer string sounds lower.",
+  stringMatch: "Listen to both again. Higher than mine? Slide back. Lower than mine? Slide up.",
+  whichInst: "Listen again. Big strings sound low. Little strings sound high.",
+  whichHarp: "Listen again. A long string sounds low. A short string sounds high.",
+  thinThick: "A thin string sounds higher. A thick string sounds lower.",
+  order: "Listen to each one again. Big instruments sound lowest.",
+  harpTune: "Turn the peg tighter to go higher, or looser to go lower.",
+  bowPluck: "A bow makes a long smooth sound. A pluck is short and rings.",
+  whichChange: "Shorter, thinner or tighter strings sound higher.",
+  cut: "A shorter straw sounds higher. A longer straw sounds lower.",
+  whichStraw: "Listen again. The long straw sounds low. The short straw sounds high.",
+  buildFlute: "Each straw needs to be shorter than the one on its left.",
+  cutMatch: "Too low? Cut a little more. Too high? Start a new straw.",
+  longShort: "A long tube sounds low. A short tube sounds high.",
+  slide: "Slide out for a longer tube and a lower note. Slide in for a higher note.",
+  fatTube: "A fat tube sounds lower than a thin one.",
+  findCan: "Listen again. A big can sounds low. A small can sounds high.",
+  lineUp: "Listen to each can again. The big one is lowest.",
+  tighten: "Stretch the skin tighter to make it higher.",
+  hitShake: "Listen again. Was it one hit, a shake, or a scrape?",
+  timpani: "Press the pedal down to go higher. Let it up to go lower.",
+  gong: "Big gongs sound low. Small gongs sound high.",
+  sizeSkin: "A bigger drum sounds lower. A tighter skin sounds higher.",
+  family: "Listen again. Is a string shaking, air in a tube, or something hit, shaken or scraped?",
+  shake: "Strings shake on string instruments. Air shakes in a tube. A drum's skin shakes.",
+  cousin: "A recorder is a tube you blow. Which homemade one is a tube?"
+};
+/** Every line the page can say, for the voice clips. */
+function allLines(){
+  const L = new Set([...LINE.part, ...Object.values(SAY), ...Object.values(QTEXT), ...Object.values(HINT)]);
+  for (const b of BANDS) STORY[b].forEach((t) => L.add(t));
+  for (const p of PARTS) L.add(LINE.badge(p.bname));
+  for (const id in INSTR) L.add(itsA(id));
+  return [...L];
+}
+/** "It's a cello!" after a hidden sound is placed */
+/* "It's a violin!", and for the ones whose names are plural, "They're bongos!" */
+const MANY = /^(bongos|maracas|drums|can drums|timpani)$/;
+const itsA = (id) => MANY.test(INSTR[id].name) ? `They're ${INSTR[id].name}!` : `It's ${/^[aeiou]/i.test(INSTR[id].name) ? "an" : "a"} ${INSTR[id].name}!`;
+
+/* the five parts and their badges */
+const PARTS = [
+  { id: "strings", name: "Pluck It: Strings", badge: "string-tuner", bname: "String Tuner", line: "Hear why little strings sound high and big ones sound low.", color: "#2BB3D9",
+    note: "A string shakes to make sound. Shorter, thinner or tighter strings sound higher." },
+  { id: "air", name: "Blow It: Air", badge: "pipe-maker", bname: "Pipe Maker", line: "Cut straws into a flute that plays low to high.", color: "#2E9E6B",
+    note: "Air shakes inside a tube. A longer tube sounds lower." },
+  { id: "percussion", name: "Tap It: Percussion", badge: "drum-builder", bname: "Drum Builder", line: "Tap can drums, then stretch a skin tighter.", color: "#F2C230",
+    note: "Hit it, shake it, scrape it. A bigger drum sounds lower. A tighter skin sounds higher." },
+  { id: "match", name: "Instrument Match-Up", badge: "family-finder", bname: "Family Finder", line: "Listen and find each instrument's family.", color: "#B5487A",
+    note: "Strings shake a string. Air shakes in a tube. Percussion is hit, shaken or scraped." },
+  { id: "band", name: "Your Own Band", badge: "band-leader", bname: "Band Leader", line: "Pick one from each family and make your own band.", color: "#1273B0",
+    note: "Pick an instrument for each family and its size, tap boxes for its notes, then press Play. Save your band." }
+];
+const ART = "/assets/learning/instrument-match-up/";
+const badgeSrc = (id) => `${ART}badge-${id}.webp`;
+/* Build one at home (Parts 2 and 3) */
+const HOME_KIT = {
+  1: { title: "Build a straw flute at home", items: [["straw-long", "8 paper straws"], ["scissors", "Safety scissors"], ["tape", "Tape"]],
+    how: "Cut each straw a little shorter than the last, line them up long to short, and tape them. Blow across the tops." },
+  2: { title: "Build can drums at home", items: [["can-small", "Clean cans, small to big"], ["balloon", "Balloons"], ["mallets", "Pencils and yarn"]],
+    how: "Cut the neck off a balloon, stretch it over a can, and tape it. A grown-up checks the can's edge first." }
+};
+
+/* ---------- the questions for each part, five a round (every kind is taught first in that band's lesson) ---------- */
+const KINDS = [
+  { "K-1": ["stringUp", "whichInst", "stringDown", "whichHarp", "stringUp"], "2-3": ["stringMatch", "thinThick", "quartet", "stringMatch", "thinThick"],
+    "4-5": ["harpTune", "bowPluck", "whichChange", "family4", "harpPick"] },
+  { "K-1": ["cutUp", "whichStraw", "cutUp", "whichStraw", "cutDown"], "2-3": ["buildFlute", "cutMatch", "longShort", "cutMatch", "buildFlute"],
+    "4-5": ["cutMatch", "slide", "fatTube", "organ", "cutMatch"] },
+  { "K-1": ["findCan", "findCan", "lineUp", "findCan", "lineUp"], "2-3": ["lineUp", "tighten", "hitShake", "lineUp", "hitShake"],
+    "4-5": ["timpani", "gong", "sizeSkin", "family", "timpani"] },
+  { "K-1": ["family", "family", "family", "family", "family"], "2-3": ["family", "shake", "family", "shake", "family"],
+    "4-5": ["family", "cousin", "sizeOrder", "family", "sizeOrder"] }
+];
+const CAN_SIZES = ["small", "mid", "big", "huge"];
+const FAMILY_SETS = { "K-1": ["folkHarp", "flute", "congas", "violin", "frameDrum"], "2-3": ["cello", "trumpet", "maracas"], "4-5": ["bowedPsaltery", "harmonica", "xylophone", "woodblock"] };
+const SHAKE_SET = ["violin", "clarinet", "timpani", "cello", "trumpet", "bongos"];
+const ORDER_SETS = [["flute", "clarinet", "bassoon"], ["trumpet", "horn", "trombone"]];
+function makeQ(type, band, k){
+  const K1 = band === "K-1";
+  switch (type){
+    case "stringUp": case "stringDown": { const up = type === "stringUp"; return { type, inst: pick(["violin", "cello"]), up, from: up ? rint(0, 4) : rint(6, 10) }; }
+    case "stringMatch": return { type, inst: "cello", target: rint(2, 11) };
+    case "whichInst": return { type, big: Math.random() < .5 };
+    case "whichHarp": { const a = rint(0, 1), b = rint(6, 7); return { type, strings: [a, b], right: Math.random() < .5 ? a : b }; }
+    case "thinThick": return { type, thin: Math.random() < .5 };
+    case "quartet": return { type, ids: ["violin", "viola", "cello", "bass"] };
+    case "harpTune": { let off; do { off = rint(-3, 3); } while (!off); const s = rint(1, 6); return { type, string: s, target: HARP[s], start: off }; }
+    case "harpPick": { const s = rint(1, 6); let off; do { off = rint(-2, 2); } while (!off); return { type, string: -1, target: HARP[s], right: s, start: off }; }
+    case "bowPluck": return { type, order: Math.random() < .5 ? ["bow", "pluck"] : ["pluck", "bow"], inst: pick(["bass", "psaltery"]) };
+    case "whichChange": return { type };
+    case "family4": return { type, ids: ["violin", "viola", "cello", "bass"] };
+    case "cutUp": return { type, up: true, from: rint(2, 7) };
+    case "cutDown": return { type, up: false, from: rint(10, 14) };
+    case "whichStraw": return { type, long: Math.random() < .5 };
+    case "buildFlute": return { type, n: 4 };
+    case "cutMatch": return { type, target: rint(3, 14) };
+    case "longShort": return { type, order: shuffle(["bassoon", "flute"]) };
+    case "slide": return { type, target: rint(1, 6) };
+    case "fatTube": return { type, fatFirst: Math.random() < .5 };
+    case "organ": return { type, notes: [55, 67, 79] };
+    case "findCan": { const opts = K1 && k < 2 ? shuffle(["small", "big"]) : ["small", "mid", "big"]; return { type, opts, right: pick(opts) }; }
+    case "lineUp": return { type, sizes: K1 ? ["small", "mid", "big"] : CAN_SIZES.slice() };
+    case "tighten": return { type, mine: rint(2, 5) };
+    case "hitShake": { const w = pick([["woodblock", "hit"], ["maracas", "shake"], ["guiro", "scrape"], ["frameDrum", "hit"]]); return { type, id: w[0], way: w[1] }; }
+    case "timpani": return { type, target: rint(2, 9) };
+    case "gong": return { type, big: Math.random() < .5 };
+    case "sizeSkin": return { type };
+    case "family": {
+      const set = FAMILY_SETS[band] || FAMILY_SETS["K-1"];
+      return { type, id: band === "4-5" ? set[k === 0 ? rint(0, 1) : rint(2, 3)] : set[Math.min(k, set.length - 1) % set.length] };
+    }
+    case "shake": return { type, id: pick(SHAKE_SET) };
+    case "cousin": return { type, target: rint(4, 12) };
+    case "sizeOrder": return { type, ids: ORDER_SETS[k === 2 ? 0 : 1] };
+  }
+  return { type };
+}
+/* K-1 and 2-3 family rounds walk their sets in order, so a round never repeats a sound */
+function genRound(p, band){
+  const kinds = KINDS[p][band];
+  let fam = 0;
+  return kinds.map((t, k) => {
+    if (t === "family" && band !== "4-5"){ const set = FAMILY_SETS[band]; return { type: t, id: set[fam++ % set.length] }; }
+    return makeQ(t, band, k);
+  });
+}
+const GEN = KINDS.map((_, p) => (band) => genRound(p, band));
+/** the question line for a question (each is one of the QTEXT lines) */
+function qText(q){ return QTEXT[q.type]; }
+/* PAGE START (everything above runs without the page; scripts/instrument-match-up-lines.mjs reads it) */
+
+/* ======================= the instrument corner on the page ======================= */
+const stageEl = () => $("stage");
+const hostPic = (p) => { const i = $("hostPic"); if (i) i.src = `/assets/characters/poses/web/stacey-${p}.webp`; };
+
+/* ---------- recorded sounds (Sound Space's recorded instruments; never synthesized) ----------
+   A pitched note plays the nearest recording, faster or slower to reach its pitch: the same thing Sound Space's engine
+   does (assets/apps/sound-space/engine.js, playSample). Files load the first time they are needed. */
+let actx = null;
+const bufs = {}, loads = {}, live = new Set();
+const soundOn = () => !(window.CCSSound && CCSSound.isOn && !CCSSound.isOn());
+const sfxVol = () => (window.CCSSound && CCSSound.volume ? CCSSound.volume("sfx") : 1);
+function audio(){ if (!actx){ const C = window.AudioContext || window.webkitAudioContext; if (C) actx = new C(); } return actx; }
+function loadFile(key, url){
+  if (loads[key]) return loads[key];
+  const a = audio(); if (!a) return (loads[key] = Promise.resolve());
+  return (loads[key] = fetch(url).then((r) => r.arrayBuffer()).then((b) => a.decodeAudioData(b)).then((buf) => { bufs[key] = buf; }).catch(() => { /* that sound stays quiet */ }));
+}
+const nearestRec = (inst, midi) => INST[inst][1].reduce((a, m) => Math.abs(m - midi) < Math.abs(a - midi) ? m : a);
+const keyOf = (s) => s.hit ? s.hit : s.inst + nearestRec(s.inst, s.n);
+function need(list){
+  return Promise.all(list.filter(Boolean).map((s) => s.hit ? loadFile(s.hit, `/assets/apps/sound-space/samples/${s.hit}.wav`)
+    : (() => { const m = nearestRec(s.inst, s.n); return loadFile(s.inst + m, `/assets/apps/sound-space/samples/${INST[s.inst][0]}/${m}.wav`); })()));
+}
+/** Plays one recorded sound now, or at an AudioContext time: s = { inst, n } (a pitched note) or { hit, rate } (a hit). */
+function sound(s, when = 0, len = 1.5){
+  if (!s || !audio() || !soundOn()) return;
+  const key = keyOf(s);
+  if (!bufs[key]){ need([s]).then(() => { if (bufs[key] && !when) sound(s, 0, len); }); return; }
+  if (actx.state === "suspended") actx.resume();
+  const src = actx.createBufferSource(), g = actx.createGain();
+  src.buffer = bufs[key];
+  if (s.hit) src.playbackRate.value = s.rate || 1;
+  else { const midi = s.n, near = nearestRec(s.inst, midi); src.playbackRate.value = Math.pow(2, (midi - near) / 12); }
+  const t = when ? Math.max(actx.currentTime, when) : actx.currentTime, end = t + Math.min(len, src.buffer.duration / src.playbackRate.value);
+  const v = Math.max(0, Math.min(1, (s.gain || 1) * .9 * sfxVol()));
+  g.gain.setValueAtTime(v, t); g.gain.setValueAtTime(v, Math.max(t, end - .25)); g.gain.linearRampToValueAtTime(.0001, end);
+  src.connect(g); g.connect(actx.destination); src.start(t); src.stop(end + .02);
+  live.add(src); src.onended = () => live.delete(src);
+}
+function hush(){ live.forEach((s) => { try { s.stop(); } catch (_e) {} }); live.clear(); }
+/** Plays events [{t, s}] (t in ms) starting `lead` ms from now; onEvent(ev) runs at each event's time. */
+function play(evts, my, onEvent, lead = 300){
+  const t0 = performance.now() + lead;
+  const go = need(evts.map((e) => e.s)).then(() => {
+    const a0 = actx ? actx.currentTime + Math.max(0, t0 - performance.now()) / 1000 : 0;
+    for (const ev of evts){
+      if (ev.s && alive(my)) sound(ev.s, a0 + ev.t / 1000, ev.len || 1.5);
+      setTimeout(() => { if (alive(my) && onEvent) onEvent(ev); }, Math.max(0, t0 + ev.t - performance.now()));
+    }
+  });
+  const end = evts.length ? Math.max(...evts.map((e) => e.t)) : 0;
+  return { t0, done: go.then(() => new Promise((res) => setTimeout(res, Math.max(0, t0 + end + 900 - performance.now())))) };
+}
+/** the sound an instrument plays (n moves a pitched one) */
+const idSound = (id, n) => { const I = INSTR[id]; return I.hit ? { hit: I.hit } : { inst: I.s[0], n: n ?? I.s[1] }; };
+const strawS = (step) => ({ inst: HOMEMADE.straw.inst, n: strawMidi(step) });
+const canS = (size) => ({ hit: HOMEMADE.cans[size] });
+const skinS = (step) => ({ inst: HOMEMADE.skin.inst, n: HOMEMADE.skin.loose + step });
+
+/* ---------- the stage ---------- */
+/* Questions draw around x 195 of the 600 x 420 room. Beside a side card the scene shows x -51 to 441 (a 492 wide window,
+   the hero at about 63 % of the width); with no side card it shows a whole 600 wide room centred on the pictures. The painted
+   room always fills the window. Stacey's lessons use the room as it is (0 to 600). */
+const FRAME = { split: [-51, 492], solo: [-105, 600] };
+function frameScene(){
+  const s = stageEl(), f = FRAME[s.classList.contains("solo") ? "solo" : s.classList.contains("split") ? "split" : ""] || [0, 600];
+  s.querySelectorAll("svg.bench").forEach((v) => { v.setAttribute("viewBox", `${f[0]} 0 ${f[1]} 420`); [...v.children].slice(0, 2).forEach((b) => { b.setAttribute("x", f[0]); b.setAttribute("width", f[1]); }); });
+}
+/** a pointer position in the scene's own units, whatever part of the room it shows */
+const toSvg = (svg, e) => { const pt = svg.createSVGPoint(); pt.x = e.clientX; pt.y = e.clientY; return pt.matrixTransform(svg.getScreenCTM().inverse()); };
+function makeStage(){
+  const svg = el("svg", { viewBox: "0 0 600 420", class: "bench" }, stageEl());
+  el("image", { href: ART + "backdrop.webp", x: 0, y: 0, width: 600, height: 420, preserveAspectRatio: "xMidYMid slice" }, svg);
+  el("rect", { x: 0, y: 0, width: 600, height: 420, fill: "#FFFDF6", opacity: .3 }, svg);
+  frameScene();
+  return { svg, back: el("g", {}, svg), mid: el("g", {}, svg), front: el("g", {}, svg) };
+}
+const img = (g, pic, x, y, w, attrs = {}) => el("image", Object.assign({ href: ART + pic + ".webp", x, y, width: w, height: w }, attrs), g);
+/** a short shake that dies away (the thing vibrating), then stands still */
+function wobble(node, amp = 2.5, ms = 650){
+  if (!node) return;
+  tween(ms, (t) => { const a = amp * (1 - t) * Math.sin(t * 34); node.setAttribute("transform", t >= 1 ? "" : `translate(${a.toFixed(2)} 0)`); });
+}
+/** bold sound arcs that spread out and fade */
+function waves(S, x, y, dir = 1, col = INK){
+  const g = el("g", { "pointer-events": "none" }, S.front);
+  const arcs = [0, 1, 2].map((k) => el("path", { d: "", fill: "none", stroke: col, "stroke-width": 4.5, "stroke-linecap": "round" }, g));
+  tween(900, (t) => arcs.forEach((a, k) => { const r = 14 + k * 13 + t * 16; a.setAttribute("d", `M${x + dir * r * .5} ${y - r * .8} Q${x + dir * r} ${y} ${x + dir * r * .5} ${y + r * .8}`); a.setAttribute("opacity", Math.max(0, 1 - t * 1.05)); })).then(() => g.remove());
+}
+/** a rounded label tile on the stage (bold ink, cream) */
+function tag(g, x, y, text, o = {}){
+  const t = el("g", { "pointer-events": "none" }, g), w = o.w || Math.max(64, text.length * 9 + 26);
+  el("rect", { x: x - w / 2, y: y - 17, width: w, height: 34, rx: 17, fill: o.fill || "#FFFDF6", stroke: INK, "stroke-width": 3 }, t);
+  const tx = el("text", { x, y: y + 6, "text-anchor": "middle", "font-weight": 800, "font-size": o.size || 16, fill: o.color || INK }, t); tx.textContent = text;
+  return t;
+}
+/** an up or down arrow pill: which of two sounds is higher */
+function upPill(g, x, y, up = true){
+  const t = el("g", { "pointer-events": "none" }, g);
+  el("rect", { x: x - 20, y: y - 20, width: 40, height: 40, rx: 12, fill: up ? "#BFF0D3" : "#D8F1FB", stroke: INK, "stroke-width": 3 }, t);
+  el("path", { d: up ? `M${x} ${y + 11} V${y - 9} M${x - 8} ${y - 1} L${x} ${y - 10} L${x + 8} ${y - 1}` : `M${x} ${y - 11} V${y + 9} M${x - 8} ${y + 1} L${x} ${y + 10} L${x + 8} ${y + 1}`, fill: "none", stroke: INK, "stroke-width": 4, "stroke-linecap": "round", "stroke-linejoin": "round" }, t);
+  return t;
+}
+
+/* ---------- string instruments: the sprite plus a bold highlight on the part of the string that shakes ----------
+   nut and bridge are where the strings start and end on each 520 px picture (measured once). */
+const SGEO = { violin: { nut: [322, 92], br: [160, 296] }, viola: { nut: [322, 92], br: [160, 296] }, cello: { nut: [252, 96], br: [234, 322] }, bass: { nut: [252, 98], br: [236, 336] } };
+const stopT = (step) => 1 - stopFrac(step);
+function stringView(S, id, x, y, w, o = {}){
+  const g = el("g", {}, S.mid), G = SGEO[id], k = w / 520;
+  const P = (t) => [x + (G.nut[0] + (G.br[0] - G.nut[0]) * t) * k, y + (G.nut[1] + (G.br[1] - G.nut[1]) * t) * k];
+  const pic = img(g, picOf(id), x, y, w);
+  const hl = el("line", { stroke: "#F2C230", "stroke-width": Math.max(6, w * .022), "stroke-linecap": "round", opacity: 0, "pointer-events": "none" }, g);
+  const hlInk = el("line", { stroke: INK, "stroke-width": 2, "stroke-linecap": "round", opacity: 0, "pointer-events": "none" }, g);
+  let step = o.step || 0, marker = null, track = null;
+  const setLine = (show) => { const a = P(stopT(step)), b = P(1); for (const l of [hl, hlInk]){ l.setAttribute("x1", a[0]); l.setAttribute("y1", a[1]); l.setAttribute("x2", b[0]); l.setAttribute("y2", b[1]); } hl.setAttribute("opacity", show ? .95 : 0); hlInk.setAttribute("opacity", show ? .8 : 0); };
+  const place = () => { if (marker){ const p = P(stopT(step)); marker.setAttribute("transform", `translate(${p[0]} ${p[1]})`); } setLine(o.lit !== false); };
+  if (o.finger){
+    const a = P(0), b = P(.5);
+    track = el("line", { x1: a[0], y1: a[1], x2: b[0], y2: b[1], stroke: "transparent", "stroke-width": 44, class: "tap", "pointer-events": "stroke" }, g);
+    marker = el("g", { class: "tap", tabindex: 0, role: "slider", "aria-label": "Finger on the string", "aria-valuemin": 0, "aria-valuemax": 12 }, g);
+    el("circle", { r: 15, fill: "#F2C230", stroke: INK, "stroke-width": 4 }, marker);
+    el("circle", { r: 5, fill: INK }, marker);
+    const fromEvt = (e) => {
+      const { x: sx, y: sy } = toSvg(S.svg, e);
+      const [ax, ay] = P(0), [bx, by] = P(1), dx = bx - ax, dy = by - ay, t = clamp(((sx - ax) * dx + (sy - ay) * dy) / (dx * dx + dy * dy), 0, .5);
+      return clamp(Math.round(-12 * log2(1 - t)), 0, 12);
+    };
+    let drag = false;
+    const set = (s) => { if (s === step) return; step = s; place(); marker.setAttribute("aria-valuenow", s); if (o.onStep) o.onStep(s); };
+    const down = (e) => { if (o.off && o.off()) return; e.preventDefault(); drag = true; set(fromEvt(e)); };
+    track.addEventListener("pointerdown", down); marker.addEventListener("pointerdown", down);
+    S.svg.addEventListener("pointermove", (e) => { if (drag) set(fromEvt(e)); });
+    window.addEventListener("pointerup", () => { if (drag){ drag = false; if (o.onRelease) o.onRelease(step); } });
+    marker.addEventListener("keydown", (e) => { if (o.off && o.off()) return; if (e.key === "ArrowUp" || e.key === "ArrowRight"){ e.preventDefault(); set(Math.min(12, step + 1)); if (o.onRelease) o.onRelease(step); } if (e.key === "ArrowDown" || e.key === "ArrowLeft"){ e.preventDefault(); set(Math.max(0, step - 1)); if (o.onRelease) o.onRelease(step); } });
+  }
+  place();
+  return { g, pic, P, get step(){ return step; }, setStep: (s) => { step = s; place(); }, lit: (v) => setLine(v), shake: () => { wobble(pic, 1.6); setLine(true); }, cx: x + w / 2 };
+}
+/** the harp: eight strings from long and low (0, at the back) to short and high (7). onTap(k) when a string is tapped. */
+/* measured on harp.webp (520 px): the strings hang from the neck and lean a little to the right down to the soundboard */
+const HX = [190, 212, 234, 256, 278, 300, 322, 344];
+const neckY = (sx) => { const pts = [[175, 107], [200, 105], [225, 112], [250, 125], [275, 145], [300, 165], [325, 160], [350, 150], [375, 150]]; for (let i = 1; i < pts.length; i++) if (sx <= pts[i][0]){ const [a, b] = [pts[i - 1], pts[i]]; return a[1] + (b[1] - a[1]) * (sx - a[0]) / (b[0] - a[0]); } return 150; };
+/** string i from (xt, yt) at the neck to (xb, yb) on the soundboard (the board runs from (205, 415) up to (380, 165)) */
+const harpString = (i) => { const xt = HX[i], yt = neckY(xt) + 5, lean = .08, yb = (415 - 1.43 * (xt - 205) + 1.43 * lean * yt) / (1 + 1.43 * lean) - 4; return [xt, yt, xt + lean * (yb - yt), yb]; };
+function harpView(S, x, y, w, o = {}){
+  const g = el("g", {}, S.mid), k = w / 520, pic = img(g, "harp", x, y, w), lines = [], hits = [];
+  HX.forEach((_sx, i) => {
+    const [xt, yt, xb, ybb] = harpString(i), x1 = x + xt * k, ya = y + yt * k, x2 = x + xb * k, yb = y + ybb * k;
+    const mark = el("line", { x1, y1: ya, x2, y2: yb, stroke: "#F2C230", "stroke-width": 7, "stroke-linecap": "round", opacity: 0, "pointer-events": "none" }, g);
+    const ink = el("line", { x1, y1: ya, x2, y2: yb, stroke: INK, "stroke-width": 2, opacity: 0, "pointer-events": "none" }, g);
+    lines.push([mark, ink]);
+    if (o.onTap && (!o.only || o.only.includes(i))){
+      const h = el("line", { x1, y1: ya, x2, y2: yb, stroke: "transparent", "stroke-width": 20, class: "tap", tabindex: 0, role: "button", "aria-label": `Harp string ${i + 1} of 8${i === 0 ? ", the longest" : i === 7 ? ", the shortest" : ""}`, "pointer-events": "stroke" }, g);
+      const go = (e) => { e.preventDefault(); if (o.off && o.off()) return; o.onTap(i); };
+      h.addEventListener("pointerdown", go); h.addEventListener("keydown", (e) => { if (e.key === " " || e.key === "Enter") go(e); });
+      hits.push(h);
+    }
+  });
+  const light = (i, on = true, col = "#F2C230") => { const [m, ink] = lines[i]; m.setAttribute("stroke", col); m.setAttribute("opacity", on ? 1 : 0); ink.setAttribute("opacity", on ? .8 : 0); };
+  const flash = (i, col) => { light(i, true, col); setTimeout(() => { if (!(o.keep || []).includes(i)) light(i, false); else light(i, true, "#F2C230"); }, 700); };
+  (o.keep || []).forEach((i) => light(i, true));
+  return { g, pic, light, flash };
+}
+/** a striped straw cut to `step` (0 = whole), standing at (x, bottom y), h tall when whole. o.onCut(step) makes it cuttable. */
+let clipN = 0;
+function strawView(S, x, yb, h, o = {}){
+  const g = el("g", {}, o.layer || S.mid), w = h / .907, sx = x - w * 208 / 420, sy = yb - w * 400 / 420, id = "imclip" + (++clipN);
+  const cp = el("clipPath", { id }, el("defs", {}, g)), cr = el("rect", { x: sx, y: sy, width: w, height: w }, cp);
+  const sc = o.wide ? `translate(${x} 0) scale(${o.wide} 1) translate(${-x} 0)` : "";
+  const body = el("g", { transform: sc }, g);
+  const pic = img(body, "straw-long", sx, sy, w, { "clip-path": `url(#${id})` });
+  const air = el("rect", { x: x - 9 * (o.wide || 1), width: 18 * (o.wide || 1), rx: 8, fill: "#2BB3D9", opacity: 0, "pointer-events": "none" }, g);
+  const cut = el("line", { stroke: INK, "stroke-width": 4.5, "stroke-linecap": "round" }, g);
+  let step = o.step || 0, pend = null, handle = null;
+  const topY = (s) => yb - h * strawFrac(s);
+  const draw = () => {
+    const ty = topY(step); cr.setAttribute("y", ty); cr.setAttribute("height", yb + 30 - ty);
+    const half = 14 * (o.wide || 1); cut.setAttribute("x1", x - half); cut.setAttribute("x2", x + half); cut.setAttribute("y1", ty); cut.setAttribute("y2", ty);
+    air.setAttribute("y", ty + 6); air.setAttribute("height", Math.max(0, yb - ty - 12));
+    if (handle){ const py = pend === null ? ty : topY(pend); handle.setAttribute("transform", `translate(${x + 26} ${py})`); }
+  };
+  if (o.onCut){
+    const track = el("rect", { x: x - 40, y: topY(0) - 10, width: 90, height: topY(18) - topY(0) + 20, fill: "transparent", class: "tap" }, g);
+    handle = el("g", { class: "tap", tabindex: 0, role: "slider", "aria-label": "Scissors: drag down the straw to cut it" }, g);
+    el("rect", { x: -44, y: -3, width: 34, height: 6, rx: 3, fill: "#E5534B", opacity: .9 }, handle);
+    img(handle, "scissors", -6, -26, 52, { transform: "rotate(90 20 0)" });
+    const fromEvt = (e) => { const py = toSvg(S.svg, e).y; const f = clamp((yb - py) / h, Math.pow(2, -18 / 12), 1); return clamp(Math.round(-12 * log2(f)), 0, 18); };
+    let drag = false;
+    const show = (s) => { pend = Math.max(step, s); draw(); };
+    const down = (e) => { if (o.off && o.off()) return; e.preventDefault(); drag = true; show(fromEvt(e)); };
+    track.addEventListener("pointerdown", down); handle.addEventListener("pointerdown", down);
+    S.svg.addEventListener("pointermove", (e) => { if (drag) show(fromEvt(e)); });
+    const commit = () => { if (pend !== null && pend > step){ step = pend; pend = null; draw(); o.onCut(step); } else { pend = null; draw(); } };
+    window.addEventListener("pointerup", () => { if (drag){ drag = false; commit(); } });
+    handle.addEventListener("keydown", (e) => { if (o.off && o.off()) return; if (e.key === "ArrowDown" || e.key === "ArrowRight" || e.key === " " || e.key === "Enter"){ e.preventDefault(); pend = Math.min(18, step + 1); commit(); } });
+  }
+  if (o.onBlow){
+    const hit = el("rect", { x: x - 22 * (o.wide || 1), y: yb - h - 6, width: 44 * (o.wide || 1), height: h + 12, fill: "transparent", class: "tap", tabindex: 0, role: "button", "aria-label": o.label || "Blow the straw" }, g);
+    hit.addEventListener("pointerdown", (e) => { e.preventDefault(); if (e.target === hit) o.onBlow(step); });
+    hit.addEventListener("keydown", (e) => { if (e.key === " " || e.key === "Enter"){ e.preventDefault(); o.onBlow(step); } });
+    g.appendChild(handle || el("g", {}, g));
+  }
+  draw();
+  return { g, get step(){ return step; }, set: (s) => { step = s; pend = null; draw(); }, blow: () => { air.setAttribute("opacity", .55); tween(900, (t) => air.setAttribute("opacity", .55 * (1 - t))); wobble(pic, 1.2); }, topY: () => topY(step), x };
+}
+/** a can drum: small, mid, big or huge (the big tin, drawn bigger). Returns the picture and where its skin is. */
+const CAN = { small: ["can-small", .58], mid: ["can-mid", .78], big: ["can-big", 1], huge: ["can-big", 1.28] };
+function canView(S, size, cx, yb, w, o = {}){
+  const [pic, f] = CAN[size], ww = w * f, g = el("g", {}, o.layer || S.mid);
+  const im = img(g, pic, cx - ww / 2, yb - ww * .92, ww, o.tap ? { class: "tap", tabindex: 0, role: "button", "aria-label": o.label || `The ${size === "mid" ? "middle" : size} can drum` } : {});
+  if (o.tap){ const go = (e) => { e.preventDefault(); o.tap(size); }; im.addEventListener("pointerdown", go); im.addEventListener("keydown", (e) => { if (e.key === " " || e.key === "Enter") go(e); }); }
+  const ring = el("ellipse", { cx, cy: yb - ww * .72, rx: ww * .44, ry: ww * .14, fill: "none", stroke: "#F2C230", "stroke-width": 7, opacity: 0, "pointer-events": "none" }, g);
+  return { g, im, ring, glow: (on = true) => ring.setAttribute("opacity", on ? 1 : 0), shake: () => { wobble(im, 2); ring.setAttribute("opacity", 1); setTimeout(() => ring.setAttribute("opacity", o.keep ? 1 : 0), 600); }, top: yb - ww * .92 };
+}
+/** the three family homes along the bottom of the stage */
+function homes(S, o = {}){
+  const g = el("g", {}, S.mid), y = o.y ?? 300, xs = o.xs || [110, 300, 490], sz = o.size || 96;
+  return FAMS.map((F, i) => {
+    const h = el("g", {}, g), x = xs[i];
+    const fr = el("rect", { x: x - sz * .8, y: y - sz * .78, width: sz * 1.6, height: sz * 1.55, rx: 16, fill: "#FFFDF6", stroke: INK, "stroke-width": 3.5, "aria-label": F.name + " family" }, h);
+    el("rect", { x: x - sz * .8, y: y - sz * .78, width: sz * 1.6, height: 12, rx: 6, fill: F.color }, h);
+    const im = img(h, F.pic, x - sz * .45, y - sz * .62, sz * .9);
+    tag(h, x, y + sz * .62, F.name, { fill: "#fff", size: 15 });
+    const hit = o.tap ? el("rect", { x: x - sz * .8, y: y - sz * .78, width: sz * 1.6, height: sz * 1.55, rx: 16, fill: "transparent", class: "tap", tabindex: 0, role: "button", "aria-label": F.name + " family" }, h) : null;
+    let mk = null;
+    const bad = (on = true) => { if (mk){ mk.remove(); mk = null; } fr.setAttribute("stroke", on ? "#E5534B" : INK); if (!on) return;
+      mk = el("g", { "pointer-events": "none" }, h);
+      el("circle", { cx: x + sz * .8 - 4, cy: y - sz * .78 + 4, r: 12, fill: "#E5534B", stroke: INK, "stroke-width": 2.5 }, mk);
+      const t = el("text", { x: x + sz * .8 - 4, y: y - sz * .78 + 9.5, "text-anchor": "middle", "font-weight": 900, "font-size": 16, fill: "#fff" }, mk); t.textContent = "!";
+      tag(mk, x, y - sz * .78 - 16, "Not this one", { size: 12, w: 96, fill: "#FDE3E1" }); };
+    return { F, g: h, im, fr, hit, bad, x, y, add: (id, k) => img(h, picOf(id), x - sz * .8 + 6 + k * sz * .5, y - sz * .62, sz * .5) };
+  });
+}
+
+/* ---------- the control card on the right, and shared question pieces ---------- */
+function ctl(html){
+  const s = stageEl(); s.classList.add("split"); frameScene();
+  const d = document.createElement("div"); d.className = "ctl"; d.innerHTML = html; s.appendChild(d);
+  /* Check goes in the action bar under the scene and the card, never on top of anything */
+  let bar = s.querySelector(".actbar"); if (bar) bar.remove();
+  const row = [...d.querySelectorAll(".crow")].find((c) => c.querySelector(".runb"));
+  if (row){ bar = document.createElement("div"); bar.className = "actbar"; s.appendChild(bar); while (row.firstChild) bar.appendChild(row.firstChild); row.remove(); }
+  return d;
+}
+const stageMode = (m) => { const s = stageEl(); s.classList.remove("split", "solo", "bandv"); if (m) s.classList.add(m); return s; };
+function base(text){
+  const s = stageMode(); s.innerHTML = `<div class="qtext"><span>${text}</span></div>`;
+  if (R && R.qs) s.insertAdjacentHTML("beforeend", progDots(R.marks, R.i));
+  return s;
+}
+const progDots = (marks, i) => `<div class="prog" aria-label="Question ${i + 1} of 5">${[0, 1, 2, 3, 4].map((k) => `<i class="${k === i ? "now" : marks[k] || ""}"></i>`).join("")}</div>`;
+const quietNote = () => soundOn() ? "" : `<p class="ph">Turn on the sound (top right) to hear the instruments.</p>`;
+const later = (my, ms) => new Promise((r) => setTimeout(() => r(alive(my)), ms));
+const disableAll = (c, v = true) => (c.classList.contains("ctl") ? c.parentElement : c).querySelectorAll("button").forEach((b) => { if (!b.classList.contains("wrong")) b.disabled = v; });
+
+/* ---------- drag AND tap, the same way everywhere (FRICTION.md 1) ----------
+   An item can be dragged with a mouse or a finger, tapped and then a spot tapped, or picked up from the keyboard (Enter or
+   Space, arrow keys between spots, Enter to put it there, Escape to cancel). While it is dragged it lifts (1.05 and a shadow),
+   the spots it can go to glow with a dashed blue outline, the nearest spot within 40 px gets a solid one and it snaps there;
+   dropped on nothing it slides back home (0.2 s, decelerating). Only draggables get touch-action:none (the .drag class), so
+   the page still scrolls everywhere else. o: spots() -> elements, drop(k) (false = slide back), can(k), pick(), off(),
+   ghost() -> an element to drag (default: a copy of the item), keys: false for no keyboard pick-up. */
+const SNAP = 40;
+let liveEl = null;
+function announce(t){
+  if (!liveEl){ liveEl = document.createElement("p"); liveEl.className = "sr"; liveEl.setAttribute("aria-live", "polite"); document.body.appendChild(liveEl); }
+  liveEl.textContent = t;
+}
+function draggable(src, o){
+  src.classList.add("drag");
+  let start = null, ghost = null, off = null, home = null, near = -1, carry = false, quiet = -1e9;
+  const spots = () => o.spots();
+  const can = (k) => !!spots()[k] && (!o.can || o.can(k));
+  const mark = (on) => spots().forEach((s, k) => { if (!s) return; if (on && can(k)) s.dataset.drag = k === near ? "near" : "can"; else delete s.dataset.drag; });
+  const gap = (r, x, y) => Math.hypot(Math.max(r.left - x, 0, x - r.right), Math.max(r.top - y, 0, y - r.bottom));
+  const nearest = (x, y) => { let best = -1, bd = SNAP; spots().forEach((s, k) => { if (!can(k)) return; const d = gap(s.getBoundingClientRect(), x, y); if (d <= bd){ bd = d; best = k; } }); return best; };
+  const glide = (r) => {
+    const g = ghost; ghost = null; if (!g) return;
+    if (REDUCED || !r){ g.remove(); return; }
+    g.style.transition = "left .2s cubic-bezier(.2,.7,.2,1), top .2s cubic-bezier(.2,.7,.2,1), transform .2s cubic-bezier(.2,.7,.2,1)";
+    g.style.left = (r.left + r.width / 2 - g.offsetWidth / 2) + "px"; g.style.top = (r.top + r.height / 2 - g.offsetHeight / 2) + "px"; g.style.transform = "scale(1)";
+    setTimeout(() => g.remove(), 220);
+  };
+  const lift = (e) => {
+    home = src.getBoundingClientRect();
+    ghost = o.ghost ? o.ghost() : src.cloneNode(true);
+    ghost.classList.add("ghost"); ghost.classList.remove("sel", "used", "lifted", "carried"); ghost.removeAttribute("id"); ghost.setAttribute("aria-hidden", "true");
+    Object.assign(ghost.style, { width: home.width + "px", height: home.height + "px", left: home.left + "px", top: home.top + "px" });
+    document.body.appendChild(ghost);
+    off = { x: e.clientX - home.left, y: e.clientY - home.top };
+    src.classList.add("lifted"); document.body.classList.add("dragging");
+    if (o.pick) o.pick();
+    near = -1; mark(true);
+  };
+  const land = (k) => {
+    src.classList.remove("lifted"); document.body.classList.remove("dragging"); mark(false); near = -1;
+    if (k < 0 || !can(k)) return glide(home);
+    const r = spots()[k].getBoundingClientRect();
+    glide(o.drop(k) === false ? home : r);
+  };
+  src.addEventListener("pointerdown", (e) => {
+    if ((e.pointerType === "mouse" && e.button !== 0) || (o.off && o.off())) return;
+    start = { x: e.clientX, y: e.clientY, id: e.pointerId };
+    try { src.setPointerCapture(e.pointerId); } catch (_e) { /* fine */ }
+  });
+  src.addEventListener("pointermove", (e) => {
+    if (!start || e.pointerId !== start.id) return;
+    if (!ghost){ if (Math.hypot(e.clientX - start.x, e.clientY - start.y) < 6) return; lift(e); }
+    ghost.style.left = (e.clientX - off.x) + "px"; ghost.style.top = (e.clientY - off.y) + "px";
+    const k = nearest(e.clientX - off.x + home.width / 2, e.clientY - off.y + home.height / 2);
+    if (k !== near){ near = k; mark(true); }
+  });
+  src.addEventListener("pointerup", (e) => { if (!start || e.pointerId !== start.id) return; start = null; if (ghost){ quiet = performance.now(); land(near); } });
+  src.addEventListener("pointercancel", () => { start = null; if (ghost){ src.classList.remove("lifted"); document.body.classList.remove("dragging"); mark(false); near = -1; glide(home); } });
+  /* a drag is not also a tap */
+  src.addEventListener("click", (e) => { if (performance.now() - quiet < 400){ e.stopImmediatePropagation(); e.preventDefault(); } }, true);
+  if (o.keys === false) return;
+  const step = (d) => {
+    const n = spots().length;
+    for (let i = 1; i <= n; i++){ const k = ((near < 0 ? (d > 0 ? -1 : 0) : near) + d * i + n * 4) % n; if (can(k)){ near = k; break; } }
+    mark(true); const s = spots()[near]; if (s) announce(s.getAttribute("aria-label") || "Spot " + (near + 1));
+  };
+  const stopCarry = () => { carry = false; src.classList.remove("carried"); mark(false); near = -1; };
+  src.addEventListener("keydown", (e) => {
+    const k = e.key;
+    if (!carry){
+      if (k !== "Enter" && k !== " ") return;
+      e.preventDefault(); quiet = performance.now();
+      if (o.off && o.off()) return;
+      carry = true; near = -1; src.classList.add("carried"); if (o.pick) o.pick(); step(1);
+      announce("Picked up. Arrow keys choose a spot, Enter puts it there, Escape puts it back.");
+      return;
+    }
+    if (k === "ArrowRight" || k === "ArrowDown"){ e.preventDefault(); step(1); }
+    else if (k === "ArrowLeft" || k === "ArrowUp"){ e.preventDefault(); step(-1); }
+    else if (k === "Enter" || k === " "){ e.preventDefault(); quiet = performance.now(); const at = near; stopCarry(); if (at >= 0 && can(at)) o.drop(at); }
+    else if (k === "Escape"){ e.preventDefault(); stopCarry(); announce("Put back."); }
+  });
+  src.addEventListener("blur", () => { if (carry) stopCarry(); });
+}
+
+/* ---------- Undo instead of "are you sure?" (FRICTION.md 2): a bar at the bottom for 5 seconds ---------- */
+let undoT = 0;
+function undoBar(text, undo){
+  let bar = $("undoBar");
+  if (!bar){ bar = document.createElement("div"); bar.id = "undoBar"; bar.className = "undobar"; bar.setAttribute("role", "status"); document.body.appendChild(bar); }
+  clearTimeout(undoT); bar.textContent = "";
+  const t = document.createElement("span"); t.textContent = text;
+  const b = document.createElement("button"); b.type = "button"; b.textContent = "Undo";
+  b.addEventListener("click", () => { hideUndo(); undo(); });
+  bar.append(t, b); bar.hidden = false;
+  undoT = setTimeout(hideUndo, 5000);
+}
+function hideUndo(){ clearTimeout(undoT); const b = $("undoBar"); if (b) b.hidden = true; }
+
+/* ======================= a round: the lesson, then five questions ======================= */
+let band = "K-1", R = null, curPart = -1;
+const taught = new Set();
+const LEVEL = { "K-1": "k1", "2-3": "g23", "4-5": "g45" };
+function report(a){
+  const msg = { ccsAnswer: Object.assign({ game: "lesson-instrument-match-up", subject: "music", hints: 0 }, a, { qid: a.qid.toLowerCase().replace(/[^a-z0-9-]/g, "-").slice(0, 40), level: LEVEL[a.level] || "k1" }) };
+  if (window.parent !== window) window.parent.postMessage(msg, location.origin);
+}
+const RESUME_KEY = "ccs-instrument-match-up-resume";
+function keepResume(){ try { if (curPart >= 0) localStorage.setItem(RESUME_KEY, JSON.stringify({ part: curPart, band, taught: [...taught] })); } catch (_e) { /* private mode */ } }
+function readResume(){
+  try {
+    const r = JSON.parse(localStorage.getItem(RESUME_KEY) || "null");
+    if (!r || !Number.isInteger(r.part) || r.part < 0 || r.part >= PARTS.length || !BANDS.includes(r.band)) return null;
+    return { part: r.part, band: r.band, taught: Array.isArray(r.taught) ? r.taught.filter((t) => typeof t === "string" && /^[0-4]:(K-1|2-3|4-5)$/.test(t)) : [] };
+  } catch (_e) { return null; }
+}
+function clearResume(){ try { localStorage.removeItem(RESUME_KEY); } catch (_e) { /* private mode */ } }
+function mountPart(p){
+  run++; hush(); hideUndo(); R = null; hostPic("explain"); audio(); keepResume();
+  if (p === 4) return mountBand();
+  chips(BANDS.map((b) => ({ id: b, name: "Grades " + b })), band, (b) => { band = b.id; mountPart(p); });
+  if (taught.has(p + ":" + band)) newRound(p); else teach(p);
+}
+function newRound(p){ R = { p, qs: GEN[p](band), i: 0, marks: [], score: 0 }; renderQ(); }
+function renderQ(){
+  const my = ++run; hush(); skip = false; hostPic("point");
+  const q = R.qs[R.i]; q.tries = 0; q.done = false;
+  const P = PARTS[R.p];
+  showCard(P.name, P.color, [], P.note); goalLine(R.p, `Question ${R.i + 1} of 5`);
+  buttons([["Watch Stacey again", () => teach(R.p), false]]);
+  const text = qText(q);
+  base(text); say(text);
+  RENDER[q.type](q, my);
+  settle();
+}
+function settle(){
+  const s = stageEl(), c = s.querySelector(".ctl"); if (!c) return;
+  if (s.querySelector("g.listen.tap, g.listen.drag")) c.querySelectorAll('[data-k="again"]').forEach((b) => { b.hidden = true; });
+  const lone = !c.querySelector(".optlist, .nchips, .twoset, .optgrid, .fixes, .relpill, .pads2, .drumpad, input") && ![...c.querySelectorAll("button")].some((b) => !b.closest(".crow"));
+  if (!lone) return;
+  let bar = s.querySelector(".actbar"); if (!bar){ bar = document.createElement("div"); bar.className = "actbar"; s.appendChild(bar); }
+  const tips = document.createElement("div"); tips.className = "bhint"; c.querySelectorAll(".ph").forEach((x) => tips.appendChild(x));
+  bar.prepend(tips);
+  const first = bar.querySelector("button"); c.querySelectorAll(".crow button").forEach((b) => bar.insertBefore(b, first));
+  c.hidden = true; s.classList.replace("split", "solo"); frameScene();
+}
+function answer(ok, given, praise){
+  const q = R.qs[R.i];
+  if (q.done) return;
+  if (!ok){ q.tries++; hostPic("explain"); return; }
+  q.done = true;
+  const first = !q.tries; R.marks[R.i] = first ? "ok" : "retry"; if (first) R.score++;
+  report({ qid: `im-${PARTS[R.p].id}-${q.type}-${R.i}`, level: band, correct: first, question: qText(q), answer: "right", given: String(given ?? ""), tries: q.tries, skill: q.type });
+  const dots = stageEl().querySelector(".prog"); if (dots) dots.outerHTML = progDots(R.marks, R.i);
+  hostPic("cheer");
+  say(praise || (first ? pick([SAY.ok1, SAY.ok2, SAY.ok4]) : SAY.ok3));
+  const my = run;
+  setTimeout(() => { if (!alive(my)) return; R.i++; if (R.i < R.qs.length) renderQ(); else endRound(); }, 2400);
+}
+function endRound(){
+  run++; hush();
+  const P = PARTS[R.p], p = R.p, next = BANDS[BANDS.indexOf(band) + 1];
+  celebrate(P.badge, `${R.score} of 5 right on the first try`);
+  say(LINE.badge(P.bname)); hostPic("cheer");
+  const kit = HOME_KIT[p];
+  if (kit) $("card").innerHTML = `<h2><span class="swatch" style="background:${P.color}"></span>${kit.title}</h2><ul class="kit">${kit.items.map(([pic, t]) => `<li><img src="${ART}${pic}.webp" alt="" width="44" height="44"><span>${t}</span></li>`).join("")}</ul><p>${kit.how}</p>`;
+  else showCard(P.bname, "#F2C230", [], "Badge earned. Practice again any time.");
+  const list = [["Practice again", () => newRound(p)]];
+  if (R.score >= 4 && next) list.push([`Try grades ${next}`, () => { band = next; mountPart(p); }]);
+  buttons(list);
+}
+/* picture choices on the control card; onPick(value, button) */
+function choices(c, list, onPick){
+  const box = document.createElement("div"); box.className = "optlist"; c.insertBefore(box, c.querySelector(".crow"));
+  box.innerHTML = list.map(([v, label, pics]) => `<button type="button" class="opt opt--pic" data-v="${v}">${(pics || []).map((p) => `<img src="${ART}${p}.webp" alt="">`).join("")}<span>${label}</span></button>`).join("");
+  box.querySelectorAll(".opt").forEach((b) => b.addEventListener("click", () => onPick(b.dataset.v, b)));
+  return box;
+}
+const listenCard = (title, again = "Hear it again") => ctl(`<h3>${title || "Listen"}</h3>${quietNote()}<div class="crow"><button type="button" class="btn-s" data-k="again">${again}</button></div>`);
+/** A listen-and-pick question: playIt() plays it (again); onMiss() replays the lesson's picture after a miss. right: a value or a list. */
+function listenPick(q, my, c, list, right, playIt, hint, onMiss, onRight){
+  let busy = false;
+  const ok = (v) => Array.isArray(right) ? right.includes(v) : v === right;
+  const again = c.querySelector('[data-k="again"]');
+  const run1 = async (fn = playIt) => { busy = true; disableAll(c); await fn(); if (!alive(my)) return; busy = false; disableAll(c, false); };
+  if (again) again.addEventListener("click", () => run1());
+  const box = choices(c, list, (v, b) => {
+    if (busy || q.done) return;
+    if (ok(v)){ b.classList.add("right"); box.querySelectorAll(".opt").forEach((x) => x.disabled = true); if (again) again.disabled = true; answer(true, v, onRight ? onRight(v) : null); return; }
+    b.classList.add("wrong"); b.disabled = true; answer(false, v); say(hint);
+    if (onMiss) setTimeout(() => { if (alive(my) && !q.done) run1(onMiss); }, 2600);
+  });
+  setTimeout(() => { if (alive(my)) run1(); }, 1900);
+  return box;
+}
+/** the sound symbol: a white speaker in ink outline with three blue waves; returns the group and the waves */
+function speaker(g, x, y, s){
+  const u = s / 100, x0 = x - 6 * u, sp = el("g", { "pointer-events": "none" }, g);
+  el("path", { d: `M${x0 - 38 * u} ${y - 14 * u} H${x0 - 20 * u} L${x0} ${y - 32 * u} V${y + 32 * u} L${x0 - 20 * u} ${y + 14 * u} H${x0 - 38 * u} Z`, fill: "#fff", stroke: INK, "stroke-width": 3, "stroke-linejoin": "round" }, sp);
+  const a = Math.PI / 4.2, cx = x0 + 6 * u;
+  const waves = [13, 26, 39].map((r) => { r *= u; return el("path", { d: `M${cx + r * Math.cos(a)} ${y - r * Math.sin(a)} A${r} ${r} 0 0 1 ${cx + r * Math.cos(a)} ${y + r * Math.sin(a)}`, fill: "none", stroke: "#1273B0", "stroke-width": Math.max(5, 4.2 * u), "stroke-linecap": "round" }, sp); });
+  return { sp, waves };
+}
+/** while the sound plays the waves dip and come back, inside first, with a decelerating fade (still under reduced motion) */
+function wavePulse(waves){
+  if (REDUCED) return;
+  waves.forEach((w, k) => { const t0 = performance.now() + k * 110; w.setAttribute("opacity", .25);
+    const step = (now) => { const t = clamp((now - t0) / 700, 0, 1); w.setAttribute("opacity", (.25 + .75 * (1 - Math.pow(1 - t, 3))).toFixed(3)); if (t < 1 && w.isConnected) requestAnimationFrame(step); };
+    requestAnimationFrame(step); });
+}
+const SPEAKER_SVG = `<svg viewBox="0 0 100 100" aria-hidden="true"><path d="M12 36 H30 L50 18 V82 L30 64 H12 Z" fill="#fff" stroke="#1E2226" stroke-width="3" stroke-linejoin="round"/><g fill="none" stroke="#1273B0" stroke-width="5" stroke-linecap="round"><path d="M65.6 40.1 A13 13 0 0 1 65.6 59.9"/><path d="M75.1 32 A26 26 0 0 1 75.1 68"/><path d="M84.7 23.8 A39 39 0 0 1 84.7 76.2"/></g></svg>`;
+/** a hidden sound: a speaker card that replays the sound when tapped (o.tap: false = not a button); the waves pulse while
+    it plays; reveal(id) shows the instrument afterwards */
+function hidden(S, x = 175, y = 215, s = 170, o = {}){
+  const card = el("g", { class: "listen" }, S.mid);
+  const fr = el("rect", { x: x - s * .62, y: y - s * .62, width: s * 1.24, height: s * 1.24, rx: 20, fill: "#FFFDF6", stroke: INK, "stroke-width": 4 }, card);
+  const { sp, waves } = speaker(card, x, y, s);
+  let open = o.tap !== false;
+  if (open){
+    Object.entries({ class: "listen tap", tabindex: 0, role: "button", "aria-label": "Play the sound again" }).forEach(([k, v]) => card.setAttribute(k, v));
+    const go = () => { if (!open) return; const a = stageEl().querySelector('[data-k="again"]'); if (a && !a.disabled) a.click(); };
+    card.addEventListener("click", go);
+    card.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " "){ e.preventDefault(); go(); } });
+  }
+  return { g: card, fr, pulse: () => wavePulse(waves), reveal: (id) => {
+    open = false; ["role", "tabindex", "aria-label"].forEach((k) => card.removeAttribute(k)); card.classList.remove("tap");
+    sp.remove(); img(card, picOf(id), x - s / 2, y - s / 2, s);
+    tag(S.front, x, y + s * .62 + 4, INSTR[id].name[0].toUpperCase() + INSTR[id].name.slice(1)); } };
+}
+
+/* ---------- the tuner: a painted instrument the child changes, Stacey's note to match or beat ----------
+   o: mine (Stacey's sound), yours(v), v0, view(S, v, setV) -> { show(v), shake() }, btns [[label, dv]...],
+      rel(v) = your note minus mine, ok(v), hint, reteach(v) (async, replays the lesson's picture) */
+function tuneQ(q, my, o){
+  const S = makeStage(); let v = o.v0, busy = false;
+  const setV = (nv, sound1 = true) => { v = nv; V.show(v); if (sound1) yours(); };
+  const V = o.view(S, v, (nv) => setV(nv));
+  const c = ctl(`<h3>${o.title || "Listen, then play"}</h3>${quietNote()}<div class="crow crow--top"><button type="button" class="btn-s" data-k="mine">Hear mine</button><button type="button" class="btn-s" data-k="yours">Play yours</button></div>
+    ${o.btns ? `<div class="fixes">${o.btns.map(([l, d], i) => `<button type="button" class="btn-s" data-d="${i}">${l}</button>`).join("")}</div>` : ""}
+    <p class="relpill" aria-live="polite"></p><div class="crow"><button type="button" class="runb" data-k="check">Check</button></div>`);
+  const rel = c.querySelector(".relpill");
+  const showRel = () => { if (o.noRel) return; const d = o.rel(v); rel.textContent = near(d, 0) ? "Same as mine" : d > 0 ? "Higher than mine" : "Lower than mine"; rel.className = "relpill " + (near(d, 0) ? "same" : d > 0 ? "up" : "down"); };
+  const yours = () => { if (busy) return; sound(o.yours(v)); V.shake(); showRel(); };
+  const mine = async () => { busy = true; disableAll(c); await play([{ t: 0, s: o.mine }], my, () => { if (V.mineShake) V.mineShake(); }).done; if (alive(my)){ busy = false; disableAll(c, false); } };
+  c.querySelector('[data-k="mine"]').addEventListener("click", mine);
+  c.querySelector('[data-k="yours"]').addEventListener("click", yours);
+  c.querySelectorAll("[data-d]").forEach((b) => b.addEventListener("click", () => { if (busy || q.done) return; const d = o.btns[+b.dataset.d][1]; const nv = clamp(v + d, o.min, o.max); if (nv !== v) setV(nv); else yours(); }));
+  stageEl().querySelector('[data-k="check"]').addEventListener("click", async () => {
+    if (busy || q.done) return;
+    if (o.ok(v)){ disableAll(c); answer(true, v); return; }
+    answer(false, v); say(o.hint); busy = true; disableAll(c);
+    if (await later(my, 2400) && o.reteach) await o.reteach(v);
+    if (alive(my)){ busy = false; disableAll(c, false); }
+  });
+  need([o.mine, o.yours(o.min), o.yours(o.max), o.yours(v)]);
+  setTimeout(() => { if (alive(my)) mine(); }, 1900);
+  return { S, V, get v(){ return v; } };
+}
+
+/* ---------- Part 1: strings ---------- */
+const OPEN = { violin: 67, cello: 43 };
+function stringQ(q, my){
+  const inst = q.inst, mineStep = q.type === "stringMatch" ? q.target : q.from, open = OPEN[inst];
+  const s = (st) => ({ inst, n: open + st });
+  const w = inst === "violin" ? 300 : 330, x = inst === "violin" ? 30 : 30, y = inst === "violin" ? 70 : 62;
+  let view = null;
+  tuneQ(q, my, {
+    title: "Listen, then slide your finger", mine: s(mineStep), yours: s, v0: q.type === "stringDown" ? 12 : 0, min: 0, max: 12,
+    btns: [["Slide down", -1], ["Slide up", 1]],
+    view: (S, v, setV) => { view = stringView(S, inst, x, y, w, { finger: true, step: v, onRelease: (st) => setV(st), off: () => q.done });
+      return { show: (st) => view.setStep(st), shake: () => view.shake() }; },
+    rel: (v) => v - mineStep,
+    ok: (v) => q.type === "stringUp" ? v > mineStep : q.type === "stringDown" ? v < mineStep : v === mineStep,
+    hint: HINT[q.type],
+    reteach: async (v) => {
+      /* the lesson again: Stacey's sounding length, then yours, each lit as it plays */
+      const keep = view.step;
+      view.setStep(mineStep); view.lit(true);
+      await play([{ t: 0, s: s(mineStep) }], my, () => view.shake()).done; if (!alive(my)) return;
+      view.setStep(v);
+      await play([{ t: 0, s: s(v) }], my, () => view.shake()).done; if (!alive(my)) return;
+      view.setStep(keep);
+    }
+  });
+}
+function whichInstQ(q, my){
+  const S = makeStage(), H = hidden(S);
+  const id = q.big ? "bass" : "violin", s = idSound(id, q.big ? 40 : 79);
+  listenPick(q, my, listenCard(), [["violin", "The little violin", ["violin"]], ["bass", "The big double bass", ["double-bass"]]], id,
+    async () => { await play([{ t: 0, s }], my, () => H.pulse()).done; }, HINT.whichInst,
+    async () => { /* both, side by side: short strings high, long strings low */
+      S.mid.setAttribute("opacity", 0); const L = { svg: S.svg, mid: el("g", {}, S.front) };
+      const a = stringView(L, "violin", 10, 150, 190, { lit: false }), b = stringView(L, "bass", 150, 40, 300, { lit: false });
+      await play([{ t: 0, s: idSound("violin", 79), v: a }, { t: 1300, s: idSound("bass", 40), v: b }], my, (ev) => ev.v.shake()).done;
+      L.mid.remove(); S.mid.setAttribute("opacity", 1);
+    }, () => { H.reveal(id); return itsA(id); });
+}
+function whichHarpQ(q, my){
+  const S = makeStage(); let busy = true;
+  const Hp = harpView(S, 25, 30, 370, { keep: q.strings, only: q.strings, off: () => busy || q.done, onTap: (i) => {
+    sound({ inst: "harp", n: HARP[i] }); Hp.flash(i, "#BFF0D3");
+    if (i === q.right){ answer(true, i); busy = true; return; }
+    answer(false, i); say(HINT.whichHarp); reteach();
+  } });
+  const c = listenCard("Listen, then tap the string");
+  const again = c.querySelector('[data-k="again"]');
+  const mine = async () => { busy = true; again.disabled = true; await play([{ t: 0, s: { inst: "harp", n: HARP[q.right] } }], my).done; if (alive(my)){ busy = false; again.disabled = false; } };
+  const reteach = async () => { busy = true; await later(my, 2400); if (!alive(my)) return;
+    await play(q.strings.map((k, i) => ({ t: i * 1200, s: { inst: "harp", n: HARP[k] }, k })), my, (ev) => Hp.flash(ev.k, "#BFF0D3")).done; if (alive(my)) busy = false; };
+  again.addEventListener("click", mine);
+  setTimeout(() => { if (alive(my)) mine(); }, 1900);
+}
+function thinThickQ(q, my){
+  const S = makeStage(); img(S.mid, "violin", 20, 60, 320);
+  const s = { inst: "violin", n: q.thin ? 76 : 55 };
+  listenPick(q, my, listenCard(), [["thin", "The thin string", ["string-thin"]], ["thick", "The thick string", ["string-thick"]]], q.thin ? "thin" : "thick",
+    async () => { await play([{ t: 0, s }], my).done; }, HINT.thinThick,
+    async () => { await play([{ t: 0, s: { inst: "violin", n: 76 }, k: "thin" }, { t: 1300, s: { inst: "violin", n: 55 }, k: "thick" }], my, (ev) => { const t = tag(S.front, 170, 380, ev.k === "thin" ? "Thin: high" : "Thick: low"); setTimeout(() => t.remove(), 1100); }).done; });
+}
+/** a placing question: sounds (hidden: colored chips, or pictures) go into slots in the right order.
+    o: items [{key, s, pic?, scale?}], slots [{label, pic?}], right: keys in slot order, hint, title */
+const CHIP = [["#F2C230", "Sun"], ["#2BB3D9", "Sky"], ["#2E9E6B", "Leaf"], ["#B5487A", "Plum"]];
+function slotQ(q, my, o){
+  const S = makeStage(), n = o.slots.length, items = o.items, hiddenSnd = !items[0].pic, slotY = 300, cells = [];
+  if (o.decor) o.decor(S);
+  let placed = Array(n).fill(-1), sel = -1, busy = false, bad = new Set(), chipsEl = [];
+  /* put item i in spot k; whatever was there swaps to where i came from */
+  const place = (i, k) => { const was = placed.indexOf(i), prev = placed[k]; if (was === k){ sel = -1; paint(); return; }
+    if (was >= 0) placed[was] = prev; placed[k] = i; bad.delete(k); if (was >= 0) bad.delete(was); sel = -1; paint(); };
+  const spotEls = () => cells.map((x) => x.c);
+  o.slots.forEach((sl, k) => {
+    const x = n === 3 ? 70 + k * 115 : 44 + k * 90;
+    if (sl.pic){ img(S.mid, sl.pic, x - 44, 110, 88); if (sl.label) tag(S.mid, x, 222, sl.label[0].toUpperCase() + sl.label.slice(1), { size: 13, w: sl.label.length * 7 + 18 }); }
+    else if (sl.label) tag(S.mid, x, 222, sl.label, { size: 14, w: sl.label.length * 7.5 + 22 });
+    const label = `Spot ${k + 1}${sl.label ? ": " + sl.label : o.ends ? (k === 0 ? ", " + o.ends[0].toLowerCase() : k === n - 1 ? ", " + o.ends[1].toLowerCase() : "") : ""}`;
+    const c = el("rect", { x: x - 34, y: slotY - 34, width: 68, height: 68, rx: 16, fill: "#fff", stroke: INK, "stroke-width": 3, "stroke-dasharray": "7 6", class: "tap", tabindex: 0, role: "button", "aria-label": label }, S.mid);
+    const inner = el("g", { "pointer-events": "none" }, S.mid);
+    const put = (e) => { e.preventDefault(); if (q.done || busy) return;
+      if (sel < 0){ if (placed[k] >= 0){ placed[k] = -1; bad.delete(k); paint(); } return; }
+      place(sel, k); };
+    c.addEventListener("click", put); c.addEventListener("keydown", (e) => { if (e.key === " " || e.key === "Enter") put(e); });
+    /* a placed one can be dragged on to another spot (they swap) */
+    draggable(c, { keys: false, off: () => q.done || busy || placed[k] < 0, spots: spotEls, can: (k2) => k2 !== k,
+      ghost: () => chipsEl[placed[k]].cloneNode(true), pick: () => sound(items[placed[k]].s), drop: (k2) => place(placed[k], k2) });
+    cells.push({ c, inner, x });
+  });
+  if (o.ends){ tag(S.mid, cells[0].x, slotY + 86, o.ends[0], { size: 13, w: 74 }); tag(S.mid, cells[n - 1].x, slotY + 86, o.ends[1], { size: 13, w: 74 }); }
+  const chipHtml = (it, i) => hiddenSnd
+    ? `<button type="button" class="nchip" data-i="${i}" style="--c:${CHIP[i][0]}" aria-label="${CHIP[i][1]} sound"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9zM16 8.5a5 5 0 0 1 0 7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>`
+    : `<button type="button" class="pchip" data-i="${i}" aria-label="${it.name || it.key}"><img src="${ART}${it.pic}.webp" alt="" style="transform:scale(${it.scale || 1})"></button>`;
+  const c = ctl(`<h3>${o.title || "Tap one to hear it"}</h3><div class="nchips">${items.map(chipHtml).join("")}</div>
+    <p class="ph">Drag one to a spot, or tap it and then tap a spot.</p>${quietNote()}<div class="crow"><button type="button" class="runb" data-k="check" disabled>Check</button></div>`);
+  chipsEl = [...c.querySelectorAll("[data-i]")];
+  const check = stageEl().querySelector('[data-k="check"]');
+  const paint = () => {
+    cells.forEach(({ c: r, inner, x }, k) => { const v = placed[k]; inner.textContent = ""; r.setAttribute("stroke-dasharray", v >= 0 ? "" : "7 6"); r.setAttribute("stroke", bad.has(k) ? "#E5534B" : INK);
+      r.classList.toggle("drag", v >= 0);
+      if (v >= 0){ if (hiddenSnd) el("circle", { cx: x, cy: slotY, r: 24, fill: CHIP[v][0], stroke: INK, "stroke-width": 3 }, inner); else img(inner, items[v].pic, x - 32, slotY - 32, 64); }
+      if (bad.has(k)){
+        /* fix it where it is: an outline, a "!" and a word, never color alone */
+        el("circle", { cx: x + 32, cy: slotY - 32, r: 12, fill: "#E5534B", stroke: INK, "stroke-width": 2.5 }, inner);
+        const t = el("text", { x: x + 32, y: slotY - 26.5, "text-anchor": "middle", "font-weight": 900, "font-size": 16, fill: "#fff" }, inner); t.textContent = "!";
+        tag(inner, x, slotY + 51, "Not here", { size: 12, w: 72, fill: "#FDE3E1" });
+      } });
+    chipsEl.forEach((b, i) => { b.classList.toggle("sel", i === sel); b.classList.toggle("used", placed.includes(i)); });
+    check.disabled = busy || placed.includes(-1);
+  };
+  need(items.map((it) => it.s));
+  chipsEl.forEach((b, i) => {
+    b.addEventListener("click", () => { if (q.done || busy) return; sound(items[i].s); sel = sel === i ? -1 : i; paint(); });
+    draggable(b, { spots: spotEls, off: () => q.done || busy, pick: () => sound(items[i].s), drop: (k) => place(i, k) });
+  });
+  check.addEventListener("click", async () => {
+    if (q.done || busy) return;
+    const got = placed.map((i) => items[i].key), ok = got.every((k, i) => k === o.right[i]);
+    busy = true; check.disabled = true;
+    if (ok){ answer(true, got.join(" ")); return; }
+    const mine = placed.slice(), wrong = new Set(cells.map((_, k) => k).filter((k) => got[k] !== o.right[k]));
+    bad = wrong; paint();
+    answer(false, got.join(" ")); say(o.hint);
+    await later(my, 2600); if (!alive(my)) return;
+    /* the lesson again: each one in the right spot, in order, as it plays */
+    bad = new Set(); placed = o.right.map((key) => items.findIndex((it) => it.key === key)); paint();
+    await play(placed.map((i, k) => ({ t: k * 1000, s: items[i].s, k })), my, (ev) => { const r = cells[ev.k].c; r.setAttribute("stroke", "#2E9E6B"); wobble(cells[ev.k].inner, 2); }).done; if (!alive(my)) return;
+    await later(my, 700); if (!alive(my)) return;
+    /* then the child's own sort comes back with the wrong spots marked, to fix where they are */
+    placed = mine; bad = wrong; sel = -1; busy = false; paint(); say(SAY.fixIt);
+  });
+  paint();
+}
+const QUART = { violin: 76, viola: 62, cello: 50, bass: 38 };
+function quartetQ(q, my){
+  const order = ["violin", "viola", "cello", "bass"];   /* highest to lowest */
+  slotQ(q, my, { items: shuffle(order).map((id) => ({ key: id, s: idSound(id, QUART[id]), pic: picOf(id), name: INSTR[id].name, scale: { violin: .7, viola: .8, cello: .92, bass: 1 }[id] })),
+    slots: order.map(() => ({ label: "" })), ends: ["Highest", "Lowest"], right: order, hint: HINT.order, title: "Tap each one to hear it" });
+}
+function family4Q(q, my){
+  const order = ["violin", "viola", "cello", "bass"];
+  slotQ(q, my, { items: shuffle(order).map((id) => ({ key: id, s: idSound(id, QUART[id]) })), slots: order.map((id) => ({ pic: picOf(id), label: INSTR[id].name })), right: order, hint: HINT.order, title: "Tap a sound to hear it" });
+}
+function sizeOrderQ(q, my){
+  const order = q.ids, notes = { flute: 79, clarinet: 62, bassoon: 46, trumpet: 70, horn: 58, trombone: 50 };
+  slotQ(q, my, { items: shuffle(order).map((id) => ({ key: id, s: idSound(id, notes[id]) })), slots: order.map((id) => ({ pic: picOf(id), label: INSTR[id].name })), right: order, hint: HINT.order, title: "Tap a sound to hear it" });
+}
+function organQ(q, my){
+  const order = ["tall", "mid", "short"], notes = { tall: 55, mid: 67, short: 79 };
+  slotQ(q, my, { items: shuffle(order).map((k) => ({ key: k, s: { inst: "organ", n: notes[k] } })), slots: [{ label: "Tall pipe" }, { label: "Middle pipe" }, { label: "Short pipe" }],
+    right: order, hint: HINT.order, title: "Tap a sound to hear it",
+    decor: (S) => img(S.mid, "organ-pipes", 105, 50, 170) });
+}
+function harpTuneQ(q, my){
+  let Hp = null, str = q.string, off = q.start;
+  const pickMode = q.type === "harpPick";
+  const yours = (v) => ({ inst: "harp", n: (str < 0 ? HARP[3] : HARP[str]) + v });
+  tuneQ(q, my, {
+    title: pickMode ? "Tap a string, then turn its peg" : "Listen, then turn the peg", mine: { inst: "harp", n: q.target }, yours, v0: off, min: -3, max: 3,
+    btns: [["Looser", -1], ["Tighter", 1]],
+    view: (S, v, setV) => {
+      Hp = harpView(S, 25, 30, 370, { keep: str >= 0 ? [str] : [], onTap: pickMode ? (i) => { if (str >= 0) Hp.light(str, false); str = i; Hp.light(i, true); setV(0); } : null, off: () => q.done });
+
+      return { show: () => {}, shake: () => { if (str >= 0) Hp.flash(str, "#BFF0D3"); wobble(Hp.pic, 1); } };
+    },
+    rel: (v) => yours(v).n - q.target, ok: (v) => str >= 0 && yours(v).n === q.target, hint: pickMode ? HINT.whichHarp : HINT.harpTune,
+    reteach: async (v) => { if (str < 0) return; await play([{ t: 0, s: { inst: "harp", n: q.target } }, { t: 1300, s: yours(v) }], my, (ev) => ev.t && Hp.flash(str, "#F8C9C5")).done; }
+  });
+}
+/** two hidden sounds, each set by tapping its tile through the choices, then Check */
+function twoSetQ(q, my, o){
+  const S = makeStage(); if (o.pic) img(S.mid, o.pic, 40, 80, 300);
+  const c = ctl(`<h3>${o.title}</h3>${quietNote()}<div class="twoset">${o.sounds.map((_, i) => `<div class="tsrow"><button type="button" class="nchip" data-p="${i}" style="--c:${CHIP[i][0]}" aria-label="Play sound ${i + 1}"><b>${i + 1}</b></button><button type="button" class="tsval" data-i="${i}" aria-label="Set sound ${i + 1}">Tap to set</button></div>`).join("")}</div>
+    <div class="crow"><button type="button" class="runb" data-k="check" disabled>Check</button></div>`);
+  const vals = o.sounds.map(() => -1), tiles = [...c.querySelectorAll(".tsval")], check = stageEl().querySelector('[data-k="check"]');
+  let busy = false;
+  const paint = () => { tiles.forEach((b, i) => { const st = o.states[vals[i]]; b.innerHTML = st ? `<img src="${ART}${st[2]}.webp" alt=""><span>${st[1]}</span>` : "Tap to set"; b.classList.remove("good", "bad"); }); check.disabled = vals.includes(-1); };
+  tiles.forEach((b, i) => b.addEventListener("click", () => { if (q.done || busy) return; vals[i] = (vals[i] + 1) % o.states.length; paint(); }));
+  c.querySelectorAll("[data-p]").forEach((b) => b.addEventListener("click", () => { if (!busy) sound(o.sounds[+b.dataset.p], 0, 1.8); }));
+  const both = async () => { busy = true; disableAll(c); await play(o.sounds.map((s, i) => ({ t: i * 1900, s, i, len: 1.8 })), my, (ev) => { const b = c.querySelector(`[data-p="${ev.i}"]`); b.classList.add("sel"); setTimeout(() => b.classList.remove("sel"), 900); }).done; if (alive(my)){ busy = false; disableAll(c, false); paint(); } };
+  check.addEventListener("click", async () => {
+    if (q.done || busy) return;
+    const got = vals.map((v) => o.states[v][0]), ok = got.every((g, i) => g === o.right[i]);
+    if (ok){ busy = true; disableAll(c); tiles.forEach((b) => b.classList.add("good")); answer(true, got.join(" ")); return; }
+    tiles.forEach((b, i) => b.classList.add(got[i] === o.right[i] ? "good" : "bad"));
+    answer(false, got.join(" ")); say(o.hint); busy = true; disableAll(c);
+    await later(my, 2600); if (!alive(my)) return;
+    /* the lesson again: each sound with its right answer showing */
+    o.right.forEach((r, i) => { vals[i] = o.states.findIndex((st) => st[0] === r); }); paint();
+    await both(); if (!alive(my)) return;
+    vals.fill(-1); paint();
+  });
+  need(o.sounds); paint();
+  setTimeout(() => { if (alive(my)) both(); }, 1900);
+}
+function bowPluckQ(q, my){
+  const bowed = q.inst === "bass" ? { inst: "bass", n: 41 } : { inst: "bowedPsaltery", n: 77 }, plucked = q.inst === "bass" ? { inst: "bassPluck", n: 41 } : { inst: "psaltery", n: 77 };
+  twoSetQ(q, my, { title: "Listen to both, then set each one", pic: q.inst === "bass" ? "double-bass" : "bowed-psaltery", sounds: q.order.map((w) => w === "bow" ? bowed : plucked),
+    states: [["bow", "Bowed", "bow"], ["pluck", "Plucked", "string-thin"]], right: q.order, hint: HINT.bowPluck });
+}
+function longShortQ(q, my){
+  const S = { bassoon: { inst: "bassoon", n: 46 }, flute: { inst: "flute", n: 79 } };
+  twoSetQ(q, my, { title: "Listen to both, then set each one", sounds: q.order.map((id) => S[id]), states: [["bassoon", "Long pipe", "bassoon"], ["flute", "Short pipe", "flute"]], right: q.order, hint: HINT.longShort });
+}
+function whichChangeQ(q, my){
+  const S = makeStage(), V = stringView(S, "violin", 30, 70, 300, { step: 0 });
+  const c = listenCard("Listen, then pick one");
+  const box = listenPick(q, my, c, [["shorter", "Shorter", []], ["longer", "Longer", []], ["tighter", "Tighter", []], ["looser", "Looser", []], ["thinner", "Thinner", []], ["thicker", "Thicker", []]],
+    ["shorter", "tighter", "thinner"],
+    async () => { V.setStep(0); await play([{ t: 0, s: { inst: "violin", n: 67 } }, { t: 1300, s: { inst: "violin", n: 74 } }], my, () => V.shake()).done; }, HINT.whichChange,
+    async () => { V.setStep(0); await play([{ t: 0, s: { inst: "violin", n: 67 }, st: 0 }, { t: 1300, s: { inst: "violin", n: 74 }, st: 7 }], my, (ev) => { V.setStep(ev.st); V.shake(); }).done; });
+  box.classList.add("optgrid");
+}
+
+/* ---------- Part 2: air ---------- */
+function strawQ(q, my){
+  const match = q.type === "cutMatch" || q.type === "cousin", mineStep = match ? q.target : q.from;
+  let mineView = null, yourView = null;
+  tuneQ(q, my, {
+    title: "Listen, then cut your straw", mine: strawS(mineStep), yours: strawS, v0: 0, min: 0, max: 18,
+    btns: [["New straw", -99], ["Cut a little", 1]],
+    view: (S, v, setV) => {
+      if (!match || band !== "4-5"){ mineView = strawView(S, 90, 370, 270, { step: mineStep }); tag(S.mid, 90, 392, "Mine", { size: 14 }); }
+      else { img(S.mid, "recorder", 30, 90, 200); tag(S.mid, 130, 392, "The recorder", { size: 14 }); }
+      yourView = strawView(S, 250, 370, 270, { step: v, onCut: (st) => setV(st), onBlow: () => { sound(strawS(yourView.step)); yourView.blow(); }, off: () => q.done });
+      tag(S.mid, 250, 392, "Yours", { size: 14 });
+      return { show: (st) => yourView.set(st), shake: () => yourView.blow(), mineShake: () => mineView && mineView.blow() };
+    },
+    rel: (v) => v - mineStep,
+    ok: (v) => q.type === "cutUp" ? v > mineStep : q.type === "cutDown" ? v > 0 && v < mineStep : v === mineStep,
+    hint: q.type === "cutMatch" || q.type === "cousin" ? HINT.cutMatch : HINT.cut,
+    reteach: async (v) => { await play([{ t: 0, s: strawS(mineStep), w: mineView }, { t: 1300, s: strawS(v), w: yourView }], my, (ev) => ev.w && ev.w.blow()).done; }
+  });
+}
+function whichStrawQ(q, my){
+  const S = makeStage(); let busy = true;
+  const steps = { long: 0, short: 12 }, right = q.long ? "long" : "short";
+  const views = {};
+  ["long", "short"].forEach((k, i) => {
+    views[k] = strawView(S, 120 + i * 150, 360, 260, { step: steps[k], label: `The ${k} straw`, onBlow: () => {
+      if (busy || q.done) return; sound(strawS(steps[k])); views[k].blow();
+      if (k === right){ busy = true; answer(true, k); return; }
+      answer(false, k); say(HINT.whichStraw); reteach();
+    } });
+  });
+  const c = listenCard("Listen, then tap the straw"), again = c.querySelector('[data-k="again"]');
+  const mine = async () => { busy = true; again.disabled = true; await play([{ t: 0, s: strawS(steps[right]) }], my).done; if (alive(my)){ busy = false; again.disabled = false; } };
+  const reteach = async () => { busy = true; await later(my, 2400); if (!alive(my)) return;
+    await play([{ t: 0, s: strawS(0), k: "long" }, { t: 1300, s: strawS(12), k: "short" }], my, (ev) => views[ev.k].blow()).done; if (alive(my)) busy = false; };
+  again.addEventListener("click", mine);
+  setTimeout(() => { if (alive(my)) mine(); }, 1900);
+}
+function buildFluteQ(q, my){
+  const S = makeStage(), n = q.n, views = []; let busy = false;
+  for (let i = 0; i < n; i++) views.push(strawView(S, 70 + i * 80, 370, 280, { step: 0, onCut: () => {}, onBlow: (st) => { if (!busy){ sound(strawS(st)); views[i].blow(); } }, off: () => q.done || busy }));
+  tag(S.mid, 70, 395, "Low", { size: 14 }); tag(S.mid, 70 + (n - 1) * 80, 395, "High", { size: 14 });
+  const c = ctl(`<h3>Cut, then blow</h3>${quietNote()}<p class="ph">Drag the scissors down a straw to cut it. Tap a straw to blow it.</p>
+    <div class="crow crow--top"><button type="button" class="btn-s" data-k="new">New straws</button><button type="button" class="btn-s" data-k="all">Play my flute</button></div><div class="crow"><button type="button" class="runb" data-k="check">Check</button></div>`);
+  const all = () => play(views.map((v, i) => ({ t: i * 600, s: strawS(v.step), i })), my, (ev) => views[ev.i].blow()).done;
+  c.querySelector('[data-k="new"]').addEventListener("click", () => { if (!busy && !q.done) views.forEach((v) => v.set(0)); });
+  c.querySelector('[data-k="all"]').addEventListener("click", async () => { if (busy) return; busy = true; await all(); if (alive(my)) busy = false; });
+  stageEl().querySelector('[data-k="check"]').addEventListener("click", async () => {
+    if (busy || q.done) return;
+    const st = views.map((v) => v.step), ok = st.every((s, i) => !i || s > st[i - 1]);
+    busy = true; disableAll(c);
+    await all(); if (!alive(my)) return;
+    if (ok){ answer(true, st.join(" ")); return; }
+    answer(false, st.join(" ")); say(HINT.buildFlute);
+    await later(my, 2600); if (!alive(my)) return;
+    /* the lesson again: Stacey's flute, cut in steps, low to high */
+    const keep = views.map((v) => v.step); [0, 4, 7, 12].forEach((s, i) => views[i] && views[i].set(s));
+    await all(); if (!alive(my)) return;
+    views.forEach((v, i) => v.set(keep[i])); busy = false; disableAll(c, false);
+  });
+  need([strawS(0), strawS(8), strawS(16)]);
+}
+function slideQ(q, my){
+  let pic = null; const base = 58, s = (v) => ({ inst: "trombone", n: base - v });
+  tuneQ(q, my, {
+    title: "Listen, then move the slide", mine: s(q.target), yours: s, v0: 0, min: 0, max: 6, btns: [["Slide in", -1], ["Slide out", 1]],
+    view: (S, v) => { pic = img(S.mid, "trombone", 20, 90, 330); const t = tag(S.mid, 185, 360, "Slide: in", { size: 15 }); pic.t = t;
+      return { show: (st) => { pic.setAttribute("href", ART + (st >= 3 ? "trombone-out" : "trombone") + ".webp"); pic.t.remove(); pic.t = tag(S.mid, 185, 360, st === 0 ? "Slide: in" : `Slide: out ${st}`, { size: 15 }); }, shake: () => wobble(pic, 1.5) }; },
+    rel: (v) => q.target - v, ok: (v) => v === q.target, hint: HINT.slide,
+    reteach: async (v) => { await play([{ t: 0, s: s(q.target) }, { t: 1300, s: s(v) }], my, () => wobble(pic, 1.5)).done; }
+  });
+}
+function fatTubeQ(q, my){
+  const S = makeStage();
+  const thin = strawView(S, 110, 360, 240, { step: 4 }), fat = strawView(S, 260, 360, 240, { step: 4, wide: 2.2 });
+  tag(S.mid, 110, 392, "Thin", { size: 14 }); tag(S.mid, 260, 392, "Fat", { size: 14 });
+  const evts = (q.fatFirst ? [["fat", 69], ["thin", 79]] : [["thin", 79], ["fat", 69]]).map(([k, n], i) => ({ t: i * 1400, s: { inst: k === "fat" ? "ocarina" : "recorder", n }, k }));
+  listenPick(q, my, listenCard(), [["thin", "The thin tube", []], ["fat", "The fat tube", []]], "fat",
+    async () => { await play(evts, my, (ev) => (ev.k === "fat" ? fat : thin).blow()).done; }, HINT.fatTube,
+    async () => { await play(evts, my, (ev) => { (ev.k === "fat" ? fat : thin).blow(); if (ev.k === "fat"){ const t = tag(S.front, 260, 90, "Lower", { size: 14 }); setTimeout(() => t.remove(), 1200); } }).done; });
+}
+
+/* ---------- Part 3: percussion ---------- */
+function findCanQ(q, my){
+  const S = makeStage(); let busy = true; const n = q.opts.length, views = {};
+  const sorted = ["small", "mid", "big"].filter((s) => q.opts.includes(s));
+  q.opts.forEach((size, i) => {
+    const x = n === 2 ? 110 + i * 175 : 70 + i * 120;
+    views[size] = canView(S, size, x, 350, n === 2 ? 200 : 150, { tap: () => {
+      if (busy || q.done) return; sound(canS(size)); views[size].shake();
+      if (size === q.right){ busy = true; answer(true, size); return; }
+      answer(false, size); say(HINT.findCan); reteach();
+    } });
+  });
+  const c = listenCard("Listen, then tap the can"), again = c.querySelector('[data-k="again"]');
+  const mine = async () => { busy = true; again.disabled = true; await play([{ t: 0, s: canS(q.right) }], my).done; if (alive(my)){ busy = false; again.disabled = false; } };
+  const reteach = async () => { busy = true; await later(my, 2400); if (!alive(my)) return;
+    await play(sorted.slice().reverse().map((s, i) => ({ t: i * 1000, s: canS(s), k: s })), my, (ev) => views[ev.k].shake()).done; if (alive(my)) busy = false; };
+  again.addEventListener("click", mine);
+  setTimeout(() => { if (alive(my)) mine(); }, 1900);
+}
+function lineUpQ(q, my){
+  const order = q.sizes.slice().reverse();   /* lowest (biggest) first */
+  slotQ(q, my, { items: shuffle(q.sizes).map((sz) => ({ key: sz, s: canS(sz), pic: CAN[sz][0], name: `${sz === "mid" ? "middle" : sz} can`, scale: CAN[sz][1] * .8 })),
+    slots: order.map(() => ({ label: "" })), ends: ["Lowest", "Highest"], right: order, hint: HINT.lineUp, title: "Tap each can to hear it" });
+}
+function tightenQ(q, my){
+  let mineV = null, yourV = null;
+  tuneQ(q, my, {
+    title: "Listen, then stretch the skin", mine: skinS(q.mine), yours: skinS, v0: 0, min: 0, max: 10, btns: [["Looser", -1], ["Tighter", 1]],
+    view: (S, v) => { mineV = canView(S, "mid", 100, 330, 150); tag(S.mid, 100, 360, "Mine", { size: 14 }); yourV = canView(S, "mid", 260, 330, 150); const t = tag(S.mid, 260, 360, "Yours: loose", { size: 14 }); yourV.t = t;
+      return { show: (st) => { yourV.t.remove(); yourV.t = tag(S.mid, 260, 360, st ? `Yours: tighter ${st}` : "Yours: loose", { size: 14 }); }, shake: () => yourV.shake(), mineShake: () => mineV.shake() }; },
+    rel: (v) => v - q.mine, ok: (v) => v > q.mine, hint: HINT.tighten,
+    reteach: async (v) => { await play([{ t: 0, s: skinS(q.mine), w: mineV }, { t: 1200, s: skinS(v), w: yourV }, { t: 2400, s: skinS(q.mine + 3), w: yourV }], my, (ev) => ev.w.shake()).done; }
+  });
+}
+const WAYS = { hit: ["Hit", "mallets"], shake: ["Shaken", "maracas"], scrape: ["Scraped", "guiro"] };
+function hitShakeQ(q, my){
+  const S = makeStage(), H = hidden(S), s = idSound(q.id);
+  const box = listenPick(q, my, listenCard(), Object.entries(WAYS).map(([k, [l, p]]) => [k, l, [p]]), q.way,
+    async () => { await play([{ t: 0, s }], my, () => H.pulse()).done; }, HINT.hitShake,
+    async () => { await play([{ t: 0, s: idSound("woodblock") }, { t: 1100, s: idSound("maracas") }, { t: 2200, s: idSound("guiro") }], my, () => H.pulse()).done; }, () => { H.reveal(q.id); return itsA(q.id); });
+  box.classList.add("optsm");
+}
+function timpaniQ(q, my){
+  let pic = null; const s = (v) => ({ inst: "timpani", n: 45 + v });
+  tuneQ(q, my, {
+    title: "Listen, then use the pedal", mine: s(q.target), yours: s, v0: 0, min: 0, max: 10, btns: [["Pedal up", -1], ["Pedal down", 1]],
+    view: (S) => { pic = img(S.mid, "timpani", 40, 80, 290); img(S.mid, "timpani-mallets", 250, 40, 110); return { show: () => {}, shake: () => wobble(pic, 1.6) }; },
+    rel: (v) => v - q.target, ok: (v) => v === q.target, hint: HINT.timpani,
+    reteach: async (v) => { await play([{ t: 0, s: s(q.target) }, { t: 1300, s: s(v) }], my, () => wobble(pic, 1.6)).done; }
+  });
+}
+function gongQ(q, my){
+  const S = makeStage(); img(S.mid, "gongs", 40, 80, 290);
+  const s = { hit: q.big ? "gongs-and-cymbals/0" : "gongs-and-cymbals/2" };
+  listenPick(q, my, listenCard(), [["big", "The big gong", []], ["small", "The small gong", []]], q.big ? "big" : "small",
+    async () => { await play([{ t: 0, s, len: 1.8 }], my).done; }, HINT.gong,
+    async () => { await play([{ t: 0, s: { hit: "gongs-and-cymbals/0" }, k: "Big: low", len: 1.6 }, { t: 1800, s: { hit: "gongs-and-cymbals/2" }, k: "Small: high", len: 1.6 }], my, (ev) => { const t = tag(S.front, 185, 380, ev.k); setTimeout(() => t.remove(), 1500); }).done; });
+}
+function sizeSkinQ(q, my){
+  const S = makeStage(), a = canView(S, "small", 110, 330, 150), b = canView(S, "big", 260, 330, 150);
+  tag(S.mid, 110, 360, "1", { w: 40 }); tag(S.mid, 260, 360, "2", { w: 40 });
+  const box = listenPick(q, my, listenCard(), [["bigger", "Drum 2 is bigger", []], ["tighter", "Drum 2's skin is tighter", []], ["smaller", "Drum 2 is smaller", []]], "bigger",
+    async () => { await play([{ t: 0, s: canS("small"), v: a }, { t: 1100, s: canS("big"), v: b }], my, (ev) => ev.v.shake()).done; }, HINT.sizeSkin);
+  box.classList.add("optsm");
+}
+
+/* ---------- Part 4: families ---------- */
+const FAM_OPTS = FAMS.map((F) => [F.id, F.name, [F.pic]]);
+function familyQ(q, my){
+  const S = makeStage(), s = idSound(q.id), right = INSTR[q.id].fam;
+  const H = hidden(S, 185, 132, 110, { tap: false }), card = H.g;
+  const hs = homes(S, { y: 322, size: 62, xs: [65, 185, 305], tap: true });
+  let busy = true, sel = false;
+  Object.entries({ tabindex: 0, role: "button", class: "listen tap", "aria-label": "Play the sound again" }).forEach(([k, v]) => card.setAttribute(k, v));
+  const c = listenCard("Listen, then move the card");
+  const tip = document.createElement("p"); tip.className = "ph"; tip.textContent = "Drag the card to its family, or tap the card and then tap a family.";
+  c.insertBefore(tip, c.querySelector(".crow"));
+  const again = c.querySelector('[data-k="again"]');
+  const hear = async () => { busy = true; again.disabled = true; await play([{ t: 0, s, len: 1.8 }], my, () => H.pulse()).done; if (alive(my) && !q.done){ busy = false; again.disabled = false; } };
+  const setSel = (v) => { sel = v; card.classList.toggle("picked", v); };
+  const choose = (k) => {
+    if (busy || q.done) return false;
+    setSel(false); hs.forEach((h) => h.bad(false));
+    const fam = FAMS[k].id;
+    if (fam === right){
+      hs[k].fr.setAttribute("stroke", "#2E9E6B"); hs[k].fr.setAttribute("stroke-width", 6);
+      H.reveal(q.id); again.disabled = true; card.classList.remove("drag"); answer(true, fam, itsA(q.id)); return true;
+    }
+    hs[k].bad(); answer(false, fam); say(HINT.family);
+    busy = true; again.disabled = true;
+    later(my, 2600).then(async (ok) => {
+      if (!ok) return;
+      /* the lesson again: the sound, then each family's own sound beside it */
+      await play([{ t: 0, s, len: 1.6 }, { t: 1900, s: idSound("harp"), len: 1.2, k: 0 }, { t: 3200, s: idSound("flute"), len: 1.2, k: 1 }, { t: 4500, s: idSound("congas"), k: 2 }, { t: 5600, s, len: 1.6 }], my,
+        (ev) => ev.k === undefined ? H.pulse() : wobble(hs[ev.k].im, 2)).done;
+      if (alive(my)){ busy = false; again.disabled = false; }
+    });
+    return false;
+  };
+  hs.forEach((h, k) => {
+    h.hit.addEventListener("click", () => choose(k));
+    h.hit.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " "){ e.preventDefault(); choose(k); } });
+  });
+  card.addEventListener("click", () => { if (busy || q.done) return; setSel(!sel); sound(s, 0, 1.6); H.pulse(); });
+  draggable(card, { spots: () => hs.map((h) => h.fr), off: () => busy || q.done, pick: () => { setSel(false); sound(s, 0, 1.6); H.pulse(); }, drop: choose,
+    ghost: () => { const d = document.createElement("div"); d.className = "ghostcard"; d.innerHTML = SPEAKER_SVG; return d; } });
+  again.addEventListener("click", hear);
+  need([s, idSound("harp"), idSound("flute"), idSound("congas")]);
+  setTimeout(() => { if (alive(my)) hear(); }, 1900);
+}
+const SHAKE_PART = { violin: "string", cello: "string", clarinet: "air", trumpet: "air", timpani: "skin", bongos: "skin" };
+function shakeQ(q, my){
+  const S = makeStage(); const im = img(S.mid, picOf(q.id), 40, 70, 290), s = idSound(q.id);
+  const box = listenPick(q, my, listenCard(), [["string", "A string", ["string-thin"]], ["air", "Air in a tube", ["straw-long"]], ["skin", "A drum skin", ["frame-drum"]]], SHAKE_PART[q.id],
+    async () => { await play([{ t: 0, s, len: 1.6 }], my, () => wobble(im, 1.5)).done; }, HINT.shake,
+    async () => { await play([{ t: 0, s: idSound("violin"), len: 1.2 }, { t: 1400, s: idSound("clarinet"), len: 1.2 }, { t: 2800, s: idSound("timpani") }], my).done; });
+  box.classList.add("optsm");
+}
+function cousinQ(q, my){
+  const S = makeStage(); img(S.mid, "recorder", 40, 80, 260);
+  const c = listenCard("Listen, then pick its cousin"), again = c.querySelector('[data-k="again"]');
+  let busy = false;
+  const hear = async () => { busy = true; disableAll(c); await play([{ t: 0, s: strawS(q.target), len: 1.6 }], my).done; if (alive(my)){ busy = false; disableAll(c, false); } };
+  again.addEventListener("click", hear);
+  choices(c, [["straw", "My straw flute", ["pan-flute"]], ["cans", "My can drums", ["can-mid"]]], (v, b) => {
+    if (busy || q.done) return;
+    if (v !== "straw"){ b.classList.add("wrong"); b.disabled = true; answer(false, v); say(HINT.cousin); return; }
+    /* step two: the right cousin, now cut to match (the question is scored when this step is done) */
+    b.classList.add("right"); disableAll(c); say(SAY.ok1);
+    setTimeout(() => { if (!alive(my)) return; stageEl().querySelectorAll("svg, .ctl, .actbar").forEach((x) => x.remove()); say(QTEXT.cutMatch); strawQ(q, my); }, 1600);
+  });
+  setTimeout(() => { if (alive(my)) hear(); }, 1900);
+}
+
+const RENDER = { stringUp: stringQ, stringDown: stringQ, stringMatch: stringQ, whichInst: whichInstQ, whichHarp: whichHarpQ, thinThick: thinThickQ, quartet: quartetQ,
+  harpTune: harpTuneQ, harpPick: harpTuneQ, bowPluck: bowPluckQ, whichChange: whichChangeQ, family4: family4Q,
+  cutUp: strawQ, cutDown: strawQ, whichStraw: whichStrawQ, buildFlute: buildFluteQ, cutMatch: strawQ, longShort: longShortQ, slide: slideQ, fatTube: fatTubeQ, organ: organQ,
+  findCan: findCanQ, lineUp: lineUpQ, tighten: tightenQ, hitShake: hitShakeQ, timpani: timpaniQ, gong: gongQ, sizeSkin: sizeSkinQ,
+  family: familyQ, shake: shakeQ, cousin: cousinQ, sizeOrder: sizeOrderQ };
+
+/* ======================= the lessons: Stacey shows it first ======================= */
+function teach(p){
+  const my = ++run; hush(); skip = false; R = null; hostPic("explain");
+  const P = PARTS[p];
+  showCard(P.name, P.color, [], P.note);
+  goalLine(p, "5 questions after the lesson");
+  buttons([["Now you try", () => { taught.add(p + ":" + band); keepResume(); newRound(p); }, true, "go"], ["Show me again", () => teach(p)]]);
+  setBtn("go", false);
+  base("Watch me first");
+  /* each line stays up about as long as it takes to say */
+  const line = async (t) => { if (!alive(my)) return false; say(t); await wait(Math.max(1900, t.length * 62 + 500)); return alive(my); };
+  const playing = async (evts, fn) => { if (!alive(my)) return false; await play(evts, my, fn).done; return alive(my); };
+  const fresh = () => { const s = stageEl(); s.querySelectorAll("svg").forEach((x) => x.remove()); return makeStage(); };
+  const done = () => { if (!alive(my)) return; hush(); say(SAY.turn); hostPic("point"); setBtn("go", true); };
+  TEACH[p](my, line, playing, fresh).then((ok) => { if (ok !== false) done(); });
+}
+const V1 = (n) => ({ inst: "violin", n }), HS = (k, up = 0) => ({ inst: "harp", n: HARP[k] + up });
+const TEACH = [
+  /* Part 1: strings */
+  async (my, line, playing, fresh) => {
+    let S = fresh();
+    const a = stringView(S, "violin", 70, 190, 200, { lit: false }), b = stringView(S, "bass", 290, 20, 340, { lit: false });
+    if (!await line(STORY[band][0])) return false;
+    if (!await line(LINE.part[0])) return false;
+    if (!await line(SAY.s1pair)) return false;
+    if (!await line(SAY.s1violin)) return false;
+    if (!await playing([{ t: 0, s: V1(76) }], () => a.shake())) return false;
+    if (!await line(SAY.s1bass)) return false;
+    if (!await playing([{ t: 0, s: idSound("bass", 40) }], () => b.shake())) return false;
+    upPill(S.front, 170, 170, true); upPill(S.front, 450, 60, false);
+    if (!await line(SAY.s1rule)) return false;
+    S = fresh(); const H = harpView(S, 130, 30, 350);
+    if (!await line(SAY.s1harp)) return false;
+    if (!await playing([{ t: 0, s: HS(0) }], () => { H.light(0); wobble(H.pic, 1); })) return false;
+    if (!await line(SAY.s1harpLong)) return false;
+    if (!await playing([{ t: 0, s: HS(7, 12) }], () => { H.light(7); wobble(H.pic, 1); })) return false;
+    if (!await line(SAY.s1harpShort)) return false;
+    const finger = async (full) => {
+      S = fresh(); const V = stringView(S, "violin", 140, 50, 330, { finger: true, off: () => true });
+      if (!await line(SAY.s1finger)) return false;
+      if (!await playing([{ t: 0, s: V1(67) }], () => V.shake())) return false;
+      if (!await playing([2, 4, 5, 7].map((st, i) => ({ t: i * 700, s: V1(67 + st), st })), (ev) => { V.setStep(ev.st); V.shake(); })) return false;
+      if (!await line(SAY.s1fingerUp)) return false;
+      if (!full) return true;
+      if (!await playing([5, 2, 0].map((st, i) => ({ t: i * 700, s: V1(67 + st), st })), (ev) => { V.setStep(ev.st); V.shake(); })) return false;
+      return line(SAY.s1fingerDown);
+    };
+    if (band === "K-1"){
+      if (!await finger(true)) return false;
+      S = fresh(); const Hd = hidden(S, 300, 200, 180, { tap: false });
+      if (!await line(SAY.s1whichEx)) return false;
+      if (!await playing([{ t: 0, s: idSound("bass", 40) }], () => Hd.pulse())) return false;
+      Hd.reveal("bass");
+      return line(itsA("bass"));
+    }
+    if (band === "2-3"){
+      if (!await finger(false)) return false;
+      /* matching on the cello: a little low, slide up, the same */
+      S = fresh(); const C = stringView(S, "cello", 170, 40, 340, { finger: true, off: () => true }); const c = (st) => ({ inst: "cello", n: 43 + st });
+      if (!await line(SAY.s1match)) return false;
+      if (!await playing([{ t: 0, s: c(5) }], () => C.shake())) return false;
+      C.setStep(2); let t = tag(S.front, 300, 395, "Lower than mine");
+      if (!await playing([{ t: 0, s: c(2) }], () => C.shake())) return false;
+      t.remove(); C.setStep(5); t = tag(S.front, 300, 395, "Same as mine", { fill: "#BFF0D3" });
+      if (!await playing([{ t: 0, s: c(5) }], () => C.shake())) return false;
+      /* thin and thick */
+      S = fresh(); const thin = img(S.mid, "string-thin", 120, 100, 170), thick = img(S.mid, "string-thick", 320, 100, 170);
+      if (!await line(SAY.s1thin)) return false;
+      if (!await playing([{ t: 0, s: V1(76) }, { t: 1300, s: V1(55) }], (ev) => { const w = ev.t ? thick : thin; wobble(w, 2); tag(S.front, ev.t ? 405 : 205, 300, ev.t ? "Thick: low" : "Thin: high"); })) return false;
+      if (!await line(SAY.s1thinEx)) return false;
+    }
+    if (band === "4-5"){
+      /* tighter is higher: the harp's peg */
+      S = fresh(); const H2 = harpView(S, 100, 30, 350, { keep: [4] }); img(S.mid, "pegs", 420, 200, 140);
+      if (!await line(SAY.s1tight)) return false;
+      if (!await playing([{ t: 0, s: { inst: "recorder", n: 79 } }, { t: 1300, s: HS(4, 10) }], (ev) => ev.t && H2.flash(4, "#F8C9C5"))) return false;
+      if (!await line(SAY.s1tightEx)) return false;
+      if (!await playing([{ t: 0, s: HS(4, 11) }, { t: 900, s: HS(4, 12) }, { t: 2000, s: { inst: "recorder", n: 79 } }], (ev) => ev.t < 2000 && H2.flash(4, "#BFF0D3"))) return false;
+      /* bowed and plucked */
+      S = fresh(); img(S.mid, "double-bass", 200, 30, 330); const bw = img(S.mid, "bow", 60, 160, 150);
+      if (!await line(SAY.s1bow)) return false;
+      if (!await playing([{ t: 0, s: { inst: "bass", n: 41 }, len: 1.8 }, { t: 2100, s: { inst: "bassPluck", n: 41 } }], (ev) => { tag(S.front, 300, 395, ev.t ? "Plucked" : "Bowed"); wobble(bw, ev.t ? 0 : 3); })) return false;
+      if (!await line(SAY.s1bowEx)) return false;
+      /* three ways */
+      S = fresh(); stringView(S, "violin", 40, 60, 300);
+      ["Shorter", "Thinner", "Tighter"].forEach((w, i) => { tag(S.front, 470, 130 + i * 60, w, { fill: "#BFF0D3", w: 130 }); upPill(S.front, 380, 130 + i * 60, true); });
+      if (!await line(SAY.s1three)) return false;
+    }
+    /* the string family, small to big */
+    S = fresh(); const ids = ["violin", "viola", "cello", "bass"], sc = [.55, .65, .85, 1];
+    const views = ids.map((id, i) => stringView(S, id, 20 + i * 140, 400 - 380 * sc[i], 380 * sc[i] * .9, { lit: false }));
+    if (!await line(SAY.s1quartet)) return false;
+    if (!await playing(ids.map((id, i) => ({ t: i * 1200, s: idSound(id, QUART[id]), i })), (ev) => views[ev.i].shake())) return false;
+    if (band === "2-3" && !await line(SAY.s1quartetEx)) return false;
+  },
+  /* Part 2: air */
+  async (my, line, playing, fresh) => {
+    let S = fresh();
+    const st = [0, 5, 12], views = st.map((s, i) => strawView(S, 190 + i * 110, 380, 300, { step: s }));
+    if (!await line(STORY[band][1])) return false;
+    if (!await line(LINE.part[1])) return false;
+    if (!await line(SAY.real)) return false;
+    if (!await line(SAY.a1straws)) return false;
+    if (!await playing(st.map((s, i) => ({ t: i * 1100, s: strawS(s), i })), (ev) => views[ev.i].blow())) return false;
+    if (!await line(SAY.a1rule)) return false;
+    S = fresh(); img(S.mid, "pan-flute", 160, 60, 300);
+    if (!await line(SAY.a1flute)) return false;
+    if (!await playing([0, 2, 4, 5, 7, 9, 11, 12].map((s, i) => ({ t: i * 380, s: strawS(s), len: .6 })))) return false;
+    if (band === "K-1"){
+      S = fresh(); const V = strawView(S, 300, 380, 300, { step: 0 }); img(S.front, "scissors", 340, 120, 80);
+      if (!await line(SAY.a1cut)) return false;
+      if (!await playing([{ t: 0, s: strawS(0) }], () => V.blow())) return false;
+      V.set(7);
+      if (!await playing([{ t: 0, s: strawS(7) }], () => V.blow())) return false;
+      if (!await line(SAY.a1cutEx)) return false;
+      S = fresh(); const L = strawView(S, 220, 380, 300, { step: 0 }), Sh = strawView(S, 380, 380, 300, { step: 12 });
+      if (!await line(SAY.a1which)) return false;
+      return playing([{ t: 0, s: strawS(0) }], () => { L.blow(); tag(S.front, 220, 400, "Low"); });
+    }
+    const matchEx = async () => {
+      S = fresh(); const M = strawView(S, 200, 370, 290, { step: 7 }), Y = strawView(S, 380, 370, 290, { step: 0 });
+      tag(S.mid, 200, 395, "Mine", { size: 14 }); tag(S.mid, 380, 395, "Yours", { size: 14 });
+      if (!await line(SAY.a1match)) return false;
+      if (!await playing([{ t: 0, s: strawS(7) }], () => M.blow())) return false;
+      Y.set(4); let t = tag(S.front, 380, 60, "Lower than mine");
+      if (!await playing([{ t: 0, s: strawS(4) }], () => Y.blow())) return false;
+      t.remove(); Y.set(7); tag(S.front, 380, 60, "Same as mine", { fill: "#BFF0D3" });
+      return playing([{ t: 0, s: strawS(7) }], () => Y.blow());
+    };
+    if (band === "2-3"){
+      S = fresh(); const fv = [0, 0, 0, 0].map((s, i) => strawView(S, 190 + i * 80, 380, 300, { step: 0 }));
+      if (!await line(SAY.a1steps)) return false;
+      for (const [i, s] of [[1, 4], [2, 7], [3, 12]]) fv[i].set(s);
+      if (!await playing([0, 4, 7, 12].map((s, i) => ({ t: i * 700, s: strawS(s), i })), (ev) => fv[ev.i].blow())) return false;
+      if (!await matchEx()) return false;
+      S = fresh(); const bs = img(S.mid, "bassoon", 120, 40, 330), fl = img(S.mid, "flute", 330, 130, 240);
+      if (!await line(SAY.a1pipes)) return false;
+      return playing([{ t: 0, s: { inst: "bassoon", n: 46 }, w: bs }, { t: 1500, s: { inst: "flute", n: 79 }, w: fl }], (ev) => { wobble(ev.w, 1.5); tag(S.front, ev.t ? 450 : 280, 395, ev.t ? "Short pipe: high" : "Long pipe: low"); });
+    }
+    if (!await matchEx()) return false;
+    S = fresh(); const tb = img(S.mid, "trombone", 170, 80, 330);
+    if (!await line(SAY.a1slide)) return false;
+    if (!await playing([{ t: 0, s: { inst: "trombone", n: 58 } }], () => wobble(tb, 1.5))) return false;
+    tb.setAttribute("href", ART + "trombone-out.webp");
+    if (!await playing([{ t: 0, s: { inst: "trombone", n: 53 } }], () => wobble(tb, 1.5))) return false;
+    S = fresh(); const th = strawView(S, 230, 370, 260, { step: 4 }), ft = strawView(S, 380, 370, 260, { step: 4, wide: 2.2 });
+    if (!await line(SAY.a1fat)) return false;
+    if (!await playing([{ t: 0, s: { inst: "recorder", n: 79 } }, { t: 1400, s: { inst: "ocarina", n: 69 } }], (ev) => { (ev.t ? ft : th).blow(); if (ev.t) tag(S.front, 380, 80, "Lower", { fill: "#D8F1FB" }); })) return false;
+    S = fresh(); const op = img(S.mid, "organ-pipes", 170, 50, 320);
+    if (!await line(SAY.a1organ)) return false;
+    return playing([55, 67, 79].map((n, i) => ({ t: i * 1100, s: { inst: "organ", n } })), () => wobble(op, 1));
+  },
+  /* Part 3: percussion */
+  async (my, line, playing, fresh) => {
+    let S = fresh();
+    const sz = ["big", "mid", "small"], cv = {}; sz.forEach((k, i) => { cv[k] = canView(S, k, 190 + i * 130, 350, 150); });
+    if (!await line(STORY[band][2])) return false;
+    if (!await line(LINE.part[2])) return false;
+    if (!await line(SAY.p1cans)) return false;
+    if (!await playing(sz.map((k, i) => ({ t: i * 1000, s: canS(k), k })), (ev) => cv[ev.k].shake())) return false;
+    if (!await line(SAY.p1rule)) return false;
+    const lineUp = async (list) => {
+      S = fresh(); const v = {}; list.forEach((k, i) => { v[k] = canView(S, k, 170 + i * (300 / (list.length - 1)), 340, 140); });
+      tag(S.mid, 170, 375, "Lowest", { size: 14 }); tag(S.mid, 470, 375, "Highest", { size: 14 });
+      if (!await line(SAY.p1line)) return false;
+      return playing(list.map((k, i) => ({ t: i * 900, s: canS(k), k })), (ev) => v[ev.k].shake());
+    };
+    if (band === "K-1"){
+      S = fresh(); const B = canView(S, "big", 330, 340, 190, { keep: true }); B.glow();
+      if (!await line(SAY.p1find)) return false;
+      if (!await playing([{ t: 0, s: canS("big") }], () => B.shake())) return false;
+      return lineUp(["big", "mid", "small"]);
+    }
+    const tightEx = async () => {
+      S = fresh(); const A = canView(S, "mid", 240, 340, 170), B = canView(S, "mid", 420, 340, 170);
+      if (!await line(SAY.p1tight)) return false;
+      if (!await playing([{ t: 0, s: skinS(3), v: A }, { t: 1100, s: skinS(3), v: B }], (ev) => ev.v.shake())) return false;
+      tag(S.front, 420, 380, "Tighter", { fill: "#BFF0D3" });
+      if (!await playing([{ t: 0, s: skinS(3), v: A }, { t: 1100, s: skinS(9), v: B }], (ev) => ev.v.shake())) return false;
+      return line(SAY.p1tightEx);
+    };
+    if (band === "2-3"){
+      if (!await lineUp(["huge", "big", "mid", "small"])) return false;
+      if (!await tightEx()) return false;
+      S = fresh(); const ws = [["woodblock", 140], ["maracas", 300], ["guiro", 460]].map(([id, x]) => [id, img(S.mid, id, x - 75, 120, 150), x]);
+      if (!await line(SAY.p1ways)) return false;
+      return playing(ws.map(([id, im, x], i) => ({ t: i * 1200, s: idSound(id), im, x, w: ["Hit", "Shaken", "Scraped"][i] })), (ev) => { wobble(ev.im, 2.5); tag(S.front, ev.x, 300, ev.w); }).then((ok) => ok && line(SAY.p1waysEx));
+    }
+    if (!await tightEx()) return false;
+    S = fresh(); const T = img(S.mid, "timpani", 130, 70, 260), Cn = canView(S, "mid", 470, 340, 150);
+    if (!await line(SAY.p1timpani)) return false;
+    if (!await playing([45, 48, 52].map((n, i) => ({ t: i * 900, s: { inst: "timpani", n } })), () => wobble(T, 1.5))) return false;
+    if (!await line(SAY.p1timpaniEx)) return false;
+    if (!await playing([{ t: 0, s: { inst: "timpani", n: 52 } }, { t: 1200, s: skinS(1), c: 1 }, { t: 2400, s: skinS(5), c: 1 }], (ev) => ev.c ? Cn.shake() : wobble(T, 1.5))) return false;
+    S = fresh(); const G = img(S.mid, "gongs", 160, 60, 300);
+    if (!await line(SAY.p1gong)) return false;
+    if (!await playing([{ t: 0, s: { hit: "gongs-and-cymbals/0" }, len: 1.6 }, { t: 1800, s: { hit: "gongs-and-cymbals/2" }, len: 1.6 }], () => wobble(G, 1.5))) return false;
+    S = fresh(); const a = canView(S, "small", 230, 340, 160), b = canView(S, "big", 420, 340, 160);
+    if (!await line(SAY.p1why)) return false;
+    if (!await playing([{ t: 0, s: canS("small"), v: a }, { t: 1100, s: canS("big"), v: b }], (ev) => ev.v.shake())) return false;
+    tag(S.front, 420, 380, "Bigger: lower", { fill: "#D8F1FB" });
+    S = fresh(); const X = img(S.mid, "xylophone", 130, 110, 230), W = img(S.mid, "woodblock", 380, 140, 170);
+    if (!await line(SAY.p1bars)) return false;
+    return playing([{ t: 0, s: { inst: "xylophone", n: 79 } }, { t: 1100, s: { hit: "woodblocks-and-claps/0" } }], (ev) => wobble(ev.t ? W : X, 2));
+  },
+  /* Part 4: families */
+  async (my, line, playing, fresh) => {
+    let S = fresh(); const Hm = homes(S, { y: 250, size: 110 });
+    if (!await line(STORY[band][3])) return false;
+    if (!await line(LINE.part[3])) return false;
+    if (!await playing([{ t: 0, s: idSound("harp"), f: 0 }, { t: 1300, s: strawS(5), f: 1 }, { t: 2600, s: canS("mid"), f: 2 }], (ev) => wobble(Hm[ev.f].im, 2))) return false;
+    if (!await line(SAY.m1rule)) return false;
+    const fill = [["violin", 0], ["flute", 1], ["bongos", 2], ["cello", 0], ["trumpet", 1], ["xylophone", 2]];
+    if (!await playing(fill.map(([id, f], i) => ({ t: i * 900, s: idSound(id), id, f, k: i < 3 ? 0 : 1, len: .9 })), (ev) => { Hm[ev.f].im.setAttribute("opacity", .25); Hm[ev.f].add(ev.id, ev.k); })) return false;
+    const guess = async (id, text) => {
+      S = fresh(); const Hd = hidden(S, 300, 200, 180, { tap: false });
+      if (!await playing([{ t: 0, s: idSound(id), len: 1.6 }], () => Hd.pulse())) return false;
+      if (!await line(text)) return false;
+      Hd.reveal(id); return line(itsA(id));
+    };
+    if (band === "2-3"){
+      if (!await guess("trumpet", SAY.m1ex23)) return false;
+      S = fresh(); const vv = stringView(S, "violin", 10, 120, 200), cl = img(S.mid, "clarinet", 210, 80, 220), tp = img(S.mid, "timpani", 400, 130, 190);
+      if (!await line(SAY.m1shake)) return false;
+      return playing([{ t: 0, s: idSound("violin"), len: 1.2 }, { t: 1400, s: idSound("clarinet"), len: 1.2 }, { t: 2800, s: idSound("timpani") }], (ev) => { if (!ev.t) vv.shake(); else wobble(ev.t < 2000 ? cl : tp, 1.5); tag(S.front, [110, 320, 495][ev.t / 1400], 390, ["The strings", "Air in the tube", "The skin"][ev.t / 1400], { size: 14 }); });
+    }
+    if (!await guess("harp", SAY.m1ex)) return false;
+    if (band === "K-1") return;
+    S = fresh(); const rc = img(S.mid, "recorder", 140, 60, 260), pf = img(S.mid, "pan-flute", 330, 90, 220);
+    if (!await line(SAY.m1cousin)) return false;
+    if (!await playing([{ t: 0, s: { inst: "recorder", n: 79 } }, { t: 1300, s: strawS(7) }], (ev) => wobble(ev.t ? pf : rc, 1.5))) return false;
+    S = fresh(); const ims = ["flute", "clarinet", "bassoon"].map((id, i) => img(S.mid, id, 70 + i * 160, 90, 180));
+    if (!await line(SAY.m1size)) return false;
+    if (!await playing([79, 62, 46].map((n, i) => ({ t: i * 1200, s: { inst: ["flute", "clarinet", "bassoon"][i], n }, i })), (ev) => wobble(ims[ev.i], 1.5))) return false;
+    return line(SAY.m1piano);
+  }
+];
+
+/* ======================= Part 5: your own band ======================= */
+const BAND_OPTS = { strings: ["harp", "violin", "cello", "bass", "psaltery"], air: ["straw", "flute", "trombone"], percussion: ["cans", "timpani", "xylophone", "woodblock"] };
+const BAND_BASE = { harp: 60, violin: 67, cello: 48, bass: 36, psaltery: 62, straw: 72, flute: 72, trombone: 48, timpani: 48, xylophone: 72 };
+const SIZES = [["big", "Big"], ["mid", "Middle"], ["small", "Small"]], SIZE_UP = { big: 0, mid: 4, small: 7 };
+/** the sound of one band instrument at its size: bigger plays lower; the three sizes are the notes of one chord */
+function bandSound(id, size){
+  if (id === "cans") return canS(size);
+  if (id === "woodblock") return { hit: size === "small" ? "woodblocks-and-claps/1" : "woodblocks-and-claps/0", rate: size === "mid" ? 1.12 : 1 };
+  if (id === "straw") return { inst: HOMEMADE.straw.inst, n: BAND_BASE.straw + SIZE_UP[size] };
+  return { inst: INSTR[id].s[0], n: BAND_BASE[id] + SIZE_UP[size] };
+}
+const BANDS_KEY = "ccs-instrument-match-up-bands";
+const okSpot = (f, x) => x && BAND_OPTS[f].includes(x.id) && SIZE_UP[x.size] !== undefined;
+const myBands = (() => { try { const a = JSON.parse(localStorage.getItem(BANDS_KEY) || "[]");
+  return Array.isArray(a) ? a.filter((b) => b && Array.isArray(b.spots) && b.spots.length === 3 && FAMS.every((F, i) => okSpot(F.id, b.spots[i])) && Array.isArray(b.rows) && b.rows.length === 3 && b.rows.every((r) => typeof r === "string" && /^[01]{8}$/.test(r)))
+    .map((b) => ({ name: typeof b.name === "string" ? b.name.slice(0, 24) : "", spots: b.spots.map((x) => ({ id: x.id, size: x.size })), rows: b.rows.slice() })).slice(-12) : []; } catch (_e) { return []; } })();
+const keepBands = () => { try { localStorage.setItem(BANDS_KEY, JSON.stringify(myBands.slice(-12))); return true; } catch (_e) { return false; } };
+/* the band being made stays as a draft (FRICTION.md 3) and starts with one drum beat, not blank (FRICTION.md 6) */
+const DRAFT_KEY = "ccs-instrument-match-up-draft";
+const EMPTY = ["00000000", "00000000", "00000000"];
+let bk = (() => {
+  const start = { spots: [{ id: "harp", size: "mid" }, { id: "straw", size: "small" }, { id: "cans", size: "big" }], rows: ["00000000", "00000000", "10001000"], name: "" };
+  try {
+    const d = JSON.parse(localStorage.getItem(DRAFT_KEY) || "null");
+    if (d && Array.isArray(d.spots) && d.spots.length === 3 && FAMS.every((F, i) => okSpot(F.id, d.spots[i])) && Array.isArray(d.rows) && d.rows.length === 3 && d.rows.every((r) => typeof r === "string" && /^[01]{8}$/.test(r)))
+      return { spots: d.spots.map((x) => ({ id: x.id, size: x.size })), rows: d.rows.slice(), name: typeof d.name === "string" ? d.name.slice(0, 24) : "" };
+  } catch (_e) { /* start fresh */ }
+  return start;
+})();
+const keepDraft = () => { try { localStorage.setItem(DRAFT_KEY, JSON.stringify(bk)); } catch (_e) { /* private mode */ } };
+/** what Stacey says about a saved band: something true about it */
+function bandReaction(b){
+  const cols = Array.from({ length: 8 }, (_, c) => b.rows.filter((r) => r[c] === "1").length);
+  if (cols.some((n) => n === 3)) return SAY.rTogether;
+  if (cols.every((n) => n <= 1)) return SAY.rTurns;
+  if (b.spots.some((x) => INSTR[x.id].home)) return SAY.rHome;
+  if (new Set(b.spots.map((x) => x.size)).size === 3) return SAY.rLowHigh;
+  return SAY.rBand;
+}
+function mountBand(again){
+  const my = ++run; hush(); skip = false; R = null;
+  chips(BANDS.map((b) => ({ id: b, name: "Grades " + b })), band, (b) => { band = b.id; mountBand(); });
+  const P = PARTS[4];
+  showCard(P.name, P.color, [], band === "K-1" ? "Pick an instrument for each family and its size. Tap a box to play there. Empty boxes stay quiet." : "Each box is one quarter note. An empty box is a quarter rest. Bigger instruments play lower.");
+  goalLine(4, myBands.length ? `${myBands.length} band${myBands.length > 1 ? "s" : ""} saved` : "Save a band with all three families");
+  buttons([]);
+  const s = stageMode("bandv"); s.innerHTML = `<div class="qtext"><span>Make your own band</span></div>`;
+  const box = document.createElement("div"); box.className = "maker band"; s.appendChild(box);
+  box.innerHTML = `<div class="spots">${FAMS.map((F, i) => `<div class="spot" style="--c:${F.color}"><b class="spot__fam">${F.name}</b><button type="button" class="spot__pic" data-change="${i}" aria-label="Change the ${F.name.toLowerCase()} instrument"><img alt="" src=""></button>
+      <span class="spot__name"></span><div class="spot__sizes" role="group" aria-label="Size">${SIZES.map(([k, l]) => `<button type="button" class="chip" data-s="${i}:${k}">${l}</button>`).join("")}</div></div>`).join("")}</div>
+    <div class="bgrid" role="grid" aria-label="Your band: 3 instruments, 8 beats">${FAMS.map((F, r) => `<div class="brow" role="row"><span class="bhead" role="rowheader"><img alt="" src=""></span>${Array.from({ length: 8 }, (_, c) => `<button type="button" role="gridcell" class="mcell" data-r="${r}" data-c="${c}" aria-label="${F.name}, beat ${c + 1}"></button>`).join("")}</div>`).join("")}</div>
+    <div class="mbar"><input class="bname" type="text" maxlength="24" placeholder="Band name (optional)" aria-label="Band name"><span class="savest" aria-live="polite"></span>
+      <span class="mbtns"><button type="button" class="btn-s" data-k="clear">Clear</button><button type="button" class="btn-s" data-k="save">Save to My bands</button><button type="button" class="runb" data-k="play">Play</button></span></div>
+    <div class="mine" aria-label="My bands"></div>`;
+  const cellsEl = box.querySelectorAll(".mcell"), playB = box.querySelector('[data-k="play"]'), saveB = box.querySelector('[data-k="save"]'), mineEl = box.querySelector(".mine"), nameIn = box.querySelector(".bname");
+  const stEl = box.querySelector(".savest");
+  const status = (t, retry) => { stEl.textContent = t; if (retry){ const b = document.createElement("button"); b.type = "button"; b.className = "btn-s"; b.textContent = "Try again"; b.addEventListener("click", retry); stEl.appendChild(b); } };
+  nameIn.value = bk.name; nameIn.addEventListener("input", () => { bk.name = nameIn.value.slice(0, 24); keepDraft(); status(""); });
+  const hearSpot = (i) => sound(bandSound(bk.spots[i].id, bk.spots[i].size));
+  const paint = () => {
+    box.querySelectorAll(".spot").forEach((sp, i) => { const x = bk.spots[i]; sp.querySelector("img").src = ART + picOf(x.id) + ".webp"; sp.querySelector(".spot__name").textContent = INSTR[x.id].name[0].toUpperCase() + INSTR[x.id].name.slice(1);
+      sp.querySelectorAll("[data-s]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.s === `${i}:${x.size}`))); });
+    box.querySelectorAll(".bhead img").forEach((im, i) => { im.src = ART + picOf(bk.spots[i].id) + ".webp"; });
+    cellsEl.forEach((b) => { const on = bk.rows[+b.dataset.r][+b.dataset.c] === "1"; b.classList.toggle("on", on); b.setAttribute("aria-pressed", String(on)); b.style.setProperty("--c", FAMS[+b.dataset.r].color); });
+    keepDraft();
+    mineEl.innerHTML = myBands.length ? `<img src="${ART}band-rug.webp" alt="" class="mbook"><span class="ph">My bands:</span>` : `<span class="ph">Give each instrument a note or more, play it, then save it to My bands.</span>`;
+    myBands.forEach((b, i) => {
+      const w = document.createElement("span"); w.className = "bandchip";
+      const open = document.createElement("button"); open.type = "button"; open.className = "chip"; open.textContent = b.name || `Band ${i + 1}`;
+      open.addEventListener("click", () => { bk = { spots: b.spots.map((x) => Object.assign({}, x)), rows: b.rows.slice(), name: b.name }; stop(); mountBand(); });
+      const del = document.createElement("button"); del.type = "button"; del.className = "chip chip--del"; del.textContent = "Delete"; del.setAttribute("aria-label", `Delete ${b.name || "band " + (i + 1)}`);
+      del.addEventListener("click", () => {
+        const gone = myBands.splice(i, 1)[0]; keepBands(); paint();
+        undoBar(`${gone.name || "Band " + (i + 1)} removed`, () => { myBands.splice(Math.min(i, myBands.length), 0, gone); keepBands(); mountBand(true); });
+      });
+      w.append(open, del); mineEl.appendChild(w);
+    });
+  };
+  box.querySelectorAll("[data-change]").forEach((b) => b.addEventListener("click", () => {
+    const i = +b.dataset.change, F = FAMS[i], list = BAND_OPTS[F.id]; bk.spots[i].id = list[(list.indexOf(bk.spots[i].id) + 1) % list.length]; played = false; status(""); paint(); hearSpot(i);
+  }));
+  box.querySelectorAll("[data-s]").forEach((b) => b.addEventListener("click", () => { const [i, k] = b.dataset.s.split(":"); bk.spots[+i].size = k; played = false; status(""); paint(); hearSpot(+i); }));
+  cellsEl.forEach((b) => b.addEventListener("click", () => {
+    const r = +b.dataset.r, c = +b.dataset.c, row = bk.rows[r].split(""); row[c] = row[c] === "1" ? "0" : "1"; bk.rows[r] = row.join(""); played = false; status(""); paint();
+    if (row[c] === "1") hearSpot(r);
+  }));
+  box.querySelector('[data-k="clear"]').addEventListener("click", () => {
+    if (!bk.rows.some((r) => r.includes("1"))) return;
+    const before = bk.rows.slice(); bk.rows = EMPTY.slice(); stop(); status(""); paint();
+    undoBar("Band cleared", () => { bk.rows = before; keepDraft(); mountBand(true); });
+  });
+  let playing = false, played = false, endTimer = 0;
+  const stop = () => { playing = false; clearTimeout(endTimer); hush(); playB.textContent = "Play"; cellsEl.forEach((b) => b.classList.remove("now")); };
+  playB.addEventListener("click", async () => {
+    if (playing){ stop(); return; }
+    if (!bk.rows.some((r) => r.includes("1"))){ say(SAY.bkNotes); return; }
+    playing = true; played = true; playB.textContent = "Stop";
+    const step = 500, evts = [];
+    for (let c = 0; c < 8; c++){ evts.push({ t: c * step, c }); bk.rows.forEach((r, i) => { if (r[c] === "1") evts.push({ t: c * step, s: bandSound(bk.spots[i].id, bk.spots[i].size), len: .9 }); }); }
+    play(evts, my, (ev) => { if (playing && ev.c !== undefined) cellsEl.forEach((x) => x.classList.toggle("now", +x.dataset.c === ev.c)); }, 120).done.then(() => { if (alive(my) && playing) stop(); });
+  });
+  saveB.addEventListener("click", async () => {
+    if (!bk.rows.every((r) => r.includes("1"))){ say(SAY.bkNotes); return; }
+    if (!played){ say(SAY.bkPlay); return; }
+    const b = { name: bk.name.trim().slice(0, 24), spots: bk.spots.map((x) => Object.assign({}, x)), rows: bk.rows.slice() };
+    myBands.push(b); status("Saving…");
+    const write = () => { if (keepBands()){ status("Saved"); return true; } status("Couldn't save. Try again", () => { status("Saving…"); setTimeout(write, 250); }); return false; };
+    await new Promise((r) => setTimeout(r, 250)); if (!alive(my)) return;
+    paint(); if (!write()) return;
+    const g = $("card").querySelector(".goal"); if (g) g.remove(); goalLine(4, `${myBands.length} band${myBands.length > 1 ? "s" : ""} saved`);
+    say(bandReaction(b));
+    if (!earned.has(P.badge)){
+      stop(); await later(my, 3600); if (!alive(my)) return; run++; hideUndo();
+      celebrate(P.badge, "Your own band, saved"); say(LINE.badge(P.bname)); hostPic("cheer");
+      buttons([["Keep making bands", () => mountBand(true), true]]);
+    }
+  });
+  paint();
+  need(bk.spots.map((x) => bandSound(x.id, x.size)));
+  hostPic("point");
+  if (!again) say(LINE.part[4]);
+  const nudge = band === "K-1" ? SAY.bkK1 : band === "2-3" ? SAY.bk23 : SAY.bk45;
+  setTimeout(() => { if (alive(my) && !bk.rows.some((r) => r.includes("1"))) say(nudge); }, 6000);
+}
+
+/* ======================= badges and the page around the parts ======================= */
+const BADGE_KEY = "ccs-instrument-match-up-badges";
+const earned = new Set((() => { try { return JSON.parse(localStorage.getItem(BADGE_KEY) || "[]"); } catch (_e) { return []; } })().filter((id) => PARTS.some((p) => p.badge === id)));
+const keepBadges = () => { try { localStorage.setItem(BADGE_KEY, JSON.stringify([...earned])); } catch (_e) { /* private mode */ } };
+function goalLine(p, text){
+  const P = PARTS[p], on = earned.has(P.badge);
+  $("card").insertAdjacentHTML("beforeend", `<p class="goal${on ? " on" : ""}"><img src="${badgeSrc(P.badge)}" alt="" width="34" height="34"><span><b>${P.bname}</b> ${on ? "badge earned" : text}</span></p>`);
+}
+function celebrate(id, score){
+  earned.add(id); keepBadges(); paintPath();
+  if (id === PARTS[PARTS.length - 1].badge || earned.size === PARTS.length) clearResume();
+  const P = PARTS.find((x) => x.badge === id);
+  stageMode().innerHTML = `<div class="award">
+    <img class="award__badge" src="${badgeSrc(id)}" alt="" width="200" height="200">
+    <p class="award__kicker">You earned a badge</p>
+    <h2 class="award__name">${P.bname}</h2>
+    <p class="award__score">${score}</p>
+    <div class="shelf" role="list" aria-label="Instrument Match-Up badges">${PARTS.map((x) => `<figure role="listitem" class="${earned.has(x.badge) ? "on" : ""}"><img src="${badgeSrc(x.badge)}" alt="" width="52" height="52"><figcaption>${x.bname}${earned.has(x.badge) ? "" : '<span class="sr"> (not earned yet)</span>'}</figcaption></figure>`).join("")}</div>
+  </div>`;
+}
+function chips(list, current, choose){
+  const box = $("chips"); box.innerHTML = "";
+  list.forEach((s) => {
+    const b = document.createElement("button"); b.type = "button"; b.className = "chip"; b.setAttribute("aria-pressed", String(s.id === current));
+    b.textContent = s.name;
+    b.addEventListener("click", () => choose(s));
+    box.appendChild(b);
+  });
+}
+function showCard(title, color, facts, note){
+  $("card").innerHTML = `<h2><span class="swatch" style="background:${color}"></span>${title}</h2>` + (facts.length ? `<ul class="facts">${facts.map(([k, v]) => `<li><span>${k}</span><b>${v}</b></li>`).join("")}</ul>` : "") + (note ? `<p>${note}</p>` : "");
+}
+function buttons(list){
+  const box = $("btns"); box.innerHTML = "";
+  list.forEach(([label, fn, blue, id, quiet]) => { const b = document.createElement("button"); b.type = "button"; b.className = "btn" + (blue ? " btn--blue" : "") + (quiet ? " btn--quiet" : ""); b.textContent = label; if (id) b.dataset.id = id; b.addEventListener("click", fn); box.appendChild(b); });
+  addNext();
+}
+function addNext(){
+  const box = $("btns"); box.querySelectorAll(".nexthint, .btn--next").forEach((x) => x.remove());
+  if (curPart < 0 || curPart >= PARTS.length - 1) return;
+  const got = earned.has(PARTS[curPart].badge);
+  if (!got && box.querySelector(".btn--blue")) return;
+  if (got) box.querySelectorAll(".btn--blue").forEach((x) => x.classList.remove("btn--blue"));
+  else { const h = document.createElement("span"); h.className = "nexthint"; h.textContent = "Finish this part to earn its badge"; box.appendChild(h); }
+  const n = document.createElement("button"); n.type = "button"; n.className = "btn btn--next" + (got ? " btn--blue" : ""); n.disabled = !got;
+  n.textContent = "Next: " + PARTS[curPart + 1].name; n.addEventListener("click", () => openPart(curPart + 1)); box.appendChild(n);
+}
+const CHECK = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
+function paintPath(){
+  document.querySelectorAll("#parts .stp").forEach((li, i) => {
+    const got = earned.has(PARTS[i].badge); li.classList.toggle("done", got && i !== curPart); li.classList.toggle("now", i === curPart);
+    li.querySelector(".dot").innerHTML = got && i !== curPart ? CHECK : String(i + 1);
+    const b = li.querySelector(".part"); if (i === curPart) b.setAttribute("aria-current", "step"); else b.removeAttribute("aria-current");
+  });
+}
+const setBtn = (id, on) => { const b = $("btns").querySelector(`[data-id="${id}"]`); if (b) b.disabled = !on; };
+document.querySelectorAll(".part").forEach((p, i) => p.addEventListener("click", () => { curPart = i; paintPath(); mountPart(i); }));
+$("home").addEventListener("click", () => {
+  run++; hush(); curPart = -1; try { if (voice) voice.pause(); } catch (_e) {}
+  document.body.classList.add("landing"); $("landing").hidden = false; paintStops(); window.scrollTo(0, 0);
+});
+if (window.CCSSound) $("soundSlot").appendChild(CCSSound.button({ compact: true, background: "#FFFFFF" }));
+function openPart(i){ document.body.classList.remove("landing"); $("landing").hidden = true; window.scrollTo(0, 0); document.querySelectorAll(".part")[i].click(); }
+function paintStops(){
+  $("stops").innerHTML = PARTS.map((P, i) => `<button class="sstop" type="button" data-i="${i}" aria-label="Part ${i + 1}: ${P.name}. ${P.line}">`
+    + `<span class="sart"><img src="${badgeSrc(P.badge)}" alt="" decoding="async"><span class="snum">${i + 1}</span></span>`
+    + `<span class="sname">${P.name}</span><span class="sline">${P.line}</span>${earned.has(P.badge) ? '<span class="sgot">Badge earned</span>' : ""}</button>`).join("");
+  $("stops").querySelectorAll(".sstop").forEach((b) => b.addEventListener("click", () => openPart(+b.dataset.i)));
+  const firstOpen = PARTS.findIndex((P) => !earned.has(P.badge));
+  $("bStart").textContent = firstOpen < 0 ? "Practice again" : earned.size ? "Keep going" : "Start lesson";
+  $("bStart").dataset.i = String(Math.max(0, firstOpen));
+  const r = readResume(), box = $("resume");
+  box.hidden = !r; $("bStart").parentElement.hidden = !!r;
+  if (r) $("resumeWhere").textContent = `Part ${r.part + 1}, ${PARTS[r.part].name}`;
+}
+$("bContinue").addEventListener("click", () => { const r = readResume(); if (!r) return openPart(0); band = r.band; r.taught.forEach((t) => taught.add(t)); openPart(r.part); });
+$("bOver").addEventListener("click", () => { clearResume(); taught.clear(); openPart(0); });
+/* the child's grade picks the starting band */
+(() => { try { const raw = window.CCS_GRADE ?? new URLSearchParams(location.search).get("grade"); const n = Number(raw); if (raw !== null && raw !== undefined && Number.isInteger(n) && n >= 0) band = n <= 1 ? "K-1" : n <= 3 ? "2-3" : "4-5"; } catch (_e) { /* K-1 */ } })();
+paintStops();
+$("bStart").addEventListener("click", () => openPart(+$("bStart").dataset.i || 0));
+if (!REDUCED) $("landing").classList.add("in");
+
+</script>
+<script>
+/* inside the site's lesson frame: Close asks the page to close it (the site's own bar is hidden for lessons) */
+(function(){ let framed = false; try { framed = window.parent !== window && window.parent.location.origin === location.origin; } catch (_e) { framed = false; }
+  const x = document.getElementById("xclose"); if (!x || !framed) return;
+  x.hidden = false; x.onclick = () => { try { window.parent.postMessage({ ccsStudio: "close" }, location.origin); } catch (_e) {} };
+})();
+</script>
+</body>
+</html>

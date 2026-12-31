@@ -1,0 +1,2386 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style id="ccsLoadCss">
+  /* the Chike's Creative Space loading screen (draft: docs/mockups/game-loader-draft.html) */
+  #ccsLoad{position:fixed;inset:0;z-index:2147483000;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:22px;padding:24px;box-sizing:border-box;margin:0;
+    background:radial-gradient(ellipse at 50% 42%,#1f3f86 0,#0f1d45 52%,#081028 100%);font-family:system-ui,-apple-system,"Segoe UI",sans-serif;
+    transition:opacity .45s cubic-bezier(.2,.7,.2,1),visibility 0s linear .45s}
+  #ccsLoad.gone{opacity:0;visibility:hidden;pointer-events:none}
+  #ccsLoad .ccsl-lg{display:block;width:min(320px,70vw);height:auto;opacity:0;transform:translateY(10px) scale(.96);animation:ccsLoadIn .7s cubic-bezier(.2,.7,.2,1) .05s forwards;filter:drop-shadow(0 8px 18px rgba(0,0,0,.45))}
+  #ccsLoad .ccsl-bar{width:min(240px,56vw);height:10px;border-radius:999px;background:rgba(255,255,255,.14);overflow:hidden;box-shadow:inset 0 0 0 2px rgba(0,0,0,.25)}
+  #ccsLoad .ccsl-bar i{display:block;height:100%;width:0;border-radius:999px;background:#ffd23f;animation:ccsLoadFill 2.4s cubic-bezier(.2,.7,.2,1) .2s forwards}
+  #ccsLoad.ready .ccsl-bar i{animation:none;width:100%;transition:width .3s cubic-bezier(.2,.7,.2,1)}
+  #ccsLoad .ccsl-gn{font-weight:800;font-size:16px;letter-spacing:.02em;line-height:1.3;color:#fff;text-align:center;opacity:0;animation:ccsLoadIn .6s cubic-bezier(.2,.7,.2,1) .25s forwards}
+  #ccsLoad .ccsl-gn small{display:block;font-weight:600;font-size:12px;letter-spacing:.12em;text-transform:uppercase;color:#9fb6e8;margin-bottom:4px}
+  @keyframes ccsLoadIn{to{opacity:1;transform:none}}
+  @keyframes ccsLoadFill{0%{width:0}100%{width:86%}}
+  @media (prefers-reduced-motion: reduce){ #ccsLoad .ccsl-lg,#ccsLoad .ccsl-gn{animation:none;opacity:1;transform:none} #ccsLoad .ccsl-bar i{animation:none;width:60%} #ccsLoad{transition:none} }
+  /* inside the site the lesson's header is the only bar (the site's is hidden), so it carries Close; it stays at the top
+     while the page scrolls (owner 2026-12-19: "keep the lesson header fixed") */
+  .top{ position:sticky !important; top:0; z-index:30; }
+  .xclose{ flex:none; display:inline-flex; align-items:center; gap:6px; height:38px; padding:0 14px 0 10px; border:2px solid var(--ink); border-radius:999px; background:#fff; color:var(--ink);
+    font:800 14px/1 "Plus Jakarta Sans", system-ui, sans-serif; cursor:pointer; box-shadow:2px 2px 0 var(--ink); }
+  .xclose svg{ width:18px; height:18px; fill:none; stroke:currentColor; stroke-width:2.6; stroke-linecap:round; }
+  @media (hover:hover){ .xclose:hover{ transform:translate(-1px,-1px); box-shadow:3px 3px 0 var(--ink); } }
+  @media (max-width:680px){ .xclose{ padding:0 10px; } .xclose span{ display:none; } }
+</style>
+<title>Comic Strip Creator | Chike's Creative Space</title>
+<!-- Comic Strip Creator (owner, 2026-12-30: concept list), a K-5 Art lesson in five parts on the Shapes with Kiyah shell:
+     Beginning Problem End, Close-up or Wide, Speech and Thought, Action and Sound, Your Own Comic. Kiyah (the site's
+     illustrator) makes a comic about her own two characters, Pip the duckling and Tock the turtle, for the library's comic
+     wall, and finds what makes a comic work: panels in reading order carry a beginning, a problem and an end; the camera
+     can be wide, medium or close; words go in bubbles that point at the speaker; motion lines and sound shapes make a still
+     picture move and make noise. Each part opens with Kiyah's "Watch me first" lesson, then five hands-on questions (build
+     the missing panel, order and tag panels, move the camera, aim and order bubbles, place motion lines and size sounds);
+     a miss shows that piece of the lesson again. Part 5 is make-your-own (3 to 6 panels), saved in My comics on this
+     device and never scored. Every picture is painted (Higgsfield sheets cut into /assets/learning/comic-strip-creator);
+     code draws only the panel frames, bubbles, words, highlights and marks. Every line Kiyah says is a Kokoro clip in
+     /assets/learning/voice (scripts/comic-strip-creator-lines.mjs lists them); words a child types are never voiced or
+     sent anywhere. Badges stay on this device; answers post { ccsAnswer } as "lesson-comic-strip-creator". -->
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Lilita+One&family=Patrick+Hand&family=Plus+Jakarta+Sans:wght@400;600;700;800&display=swap" rel="stylesheet">
+<style>
+  :root{ --ink:#1E2226; --mute:#616A70; --paper:#FAF4E6; --blue:#1273B0; --sun:#F2C230; --line:3px solid var(--ink); }
+  *{ box-sizing:border-box; }
+  [hidden]{ display:none !important; }
+  /* the lesson screen matches the lesson (owner 2026-12-19: "all of the ui has the same aesthetics ... use similar UI and
+     format as the lesson"): the dotted blue-to-cream page, the logo bar with the dot stepper, the host and the lesson card on the
+     left, the work on the right with the light blue button ledge under it, and the site's buttons */
+  body{ margin:0; min-height:100vh; color:var(--ink); font:16px/1.5 "Plus Jakarta Sans", system-ui, sans-serif;
+    background:radial-gradient(circle at center, rgba(30,52,62,.09) 1px, transparent 1.2px), linear-gradient(152deg, #CFE4EC 0%, #F0E7D2 60%, #FFF6E2 100%); background-size:7px 7px, 100% 100%; background-attachment:fixed; }
+  button{ font-family:inherit; color:inherit; }
+
+  .top{ display:flex; align-items:center; gap:10px 20px; padding:8px 22px 8px 18px; flex-wrap:wrap; background:rgba(255,251,243,.94); border-bottom:var(--line); position:relative; z-index:2; }
+  .brand{ display:block; flex:none; }
+  .brand img{ height:46px; width:auto; display:block; }
+  .ttl{ display:flex; align-items:center; gap:10px; padding:0 0 0 16px; border:0; border-left:2px solid rgba(30,34,38,.18); background:none; cursor:pointer; text-align:left; }
+  .ttl__back{ width:34px; height:34px; border-radius:50%; border:2px solid var(--ink); background:#fff; display:grid; place-items:center; box-shadow:2px 2px 0 var(--ink); transition:transform .2s cubic-bezier(.2,.7,.2,1), box-shadow .2s cubic-bezier(.2,.7,.2,1); }
+  .ttl__back svg{ width:18px; height:18px; fill:none; stroke:currentColor; stroke-width:2.4; stroke-linecap:round; stroke-linejoin:round; }
+  .ttl:hover .ttl__back{ transform:translate(-1px,-1px); box-shadow:3px 3px 0 var(--ink); }
+  body.landing .ttl{ cursor:default; pointer-events:none; }
+  body.landing .ttl__back{ display:none; }
+  .ttl__name{ display:block; font-family:"Lilita One", system-ui, sans-serif; font-weight:400; font-size:25px; line-height:1; }
+  .tags{ display:flex; gap:6px; margin-top:4px; }
+  .tag{ font-size:11px; font-weight:800; letter-spacing:.06em; text-transform:uppercase; border:2px solid var(--ink); border-radius:999px; padding:0 9px; line-height:17px; background:var(--blue); color:#fff; }
+  .path{ margin-left:auto; display:flex; flex-direction:column; align-items:center; }
+  body.landing .path{ visibility:hidden; }
+  .path ol{ display:flex; list-style:none; margin:0; padding:0; }
+  .stp{ position:relative; width:128px; display:flex; justify-content:center; }
+  .stp + .stp::before{ content:""; position:absolute; top:16px; left:calc(-50% + 22px); width:calc(100% - 44px); height:4px; border-radius:2px;
+    background:repeating-linear-gradient(90deg, rgba(30,34,38,.32) 0 6px, transparent 6px 11px); }
+  .stp.done + .stp::before{ background:#3A7A37; }
+  .part{ display:flex; flex-direction:column; align-items:center; gap:4px; background:none; border:0; padding:0; cursor:pointer; }
+  .part .dot{ width:36px; height:36px; border-radius:50%; border:2.5px solid var(--ink); background:#fff; display:grid; place-items:center; font:400 17px/1 "Lilita One", system-ui, sans-serif;
+    box-shadow:2px 2px 0 var(--ink); transition:transform .2s cubic-bezier(.2,.7,.2,1), box-shadow .2s cubic-bezier(.2,.7,.2,1); }
+  .part .dot svg{ width:17px; height:17px; fill:none; stroke:#fff; stroke-width:3.6; stroke-linecap:round; stroke-linejoin:round; }
+  .part:hover .dot{ transform:translate(-1px,-1px); box-shadow:3px 3px 0 var(--ink); }
+  .part .nm{ font-size:12px; font-weight:800; color:var(--mute); white-space:nowrap; line-height:1.1; border:2px solid transparent; border-radius:999px; padding:1px 8px; }
+  .stp.done .dot{ background:#3A7A37; }
+  .stp.now .dot{ background:var(--sun); color:var(--ink); }
+  .stp.now .nm{ color:var(--ink); background:var(--sun); border-color:var(--ink); }
+  .sound{ display:flex; padding-left:16px; border-left:2px solid rgba(30,34,38,.18); }
+  @media (max-width:1199px){ .path{ order:5; margin-left:0; width:100%; } .stp{ width:96px; } .sound{ margin-left:auto; } }
+  /* the progress stepper sits in the middle of the top bar, centered on the page, in every lesson (owner 2026-12-19: "center all progress steppers in all of the lessons"); the lesson name stays on the left, sound and score on the right */
+  @media (min-width:1200px){
+    .top{ min-height:84px; }
+    .path{ position:absolute; left:410px; right:410px; top:50%; transform:translateY(-50%); margin:0; }
+    .path ol{ justify-content:center; width:100%; }
+    .stp{ flex:0 1 128px; width:auto; min-width:0; }
+    .part .nm{ max-width:100%; white-space:normal; text-align:center; }
+    .sound{ margin-left:auto; }
+  }
+
+  /* the landing page (owner, 2026-12-19: "a landing page for every lesson"): a painted banner with the title
+     on its label, then the lesson's path on a page of graph paper, one stop per part with the badge it earns, then
+     Start lesson. Same build as the lesson player's landing pages; this one's theme is Kiyah's comic paper. */
+  body.landing .wrap{ display:none; }
+  .land{ max-width:1200px; margin:0 auto; padding:18px 22px 30px; }
+  .land__card{ background:#fff; border:var(--line); border-radius:14px; overflow:hidden; }
+  .lbanner{ position:relative; display:flex; align-items:flex-end; padding:16px 20px; min-height:clamp(220px, min(30vw, 100vh - 470px), 360px); border-bottom:var(--line); overflow:hidden; background:#CFE4EC; }
+  .lbanner img{ position:absolute; inset:0; width:100%; height:100%; object-fit:cover; object-position:50% 40%; display:block; }
+  .lbanner .ht{ position:relative; z-index:1; max-width:min(540px, 64%); background:#fff; border:var(--line); border-radius:14px; padding:12px 18px 14px; }
+  .eyebrow{ display:inline-block; margin:0; font-weight:800; font-size:12px; letter-spacing:.12em; text-transform:uppercase; color:#fff; background:var(--blue); border-radius:999px; padding:3px 12px; }
+  .lbanner h1{ font-family:"Lilita One", system-ui, sans-serif; font-weight:400; font-size:clamp(30px, 4.6vw, 44px); line-height:1.05; margin:6px 0 4px; }
+  .lbanner h1 span{ background:linear-gradient(transparent 60%, var(--sun) 60%); padding:0 6px 0 2px; }
+  .lbanner .sum{ margin:0 0 2px; color:#3E464C; font-size:16px; }
+  .lbanner .facts{ margin:0; font-size:13px; font-weight:700; color:var(--mute); }
+  .land__body{ padding:14px 22px 20px; text-align:center; }
+  .land__body h2{ font-size:16px; font-weight:800; margin:2px 0 10px; text-align:center; }
+  /* the path: graph paper with a pencil line from stop to stop */
+  .sketchpath{ position:relative; border:var(--line); border-radius:14px; overflow:hidden; padding:16px 14px 14px;
+    background:linear-gradient(rgba(18,115,176,.10) 1px, transparent 1px) 0 0 / 24px 24px,
+      linear-gradient(90deg, rgba(18,115,176,.10) 1px, transparent 1px) 0 0 / 24px 24px, #FFFDF6; }
+  .sketchpath svg.trail{ position:absolute; left:0; top:0; width:100%; height:120px; pointer-events:none; }
+  .srow{ position:relative; display:flex; gap:8px; justify-content:center; align-items:flex-start; }
+  .sstop{ flex:1 1 0; min-width:0; display:flex; flex-direction:column; align-items:center; background:none; border:0; padding:4px 4px 8px; cursor:pointer; border-radius:14px; font:inherit; color:inherit; }
+  .sstop:hover .sart img, .sstop:focus-visible .sart img{ transform:translateY(-3px); }
+  .sstop:focus-visible{ outline:3px solid var(--blue); outline-offset:2px; }
+  .sart{ position:relative; width:104px; height:104px; }
+  .sart img{ position:absolute; inset:0; width:100%; height:100%; object-fit:contain; transition:transform .25s cubic-bezier(.2,.7,.2,1); }
+  .snum{ position:absolute; left:-4px; top:-4px; z-index:1; width:28px; height:28px; border-radius:50%; background:var(--blue); color:#fff; border:2px solid var(--ink);
+    font-family:"Lilita One", system-ui, sans-serif; font-size:15px; line-height:24px; text-align:center; }
+  .sname{ font-family:"Lilita One", system-ui, sans-serif; font-size:20px; line-height:1.1; margin:6px 0 4px; }
+  .sline{ margin:0; font-size:13px; line-height:1.35; color:#3E464C; max-width:200px; background:rgba(255,253,246,.9); border-radius:8px; padding:0 4px; }
+  .sgot{ display:inline-block; margin-top:6px; font-size:11px; font-weight:800; letter-spacing:.06em; text-transform:uppercase; color:#fff; background:#2E9E6B; border-radius:999px; padding:2px 10px; }
+  .land__go{ display:flex; justify-content:center; margin-top:16px; }
+  /* Start lesson / Practice again use the site's button (index.html .btn--lg .btn--cyan, like Play now): Plus Jakarta Sans 800, hard ink shadow that lifts on hover and presses in (owner 2026-12-19); fully rounded like Play now (owner 2026-12-19) */
+  #bStart{ display:inline-flex; align-items:center; justify-content:center; gap:10px; min-height:58px; padding:0 36px; border:var(--line); border-radius:999px; background:#1273B0; color:#FFF6EE; cursor:pointer;
+    font-family:"Plus Jakarta Sans", system-ui, sans-serif; font-weight:800; font-size:19px; letter-spacing:.005em; box-shadow:4px 4px 0 var(--ink);
+    transition:transform .14s cubic-bezier(.2,.9,.3,1), box-shadow .14s cubic-bezier(.2,.9,.3,1), background .14s; }
+  @media (hover:hover){ #bStart:hover{ transform:translate(-2px,-2px); box-shadow:6px 6px 0 var(--ink); background:#0F659C; } }
+  #bStart:active{ transform:translate(3px,3px); box-shadow:1px 1px 0 var(--ink); transition-duration:.07s; }
+  #bStart:focus-visible{ outline:3px solid var(--sun); outline-offset:3px; }
+  .land.in .sstop{ animation:sIn .5s cubic-bezier(.2,.7,.2,1) both; }
+  .land.in .sstop:nth-child(2){ animation-delay:.06s } .land.in .sstop:nth-child(3){ animation-delay:.12s }
+  .land.in .sstop:nth-child(4){ animation-delay:.18s } .land.in .sstop:nth-child(5){ animation-delay:.24s }
+  @keyframes sIn{ from{ opacity:0; transform:translateY(6px); } to{ opacity:1; transform:none; } }
+  /* laptops: a smaller path so Start lesson stays above the fold (owner: "the CTA is hidden on laptop") */
+  @media (max-height:900px) and (min-width:761px){
+    .land{ padding-top:12px; } .sart{ width:82px; height:82px; } .sname{ font-size:18px; margin-top:4px; }
+    .land__body{ padding:10px 20px 14px; } .land__go{ margin-top:12px; } #bStart{ min-height:54px; font-size:18px; }
+    .lbanner .ht{ padding:10px 16px 12px; } .lbanner .sum{ font-size:15px; }
+  }
+  @media (max-width:760px){
+    .land{ padding:12px 12px 24px; }
+    .lbanner{ display:block; min-height:0; padding:0; background:none; border-bottom:0; }
+    .lbanner img{ position:static; height:190px; border-bottom:var(--line); }
+    .lbanner .ht{ max-width:none; margin:-40px 12px 0; }
+    .srow{ flex-wrap:wrap; gap:12px 8px; } .sstop{ flex:0 0 calc(50% - 8px); } .sstop:last-child{ flex-basis:100%; }
+    .sketchpath svg.trail{ display:none; }
+  }
+  @media (prefers-reduced-motion: reduce){ .land.in .sstop{ animation:none; } .sart img{ transition:none; } }
+
+  /* right side: Kiyah, the shape card, the buttons */
+  .panel{ display:flex; flex-direction:column; gap:16px; padding-top:4px; }
+  /* Kiyah talks in a speech bubble (soft, rounded, a tail pointing at her), so it never reads as another card */
+  .host{ display:grid; grid-template-columns:96px 1fr; gap:14px; align-items:end; }
+  .host__pic{ width:96px; height:auto; display:block; }
+  .bubble{ position:relative; align-self:center; background:#fff; border:2px solid var(--ink); border-radius:26px 26px 26px 8px;
+    padding:12px 16px 13px; font-weight:600; font-size:17px; line-height:1.4; min-height:58px; }
+  .bubble::before, .bubble::after{ content:""; position:absolute; left:-15px; bottom:14px; width:0; height:0; border-style:solid; }
+  .bubble::before{ border-width:9px 16px 9px 0; border-color:transparent var(--ink) transparent transparent; }
+  .bubble::after{ left:-11px; bottom:16px; border-width:7px 13px 7px 0; border-color:transparent #fff transparent transparent; }
+  .bubble b{ position:absolute; top:-12px; left:14px; font-size:11px; font-weight:800; letter-spacing:.08em; text-transform:uppercase; color:#fff; background:var(--blue); border:2px solid var(--ink); border-radius:999px; padding:1px 9px; line-height:16px; }
+  .bubble{ padding-top:16px; }
+  /* the lesson card: an index card taped down, like Color Kitchen's */
+  .card{ position:relative; margin-top:6px; padding:16px 18px 14px 34px; border:2.5px solid var(--ink); border-radius:6px; transform:rotate(.6deg);
+    background:linear-gradient(90deg, transparent 23px, rgba(217,71,63,.45) 23px 25px, transparent 25px), linear-gradient(#FFFBF3 0 50px, transparent 50px), repeating-linear-gradient(#FFFBF3 0 25px, #CFE0EA 25px 26px); }
+  .card::before{ content:""; position:absolute; top:-13px; left:50%; width:96px; height:24px; margin-left:-48px; background:rgba(242,194,48,.8); transform:rotate(-3deg);
+    clip-path:polygon(3% 0, 97% 4%, 100% 30%, 96% 55%, 100% 80%, 97% 100%, 2% 96%, 0 70%, 4% 45%, 0 20%); }
+  .card h2{ margin:0 0 10px; font-family:"Lilita One", system-ui, sans-serif; font-weight:400; font-size:26px; line-height:28px; display:flex; align-items:center; gap:10px; }
+  .swatch{ width:20px; height:20px; border-radius:6px; border:2px solid var(--ink); flex:none; }
+  .facts{ margin:0; padding:0; list-style:none; display:grid; grid-template-columns:repeat(auto-fit, minmax(96px, 1fr)); gap:8px; }
+  .facts li{ display:flex; flex-direction:column-reverse; align-items:flex-start; gap:0; background:#fff; border:2px solid var(--ink); border-radius:10px; padding:6px 12px 7px; }
+  .facts li span{ font-size:13px; font-weight:700; color:var(--mute); }
+  .facts li b{ font-size:26px; line-height:1.1; font-weight:800; }
+  .card p{ margin:12px 0 0; font-size:15px; line-height:1.5; color:#3A4148; }
+  /* the button ledge: the CCS light blue strip under the sketchbook, so the buttons and their hover lift show up */
+  .ledge{ display:flex; align-items:center; gap:12px; flex-wrap:wrap; min-height:72px; margin:30px 0 0; padding:12px 16px; border:var(--line); border-radius:14px; background:#E6F0F2; position:relative; z-index:5; }
+  /* the site's button: thick ink outline, hard ink shadow, lifts toward the shadow on hover, presses into it */
+  .btn{ display:inline-flex; align-items:center; gap:8px; border:3px solid var(--ink); border-radius:999px; background:#fff; font:inherit; font-weight:800; font-size:15px; padding:9px 16px; min-height:46px; cursor:pointer; color:var(--ink); white-space:nowrap;
+    box-shadow:4px 4px 0 var(--ink); transition:transform .16s cubic-bezier(.2,.7,.2,1), box-shadow .16s cubic-bezier(.2,.7,.2,1), background .16s; }
+  @media (hover:hover){ .btn:hover:not(:disabled){ transform:translate(-2px,-2px); box-shadow:6px 6px 0 var(--ink); } }
+  .btn:active:not(:disabled){ transform:translate(3px,3px); box-shadow:1px 1px 0 var(--ink); transition-duration:.07s; }
+  .btn:focus-visible{ outline:3px solid var(--blue); outline-offset:3px; }
+  .btn--blue{ order:9; margin-left:auto; background:var(--blue); color:#fff; font-size:17px; padding:11px 24px; min-height:52px; }
+  .btn--quiet{ border-color:transparent; background:transparent; box-shadow:none; text-decoration:underline; text-underline-offset:3px; padding:9px 6px; }
+  @media (hover:hover){ .btn--quiet:hover:not(:disabled){ box-shadow:none; transform:none; } }
+  .btn:disabled{ opacity:.45; cursor:default; }
+  .nexthint{ order:8; margin-left:auto; font-size:14px; font-weight:700; color:#3E464C; }
+  .nexthint + .btn--blue, .nexthint ~ .btn--next{ margin-left:0; }
+  .btn--next{ order:10; }
+  .goal{ display:flex; align-items:center; gap:10px; margin:12px 0 0; font-size:14px; font-weight:600; line-height:1.3; }
+  .goal img{ width:34px; height:34px; flex:none; filter:grayscale(1); opacity:.55; }
+  .goal.on img{ filter:none; opacity:1; }
+  .goal b{ display:block; font-weight:800; }
+  .note{ font-size:12px; line-height:1.5; color:var(--mute); margin:0; }
+  /* the badge screen */
+  .award{ position:absolute; inset:0; display:flex; flex-direction:column; align-items:center; justify-content:center; text-align:center; padding:8px 20px; }
+  .award__badge{ width:min(40%, 200px); height:auto; animation:awardIn .7s cubic-bezier(.2,.7,.2,1) both; }
+  .award__kicker{ margin:6px 0 0; font-size:14px; font-weight:800; color:var(--mute); }
+  .award__name{ margin:0; font-size:30px; line-height:1.15; font-weight:800; }
+  .award__score{ margin:2px 0 12px; font-size:16px; color:#3A4148; }
+  .shelf{ display:flex; gap:10px; justify-content:center; flex-wrap:wrap; }
+  .shelf figure{ margin:0; width:84px; display:flex; flex-direction:column; align-items:center; gap:2px; }
+  .shelf img{ width:52px; height:52px; filter:grayscale(1); opacity:.35; }
+  .shelf .on img{ filter:none; opacity:1; }
+  .shelf figcaption{ font-size:11px; line-height:1.25; font-weight:700; color:var(--mute); }
+  .shelf .on figcaption{ color:var(--ink); }
+  .sr{ position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0 0 0 0); }
+  @keyframes awardIn{ from{ opacity:0; transform:scale(.86); } to{ opacity:1; transform:none; } }
+  /* Part 3: the question, the five progress dots, the answer buttons */
+  .qtext{ position:absolute; left:0; right:0; top:2px; text-align:center; font-weight:800; font-size:24px; z-index:2; pointer-events:none; padding:0 110px; line-height:1.25; }
+  .prog{ position:absolute; right:6px; top:8px; display:flex; gap:6px; z-index:3; }
+  .prog i{ width:14px; height:14px; border-radius:50%; border:2.5px solid var(--ink); background:#fff; }
+  .prog i.now{ background:#FFE9A8; } .prog i.ok{ background:#2E9E6B; } .prog i.retry{ background:#F2C230; }
+  .answers{ position:absolute; left:0; right:0; bottom:6px; display:flex; justify-content:center; flex-wrap:wrap; gap:10px; z-index:3; }
+  .ans{ min-width:70px; min-height:62px; padding:4px 16px; border:var(--line); border-radius:12px; background:#fff; font:inherit; font-weight:800; font-size:28px; color:var(--ink); cursor:pointer; }
+  .ans--word{ font-size:19px; }
+  .ans:hover:not(:disabled){ box-shadow:0 4px 0 rgba(30,34,38,.2); }
+  .ans.right, .tile.right{ background:#2E9E6B; color:#fff; }
+  .ans.wrong, .tile.wrong{ background:#F1ECE4; color:#8A9096; border-color:#B8BDC2; cursor:default; }
+  .fadein{ animation:fadein .6s cubic-bezier(.2,.7,.2,1) both; }
+  @keyframes fadein{ from{ opacity:0; } to{ opacity:1; } }
+
+  .wrap{ max-width:1320px; margin:0 auto; padding:18px 22px 30px; display:grid; grid-template-columns:330px minmax(0,1fr); gap:24px; align-items:start; }
+  .wrap > .panel{ order:-1; }
+  .work{ min-width:0; width:100%; max-width:calc((100vh - 300px) * 1.6 + 40px); justify-self:center; }
+  @media (max-width:980px){ .wrap{ grid-template-columns:1fr; } .work{ max-width:none; } .wrap > .panel{ order:0; } }
+  @media (max-width:600px){ .part .nm{ display:none; } .wrap{ padding:10px 8px 24px; gap:14px; } }
+  /* the landing path on Kiyah's comic paper: a pale Art-red halftone */
+  .sketchpath{ background:radial-gradient(rgba(217,71,63,.16) 1.4px, transparent 1.6px) 0 0 / 14px 14px, #FFF4F2; }
+  .lbanner img{ object-position:50% 30%; }
+  .chips{ display:flex; flex-wrap:wrap; gap:8px; margin:0 0 16px; min-height:0; }
+  .chip{ border:2px solid var(--ink); border-radius:999px; background:#fff; padding:0 16px; min-height:44px; font-weight:800; font-size:15px; cursor:pointer; color:var(--ink); font-family:inherit; }
+  .chip[aria-pressed="true"]{ background:var(--ink); color:#fff; }
+  .chip:disabled{ opacity:.45; cursor:default; }
+  /* Kiyah's drawing table: the painted backdrop fills a light Art-red board; the comic page sits in its middle */
+  .board{ position:relative; border:var(--line); border-radius:18px; padding:0; overflow:hidden;
+    background:linear-gradient(rgba(217,71,63,.08) 1px, transparent 1px) 0 0 / 22px 22px, linear-gradient(90deg, rgba(217,71,63,.08) 1px, transparent 1px) 0 0 / 22px 22px, #FFF6F3; }
+  .stage{ position:relative; width:100%; aspect-ratio:16/10; user-select:none; -webkit-user-select:none; background:url(/assets/learning/comic-strip-creator/backdrop.webp) 50% 100% / cover no-repeat; }
+  .qt{ position:absolute; top:8px; left:8px; right:8px; z-index:4; display:flex; align-items:flex-start; gap:10px; pointer-events:none; }
+  .qt:empty{ display:none; }
+  .qt .qtext{ position:static; margin:0; padding:6px 14px; font-size:18px; font-weight:800; line-height:1.3; text-align:left; color:var(--ink); background:#FFFDF6; border:var(--line); border-radius:14px; max-width:calc(100% - 150px); }
+  .qt .prog{ position:static; margin-left:auto; background:#FFFDF6; border:var(--line); border-radius:999px; padding:6px 9px; }
+  .qt .prog i{ border-color:var(--ink); }
+  /* the tray of pieces sits on the painted table; on phones it drops below the picture */
+  .tray{ position:absolute; left:1.5%; right:1.5%; bottom:2%; z-index:4; display:flex; flex-wrap:wrap; align-items:center; justify-content:center; gap:8px 16px; background:#FFFDF6; border:var(--line); border-radius:14px; padding:8px 16px; }
+  .tray[hidden]{ display:none; }
+  /* Your Own Comic: the tray leaves the picture and gets the board's full width under it; tiles wrap, never scroll */
+  .board.edit .stage{ aspect-ratio:auto; padding:72px 16px 32px; }   /* only as tall as the strip */
+  .board.edit .cpage{ position:relative; left:auto; top:auto; transform:none; margin:0 auto; }
+  .board.edit .cpage--5, .board.edit .cpage--6{ width:80%; }
+  .board.edit .tray{ position:static; border-width:3px 0 0; border-radius:0; padding:16px; gap:8px 16px; justify-content:flex-start; }
+  .board.edit .tray > .trow{ flex-basis:100%; justify-content:flex-start; }
+  .board.edit .cpage{ padding:8px; gap:8px; }
+  .work:has(> .board.edit){ max-width:none; }
+  .work:has(> .board.edit) .ledge{ min-height:0; margin-top:16px; padding:8px 16px; }
+  .cpage--edit.cpage--3, .cpage--edit.cpage--4{ width:96%; grid-template-columns:repeat(var(--n), 1fr); } .cpage--edit.cpage--3{ --n:3; } .cpage--edit.cpage--4{ --n:4; }
+  .trow{ display:flex; flex-wrap:wrap; gap:8px; align-items:center; justify-content:center; }
+  .trow--end{ justify-content:flex-end; } .trow--end .rule{ margin-right:auto; }
+  .tray > .trow--words, .tray > .trow--tabs, .tray > .trow--type{ flex-basis:100%; }
+  .trow--scroll{ justify-content:flex-start; }   /* wraps onto more rows; it never scrolls sideways */
+  .trow--tabs{ justify-content:flex-start; } .trow--tabs .btn-s{ margin-left:auto; }
+  .blab{ font-weight:800; font-size:15px; }
+  .rule{ margin:0; font-weight:700; font-size:15px; line-height:1.35; }
+  .piece{ flex:none; width:64px; height:64px; padding:4px; border:2.5px solid var(--ink); border-radius:12px; background:#fff; cursor:grab; box-shadow:0 3px 0 var(--ink); transition:transform .18s cubic-bezier(.2,.7,.2,1); }
+  .piece img{ width:100%; height:100%; object-fit:contain; display:block; pointer-events:none; }
+  .piece--fx{ width:90px; }
+  @media (hover:hover){ .piece:not(:disabled):hover, .card3:not(:disabled):hover, .kindb:not(:disabled):hover, .wordb:not(:disabled):hover, .scb:hover{ transform:translateY(-2px); } }
+  .held{ outline:4px solid var(--sun); outline-offset:2px; background:#FFF4CC !important; }
+  /* friction reducers (owner, 2026-12-31): drag lifts, spots glow dashed blue, the nearest goes solid, a miss slides home */
+  .drag{ cursor:grab; }
+  body.dragging, body.dragging *{ cursor:grabbing !important; }
+  .ghost{ position:fixed; z-index:100; margin:0; pointer-events:none; transform:scale(1.05); box-shadow:0 12px 24px rgba(30,34,38,.28); opacity:.96; transition:none; }
+  .ghost--home{ transition:left .2s cubic-bezier(0,0,.2,1), top .2s cubic-bezier(0,0,.2,1), transform .2s cubic-bezier(0,0,.2,1), box-shadow .2s cubic-bezier(0,0,.2,1); transform:scale(1); box-shadow:none; }
+  .dz{ outline:3px dashed #1273B0 !important; outline-offset:2px; }
+  .dz--hot{ outline:4px solid #1273B0 !important; background-color:#E3F0F8; }
+  .pnl.dz--hot{ box-shadow:0 0 0 6px rgba(18,115,176,.22); }
+  circle.dz, ellipse.dz{ outline:none !important; stroke:#1273B0; stroke-width:4; stroke-dasharray:6 5; }
+  circle.dz--hot, ellipse.dz--hot{ outline:none !important; fill:#D6E9F5; stroke:#1273B0; stroke-width:5; stroke-dasharray:none; }
+  .shotc{ cursor:grab; }
+  /* Undo instead of "are you sure?" */
+  .undo{ position:fixed; left:50%; bottom:18px; transform:translateX(-50%); z-index:60; display:flex; align-items:center; gap:14px; background:var(--ink); color:#fff; border-radius:999px; padding:6px 8px 6px 20px; font-weight:800; font-size:15px; animation:fadein .25s cubic-bezier(0,0,.2,1) both; }
+  @media (min-width:761px){ .undo{ left:24px; transform:none; bottom:24px; } }   /* the free corner, never over the lesson buttons */
+  .undo[hidden], .resume[hidden], .land__go[hidden]{ display:none !important; }
+  .undo__b{ min-height:44px; border:2px solid #fff; border-radius:999px; background:#fff; color:var(--ink); font:inherit; font-weight:800; padding:0 18px; cursor:pointer; }
+  /* one save status beside Save */
+  .savest{ align-self:center; font-size:15px; font-weight:800; color:var(--ink); }
+  .savest[data-s="saved"]{ color:#2E7D5A; }
+  .savest__retry{ min-height:44px; margin-left:6px; border:2px solid var(--ink); border-radius:999px; background:#fff; font:inherit; font-weight:800; padding:0 14px; cursor:pointer; color:var(--ink); }
+  /* Continue where you left off */
+  .resume{ margin-top:12px; display:flex; flex-wrap:wrap; align-items:center; gap:10px 16px; }
+  .resume__t{ margin:0; font-size:17px; font-weight:700; color:var(--ink); }
+  .resume__b{ display:flex; gap:10px; }
+  .resume__go, .resume__new{ min-height:52px; padding:0 28px; border:var(--line); border-radius:999px; font:inherit; font-size:18px; font-weight:800; cursor:pointer; box-shadow:0 4px 0 var(--ink); }
+  .resume__go{ background:#1273B0; color:#fff; } .resume__new{ background:#fff; color:var(--ink); }
+  /* the basics: one focus ring, and small buttons still have a 44px target */
+  .wrap :focus-visible, .land :focus-visible, .undo :focus-visible{ outline:3px solid #1273B0 !important; outline-offset:2px !important; }
+  .spot:focus-visible{ stroke:#1273B0; stroke-width:5; }
+  .chip, .btn-s, .pseg button{ position:relative; }
+  /* roomy layout (owner, 2026-12-31: "avoid the tight UX/UI"): a panel's own buttons sit under it at full size */
+  .pcell{ display:flex; flex-direction:column; gap:8px; min-width:0; }
+  .pcell > .tagb{ position:static; transform:none; align-self:center; }
+  .pcell > .pseg{ position:static; flex-wrap:wrap; gap:8px; }
+  .cpage--4:has(> .pcell){ width:96%; grid-template-columns:repeat(4, 1fr); gap:16px; }   /* four panels with their buttons: one row */
+  .shotb[data-shot="close"]{ background:var(--sun); } .shotb[data-shot="wide"]{ background:#BFE0F5; }
+  .card{ padding:24px 24px 24px 40px; }
+  .card p{ font-size:17px; color:var(--ink); }
+  .card .goal{ margin-top:16px; font-size:16px; color:var(--ink); }
+  .facts li span{ font-size:15px; color:var(--ink); }
+  .note{ font-size:15px; color:var(--ink); }
+  .nexthint{ font-size:15px; color:var(--ink); }
+  .award__kicker{ font-size:15px; color:var(--ink); }
+  .shelf figure{ width:100px; } .shelf figcaption{ font-size:15px; color:var(--ink); }
+  /* the sticky header and step bar always paint above the stage: the board keeps its layers to itself */
+  .board{ isolation:isolate; }
+  header.top{ z-index:30; }
+  .kindb{ display:flex; flex-direction:column; align-items:center; gap:1px; width:112px; padding:4px 8px; border:2.5px solid var(--ink); border-radius:12px; background:#fff; cursor:pointer; box-shadow:0 3px 0 var(--ink); font:inherit; font-weight:800; font-size:15px; color:var(--ink); transition:transform .18s cubic-bezier(.2,.7,.2,1); }
+  .kindb svg, .kindb img{ width:80px; height:52px; object-fit:contain; }
+  .kindb--s{ width:100px; } .kindb--s svg, .kindb--s img{ width:62px; height:36px; }
+  .kindb[aria-pressed="true"]{ background:#FFF4CC; outline:3px solid var(--sun); }
+  .kindb.right, .wordb.right{ background:#DDF3E8; border-color:#2E9E6B; } .wordb.wrong{ opacity:.45; box-shadow:none; }
+  .kindb:disabled, .wordb:disabled, .piece:disabled{ cursor:default; opacity:.55; box-shadow:none; }
+  .wordb{ font-family:"Patrick Hand", "Plus Jakarta Sans", system-ui, sans-serif; font-size:22px; line-height:1.15; padding:6px 20px; border:2.5px solid var(--ink); border-radius:999px; background:#fff; color:var(--ink); cursor:pointer; box-shadow:0 3px 0 var(--ink); transition:transform .18s cubic-bezier(.2,.7,.2,1); max-width:320px; min-height:52px; }
+  .wordb--s{ font-size:20px; min-height:48px; padding:4px 16px; white-space:nowrap; }
+  .chip--pick{ min-height:44px; padding:0 16px; font-size:16px; box-shadow:0 3px 0 var(--ink); }
+  .chip--pick[aria-pressed="true"]{ background:var(--sun); color:var(--ink); }
+  .seg{ display:flex; gap:6px; flex-wrap:wrap; }
+  .scb{ flex:none; width:104px; display:flex; flex-direction:column; align-items:center; gap:2px; padding:4px; border:2.5px solid var(--ink); border-radius:12px; background:#fff; cursor:pointer; box-shadow:0 3px 0 var(--ink); font:inherit; font-size:15px; font-weight:800; color:var(--ink); transition:transform .18s cubic-bezier(.2,.7,.2,1); }
+  .scb img{ width:100%; height:48px; object-fit:cover; border-radius:7px; }
+  .scb[aria-pressed="true"]{ outline:3px solid var(--sun); background:#FFF4CC; }
+  .typein{ display:flex; align-items:center; gap:8px; font-weight:800; font-size:15px; }
+  .typein input{ font:inherit; font-family:"Patrick Hand", "Plus Jakarta Sans", sans-serif; font-size:19px; font-weight:400; width:220px; min-height:44px; padding:4px 14px; border:2.5px solid var(--ink); border-radius:999px; background:#fff; color:var(--ink); }
+  .typein--title input{ width:170px; }
+  .wc{ font-weight:800; font-size:15px; } .wc.over{ color:#C2362F; }
+  .btn-s{ border:2.5px solid var(--ink); border-radius:999px; background:#fff; font:inherit; font-weight:800; font-size:15px; min-height:44px; padding:0 16px; cursor:pointer; box-shadow:0 3px 0 var(--ink); color:var(--ink); }
+  .btn-s:disabled{ opacity:.4; cursor:default; }
+  .runb{ border:var(--line); border-radius:999px; background:var(--blue); color:#fff; font:inherit; font-weight:800; font-size:17px; min-height:48px; padding:0 28px; cursor:pointer; box-shadow:0 4px 0 var(--ink); }
+  .runb:disabled{ opacity:.45; cursor:default; }
+  .runb:active:not(:disabled){ transform:translateY(3px); box-shadow:0 1px 0 var(--ink); }
+  /* the comic page: panels with thick ink borders and cream gutters, sized to the strip */
+  .cpage{ position:absolute; left:50%; top:12%; transform:translateX(-50%); display:grid; gap:10px; padding:10px; background:#FFFDF6; border:var(--line); border-radius:10px; }
+  /* every sheet on the stage is pinned to Kiyah's wall with two strips of tape, like the papers by the window */
+  .cpage::before, .cpage::after, .shelf2::before, .award::before{ content:""; position:absolute; top:-12px; z-index:3; width:74px; height:24px; background:rgba(242,194,48,.88); pointer-events:none;
+    clip-path:polygon(3% 0, 97% 4%, 100% 30%, 96% 55%, 100% 80%, 97% 100%, 2% 96%, 0 70%, 4% 45%, 0 20%); }
+  .cpage::before{ left:12%; transform:rotate(-5deg); } .cpage::after{ right:12%; transform:rotate(4deg); }
+  .shelf2::before, .award::before{ left:50%; margin-left:-37px; transform:rotate(-2deg); }
+  .cpage:has(> .jnote:not(.jnote--s))::before{ display:none; }   /* the note on the sheet's top-left corner holds that side down */
+  .cpage--1{ width:56%; grid-template-columns:1fr; }
+  .cpage--2{ width:66%; grid-template-columns:repeat(2, 1fr); }
+  .cpage--3{ width:96%; grid-template-columns:repeat(3, 1fr); }
+  .cpage--4{ width:51%; grid-template-columns:repeat(2, 1fr); gap:8px; }
+  .cpage--5, .cpage--6{ width:74%; grid-template-columns:repeat(3, 1fr); gap:8px; }
+
+  .cpage--thumbs .pnl svg{ filter:saturate(.35) contrast(.92); }
+  .pnl{ position:relative; aspect-ratio:4/3; border:4px solid var(--ink); border-radius:6px; background:#fff; overflow:hidden; }
+  .pnl svg{ display:block; width:100%; height:100%; }
+  .pnl--drop{ border-style:dashed; border-color:#1273B0; }
+  .pnl--drop::after{ content:""; position:absolute; inset:0; background:rgba(255,253,246,.28); pointer-events:none; }
+  .pnl--ok{ border-color:#2E9E6B; box-shadow:0 0 0 4px #BFE6CF; }
+  .pnl--bad{ border-color:#DD7A22; box-shadow:0 0 0 4px #F7D9BC; }
+  .pnl--bad::after{ content:"! Look again"; position:absolute; top:5px; left:5px; z-index:3; background:#DD7A22; color:#fff; border:2px solid var(--ink); border-radius:999px; font-size:15px; font-weight:800; line-height:22px; padding:0 10px; pointer-events:none; }
+  .pnl--sel{ box-shadow:0 0 0 4px var(--sun); }
+  .pnl--tap{ cursor:pointer; } .pnl--tap:focus-visible{ outline:4px solid var(--sun); }
+  .pnl--slot{ border-style:dashed; border-color:rgba(30,34,38,.55); background:rgba(255,253,246,.7); display:grid; place-items:center; cursor:pointer; }
+  .pnl--slot.filled{ border-style:solid; border-color:var(--ink); }
+  .pnl--slot svg{ position:absolute; inset:0; }
+  .slotnum{ font-family:"Lilita One", system-ui, sans-serif; font-weight:400; font-size:40px; color:rgba(30,34,38,.4); }
+  .pnum{ position:absolute; top:6px; left:6px; width:28px; height:28px; border-radius:50%; background:#fff; border:2px solid var(--ink); display:grid; place-items:center; font-size:15px; font-weight:800; pointer-events:none; }
+  .ptag{ position:absolute; left:50%; bottom:5px; transform:translateX(-50%); white-space:nowrap; background:var(--sun); border:2px solid var(--ink); border-radius:999px; font-size:15px; font-weight:800; line-height:22px; padding:0 10px; pointer-events:none; }
+  .ptag--B{ background:#BFE0F5; } .ptag--P{ background:#FBD3CF; } .ptag--E{ background:#C9EBD6; }
+  .tagb{ position:absolute; left:50%; bottom:5px; transform:translateX(-50%); white-space:nowrap; border:2px solid var(--ink); border-radius:999px; background:#fff; font:inherit; font-size:15px; font-weight:800; min-height:44px; padding:0 16px; cursor:pointer; box-shadow:0 2px 0 var(--ink); color:var(--ink); }
+  .tagb[data-t="B"]{ background:#BFE0F5; } .tagb[data-t="P"]{ background:#FBD3CF; } .tagb[data-t="E"]{ background:#C9EBD6; }
+  .pseg{ position:absolute; left:4px; right:4px; bottom:4px; display:flex; gap:3px; justify-content:center; }
+  .pseg button{ flex:1 1 0; min-width:0; border:2px solid var(--ink); border-radius:999px; background:#fff; font:inherit; font-size:15px; font-weight:800; min-height:44px; padding:0 8px; cursor:pointer; color:var(--ink); box-shadow:0 2px 0 var(--ink); }
+  .pseg button[aria-pressed="true"]{ background:var(--sun); }
+  .jnote{ position:absolute; left:-8px; top:-12px; z-index:2; max-width:46%; background:#FFF4CC; border:2px solid var(--ink); border-radius:4px; padding:3px 10px; font-family:"Patrick Hand", "Plus Jakarta Sans", sans-serif; font-size:19px; line-height:1.15; transform:rotate(-2deg); pointer-events:none; }
+  .jnote--s{ left:auto; right:6px; top:6px; font-size:16px; max-width:70%; padding:2px 8px; }
+  /* the painted pieces and the code-drawn marks inside a panel */
+  .btxt{ font-family:"Patrick Hand", "Plus Jakarta Sans", system-ui, sans-serif; fill:var(--ink); }
+  .bub__o > *{ fill:none; stroke:var(--ink); stroke-width:6; stroke-linejoin:round; }
+  .bub__f > *{ fill:#fff; stroke:none; } .bub__f > .cap{ fill:#FFF4CC; }
+  .sfx{ font-family:"Lilita One", system-ui, sans-serif; fill:var(--ink); paint-order:stroke; stroke:#fff; stroke-width:3px; stroke-linejoin:round; }
+  .sfx--w{ fill:#fff; stroke:#1E2226; stroke-width:4px; }
+  .ring{ fill:none; stroke:var(--sun); stroke-width:5; stroke-dasharray:10 7; }
+  .handle{ fill:var(--sun); stroke:var(--ink); stroke-width:4; cursor:grab; }
+  .spot{ fill:rgba(255,253,246,.75); stroke:#1273B0; stroke-width:4; stroke-dasharray:7 5; cursor:pointer; }
+  .spot:hover, .spot:focus-visible{ fill:#FFF4CC; outline:none; }
+  .slotb{ fill:rgba(255,253,246,.8); stroke:var(--ink); stroke-width:3; stroke-dasharray:8 6; }
+  .slotn{ font-family:"Lilita One", system-ui, sans-serif; font-size:24px; fill:rgba(30,34,38,.55); }
+  .rarrow{ position:absolute; inset:0; width:100%; height:100%; pointer-events:none; }
+  .rarrow path{ fill:none; stroke:#1273B0; stroke-width:5; stroke-linecap:round; stroke-linejoin:round; stroke-dasharray:2 10; opacity:.9; }
+  /* the order cards in the tray */
+  .trow--cards{ gap:16px; flex-wrap:nowrap; min-width:0; max-width:100%; }   /* one row: the cards share it */
+  .card3{ flex:0 1 150px; width:150px; min-width:88px; aspect-ratio:4/3; padding:0; border:3px solid var(--ink); border-radius:6px; background:#fff; cursor:pointer; overflow:hidden; box-shadow:0 3px 0 var(--ink); transition:transform .18s cubic-bezier(.2,.7,.2,1); }
+  .card3 svg{ display:block; width:100%; height:100%; pointer-events:none; }
+  .card3.used{ visibility:hidden; }
+  /* sorting bins: a speech bubble, a thought cloud and a caption box */
+  .cpage--bins{ width:86%; grid-template-columns:repeat(3, 1fr); padding:14px 12px 12px; gap:12px; }
+  .bin{ display:flex; flex-direction:column; align-items:center; gap:4px; min-height:150px; padding:8px; background:#FFFDF6; border:var(--line); border-radius:14px; cursor:pointer; }
+  .bin svg{ width:110px; height:76px; } .bin b{ font-weight:800; font-size:15px; }
+  .bin ul{ margin:0; padding:0; list-style:none; display:flex; flex-direction:column; gap:4px; align-items:center; font-family:"Patrick Hand", sans-serif; font-size:17px; text-align:center; }
+  .bin--fx{ cursor:default; } .bin--fx svg{ width:150px; height:112px; }
+  /* the reteach card: a piece of the lesson again */
+  .reteach{ position:absolute; right:2%; top:12%; z-index:6; width:46%; background:#FFFDF6; border:var(--line); border-radius:14px; padding:8px 10px 10px; transition:opacity .5s cubic-bezier(.2,.7,.2,1); animation:fadein .4s cubic-bezier(.2,.7,.2,1) both; }
+  .reteach.rt--out{ opacity:0; }
+  .rt__h{ display:block; font-size:15px; font-weight:800; letter-spacing:.08em; text-transform:uppercase; color:var(--mute); margin-bottom:4px; }
+  .rt__row{ position:relative; display:flex; gap:6px; justify-content:center; flex-wrap:wrap; }
+  .rt__row--z{ display:grid; grid-template-columns:1fr 1fr; }
+  .rt__z{ position:absolute; inset:0; width:100%; height:100%; } .rt__z path{ fill:none; stroke:#1273B0; stroke-width:4; stroke-linecap:round; stroke-dasharray:2 8; }
+  .rt__fig{ margin:0; flex:1; min-width:0; display:flex; flex-direction:column; align-items:center; gap:2px; }
+  .rt__fig svg{ width:100%; height:auto; border:2.5px solid var(--ink); border-radius:4px; display:block; }
+  .rt__fig--b svg{ border:0; max-height:70px; }
+  .rt__fig figcaption{ font-size:15px; font-weight:800; }
+  .rt__fig.on svg{ outline:4px solid var(--sun); outline-offset:2px; } .rt__fig.on figcaption{ background:var(--sun); border-radius:999px; padding:0 7px; }
+  /* My comics: strips pinned in Kiyah's sketchbook */
+  .shelf2{ position:absolute; left:3%; right:3%; top:72px; bottom:3%; background:#FFFDF6; border:var(--line); border-radius:14px; }
+  .shelf2__in{ position:absolute; inset:0; overflow:auto; display:flex; flex-direction:column; gap:12px; padding:14px 12px 12px; } .shelf2__in > *{ flex:none; }
+  .mycomic{ margin:0; display:flex; flex-direction:column; gap:4px; }
+  .mycomic__open{ display:flex; gap:6px; padding:6px; border:var(--line); border-radius:10px; background:#fff; cursor:pointer; box-shadow:0 3px 0 var(--ink); }
+  .mycomic__open svg{ flex:1; min-width:0; border:2.5px solid var(--ink); border-radius:4px; }
+  .mycomic figcaption{ display:flex; gap:16px; align-items:center; font-size:15px; font-weight:700; }
+  .mycomic figcaption b{ font-family:"Lilita One", system-ui, sans-serif; font-weight:400; font-size:18px; }
+  .plan__del{ margin-left:auto; border:2px solid var(--ink); border-radius:999px; background:#fff; font:inherit; font-size:15px; font-weight:800; min-height:44px; padding:0 16px; cursor:pointer; box-shadow:0 2px 0 var(--ink); color:var(--ink); }
+  .nb-empty{ margin:0; font-weight:700; font-size:17px; }
+  .award{ position:absolute; inset:4% 8%; background:#FFFDF6; border:var(--line); border-radius:16px; }
+  .no{ animation:shake .4s cubic-bezier(.2,.7,.2,1); }
+  @keyframes shake{ 0%,100%{ translate:0; } 25%{ translate:-6px 0; } 75%{ translate:6px 0; } }
+  @media (max-width:760px){
+    .qt{ position:static; padding:8px 8px 0; flex-wrap:wrap; }
+    .qt .qtext{ max-width:none; flex:1; font-size:16px; }
+    .tray{ position:static; max-height:none; margin:0 8px 8px; }
+    .cpage{ top:4%; }
+    .stage{ aspect-ratio:5/6; }
+    .cpage::before, .cpage::after, .shelf2::before, .award::before{ width:48px; height:18px; top:-9px; }
+    .cpage{ gap:6px; padding:6px; } .cpage--1{ width:94%; } .cpage--2, .cpage--4, .cpage--5, .cpage--6, .cpage--3{ width:96%; } .cpage--5, .cpage--6{ grid-template-columns:repeat(2, 1fr); }
+    .cpage--edit.cpage--3, .cpage--edit.cpage--4{ --n:2; }
+    .jnote--s{ font-size:15px; }
+    /* stacked: the strip reads top to bottom, each panel numbered, the stage as tall as the strip */
+    .board.stack .stage{ aspect-ratio:auto; padding:22px 14px 16px; }
+    .board.stack .cpage{ position:relative; left:auto; top:auto; transform:none; width:auto; margin:0 auto; max-width:440px; grid-template-columns:1fr; gap:10px; counter-reset:pn; }
+    .board.stack .cpage--bins{ grid-template-columns:1fr; }
+    .cpage--bins{ width:94%; gap:8px; padding:16px 8px 8px; } .bin{ min-width:0; padding:8px 4px; } .bin svg{ width:100%; max-width:110px; height:auto; aspect-ratio:110/76; } .bin ul{ overflow-wrap:anywhere; }
+    .board.stack .pnl{ counter-increment:pn; }
+    .board.stack .pnl::before{ content:counter(pn); position:absolute; top:5px; left:6px; z-index:2; width:24px; height:24px; border-radius:50%; background:#fff; border:2px solid var(--ink); display:grid; place-items:center; font-size:15px; font-weight:800; }
+    .board.stack .rarrow{ display:none; }
+    .board.stack .cpage--1 .pnl::before{ display:none; }
+    .reteach{ width:70%; top:4%; }
+    .piece{ width:64px; height:64px; } .kindb{ width:100px; } .kindb svg, .kindb img{ width:64px; height:42px; }
+    .typein input{ width:150px; }
+    .jnote{ font-size:15px; }
+    .cpage--3:has(> .pcell){ grid-template-columns:1fr; width:80%; }
+    .cpage--4:has(> .pcell){ grid-template-columns:repeat(2, 1fr); gap:8px; }
+    .board.edit .stage{ padding:24px 8px 16px; }
+    .card3{ width:96px; flex-basis:96px; min-width:72px; }
+    .shelf2{ top:24px; }
+    .trow--cards{ gap:8px; }
+  }
+  @media (prefers-reduced-motion:reduce){ .no, .fadein, .reteach, .undo{ animation:none; } .piece, .card3, .kindb, .wordb{ transition:none; } .ghost, .ghost--home{ transform:none; transition:none; } }
+  @media (max-width:760px){ .undo{ bottom:10px; max-width:calc(100% - 20px); } .resume__go, .resume__new{ padding:0 20px; font-size:17px; } }
+
+</style>
+<style id="ccs-phone-header">
+  /* phones: the lesson header scrolls away with the page instead of staying pinned, so it never covers the lesson,
+     and it is solid so nothing shows through it (owner 2026-12-31: "fix the phone header on all lessons now") */
+  @media (max-width:767px){
+    .top{ position:relative !important; top:auto !important; background:#FFFBF3 !important; padding:8px 12px !important; gap:6px 10px !important; max-width:100vw; box-sizing:border-box; }
+    .top .path{ width:100%; max-width:100%; min-width:0; overflow-x:auto; overflow-y:hidden; scrollbar-width:none; }
+    .top .path::-webkit-scrollbar{ display:none; }
+    body.landing .top .path{ display:none; }
+    html, body{ overflow-x:clip; }
+  }
+</style>
+</head>
+<body class="landing">
+<div id="ccsLoad" role="status" aria-live="polite" data-name="Comic Strip Creator"><img class="ccsl-lg" src="/assets/brand/logo.webp" alt="Chike's Creative Space"><div class="ccsl-bar"><i></i></div><div class="ccsl-gn"><small>Loading</small><b></b></div></div>
+<script id="ccsLoadJs">(function(){ var el = document.getElementById("ccsLoad"); if (!el) return; var t0 = Date.now(), gone = false, hold = 1000, snd = null; var b = el.querySelector(".ccsl-gn b"); if (b) b.textContent = el.getAttribute("data-name") || "";
+  /* the logo sound (owner's pick 1A, 2026-11-17): played a bit faster; quiet when sound is off on the site or the browser blocks it */
+  var on = window.CCS_SOUND === "on"; if (!window.CCS_SOUND){ try { on = localStorage.getItem("ccs-sound") === "on"; } catch (e) { /* a sealed frame gets the site's setting as window.CCS_SOUND */ } }
+  if (on){ try { snd = new Audio("/assets/games/loader/logo-intro.mp3"); snd.volume = 0.7; snd.playbackRate = 1.5; var p = snd.play(); if (p && p.then) p.then(function(){ hold = 1600; }, function(){ snd = null; }); } catch (e) { snd = null; } }
+  function fade(){ var a = snd; if (!a) return; var t = setInterval(function(){ a.volume = Math.max(0, a.volume - 0.07); if (a.volume <= 0){ clearInterval(t); a.pause(); } }, 90); }
+  function hide(){ if (gone) return; gone = true; el.className = "ready"; setTimeout(function(){ el.className = "ready gone"; fade(); setTimeout(function(){ if (el.parentNode) el.parentNode.removeChild(el); }, 500); }, 320); }
+  function done(){ setTimeout(function(){ setTimeout(hide, Math.max(0, hold - (Date.now() - t0))); }, 60); }
+  if (document.readyState === "complete") done(); else window.addEventListener("load", done);
+  setTimeout(function(){ hide(); }, 9000); })();</script>
+<header class="top">
+  <a class="brand" href="/" aria-label="Chike's Creative Space home"><img src="/assets/brand/logo.webp" alt="" width="603" height="320"></a>
+  <button class="ttl" id="home" type="button" aria-label="Back to the lesson home">
+    <span class="ttl__back" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></span>
+    <span><span class="ttl__name">Comic Strip Creator</span><span class="tags"><span class="tag">Art</span></span></span>
+  </button>
+  <nav class="path" aria-label="Lesson parts"><ol id="parts">
+    <li class="stp"><button class="part" type="button"><span class="dot">1</span><span class="nm">Beginning, Problem, End</span></button></li>
+    <li class="stp"><button class="part" type="button"><span class="dot">2</span><span class="nm">Close-up or Wide</span></button></li>
+    <li class="stp"><button class="part" type="button"><span class="dot">3</span><span class="nm">Speech and Thought</span></button></li>
+    <li class="stp"><button class="part" type="button"><span class="dot">4</span><span class="nm">Action and Sound</span></button></li>
+    <li class="stp"><button class="part" type="button"><span class="dot">5</span><span class="nm">Your Own Comic</span></button></li>
+  </ol></nav>
+  <span class="sound" id="soundSlot"></span>
+  <button class="xclose" id="xclose" type="button" aria-label="Close the lesson" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg><span>Close</span></button>
+</header>
+
+<section class="land" id="landing" aria-labelledby="landTitle">
+  <div class="land__card">
+    <div class="lbanner"><img src="/assets/learning/banners/comic-strip-creator.webp" alt="" decoding="async">
+      <div class="ht">
+        <p class="eyebrow">Art</p>
+        <h1 id="landTitle"><span>Comic Strip Creator</span></h1>
+        <p class="sum">Plan a beginning, a problem and an end with Kiyah, then tell it in panels with close-ups, bubbles and sound effects.</p>
+        <p class="facts">5 parts. Grades K to 5. A badge for each part.</p>
+      </div>
+    </div>
+    <div class="land__body">
+      <h2>Here's what you'll do</h2>
+      <div class="sketchpath">
+        <svg class="trail" viewBox="0 0 1000 120" preserveAspectRatio="none" aria-hidden="true"><path d="M90 58 H910" fill="none" stroke="#D9473F" stroke-width="2.5" stroke-dasharray="7 9" stroke-linecap="round" vector-effect="non-scaling-stroke"/></svg>
+        <div class="srow" id="stops"></div>
+      </div>
+      <div class="land__go"><button id="bStart" type="button">Start lesson</button></div>
+    </div>
+  </div>
+</section>
+
+<div class="wrap">
+  <div class="work">
+    <div class="chips" id="chips"></div>
+    <div class="board">
+      <div class="qt" id="qt"></div>
+      <div class="stage" id="stage"></div>
+      <div class="tray" id="tray" hidden></div>
+    </div>
+    <div class="ledge" id="btns"></div>
+  </div>
+  <aside class="panel">
+    <div class="host">
+      <img class="host__pic" id="hostPic" src="/assets/characters/poses/web/kylah-explain.webp" alt="Kiyah" width="235" height="480">
+      <div class="bubble" role="status" aria-live="polite"><b>Kiyah</b><span id="say">Hi! I'm Kiyah. Let's make a comic strip about my friends Pip and Tock.</span></div>
+    </div>
+    <div class="card" id="card"></div>
+    <p class="note">Finish each part to earn its badge.</p>
+  </aside>
+</div>
+<script src="/games/game-sound.js"></script>
+<script>
+"use strict";
+const NAME = "Kiyah";   /* one place for the host's on-screen name */
+const NS = "http://www.w3.org/2000/svg";
+const REDUCED = matchMedia("(prefers-reduced-motion: reduce)").matches;
+const $ = (id) => document.getElementById(id);
+const el = (tag, attrs, parent) => { const e = document.createElementNS(NS, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); if (parent) parent.appendChild(e); return e; };
+const rand = (a, b) => a + Math.random() * (b - a);
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const easeOut = (t) => 1 - Math.pow(1 - t, 3);
+const easeInOut = (t) => t < .5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
+let skip = false, run = 0;
+const fast = () => skip || REDUCED;
+const say = (t) => { $("say").textContent = t; speak(t); };
+
+/* BEGIN voice-pure (the lesson player's clip names: games/lesson-player.html) */
+const FRACTION = { 2: ["half", "halves"], 3: ["third", "thirds"], 4: ["fourth", "fourths"], 5: ["fifth", "fifths"], 6: ["sixth", "sixths"], 7: ["seventh", "sevenths"], 8: ["eighth", "eighths"], 9: ["ninth", "ninths"], 10: ["tenth", "tenths"], 12: ["twelfth", "twelfths"] };
+const SUPER = { "⁰": "0", "¹": "1", "²": "2", "³": "3", "⁴": "4", "⁵": "5", "⁶": "6", "⁷": "7", "⁸": "8", "⁹": "9" };
+function spoken(t){
+  return String(t)
+    .replace(/[⁰¹²³⁴⁵⁶⁷⁸⁹]+/g, (m) => " to the power of " + m.split("").map(c => SUPER[c]).join("") + " ")
+    .replace(/\b(\d+)\/(\d+)\b/g, (m, a, b) => FRACTION[b] ? a + " " + FRACTION[b][a === "1" ? 0 : 1] : a + " over " + b)
+    .replace(/×/g, " times ").replace(/÷/g, " divided by ")
+    .replace(/(\d) - (\d)/g, "$1 minus $2").replace(/ = /g, " equals ").replace(/ \? /g, " what number ")
+    .replace(/\s+/g, " ").trim();
+}
+/** The clip name for a line (FNV-1a, 32 bit, base 36, of the line as said). */
+function lineKey(text){ const t = spoken(text); let h = 0x811c9dc5; for (let i = 0; i < t.length; i++){ h ^= t.charCodeAt(i); h = Math.imul(h, 0x01000193) >>> 0; } return h.toString(36); }
+/* END voice-pure */
+/* Kiyah's voice: a new line stops the one before; no clip means silence (the words still show). Voices at 80% of the
+   volume panel's Game sounds level (owner, 2026-11-23). */
+const voice = typeof Audio === "function" ? new Audio() : null;
+function speak(t){
+  if (!voice) return;
+  try { voice.pause(); } catch (_e) {}
+  if (window.CCSSound && CCSSound.isOn && !CCSSound.isOn()) return;
+  try {
+    voice.src = "/assets/learning/voice/" + lineKey(t) + ".mp3";
+    voice.volume = Math.max(0, Math.min(1, 0.8 * (window.CCSSound && CCSSound.volume ? CCSSound.volume("sfx") : 1)));
+    const p = voice.play(); if (p && p.catch) p.catch(() => {});
+  } catch (_e) { /* no sound */ }
+}
+
+/* a tween that stops when a new run starts (another shape picked) */
+function tween(ms, fn){
+  const my = run;
+  return new Promise((res) => {
+    if (fast() || ms <= 0){ fn(1); return res(); }
+    const t0 = performance.now();
+    const f = (now) => { if (my !== run) return res(); const t = Math.min(1, (now - t0) / ms); fn(t); if (t < 1) requestAnimationFrame(f); else res(); };
+    requestAnimationFrame(f);
+  });
+}
+const wait = (ms) => new Promise((r) => setTimeout(r, fast() ? 0 : ms));
+const alive = (my) => my === run;
+/* ======================= Kiyah's comic strips ======================= */
+const pick = (a) => a[Math.floor(Math.random() * a.length)];
+const shuffle = (a) => { a = a.slice(); for (let i = a.length - 1; i > 0; i--){ const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+const INK = "#1E2226";
+const BANDS = ["K-1", "2-3", "4-5"];
+const ART = "/assets/learning/comic-strip-creator/";
+
+/* ---------- the painted pieces (aspect = width / height of each cut picture; h = its height in a wide shot) ----------
+   A panel is a 400 x 300 world. Things stand on the ground line (y is the bottom of the picture). */
+const GROUND = 274;
+const SPR = {
+  "pip-stand": { a: .766, h: 145, who: "pip", mood: "happy", label: "Pip" },
+  "pip-run": { a: .969, h: 140, who: "pip", mood: "happy", label: "Pip running" },
+  "pip-cheer": { a: .816, h: 154, who: "pip", mood: "laugh", label: "Pip cheering" },
+  "pip-reach": { a: .83, h: 150, who: "pip", mood: "happy", label: "Pip reaching" },
+  "pip-sad": { a: 1.002, h: 116, who: "pip", mood: "worried", label: "Pip, sad" },
+  "pip-talk": { a: .907, h: 145, who: "pip", mood: "happy", label: "Pip talking" },
+  "pip-think": { a: .695, h: 148, who: "pip", mood: "think", label: "Pip thinking" },
+  "tock-wave": { a: .841, h: 150, who: "tock", mood: "happy", label: "Tock" },
+  "tock-walk": { a: .862, h: 148, who: "tock", mood: "happy", label: "Tock walking" },
+  "tock-swim": { a: 1.89, h: 72, who: "tock", mood: "happy", label: "Tock swimming" },
+  "tock-surprised": { a: .879, h: 150, who: "tock", mood: "surprised", label: "Tock, surprised" },
+  "tock-talk": { a: .891, h: 150, who: "tock", mood: "happy", label: "Tock talking" },
+  hat: { a: 1.616, h: 40, label: "Sun hat" },
+  ball: { a: 1.109, h: 60, label: "Beach ball" },
+  "umbrella-open": { a: 1.092, h: 140, label: "Open umbrella" },
+  "umbrella-closed": { a: .536, h: 100, label: "Closed umbrella" },
+  "ice-pop": { a: .529, h: 60, label: "Ice pop" },
+  cup: { a: 1.055, h: 38, label: "Cup" },
+  "sand-castle": { a: 1.224, h: 104, label: "Sand castle" },
+  "rain-cloud": { a: 1.003, h: 104, label: "Rain cloud" }
+};
+/* close-up faces: Pip has five, Tock has his happy face */
+const FACES = { "pip-face-happy": .873, "pip-face-surprised": .835, "pip-face-worried": .826, "pip-face-think": .813, "pip-face-laugh": .867, "tock-face-happy": 1.054 };
+const faceOf = (it) => { const s = SPR[it.s]; if (!s || !s.who) return null; if (s.who === "tock") return "tock-face-happy"; const m = it.mood || s.mood; return FACES["pip-face-" + m] ? "pip-face-" + m : "pip-face-happy"; };
+const FX = { burst: { a: 1.093, label: "Spiky burst" }, splash: { a: 1.262, label: "Splash shape" }, puff: { a: 1.563, label: "Puffy cloud" }, swoosh: { a: 1.945, label: "Motion lines" } };
+const SCENES = { park: "Park", pond: "Pond", street: "Sidewalk", rain: "Rainy street", sandbox: "Sandbox", yard: "Backyard" };
+const SCENE_IDS = Object.keys(SCENES);
+const SHOTS = { wide: "Wide", medium: "Medium", close: "Close-up" };
+const ZOOM = { wide: 1, medium: 1.75, close: 2.6 };
+
+/* ---------- Pip and Tock's stories: each beat is a panel { sc, it: [{ s, x, y, h?, r?, f?, mood? }], bu, fx, tag } ---------- */
+const I = (s, x, y = GROUND, o = {}) => Object.assign({ s, x, y }, o);
+const P = (sc, it, o = {}) => Object.assign({ sc, it, bu: [], fx: [], shot: "wide" }, o);
+const BEAT = {
+  /* The Lost Hat (Kiyah's own example in every lesson) */
+  "hat-b": P("park", [I("pip-stand", 210), I("hat", 211, 150, { h: 46 })], { tag: "B" }),
+  "hat-p": P("park", [I("pip-reach", 150), I("hat", 300, 86, { r: 18, h: 46 })], { tag: "P", fx: [{ k: "swoosh", x: 245, y: 122, s: 44, r: -24 }] }),
+  "hat-p2": P("park", [I("pip-run", 140), I("hat", 330, 120, { r: -10, h: 46 })], { tag: "P", fx: [{ k: "swoosh", x: 262, y: 145, s: 40, r: 8 }] }),
+  "hat-e": P("park", [I("pip-cheer", 130), I("tock-wave", 280), I("hat", 322, 118, { r: -8, h: 44 })], { tag: "E" }),
+  "hat-b2": P("park", [I("pip-stand", 150), I("hat", 151, 150, { h: 46 }), I("tock-wave", 290)], { tag: "B" }),
+  "hat-e2": P("park", [I("pip-cheer", 150), I("hat", 150, 142, { h: 46 }), I("tock-wave", 290)], { tag: "E" }),
+  /* The Runaway Ball */
+  "ball-b": P("park", [I("pip-run", 130), I("ball", 220, 200), I("tock-wave", 300)], { tag: "B" }),
+  "ball-b2": P("park", [I("pip-cheer", 140), I("tock-talk", 280), I("ball", 210, 150)], { tag: "B" }),
+  "ball-p": P("pond", [I("pip-reach", 110), I("ball", 290, 120)], { tag: "P", fx: [{ k: "swoosh", x: 220, y: 140, s: 42, r: -20 }, { k: "burst", x: 330, y: 70, s: 56, w: "Boing" }] }),
+  "ball-p2": P("pond", [I("pip-sad", 110), I("ball", 270, 226)], { tag: "P", fx: [{ k: "splash", x: 272, y: 210, s: 66, w: "Splash" }] }),
+  "ball-p3": P("pond", [I("pip-think", 110), I("ball", 280, 226)], { tag: "P" }),
+  "ball-e": P("pond", [I("pip-cheer", 100), I("tock-swim", 270, 248), I("ball", 196, 236)], { tag: "E" }),
+  "ball-e2": P("park", [I("pip-cheer", 130), I("tock-wave", 270), I("ball", 200, 150)], { tag: "E" }),
+  /* The Rainy Walk */
+  "rain-b": P("street", [I("tock-walk", 190)], { tag: "B" }),
+  "rain-p": P("rain", [I("tock-surprised", 200), I("rain-cloud", 205, 122)], { tag: "P" }),
+  "rain-p2": P("rain", [I("tock-surprised", 260), I("rain-cloud", 262, 122), I("pip-think", 110)], { tag: "P" }),
+  "rain-p3": P("yard", [I("pip-think", 200), I("umbrella-closed", 268)], { tag: "P" }),
+  "rain-e": P("rain", [I("pip-stand", 160), I("tock-wave", 245), I("umbrella-open", 205, 142, { h: 150 })], { tag: "E" }),
+  "rain-e2": P("street", [I("pip-stand", 160), I("tock-walk", 245), I("umbrella-open", 205, 142, { h: 150 })], { tag: "E" }),
+  /* The Drippy Ice Pop */
+  "pop-b": P("yard", [I("pip-stand", 200), I("ice-pop", 268, 206, { r: 20 })], { tag: "B" }),
+  "pop-p": P("yard", [I("pip-think", 200), I("ice-pop", 270, 206, { r: 20 })], { tag: "P", fx: [{ k: "splash", x: 296, y: 252, s: 50, w: "Drip" }] }),
+  "pop-p2": P("yard", [I("pip-sad", 190), I("ice-pop", 256, 226, { r: 20 })], { tag: "P", fx: [{ k: "splash", x: 290, y: 262, s: 54, w: "Drip" }] }),
+  "pop-e": P("yard", [I("pip-cheer", 150), I("ice-pop", 222, 196, { r: 14 }), I("tock-talk", 320), I("cup", 232, 262)], { tag: "E" }),
+  /* The Sandbox Castle */
+  "castle-b": P("sandbox", [I("pip-stand", 110), I("sand-castle", 230, 262)], { tag: "B" }),
+  "castle-b2": P("sandbox", [I("pip-stand", 100), I("sand-castle", 210, 262), I("tock-wave", 310)], { tag: "B" }),
+  "castle-p": P("sandbox", [I("tock-surprised", 320), I("sand-castle", 200, 262), I("ball", 110, 110)], { tag: "P", fx: [{ k: "swoosh", x: 60, y: 90, s: 40, r: 30 }] }),
+  "castle-p2": P("sandbox", [I("tock-surprised", 320), I("sand-castle", 200, 268, { r: 22 }), I("ball", 150, 230)], { tag: "P", fx: [{ k: "burst", x: 190, y: 150, s: 70, w: "Thud" }] }),
+  "castle-p3": P("sandbox", [I("pip-sad", 120), I("sand-castle", 230, 270, { r: 22 })], { tag: "P" }),
+  "castle-e": P("sandbox", [I("pip-cheer", 90), I("sand-castle", 205, 266, { h: 140 }), I("tock-wave", 320)], { tag: "E" })
+};
+const STORIES = {
+  hat: { name: "The Lost Hat", b3: ["hat-b", "hat-p", "hat-e"], b4: ["hat-b", "hat-p", "hat-p2", "hat-e"], b6: ["hat-b", "hat-b2", "hat-p", "hat-p2", "hat-e", "hat-e2"] },
+  ball: { name: "The Runaway Ball", b3: ["ball-b", "ball-p2", "ball-e"], b4: ["ball-b", "ball-p", "ball-p2", "ball-e"], b6: ["ball-b", "ball-b2", "ball-p", "ball-p2", "ball-e", "ball-e2"] },
+  rain: { name: "The Rainy Walk", b3: ["rain-b", "rain-p", "rain-e"], b4: ["rain-b", "rain-p", "rain-p2", "rain-e"], b6: ["rain-b", "rain-p", "rain-p2", "rain-p3", "rain-e", "rain-e2"] },
+  pop: { name: "The Drippy Ice Pop", b3: ["pop-b", "pop-p", "pop-e"], b4: ["pop-b", "pop-p", "pop-p2", "pop-e"] },
+  castle: { name: "The Sandbox Castle", b3: ["castle-b", "castle-p2", "castle-e"], b4: ["castle-b", "castle-p", "castle-p2", "castle-e"], b6: ["castle-b", "castle-b2", "castle-p", "castle-p2", "castle-p3", "castle-e"] }
+};
+const beat = (id) => JSON.parse(JSON.stringify(BEAT[id]));
+
+/* the beginning, problem and end rule for a plan of tags: B first, then P, then E; at least one of each */
+function tagsInOrder(tags){
+  const rank = { B: 0, P: 1, E: 2 };
+  if (tags.some((t) => !(t in rank))) return false;
+  for (let i = 1; i < tags.length; i++) if (rank[tags[i]] < rank[tags[i - 1]]) return false;
+  return ["B", "P", "E"].every((t) => tags.includes(t));
+}
+/* grades 4-5 pacing for six panels: a short beginning (1 or 2), a problem that grows (2 to 4), the end last (1 or 2) */
+function pacingOk(tags){
+  if (!tagsInOrder(tags)) return false;
+  const n = (t) => tags.filter((x) => x === t).length;
+  return n("B") >= 1 && n("B") <= 2 && n("P") >= 2 && n("P") <= 4 && n("E") >= 1 && n("E") <= 2;
+}
+/* is a built panel right? need: a list of groups, each a list of sprite ids any one of which counts */
+const builtOk = (items, need) => need.every((g) => items.some((it) => g.includes(it.s)));
+/* a sound's size order (4-5): sizes must grow with loudness */
+const sizesOk = (sizes) => sizes.every((s, i) => i === 0 || s > sizes[i - 1]);
+/* motion lines go on the side the mover came from: dir is the way it moves (0 right, 90 down, 180 left, 270 up; 45s between) */
+const trailOk = (spot, dir) => ((spot - dir) % 360 + 360) % 360 === 180;
+const wordCount = (t) => String(t).trim().split(/\s+/).filter(Boolean).length;
+
+/* ---------- every line Kiyah says (scripts/comic-strip-creator-lines.mjs records them in Kokoro's voice) ---------- */
+const STORY = {
+  "K-1": [
+    "I want to tell my cousin about Pip's lost hat. One picture can't show it all, so I'll draw three boxes.",
+    "My middle box needs a feeling. I'll move the camera close to Pip's face.",
+    "Who is talking? I'll add a bubble that points right at Pip.",
+    "The hat flies away! Swoosh lines will make it move."
+  ],
+  "2-3": [
+    "The library wants comics for its wall! My first try has four wide pictures, and my friend can't tell how Pip feels.",
+    "A close-up for the big moment will show the feeling.",
+    "My friend couldn't tell who was talking. Bubbles with tails will fix it.",
+    "When the ball hits the pond, I want readers to hear it. Splash!"
+  ],
+  "4-5": [
+    "I'm planning a six-panel comic for the library wall. First I'll sketch tiny thumbnails and tag each one.",
+    "I'll open wide so readers know where we are, and save the close-up for the biggest moment.",
+    "A caption box can tell readers when and where. And I'll keep my bubbles short.",
+    "The biggest sound gets the biggest shape. Small poof, big thud!"
+  ]
+};
+const BUBBLE = {
+  hat: "My hat!", thanks: "Thank you!", over: "Over here!", wonder: "I wonder where my hat went.", umbrella: "I need an umbrella.",
+  share: "Want to share?", yes: "Yes, please!", look: "Look out!", here: "Here's my umbrella.", thanksPip: "Thanks, Pip!",
+  oops: "Oops!", gotit: "I got it!", hot: "It's so hot today!", drip: "Oh no, it's dripping!", help: "I can help!",
+  rainy: "Brr, it's snowing!", ohno: "Oh no! My ball!", swim: "I'll swim and get it.", big: "Let's build a bigger one!",
+  hatLong: "Oh no, Tock, the big windy breeze just blew my favorite sun hat right off my head!",
+  crowded: "Oh no, Tock, my big striped beach ball just bounced right into the deep blue pond over there!", crowdedShort: "Oh no! My ball!",
+  crowdedOdd: "I like the pond.", rain2: "Do you want to walk with me under my big umbrella so you stay dry today?", rain2Short: "Want to share?", rain2Odd: "I like rain.",
+  sand: "Tock, look at the very tall castle that I made all by myself in the sandbox today!", sandShort: "Look at my castle!", sandOdd: "Sand is wet."
+};
+const CAPTION = { pond: "Later, at the pond...", rain: "That afternoon, it rained.", sandbox: "The next day, at the sandbox...", home: "Back at home..." };
+const SOUND = { splash: "Splash", boing: "Boing", whoosh: "Whoosh", thud: "Thud", drip: "Drip", poof: "Poof", pop: "Pop" };
+/* events for Part 4: the panel, where the action is, which words and shapes fit */
+const EVENTS = {
+  pond: { beat: "ball-p2", at: [318, 160], word: "Splash", shapes: ["splash"], words: ["Splash", "Boing", "Poof"], name: "The ball lands in the pond." },
+  bounce: { beat: "ball-p", at: [312, 86], word: "Boing", shapes: ["burst"], words: ["Boing", "Drip", "Splash"], name: "The ball bounces off the ground." },
+  thud: { beat: "castle-p2", at: [196, 160], word: "Thud", shapes: ["burst"], words: ["Thud", "Drip", "Poof"], name: "The ball knocks the castle over." },
+  poof: { beat: "castle-p3", at: [236, 200], word: "Poof", shapes: ["puff"], words: ["Poof", "Boing", "Splash"], name: "A little puff of sand." },
+  drip: { beat: "pop-p", at: [296, 248], word: "Drip", shapes: ["splash"], words: ["Drip", "Thud", "Boing"], name: "The ice pop drips." },
+  wind: { beat: "hat-p", at: [300, 70], word: "Whoosh", shapes: ["puff"], words: ["Whoosh", "Thud", "Drip"], name: "The wind blows." }
+};
+/* movers for the motion-line questions: the beat, the mover's index, the way it moves */
+const MOVERS = {
+  run: { beat: "hat-p2", i: 0, dir: 0, name: "Pip runs to the right." },
+  ballL: { beat: "ball-b", i: 1, dir: 180, name: "The ball flies to the left." },
+  hatUp: { beat: "hat-b", i: 1, put: [262, 92], dir: 270, name: "The hat blows up and away." },
+  walk: { beat: "rain-b", i: 0, dir: 0, name: "Tock walks to the right." },
+  dropDown: { beat: "hat-e", i: 2, dir: 90, name: "The hat falls down to Tock." },
+  ballUp: { beat: "ball-b2", i: 2, dir: 270, name: "The ball flies up." },
+  ballDown: { beat: "castle-p", i: 2, dir: 45, name: "The ball flies down at the castle." },
+  ballDR: { beat: "ball-b", i: 1, dir: 0, name: "The ball rolls to the right." }
+};
+const LINE = {
+  part: [
+    "A comic tells a story in boxes. Let's plan a beginning, a problem and an end.",
+    "I'm the camera too! Let's choose how close to get.",
+    "Words live in bubbles. Let's point them at who is talking.",
+    "Comics can't move or make noise, so we draw it!",
+    "Now make your own comic strip and save it to My comics!"
+  ],
+  badge: (name) => `You earned the ${name} badge!`
+};
+const QTEXT = {
+  build: "Build the missing panel. Drag the pieces into the empty box.",
+  order: "Put the panels in order. Tap them: first, next, last.",
+  zorder: "Put the four panels in reading order. Left to right, then down.",
+  tag: "Tag each panel: beginning, problem or end.",
+  intruder: "One panel is from a different story. Tap it.",
+  plan: "Plan six panels. Tap each one to tag it: a short beginning, a problem that grows, then the end.",
+  build6: "The problem panel is empty! Build the problem from the pieces.",
+  fixShot: "My panel doesn't match its note. Change the shot.",
+  strip: "Shoot the strip. Set each panel's shot to match its note.",
+  pop: "Every panel is a medium shot. Open wide, and make the big moment a close-up.",
+  who: "Who is talking? Point the bubble's tail at them.",
+  kind: "Is Pip saying it or thinking it? Pick the bubble.",
+  kind3: "Pick the bubble that fits: speech, thought or shout.",
+  order2: "Put the bubbles in reading order. Who talks first?",
+  say: "Pick words that fit the picture for Pip's bubble.",
+  caption: "Pick the caption that tells when and where.",
+  three: "Pip and Tock talk. Tap the bubbles in the order they're said.",
+  trim: "This bubble is too crowded. Pick a short one that means the same, or type your own.",
+  sort: "Sort each line: speech, thought or caption.",
+  lines: "Make it move. Put the motion lines where it came from.",
+  sound: "Make it loud. Pick the shape for this sound.",
+  dir: "Put the motion lines behind the moving thing.",
+  match: "Pick the sound word and the shape that fit.",
+  cover: "The sound covers Pip's face! Drag it beside the action.",
+  loud: "Size each sound. The loudest gets the biggest shape.",
+  action: "Make this panel move and make noise.",
+  own: "Make up your own sound word for the umbrella popping open."
+};
+const JOB = {
+  where: "Show where Pip is.", wherePond: "Show where the ball went.", feel: "Show how Pip feels.", feelTock: "Show how happy Tock is.",
+  doing: "Show what Pip is doing.", doingTock: "Show what Tock is doing.", surprise: "Show that Pip is surprised."
+};
+const JOB_SHOT = { where: "wide", wherePond: "wide", feel: "close", feelTock: "close", doing: "medium", doingTock: "medium", surprise: "close" };
+const NOTE = { where: "Where are we?", act: "Tock swims out", big: "The big surprise!", back: "Back on the grass", happy: "Pip is so happy!" };
+const HINT = {
+  build: "The empty box needs the piece of the story that's missing. Look at the box before and after it.",
+  buildExtra: "That piece is from a different story. Tap it to take it out.",
+  order: "First the beginning: who and where. Next the problem. Last the end that fixes it.",
+  zorder: "Read like a book: left to right on the top row, then down to the next row.",
+  tag: "The beginning shows who and where. The problem is when something goes wrong. The end fixes it.",
+  intruder: "Look for the panel with different friends, a different place, or a different problem.",
+  plan: "Keep the beginning short, let the problem grow in the middle, and put the end last.",
+  wide: "A wide shot shows the whole place.", medium: "A medium shot shows the whole friend and what they're doing.", close: "A close-up shows a face, so we can see how someone feels.",
+  strip: "Open wide so readers know where we are. Get close for feelings.",
+  pop: "Start wide. Save the close-up for the biggest moment.",
+  who: "The tail points at the one who is talking. Look for the open mouth.",
+  kind: "Words we say go in a smooth bubble. Words we think go in a puffy cloud.",
+  kind3: "Smooth for talking, a puffy cloud for thinking, spiky for a shout.",
+  order2: "We read the left bubble first, so the first one to talk goes on the left.",
+  say: "The words have to fit what's happening in the picture.",
+  caption: "A caption tells when and where, like Later, at the pond.",
+  three: "Left to right, top to bottom: the first words go first.",
+  trim: "Keep it short, and keep the meaning. Eight words or fewer.",
+  sort: "Spoken words go in speech bubbles, thoughts in clouds, and when and where in a caption.",
+  lines: "Motion lines go behind a moving thing, on the side it came from.",
+  sound: "Spiky for a bump or a crash, a splash for water, a puffy cloud for a soft sound.",
+  match: "Pick the word that sounds like the action, then the shape that fits it.",
+  cover: "Keep faces clear. Put the sound right next to the action.",
+  loud: "Bigger shape, louder sound. A poof is soft, a thud is loud.",
+  action: "Lines behind the ball, then a spiky burst where it hits.",
+  own: "A pop is a sharp sound, so try a spiky burst or a puffy cloud."
+};
+/* the lines Kiyah says in the lessons and around the questions */
+const SAID = [
+  "Hi! I'm Kiyah. Let's make a comic strip about my friends Pip and Tock.",
+  "A comic tells a story in boxes called panels.",
+  "We read them like a book: left to right, then down to the next row.",
+  "A good story has a beginning: who and where.",
+  "Then a problem: something goes wrong.",
+  "And an end: how it gets fixed.",
+  "Watch me. The problem was the hat flying away, so the end has to fix it. Tock catches the hat!",
+  "Watch me. I tag each panel: beginning, problem, problem, end.",
+  "My first draft has the problem in panel five. The story feels rushed!",
+  "I'll move the problem earlier and let it grow.",
+  "A comic artist is also the camera.",
+  "A wide shot shows the whole place, so readers know where we are.",
+  "A medium shot shows the whole friend and what they're doing.",
+  "A close-up shows a face up close, so readers can see how someone feels.",
+  "Watch me. I want to show that Pip is surprised. I need to see the face, so I get close.",
+  "Watch me. To show what Pip is doing with the ice pop, a medium shot is just right.",
+  "Start wide so readers know it's the park. Close-up when the hat flies off, because that's the big feeling.",
+  "Words in a comic live in bubbles.",
+  "A speech bubble is smooth, and its tail points at who is talking.",
+  "A thought bubble is a puffy cloud, with little circles leading to who is thinking.",
+  "A spiky bubble is a shout.",
+  "The first one to talk goes on the left or at the top, so we read it first.",
+  "A caption box is the storyteller's voice. It tells when and where.",
+  "Watch me. Tock is thinking, so I use a thought cloud.",
+  "Watch me. Pip talks first, so Pip's bubble goes on the left.",
+  "Readers look at pictures first. Keep words short.",
+  "Comics can't move or make noise, so artists draw it.",
+  "Motion lines go behind a moving thing, on the side it came from.",
+  "A sound word in a shape lets you hear the panel.",
+  "The shape matches the sound: spiky for a bump, a splash for water, a puffy cloud for something soft.",
+  "Watch me. Tock walks to the right. He came from the left, so the lines go on the left.",
+  "Watch me. The hat flies up, so the lines go below it. Whoosh goes in a puffy cloud.",
+  "Watch me. A small whoosh for the breeze, a big whoosh for the gust. Bigger shape, louder sound.",
+  "Beginning, problem, end. Wide to start, close for the big feeling.",
+  "Bubbles point at who is talking, and a splash you can hear. Now make yours!",
+  "Here's my comic for the library wall.",
+  "Your turn! Tap Now you try.", "That's it!", "Great job!", "You got it!",
+  "Saved to My comics!", "Tag a beginning, a problem and an end, and add a bubble, to earn the badge.",
+  "Tap a piece, then tap a panel to put it there.", "Now check it!",
+  "Wide", "Medium", "Close-up", "Beginning", "Problem", "End", "Speech", "Thought", "Shout", "Caption"
+];
+/** Every line the page can say, for the voice clips. */
+function allLines(){
+  const L = new Set([...LINE.part, ...SAID, ...Object.values(QTEXT), ...Object.values(HINT), ...Object.values(JOB), ...Object.values(NOTE),
+    ...Object.values(BUBBLE), ...Object.values(CAPTION), ...Object.values(SOUND)]);
+  for (const b of BANDS) STORY[b].forEach((t) => L.add(t));
+  for (const p of PARTS) L.add(LINE.badge(p.bname));
+  for (const e of Object.values(EVENTS)) L.add(e.name);
+  for (const m of Object.values(MOVERS)) L.add(m.name);
+  for (const s of Object.values(STORIES)) L.add(s.name);
+  return [...L];
+}
+
+/* the five parts and their badges */
+const PARTS = [
+  { id: "panels", name: "Beginning, Problem, End", badge: "panel-planner", bname: "Panel Planner", line: "Plan a story in panels: who and where, what goes wrong, how it gets fixed.", color: "#1273B0",
+    note: "Panels read left to right, then down. A story has a beginning (who and where), a problem (something goes wrong) and an end (how it gets fixed)." },
+  { id: "shots", name: "Close-up or Wide", badge: "camera-chooser", bname: "Camera Chooser", line: "Move the camera close to show a face, far to show the place.", color: "#2E9E6B",
+    note: "Wide shows the whole place. Medium shows what a friend is doing. A close-up shows a face and its feeling." },
+  { id: "bubbles", name: "Speech and Thought", badge: "bubble-builder", bname: "Bubble Builder", line: "Put the words in the right bubble and point it at who's talking.", color: "#8E5CC2",
+    note: "Speech bubbles are smooth with a tail. Thoughts are puffy clouds. Shouts are spiky. The first talker goes left or on top." },
+  { id: "effects", name: "Action and Sound", badge: "action-artist", bname: "Action Artist", line: "Make a still picture move and make noise.", color: "#D9473F",
+    note: "Motion lines go behind a moving thing. A sound word sits in a shape that fits: spiky, splashy or puffy." },
+  { id: "comic", name: "Your Own Comic", badge: "comic-creator", bname: "Comic Creator", line: "Make your own comic strip and save it.", color: "#F2C230",
+    note: "Plan a beginning, a problem and an end. Add friends, shots, bubbles and sounds. Save it to My comics. Nothing is scored." }
+];
+const badgeSrc = (id) => `${ART}badge-${id}.webp`;
+
+/* ---------- the questions for each part, five a round ---------- */
+/* K-1 / 2-3 build items: the strip, which panel is empty, what it needs, and the tray */
+const BUILDS = [
+  { story: "ball", n: 3, gap: 1, need: [["ball"], ["pip-sad", "pip-stand", "pip-think"]], tray: ["ball", "pip-sad", "umbrella-open", "cup"] },
+  { story: "rain", n: 3, gap: 2, keep: ["tock-wave"], need: [["umbrella-open"], ["pip-stand", "pip-cheer"]], tray: ["umbrella-open", "pip-stand", "ball", "ice-pop"] },
+  { story: "pop", n: 3, gap: 2, keep: ["pip-cheer", "ice-pop"], need: [["cup"], ["tock-talk", "tock-wave"]], tray: ["cup", "tock-talk", "hat", "sand-castle"] },
+  { story: "castle", n: 3, gap: 2, need: [["sand-castle"], ["pip-cheer", "pip-stand"]], tray: ["sand-castle", "pip-cheer", "rain-cloud", "cup"] },
+  { story: "ball", n: 4, gap: 3, need: [["tock-swim"], ["ball"]], tray: ["tock-swim", "ball", "umbrella-closed", "hat"] },
+  { story: "pop", n: 4, gap: 3, keep: ["pip-cheer", "ice-pop"], need: [["cup"], ["tock-talk", "tock-wave"]], tray: ["cup", "tock-talk", "sand-castle", "rain-cloud"] },
+  { story: "castle", n: 4, gap: 2, keep: ["tock-surprised", "sand-castle"], need: [["ball"]], tray: ["ball", "hat", "cup", "umbrella-open"], fx: true }
+];
+/* 4-5: a calm six-panel story with an empty third panel; build a problem in it */
+const BUILD6 = [
+  { beats: ["ball-b", "ball-b2", null, "ball-p3", "ball-e", "ball-e2"], sc: "pond", need: [["ball"], ["pip-sad", "pip-think", "pip-reach", "pip-stand"]], tray: ["ball", "pip-sad", "cup", "sand-castle"] },
+  { beats: ["rain-b", null, "rain-p2", "rain-p3", "rain-e", "rain-e2"], sc: "rain", need: [["rain-cloud"], ["tock-surprised", "tock-walk", "tock-wave"]], tray: ["rain-cloud", "tock-surprised", "ice-pop", "ball"] }
+];
+const INTRUDERS = [{ story: "ball", odd: "pop-b" }, { story: "rain", odd: "castle-b" }, { story: "castle", odd: "rain-p" }, { story: "ball", odd: "hat-p" }];
+const ORDERS3 = ["rain", "castle", "pop", "ball"];
+const ORDERS4 = ["rain", "castle", "pop", "ball"];
+const SHOT_JOBS = {
+  "K-1": [["where", "close"], ["feel", "wide"], ["feelTock", "wide"], ["wherePond", "close"], ["surprise", "wide"]],
+  "2-3": [["doing", "close"], ["where", "close"], ["doingTock", "wide"], ["feel", "medium"], ["wherePond", "medium"]]
+};
+const JOB_BEAT = { where: ["hat-b", 0], wherePond: ["ball-p2", 0], feel: ["castle-p3", 0], feelTock: ["ball-e2", 1], doing: ["ball-b", 0], doingTock: ["rain-b", 0], surprise: ["ball-p2", 0] };
+const KIND_LINES = [{ t: "wonder", k: "thought", s: "pip-think" }, { t: "thanks", k: "speech", s: "pip-talk" }, { t: "hot", k: "speech", s: "pip-talk" }, { t: "umbrella", k: "thought", s: "pip-think" }];
+const KIND3_LINES = [{ t: "look", k: "shout", s: "pip-talk" }, { t: "wonder", k: "thought", s: "pip-think" }, { t: "help", k: "speech", s: "pip-talk" }, { t: "umbrella", k: "thought", s: "pip-think" }];
+const TALKS = [["share", "yes"], ["oops", "gotit"], ["hot", "help"]];
+const THREES = [["ohno", "swim", "thanks"], ["share", "yes", "thanksPip"], ["look", "oops", "big"]];
+const POPS = [{ story: "castle", big: 2 }, { story: "ball", big: 2 }];
+const SAYS = [{ beat: "ball-p2", ok: ["ohno", "oops"], bad: "rainy" }, { beat: "castle-e", ok: ["big", "gotit"], bad: "rainy" }, { beat: "pop-p", ok: ["drip", "hot"], bad: "rainy" }];
+const TRIMS = [["crowded", "crowdedShort", "crowdedOdd"], ["rain2", "rain2Short", "rain2Odd"], ["sand", "sandShort", "sandOdd"]];
+const CAPS = [{ beat: "ball-e", ok: "pond" }, { beat: "rain-p", ok: "rain" }, { beat: "castle-b2", ok: "sandbox" }];
+const SORTS = [[["over", "speech"], ["wonder", "thought"], ["pond", "caption"], ["thanks", "speech"]], [["share", "speech"], ["umbrella", "thought"], ["rain", "caption"], ["help", "speech"]]];
+const GEN = [
+  (band) => {
+    if (band === "K-1"){
+      const b = shuffle(BUILDS.slice(0, 3)), o = shuffle(ORDERS3);
+      return [{ type: "build", ...b[0] }, { type: "order", story: o[0] }, { type: "build", ...b[1] }, { type: "order", story: o[1] }, { type: "build", ...b[2] }];
+    }
+    if (band === "2-3"){
+      const b = shuffle(BUILDS.slice(4)), o = shuffle(ORDERS4);
+      return [{ type: "build", ...b[0] }, { type: "zorder", story: o[0] }, { type: "build", ...b[1] }, { type: "zorder", story: o[1] }, { type: "tag", story: pick(["castle", "ball", "rain"]) }];
+    }
+    const t = shuffle(INTRUDERS);
+    return [{ type: "intruder", ...t[0] }, { type: "plan" }, { type: "build6", ...pick(BUILD6) }, { type: "intruder", ...t[1] }, { type: "plan" }];
+  },
+  (band) => {
+    if (band === "4-5"){
+      const po = shuffle(POPS), fj = pick([["feel", "wide"], ["where", "close"], ["doing", "close"]]);
+      return [{ type: "strip" }, { type: "pop", ...po[0] }, { type: "fixShot", job: fj[0], start: fj[1] }, { type: "pop", ...po[1] }, { type: "strip" }];
+    }
+    const jobs = shuffle(SHOT_JOBS[band]);
+    return jobs.map(([job, start], i) => ({ type: band === "2-3" && i >= 3 ? "fixShot" : "shot", job, start }));
+  },
+  (band) => {
+    if (band === "K-1"){
+      const k = shuffle(KIND_LINES);
+      return [{ type: "who", sp: "pip", t: "over" }, { type: "kind", ...k[0] }, { type: "who", sp: "tock", t: "help" }, { type: "kind", ...k[1] }, { type: "who", sp: pick(["pip", "tock"]), t: "thanks" }];
+    }
+    if (band === "2-3"){
+      const t = shuffle(TALKS), k = shuffle(KIND3_LINES);
+      return [{ type: "order2", lines: t[0], first: pick(["pip", "tock"]) }, { type: "kind3", ...k[0] }, { type: "order2", lines: t[1], first: pick(["pip", "tock"]) }, { type: "kind3", ...k[1] }, { type: "say", ...pick(SAYS) }];
+    }
+    return [{ type: "caption", ...pick(CAPS) }, { type: "three", lines: pick(THREES) }, { type: "trim", lines: pick(TRIMS) }, { type: "three", lines: pick(THREES) }, { type: "sort", lines: pick(SORTS) }];
+  },
+  (band) => {
+    if (band === "K-1"){
+      const m = shuffle(["run", "ballL", "hatUp"]), e = shuffle(["pond", "bounce", "thud"]);
+      return [{ type: "lines", mover: m[0] }, { type: "sound", ev: e[0] }, { type: "lines", mover: m[1] }, { type: "sound", ev: e[1] }, { type: "lines", mover: m[2] }];
+    }
+    if (band === "2-3"){
+      const m = shuffle(["ballUp", "dropDown", "ballL", "walk"]), e = shuffle(["bounce", "drip", "thud", "pond"]);
+      return [{ type: "dir", mover: m[0] }, { type: "match", ev: e[0] }, { type: "dir", mover: m[1] }, { type: "match", ev: e[1] }, { type: "cover", ev: pick(["pond", "drip"]) }];
+    }
+    return [{ type: "loud" }, { type: "action" }, { type: "own" }, { type: "action" }, { type: "loud" }];
+  }
+];
+/* PAGE START (everything above runs without the page; scripts/comic-strip-creator-lines.mjs reads it) */
+
+/* ======================= the comic page on Kiyah's drawing table ======================= */
+const stageEl = () => $("stage");
+const hostPic = (p) => { const i = $("hostPic"); if (i) i.src = `/assets/characters/poses/web/kylah-${p}.webp`; };
+const SWOOSH_TILT = 20;   /* the painted motion lines rise about 20 degrees: turn them flat first */
+
+/* ---------- a panel: the scene, the friends and things, the camera, bubbles and sound shapes ---------- */
+let clipN = 0;
+const itemBox = (it) => { const s = SPR[it.s], h = it.h || s.h, w = h * s.a; return { x: it.x - w / 2, y: it.y - h, w, h }; };
+const isWho = (it) => !!(SPR[it.s] && SPR[it.s].who);
+const focusOf = (pn) => { if (pn.focus !== undefined && pn.it[pn.focus]) return pn.it[pn.focus]; return pn.it.find(isWho) || pn.it[0] || null; };
+/** the camera: world (400 x 300) to panel, zoomed z around the friend in focus */
+function viewOf(pn, z){
+  const f = focusOf(pn);
+  let cx = 200, cy = 150;
+  if (z > 1 && f){ const b = itemBox(f); cx = f.x; cy = b.y + b.h * .45; }
+  cx = clamp(cx, 200 / z, 400 - 200 / z); cy = clamp(cy, 150 / z, 300 - 150 / z);
+  return { z, cx, cy, P: (x, y) => [(x - cx) * z + 200, (y - cy) * z + 150] };
+}
+/* where a friend's head is, in panel numbers (for bubble tails and keeping faces clear) */
+function headAt(pn, i, v, close){
+  const it = pn.it[i]; if (!it) return null;
+  if (close){ if (it !== focusOf(pn)) return null; return [faceX(it, v), 165]; }
+  const b = itemBox(it); return v.P(it.x, b.y + b.h * .22);
+}
+const faceX = (f, v) => clamp(v.P(f.x, 0)[0], 120, 280);
+function wrap(text, max){
+  const out = []; let cur = "";
+  for (const w of String(text).split(/\s+/)){ if (cur && (cur + " " + w).length > max){ out.push(cur); cur = w; } else cur = (cur + " " + w).trim(); }
+  if (cur) out.push(cur); return out;
+}
+/** Draw a panel into its svg. o: { z (a zoom between shots), mark: [item indexes to ring], ghost } */
+function drawPanel(svg, pn, o = {}){
+  svg.innerHTML = "";
+  const id = "pc" + (++clipN), defs = el("defs", {}, svg);
+  el("rect", { x: 0, y: 0, width: 400, height: 300 }, el("clipPath", { id }, defs));
+  const close = pn.shot === "close" && o.z === undefined;
+  const z = o.z ?? ZOOM[pn.shot || "wide"];
+  const v = viewOf(pn, z);
+  const g = el("g", { "clip-path": `url(#${id})` }, svg);
+  const world = el("g", { transform: `translate(${(200 - v.cx * z).toFixed(1)} ${(150 - v.cy * z).toFixed(1)}) scale(${z})` }, g);
+  if (close){ const f = el("filter", { id: "bl" + id }, defs); el("feGaussianBlur", { stdDeviation: 1.4 }, f); world.setAttribute("filter", `url(#bl${id})`); }
+  el("image", { href: `${ART}scene-${pn.sc}.webp`, x: 0, y: 0, width: 400, height: 300, preserveAspectRatio: "xMidYMid slice" }, world);
+  const items = el("g", {}, world);
+  if (!close) pn.it.forEach((it, i) => drawItem(items, it, i, (o.mark || []).includes(i)));
+  else { const f = focusOf(pn); if (f){ const fid = faceOf(f), h = 268, w = h * FACES[fid], cx = faceX(f, v); el("image", { href: `${ART}${fid}.webp`, x: cx - w / 2, y: 300 - h + 22, width: w, height: h, class: "face" }, g); } }
+  const fxg = el("g", {}, g);
+  (pn.fx || []).forEach((fx, i) => drawFx(fxg, fx, i));
+  const bg = el("g", {}, g);
+  (pn.bu || []).forEach((b, i) => drawBubble(bg, pn, b, i, v, close));
+  return { v, close, g };
+}
+function drawItem(parent, it, i, ring){
+  const b = itemBox(it), t = [];
+  if (it.r) t.push(`rotate(${it.r} ${it.x} ${b.y + b.h / 2})`);
+  if (it.f) t.push(`translate(${2 * it.x} 0) scale(-1 1)`);
+  const im = el("image", { href: `${ART}${it.s}.webp`, x: b.x.toFixed(1), y: b.y.toFixed(1), width: b.w.toFixed(1), height: b.h.toFixed(1), "data-i": i, class: "it" }, parent);
+  if (t.length) im.setAttribute("transform", t.join(" "));
+  if (ring) el("rect", { x: b.x - 6, y: b.y - 6, width: b.w + 12, height: b.h + 12, rx: 12, class: "ring" }, parent);
+  return im;
+}
+function drawFx(parent, fx, i){
+  const a = FX[fx.k].a, h = fx.s, w = h * a;
+  const gg = el("g", { transform: `translate(${fx.x.toFixed(1)} ${fx.y.toFixed(1)})`, class: "fx", "data-f": i }, parent);
+  const rot = fx.k === "swoosh" ? (fx.r || 0) + SWOOSH_TILT : (fx.r || 0);
+  el("image", { href: `${ART}fx-${fx.k}.webp`, x: -w / 2, y: -h / 2, width: w, height: h, transform: rot ? `rotate(${rot})` : "" }, gg);
+  if (fx.w){ const fs = Math.max(13, Math.min(h * .3, w * .9 / (fx.w.length * .55 + .6))); const t = el("text", { x: 0, y: fs * .36 + (fx.k === "splash" ? h * .12 : 0), "text-anchor": "middle", class: "sfx" + (fx.k === "splash" ? " sfx--w" : ""), "font-size": fs.toFixed(1) }, gg); t.textContent = fx.w + "!"; }
+  return gg;
+}
+/** a bubble: { k: speech | thought | shout | caption, t, x, y (its middle), to: the speaker's item index } */
+function bubbleSize(b){
+  const fs = b.fs || 21, lines = wrap(b.t, b.k === "caption" ? 22 : clamp(Math.round(Math.sqrt(b.t.length) * 2.6), 14, 26)), lh = fs * 1.08;
+  const tw = Math.max(...lines.map((l) => l.length)) * fs * .47 + 22, th = lines.length * lh + 12;
+  return { fs, lines, lh, rx: Math.max(tw / 2 + (b.k === "thought" ? 8 : 4), 34), ry: Math.max(th / 2 + (b.k === "thought" ? 8 : 4), 22) };
+}
+function drawBubble(parent, pn, b, i, v, close){
+  const { fs, lines, lh, rx, ry } = bubbleSize(b), cx = b.x, cy = b.y;
+  const gg = el("g", { class: "bub", "data-b": i }, parent), out = el("g", { class: "bub__o" }, gg), fill = el("g", { class: "bub__f" }, gg);
+  let to = b.to !== undefined && b.to >= 0 ? headAt(pn, b.to, v, close) : null;
+  if (b.aim) to = b.aim;
+  const both = (tag, a) => { el(tag, a, out); el(tag, a, fill); };
+  if (b.k === "caption"){
+    both("rect", { x: cx - rx, y: cy - ry, width: rx * 2, height: ry * 2, rx: 3 });
+    fill.lastChild.setAttribute("class", "cap");
+  } else if (b.k === "thought"){
+    const n = 9;
+    for (let k = 0; k < n; k++){ const a = k / n * Math.PI * 2; both("circle", { cx: cx + Math.cos(a) * rx * .78, cy: cy + Math.sin(a) * ry * .74, r: Math.min(rx, ry) * .52 }); }
+    both("ellipse", { cx, cy, rx: rx * .86, ry: ry * .84 });
+    if (to){ const dx = to[0] - cx, dy = to[1] - cy, d = Math.hypot(dx, dy) || 1, e = Math.min(ry, rx) + 10;
+      [[e + (d - e) * .3, 8], [e + (d - e) * .62, 5]].forEach(([t, r]) => both("circle", { cx: cx + dx / d * t, cy: cy + dy / d * t, r })); }
+  } else {
+    const tail = to ? tailPath(cx, cy, rx, ry, to, b.k === "shout" ? 16 : 12) : "";
+    if (b.k === "shout"){
+      let d = ""; const n = 18;
+      for (let k = 0; k < n * 2; k++){ const a = k / (n * 2) * Math.PI * 2, r = k % 2 ? 1 : 1.22; d += (k ? "L" : "M") + (cx + Math.cos(a) * rx * r).toFixed(1) + " " + (cy + Math.sin(a) * ry * r).toFixed(1); }
+      both("path", { d: d + "Z" });
+    } else both("ellipse", { cx, cy, rx, ry });
+    if (tail) both("path", { d: tail });
+  }
+  const t = el("text", { x: cx, y: cy - (lines.length - 1) * lh / 2 + fs * .34, "text-anchor": "middle", class: "btxt", "font-size": fs }, gg);
+  lines.forEach((l, k) => { const s = el("tspan", { x: cx, dy: k ? lh : 0 }, t); s.textContent = l; });
+  return gg;
+}
+function tailPath(cx, cy, rx, ry, to, wid){
+  const dx = to[0] - cx, dy = to[1] - cy, a = Math.atan2(dy / ry, dx / rx);
+  const ex = cx + Math.cos(a) * rx * .8, ey = cy + Math.sin(a) * ry * .8, d = Math.hypot(to[0] - ex, to[1] - ey) || 1;
+  const k = Math.max(0, d - 14) / d, tx = ex + (to[0] - ex) * k, ty = ey + (to[1] - ey) * k;
+  const nx = -(ty - ey) / d * wid, ny = (tx - ex) / d * wid;
+  return `M${(ex + nx).toFixed(1)} ${(ey + ny).toFixed(1)} L${tx.toFixed(1)} ${ty.toFixed(1)} L${(ex - nx).toFixed(1)} ${(ey - ny).toFixed(1)} Z`;
+}
+
+/* ---------- the comic page, panels and the tray of pieces ---------- */
+/** a panel's own buttons sit under it at full size, not over the picture */
+function under(pg, Pn, ctl){ const c = document.createElement("div"); c.className = "pcell"; pg.insertBefore(c, Pn.div); c.append(Pn.div, ctl); return c; }
+function comicPage(n, cls = ""){ const d = document.createElement("div"); d.className = `cpage cpage--${n} ${cls}`; stageEl().appendChild(d); new MutationObserver(queueFit).observe(d, { childList: true }); queueFit(); return d; }
+function addPanel(pg, pn, o = {}){
+  const d = document.createElement("div"); d.className = "pnl" + (o.cls ? " " + o.cls : ""); pg.appendChild(d);
+  const svg = el("svg", { viewBox: "0 0 400 300", "aria-hidden": "true" }, d);
+  const P = { div: d, svg, pn, last: null, draw(oo){ P.last = drawPanel(svg, P.pn, oo || {}); return P.last; } };
+  P.draw(o.draw);
+  return P;
+}
+/** client point to panel numbers (0..400, 0..300) */
+function toPanel(P, cx, cy){ const r = P.svg.getBoundingClientRect(); return [(cx - r.left) / r.width * 400, (cy - r.top) / r.height * 300]; }
+/** a tween of the camera from one shot to another, then the new shot drawn for real */
+async function zoomTo(P, shot, my){
+  const a = P.pn.shot === "close" ? ZOOM.medium : ZOOM[P.pn.shot || "wide"], b = shot === "close" ? 2.2 : ZOOM[shot];
+  await tween(650, (t) => P.draw({ z: a + (b - a) * easeOut(t) }));
+  if (my !== undefined && !alive(my)) return false;
+  P.pn.shot = shot; P.draw(); return true;
+}
+/* keep the comic page between the question and the tray: shrink it when the tray grows, centre it in the space left */
+let fitQ = 0;
+function fitPage(){
+  fitQ = 0;
+  const st = stageEl(), pg = st && st.querySelector(".cpage"); if (!pg){ st && st.parentElement.classList.remove("stack"); return; }
+  const S = st.getBoundingClientRect(), qt = $("qt"), tr = $("tray"), phone = window.matchMedia("(max-width:760px)").matches;
+  const top = !phone && qt.innerHTML ? qt.getBoundingClientRect().bottom + 8 : S.top + 10;
+  const bot = Math.min(S.bottom - 10, !phone && !tr.hidden ? tr.getBoundingClientRect().top - 8 : Infinity);   /* in Your Own Comic the tray is under the stage */
+  /* phones with no tray (Watch me first, the demo): panels stack top to bottom at full width and the stage grows to fit them */
+  const board = st.parentElement, stack = phone && tr.hidden && S.width < 560;
+  board.classList.toggle("stack", stack);
+  if (stack || board.classList.contains("edit")){ pg.style.width = ""; pg.style.top = ""; pg.style.transform = ""; return; }   /* these sit in the flow */
+  pg.style.width = ""; pg.style.transform = "translateX(-50%)";
+  const want = pg.offsetWidth, h = pg.offsetHeight, avail = bot - top;
+  /* shrink until it fits: padding, gaps and notes do not scale with the width, so one guess can fall short */
+  let w = want, hh0 = h;
+  for (let k = 0; k < 4 && hh0 > avail && hh0 > 0; k++){ w = Math.max(120, w * avail / hh0 - 2); pg.style.width = w.toFixed(1) + "px"; hh0 = pg.offsetHeight; }
+  const hh = pg.offsetHeight;
+  /* with no tray the sheet hangs high on the wall, its tape on the line where Kiyah's papers are clipped; with a tray it sits between the two */
+  const slack = Math.max(0, avail - hh), pad = Math.min(6, slack), lift = tr.hidden ? Math.min(slack - pad, 6) : (slack - pad) / 2;
+  pg.style.top = (top - S.top + pad + lift).toFixed(1) + "px";
+}
+/* fit on the next frame; a page that gets no frames (a hidden tab or pane) still fits a moment later */
+const queueFit = () => { if (fitQ) return; fitQ = 1; const go = () => { if (fitQ) fitPage(); }; requestAnimationFrame(go); setTimeout(go, 120); };
+new MutationObserver(queueFit).observe(document.getElementById("stage"), { childList: true });
+new MutationObserver(queueFit).observe(document.getElementById("tray"), { childList: true, subtree: true, attributes: true, attributeFilter: ["hidden"] });
+new MutationObserver(queueFit).observe(document.getElementById("qt"), { childList: true });
+window.addEventListener("resize", queueFit);
+if (window.ResizeObserver) new ResizeObserver(queueFit).observe(document.getElementById("tray"));
+function trayEl(){ const t = $("tray"); t.innerHTML = ""; t.hidden = false; return t; }
+const hideTray = () => { const t = $("tray"); t.innerHTML = ""; t.hidden = true; };
+function trayRow(t, html, cls = ""){ const d = document.createElement("div"); d.className = "trow " + cls; d.innerHTML = html; t.appendChild(d); return d; }
+const pieceBtn = (s, extra = "") => `<button type="button" class="piece" data-s="${s}" aria-label="${(SPR[s] || {}).label || s}"${extra}><img src="${ART}${s}.webp" alt=""></button>`;
+const checkBtn = (label = "Check") => `<button type="button" class="runb" data-k="check">${label}</button>`;
+/* ---------- drag, tap-tap and keyboard (owner, 2026-12-31: "apply any relevant friction reducers") ----------
+   Anything a child places, orders or matches works three ways, all the same everywhere:
+   - drag it: it lifts, the spots it can go glow (dashed blue), the nearest spot within 40px turns solid and it
+     snaps there on release; dropped on nothing, it slides back home (0.2s, decelerating)
+   - tap it, then tap where it goes (tap it again to put it down)
+   - Tab to it, Enter or Space picks it up, the arrow keys move between spots, Enter puts it down, Escape cancels
+   o = { spots(): the drop elements, drop(spotEl, clientX, clientY, byKey), tap(), key: false (Enter just presses it) } */
+let held = null, kb = null;
+const SNAP = 40;
+const liveSpots = (o) => (o.spots ? o.spots() : []).filter((x) => x && x.isConnected && x.getClientRects().length);
+const distTo = (r, x, y) => Math.hypot(Math.max(r.left - x, 0, x - r.right), Math.max(r.top - y, 0, y - r.bottom));
+function nearestSpot(list, x, y, reach = SNAP){ let best = null, bd = reach + .01; list.forEach((d) => { const g = distTo(d.getBoundingClientRect(), x, y); if (g < bd){ bd = g; best = d; } }); return best; }
+function glow(list, hot){ document.querySelectorAll(".dz, .dz--hot").forEach((x) => x.classList.remove("dz", "dz--hot")); (list || []).forEach((x) => x.classList.add("dz")); if (hot) hot.classList.add("dz--hot"); }
+const centerOf = (d) => { const r = d.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; };
+function cancelHold(){ document.querySelectorAll(".held").forEach((x) => x.classList.remove("held")); held = null; kb = null; glow(null); }
+function holdPiece(node, o){ const same = held && held.node === node; cancelHold(); if (same) return; held = { node, o }; node.classList.add("held"); glow(liveSpots(o)); }
+function grab(node, o){
+  node.classList.add("drag");
+  node.style.touchAction = node.closest(".trow--scroll") ? "pan-x" : "none";   /* a scrolling row still scrolls sideways */
+  node.addEventListener("pointerdown", (e) => {
+    if (node.disabled || e.button > 0) return;
+    const x0 = e.clientX, y0 = e.clientY, home = node.getBoundingClientRect(), dx = x0 - home.left, dy = y0 - home.top;
+    let ghost = null, list = [], hot = null;
+    const move = (ev) => {
+      if (!ghost && Math.hypot(ev.clientX - x0, ev.clientY - y0) > 8){
+        cancelHold(); list = liveSpots(o);
+        ghost = node.cloneNode(true); ghost.classList.remove("held", "drag"); ghost.classList.add("ghost"); ghost.setAttribute("aria-hidden", "true");
+        ghost.style.width = home.width + "px"; ghost.style.height = home.height + "px";
+        document.body.appendChild(ghost); document.body.classList.add("dragging");
+      }
+      if (!ghost) return;
+      ghost.style.left = ev.clientX - dx + "px"; ghost.style.top = ev.clientY - dy + "px";
+      hot = nearestSpot(list, ev.clientX, ev.clientY); glow(list, hot);
+    };
+    const end = (ev, cancel) => {
+      window.removeEventListener("pointermove", move); window.removeEventListener("pointerup", up); window.removeEventListener("pointercancel", stop);
+      if (!ghost){ if (!cancel && o.tap){ node._tapped = true; o.tap(); } return; }
+      node._nd = true; setTimeout(() => { node._nd = false; }, 0);   /* no click after a drag */
+      glow(null); document.body.classList.remove("dragging");
+      const g = ghost;
+      if (hot && !cancel){
+        g.remove(); const r = hot.getBoundingClientRect();
+        o.drop(hot, clamp(ev.clientX, r.left + 2, r.right - 2), clamp(ev.clientY, r.top + 2, r.bottom - 2), false);
+        return;
+      }
+      if (REDUCED){ g.remove(); return; }
+      g.classList.add("ghost--home"); void g.offsetWidth; g.style.left = home.left + "px"; g.style.top = home.top + "px";
+      setTimeout(() => g.remove(), 230);
+    };
+    const up = (ev) => end(ev, false), stop = (ev) => end(ev, true);
+    window.addEventListener("pointermove", move); window.addEventListener("pointerup", up); window.addEventListener("pointercancel", stop);
+  });
+  node.addEventListener("click", (e) => {
+    if (node._nd && e.isTrusted){ node._nd = false; e.stopImmediatePropagation(); e.preventDefault(); return; }
+    if (node._tapped){ node._tapped = false; return; }   /* the pointer already tapped it */
+    if (o.tap && o.key !== false) o.tap();   /* a click with no pointer (a switch or screen reader) */
+  }, true);
+  if (o.key !== false) node.addEventListener("keydown", (e) => {
+    if (e.key !== "Enter" && e.key !== " ") return;
+    e.preventDefault(); e.stopPropagation();
+    if (kb && kb.node === node) return kbDrop();
+    pickUp(node, o);
+  });
+}
+function pickUp(node, o){
+  cancelHold();
+  const list = liveSpots(o);
+  if (!list.length){ if (o.tap) o.tap(); return; }
+  kb = { node, o, list, i: 0 }; held = { node, o }; node.classList.add("held"); glow(list, list[0]);
+}
+function kbDrop(){ const k = kb; cancelHold(); const d = k && k.list[k.i]; if (!d || !d.isConnected) return; const [x, y] = centerOf(d); k.o.drop(d, x, y, true); }
+document.addEventListener("keydown", (e) => {
+  if (!kb) return;
+  if (!kb.node.isConnected){ cancelHold(); return; }
+  const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key];
+  if (step){ e.preventDefault(); kb.list = kb.list.filter((x) => x.isConnected); if (!kb.list.length) return cancelHold(); kb.i = (kb.i + step + kb.list.length) % kb.list.length; glow(kb.list, kb.list[kb.i]); return; }
+  if (e.key === "Escape"){ e.preventDefault(); cancelHold(); return; }
+  if ((e.key === "Enter" || e.key === " ") && document.activeElement !== kb.node){ e.preventDefault(); kbDrop(); }
+}, true);
+/* tap-tap: with something held, a tap on one of its spots puts it there (and nothing else hears that tap) */
+document.addEventListener("click", (e) => {
+  if (!held || held.node.contains(e.target)) return;
+  const list = liveSpots(held.o), d = list.find((x) => x.contains(e.target)) || list.find((x) => distTo(x.getBoundingClientRect(), e.clientX, e.clientY) === 0);
+  if (!d) return;
+  e.stopPropagation(); e.preventDefault();
+  const h = held; cancelHold(); h.o.drop(d, e.clientX, e.clientY, false);
+}, true);
+/** a tray button that already does its job when pressed can also be dragged onto its panel(s): drop does the same job */
+const dragToo = (node, targets, act) => grab(node, { spots: targets, drop: (d, x, y) => act(d, x, y), key: false });
+/** every button matching sel in root: press it, or drag it onto the question's panel */
+const onePanel = () => [...stageEl().querySelectorAll(".cpage .pnl")];
+const pressToo = (sel, root) => { if (stageEl().parentElement.classList.contains("edit")) return; root.querySelectorAll(sel).forEach((x) => dragToo(x, () => x.disabled ? [] : onePanel(), () => { if (!x.disabled) x.click(); })); };
+
+/* ---------- Undo instead of "are you sure?" ---------- */
+function undoBar(label, restore){
+  let bar = $("undo");
+  if (!bar){ bar = document.createElement("div"); bar.id = "undo"; bar.className = "undo"; bar.setAttribute("role", "status"); document.body.appendChild(bar); }
+  clearTimeout(bar._t);
+  bar.innerHTML = `<span class="undo__t"></span><button type="button" class="undo__b">Undo</button>`;
+  bar.querySelector(".undo__t").textContent = label;
+  bar.hidden = false;
+  bar.querySelector("button").addEventListener("click", () => { clearTimeout(bar._t); bar.hidden = true; restore(); });
+  bar._t = setTimeout(() => { bar.hidden = true; }, 5000);
+}
+
+/* ---------- the question text, the dots, the reteach card ---------- */
+function base(text){
+  const s = stageEl(); s.innerHTML = ""; cancelHold(); hideTray(); s.parentElement.classList.remove("edit");
+  $("qt").innerHTML = `<p class="qtext">${text}</p>` + (R && R.qs ? progDots(R.marks, R.i) : "");
+  return s;
+}
+const progDots = (marks, i) => `<div class="prog" aria-label="Question ${i + 1} of 5">${[0, 1, 2, 3, 4].map((k) => `<i class="${k === i ? "now" : marks[k] || ""}"></i>`).join("")}</div>`;
+const TAGN = { B: "Beginning", P: "Problem", E: "End" };
+/** a short piece of the lesson again, on a card over the stage (the right part ringed) */
+function reteach(kind, hi){
+  const old = stageEl().querySelector(".reteach"); if (old) old.remove();
+  const c = document.createElement("div"); c.className = "reteach"; stageEl().appendChild(c);
+  const minis = (ids, tags, shots) => { const row = document.createElement("div"); row.className = "rt__row"; c.appendChild(row);
+    ids.forEach((id, k) => { const f = document.createElement("figure"); f.className = "rt__fig" + (hi === k || hi === (tags || [])[k] || hi === (shots || [])[k] ? " on" : ""); row.appendChild(f);
+      const pn = beat(id); if (shots) pn.shot = shots[k];
+      const svg = el("svg", { viewBox: "0 0 400 300", "aria-hidden": "true" }, f); drawPanel(svg, pn);
+      if (tags || shots){ const cap = document.createElement("figcaption"); cap.textContent = tags ? TAGN[tags[k]] : SHOTS[shots[k]]; f.appendChild(cap); } }); return row; };
+  if (kind === "bpe") minis(STORIES.hat.b3, ["B", "P", "E"]);
+  else if (kind === "z"){ const r = minis(STORIES.hat.b4); r.classList.add("rt__row--z"); r.insertAdjacentHTML("beforeend", `<svg class="rt__z" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><path d="M12 22 H82 L18 74 H88" vector-effect="non-scaling-stroke"/></svg>`); }
+  else if (kind === "shots") minis(["hat-p", "hat-p", "hat-p"], null, ["wide", "medium", "close"]);
+  else if (kind === "bubbles"){
+    const row = document.createElement("div"); row.className = "rt__row"; c.appendChild(row);
+    [["speech", "Speech"], ["thought", "Thought"], ["shout", "Shout"], ["caption", "Caption"]].forEach(([k, n]) => { const f = document.createElement("figure"); f.className = "rt__fig rt__fig--b" + (hi === k ? " on" : ""); f.innerHTML = bubbleIcon(k) + `<figcaption>${n}</figcaption>`; row.appendChild(f); });
+  } else if (kind === "lines"){ const pn = beat("rain-b"); pn.fx = [{ k: "swoosh", x: 112, y: 210, s: 46, r: 0 }]; const row = document.createElement("div"); row.className = "rt__row"; c.appendChild(row); const f = document.createElement("figure"); f.className = "rt__fig on"; row.appendChild(f); drawPanel(el("svg", { viewBox: "0 0 400 300" }, f), pn); f.insertAdjacentHTML("beforeend", "<figcaption>Lines behind</figcaption>"); }
+  else if (kind === "sounds"){
+    const row = document.createElement("div"); row.className = "rt__row"; c.appendChild(row);
+    [["burst", "Thud"], ["splash", "Splash"], ["puff", "Poof"]].forEach(([k, w]) => { const f = document.createElement("figure"); f.className = "rt__fig rt__fig--b" + (hi === k ? " on" : ""); const svg = el("svg", { viewBox: "-60 -45 120 90" }, f); drawFx(svg, { k, x: 0, y: 0, s: 80, w }); f.insertAdjacentHTML("beforeend", `<figcaption>${FX[k].label}</figcaption>`); row.appendChild(f); });
+  } else if (kind === "loud"){
+    const row = document.createElement("div"); row.className = "rt__row"; c.appendChild(row);
+    [[46, "Soft"], [66, "Loud"], [86, "Loudest"]].forEach(([s, n]) => { const f = document.createElement("figure"); f.className = "rt__fig rt__fig--b"; const svg = el("svg", { viewBox: "-50 -45 100 90" }, f); drawFx(svg, { k: "burst", x: 0, y: 0, s, w: "Thud" }); f.insertAdjacentHTML("beforeend", `<figcaption>${n}</figcaption>`); row.appendChild(f); });
+  }
+  c.insertAdjacentHTML("afterbegin", `<b class="rt__h">From the lesson</b>`);
+  const my = run; setTimeout(() => { if (alive(my) && c.isConnected) c.classList.add("rt--out"); }, fast() ? 0 : 4200);
+  setTimeout(() => { if (c.isConnected) c.remove(); }, fast() ? 0 : 4800);
+}
+function bubbleIcon(k){
+  const svg = el("svg", { viewBox: "0 0 120 90", "aria-hidden": "true" });
+  drawBubble(svg, { it: [] }, { k, t: k === "caption" ? "Later..." : k === "shout" ? "Hey!" : k === "thought" ? "Hmm..." : "Hi!", x: 60, y: 38, aim: k === "caption" ? null : [k === "thought" ? 88 : 80, 84] }, 0, null, false);
+  return svg.outerHTML;
+}
+
+/* ======================= a round: the lesson, then five questions ======================= */
+let band = "K-1", R = null, curPart = -1;
+const taught = new Set();
+const LEVEL = { "K-1": "k1", "2-3": "g23", "4-5": "g45" };
+function report(a){
+  const msg = { ccsAnswer: Object.assign({ game: "lesson-comic-strip-creator", subject: "art", hints: 0 }, a, { qid: a.qid.slice(0, 40), level: LEVEL[a.level] || "k1" }) };
+  if (window.parent !== window) window.parent.postMessage(msg, location.origin);
+}
+function mountPart(p){
+  run++; R = null; hostPic("explain");
+  if (p === 4) return mountBuild();
+  chips(BANDS.map((b) => ({ id: b, name: "Grades " + b })), band, (b) => { band = b.id; mountPart(p); });
+  keepResume();
+  if (taught.has(p + ":" + band)) newRound(p); else teach(p);
+}
+function newRound(p){ R = { p, qs: GEN[p](band), i: 0, marks: [], score: 0, tries: 0 }; keepResume(); renderQ(); }
+function qText(q){
+  if (q.type === "shot" || q.type === "fixShot") return JOB[q.job];
+  return QTEXT[q.type];
+}
+function renderQ(){
+  const my = ++run; skip = false; hostPic("point");
+  const q = R.qs[R.i]; q.tries = 0; q.done = false;
+  const P = PARTS[R.p];
+  showCard(P.name, P.color, [], P.note); goalLine(R.p, `Question ${R.i + 1} of 5`);
+  buttons([["Watch Kiyah again", () => teach(R.p), false]]);
+  const text = qText(q);
+  base(text);
+  say(text);
+  RENDER[q.type](q, my);
+}
+function answer(ok, given){
+  const q = R.qs[R.i];
+  if (q.done) return;
+  if (!ok){ q.tries++; R.tries++; return; }
+  q.done = true; R.tries++;
+  const first = !q.tries; R.marks[R.i] = first ? "ok" : "retry"; if (first) R.score++;
+  report({ qid: `cs-${PARTS[R.p].id}-${q.type}-${R.i}`, level: band, correct: first, question: qText(q), answer: "right", given: String(given ?? ""), tries: q.tries, skill: q.type });
+  const dots = $("qt").querySelector(".prog"); if (dots) dots.outerHTML = progDots(R.marks, R.i);
+  hostPic("cheer");
+  say(first ? pick(["That's it!", "Great job!"]) : "You got it!");
+  $("tray").querySelectorAll("button, input").forEach((b) => b.disabled = true);
+  const my = run;
+  setTimeout(() => { if (!alive(my)) return; R.i++; if (R.i < R.qs.length) renderQ(); else endRound(); }, 2000);
+}
+/** A miss: say the hint (a short piece of the lesson), show that piece again, and count the try. */
+function miss(given, hint, rt, hi){ answer(false, given); hostPic("explain"); say(hint); if (rt) reteach(rt, hi); }
+function endRound(){
+  run++; hideTray(); $("qt").innerHTML = "";
+  const P = PARTS[R.p], p = R.p, next = BANDS[BANDS.indexOf(band) + 1];
+  celebrate(P.badge, `${R.score} of 5 right on the first try`);
+  say(LINE.badge(P.bname)); hostPic("cheer");
+  showCard(P.bname, "#F2C230", [], "Badge earned. Practice again any time.");
+  const list = [["Practice again", () => newRound(p)]];
+  if (R.score >= 4 && next) list.push([`Try grades ${next}`, () => { band = next; mountPart(p); }]);
+  buttons(list);
+}
+const flash = (node) => { node.classList.remove("no"); void node.offsetWidth; node.classList.add("no"); };
+
+/* ---------- placing pieces in a panel ---------- */
+/** put sprite s into panel P near panel point (px, py): friends stand on the ground (Tock swims in water), things go where dropped */
+function placeIn(P, s, px, py){
+  const S = SPR[s], it = { s, x: 200, y: GROUND, mine: true };
+  const used = P.pn.it.filter(isWho).map((x) => x.x);
+  if (px === undefined){ px = S.who ? (used.some((x) => x < 200) ? 290 : 120) : 220; py = S.who ? GROUND : 160; }
+  const w = S.h * S.a;
+  it.x = clamp(px, w / 2 + 4, 400 - w / 2 - 4);
+  if (s === "tock-swim") it.y = 250;
+  else if (S.who) it.y = GROUND;
+  else it.y = clamp(py + S.h / 2, S.h + 6, 292);
+  if (s === "umbrella-open"){ it.h = 150; it.y = Math.min(it.y, 150); }
+  if (s === "rain-cloud") it.y = Math.min(it.y, 124);
+  P.pn.it.push(it); P.draw();
+}
+/** the item under a client point (topmost), or -1 */
+function itemAt(P, cx, cy){
+  const [x, y] = toPanel(P, cx, cy);
+  for (let i = P.pn.it.length - 1; i >= 0; i--){ const b = itemBox(P.pn.it[i]); if (x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h) return i; }
+  return -1;
+}
+/** wire a tray of pieces to one panel; tapping a piece you placed takes it back out */
+function piecesTo(t, P, ids, onChange){
+  const row = trayRow(t, ids.map((s) => pieceBtn(s)).join(""), "trow--pieces");
+  row.querySelectorAll(".piece").forEach((b) => {
+    const o = { spots: () => [P.div], drop: (d, x, y, key) => { if (key) placeIn(P, b.dataset.s); else { const [px, py] = toPanel(P, x, y); placeIn(P, b.dataset.s, px, py); } onChange && onChange(); } };
+    o.tap = () => holdPiece(b, o); grab(b, o);
+  });
+  P.div.addEventListener("click", (e) => { if (held) return; const i = itemAt(P, e.clientX, e.clientY); if (i >= 0 && P.pn.it[i].mine){ P.pn.it.splice(i, 1); P.draw(); onChange && onChange(); } });
+  return row;
+}
+
+/* ---------- Part 1: beginning, problem, end ---------- */
+function stripBeats(ids, gap, keep){
+  return ids.map((id, i) => { if (id === null || i === gap){ const pn = id ? beat(id) : P(gap === undefined ? "park" : "park", []); pn.it = pn.it.filter((it) => (keep || []).includes(it.s)); pn.fx = []; pn.bu = []; return pn; } return beat(id); });
+}
+function buildQuestion(q, my){
+  const ids = q.type === "build6" ? q.beats : STORIES[q.story]["b" + q.n], gap = q.type === "build6" ? q.beats.indexOf(null) : q.gap;
+  const pns = stripBeats(ids, gap, q.keep);
+  if (q.type === "build6") pns[gap].sc = q.sc;
+  const pg = comicPage(pns.length);
+  const Ps = pns.map((pn, i) => addPanel(pg, pn, { cls: i === gap ? "pnl--drop" : "" }));
+  const T = Ps[gap];
+  T.div.insertAdjacentHTML("beforeend", `<span class="ptag">${TAGN[BEAT[(ids[gap] || "")] ? BEAT[ids[gap]].tag : "P"] || "Problem"}</span>`);
+  const t = trayEl();
+  piecesTo(t, T, shuffle(q.tray));
+  const r = trayRow(t, checkBtn(), "trow--end");
+  r.querySelector('[data-k="check"]').addEventListener("click", () => {
+    if (q.done) return;
+    const mine = T.pn.it.filter((it) => it.mine), all = T.pn.it, extra = mine.filter((it) => !q.need.some((g) => g.includes(it.s)));
+    if (builtOk(all, q.need) && !extra.length){ T.div.classList.add("pnl--ok"); answer(true, mine.map((x) => x.s).join(" ")); return; }
+    flash(T.div);
+    if (extra.length) miss(extra[0].s, HINT.buildExtra);
+    else miss(mine.map((x) => x.s).join(" "), HINT.build, "bpe", BEAT[ids[gap]] ? BEAT[ids[gap]].tag : "P");
+  });
+}
+/** order the panels: tap a card to send it to the next empty frame (or drag it to a frame); tap a frame to take it back */
+function orderQuestion(q, my){
+  const z = q.type === "zorder", ids = STORIES[q.story][z ? "b4" : "b3"], n = ids.length;
+  const pg = comicPage(n, "cpage--slots");
+  const slots = ids.map((_, i) => { const d = document.createElement("div"); d.className = "pnl pnl--slot"; d.dataset.k = i; d.innerHTML = z ? "" : `<b class="slotnum">${i + 1}</b>`; pg.appendChild(d); return d; });
+  const fill = Array(n).fill(null);
+  const t = trayEl();
+  const cards = shuffle(ids.map((id, k) => ({ id, k })));
+  const row = trayRow(t, cards.map((c, i) => `<button type="button" class="card3" data-c="${i}" aria-label="Panel card ${i + 1}"></button>`).join(""), "trow--cards");
+  row.querySelectorAll(".card3").forEach((b) => { const svg = el("svg", { viewBox: "0 0 400 300", "aria-hidden": "true" }, b); drawPanel(svg, beat(cards[+b.dataset.c].id)); });
+  const paint = () => {
+    slots.forEach((d, i) => { d.querySelector("svg")?.remove(); d.classList.toggle("filled", fill[i] !== null); if (fill[i] !== null){ const svg = el("svg", { viewBox: "0 0 400 300", "aria-hidden": "true" }, d); drawPanel(svg, beat(cards[fill[i]].id)); } });
+    row.querySelectorAll(".card3").forEach((b) => b.classList.toggle("used", fill.includes(+b.dataset.c)));
+    if (fill.every((x) => x !== null)) judge();
+  };
+  const put = (c, k) => { if (q.done) return; const was = fill.indexOf(c); if (was >= 0) fill[was] = null; if (k === undefined) k = fill.indexOf(null); if (k < 0) return; if (fill[k] !== null) return; fill[k] = c; paint(); };
+  row.querySelectorAll(".card3").forEach((b) => {
+    const c = +b.dataset.c, o = { spots: () => q.done ? [] : slots.filter((d, i) => fill[i] === null), drop: (d) => put(c, +d.dataset.k) };
+    o.tap = () => { if (z) holdPiece(b, o); else put(c); }; grab(b, o);
+  });
+  slots.forEach((d, i) => d.addEventListener("click", () => { if (q.done) return; if (fill[i] !== null){ fill[i] = null; paint(); } }));
+  let judging = false;
+  async function judge(){
+    if (judging) return; judging = true;
+    const ok = fill.every((c, i) => cards[c].k === i);
+    if (ok){ slots.forEach((d) => d.classList.add("pnl--ok")); answer(true, fill.join("")); return; }
+    flash(pg); miss(fill.join(""), z ? HINT.zorder : HINT.order, z ? "z" : "bpe");
+    await wait(2200); if (!alive(my)) return;
+    fill.fill(null); judging = false; paint();
+  }
+}
+/** tag each panel B, P or E (tap to change) */
+function tagQuestion(q, my){
+  const plan = q.type === "plan", ids = plan ? STORIES[pick(["ball", "rain", "castle"])].b6 : STORIES[q.story].b4;
+  const pg = comicPage(ids.length, plan ? "cpage--thumbs" : "");
+  const tags = ids.map(() => "");
+  const Ps = ids.map((id) => addPanel(pg, beat(id)));
+  const order = ["", "B", "P", "E"];
+  Ps.forEach((Pn, i) => {
+    const b = document.createElement("button"); b.type = "button"; b.className = "tagb"; b.setAttribute("aria-label", `Panel ${i + 1} tag`);
+    const paint = () => { b.textContent = tags[i] ? TAGN[tags[i]] : "Tap to tag"; b.dataset.t = tags[i]; };
+    b.addEventListener("click", () => { if (q.done) return; tags[i] = order[(order.indexOf(tags[i]) + 1) % 4]; paint(); });
+    paint(); under(pg, Pn, b);
+    Pn.div.addEventListener("click", (e) => { if (e.target === b) return; b.click(); });
+  });
+  if (plan) trayRow(trayEl(), `<p class="rule"><b>Plan:</b> beginning 1 or 2 panels, problem 2 to 4, end 1 or 2, in that order.</p>${checkBtn()}`, "trow--end");
+  else trayRow(trayEl(), checkBtn(), "trow--end");
+  $("tray").querySelector('[data-k="check"]').addEventListener("click", () => {
+    if (q.done) return;
+    const ok = plan ? pacingOk(tags) : tags.every((t, i) => t === BEAT[ids[i]].tag);
+    if (ok){ answer(true, tags.join("")); return; }
+    if (!plan) Ps.forEach((Pn, i) => Pn.div.classList.toggle("pnl--bad", tags[i] !== BEAT[ids[i]].tag));
+    flash(pg); miss(tags.join(""), plan ? HINT.plan : HINT.tag, "bpe");
+  });
+}
+function intruderQuestion(q, my){
+  const ids = STORIES[q.story].b6.slice(), at = 1 + Math.floor(Math.random() * 4);
+  ids[at] = q.odd;
+  const pg = comicPage(6);
+  ids.forEach((id, i) => {
+    const Pn = addPanel(pg, beat(id), { cls: "pnl--tap" });
+    Pn.div.tabIndex = 0; Pn.div.setAttribute("role", "button"); Pn.div.setAttribute("aria-label", `Panel ${i + 1}`);
+    const go = () => {
+      if (q.done) return;
+      if (i === at){ Pn.div.classList.add("pnl--ok"); answer(true, i); return; }
+      Pn.div.classList.add("pnl--bad"); miss(i, HINT.intruder, "bpe");
+    };
+    Pn.div.addEventListener("click", go); Pn.div.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " "){ e.preventDefault(); go(); } });
+  });
+}
+
+/* ---------- Part 2: close-up or wide ---------- */
+function shotPills(t, list, cur, onPick){
+  const row = trayRow(t, `<span class="blab">Camera</span><div class="seg">${list.map((s) => `<button type="button" class="chip chip--pick" data-shot="${s}" aria-pressed="${s === cur}">${SHOTS[s]}</button>`).join("")}</div>`);
+  row.querySelectorAll("[data-shot]").forEach((b) => b.addEventListener("click", () => { row.querySelectorAll("[data-shot]").forEach((y) => y.setAttribute("aria-pressed", String(y === b))); onPick(b.dataset.shot); }));
+  pressToo("[data-shot]", row);
+  return row;
+}
+const bandShots = () => band === "K-1" ? ["wide", "close"] : ["wide", "medium", "close"];
+function shotQuestion(q, my){
+  const [id, fi] = JOB_BEAT[q.job], pn = beat(id);
+  pn.focus = fi; pn.fx = []; if (q.job === "surprise") pn.it[fi].mood = "surprised";
+  pn.shot = q.start || "wide";
+  const pg = comicPage(1), Pn = addPanel(pg, pn);
+  const t = trayEl(); let busy = false;
+  shotPills(t, bandShots(), pn.shot, async (s) => { if (busy || q.done) return; busy = true; await zoomTo(Pn, s, my); busy = false; });
+  trayRow(t, checkBtn(), "trow--end").querySelector("[data-k]").addEventListener("click", () => {
+    if (q.done || busy) return;
+    const want = JOB_SHOT[q.job];
+    if (pn.shot === want){ Pn.div.classList.add("pnl--ok"); answer(true, pn.shot); return; }
+    flash(Pn.div); miss(pn.shot, HINT[want], "shots", want);
+  });
+}
+/** 4-5: a strip of four panels, each with its own camera pills */
+function stripQuestion(q, my){
+  const strip = q.type === "strip", ids = strip ? ["ball-b", "ball-p2", "ball-e", "ball-e2"] : STORIES[q.story].b4;
+  const notes = strip ? ["where", "big", "act", "back"] : [null, null, null, null];
+  const want = strip ? [["wide"], ["close"], ["medium", "wide"], ["wide", "medium"]] : ids.map((_, i) => i === 0 ? ["wide"] : i === q.big ? ["close"] : ["wide", "medium", "close"]);
+  const pg = comicPage(4);
+  const Ps = ids.map((id, i) => { const pn = beat(id); pn.shot = "medium"; if (strip && i === 1){ pn.it[0].mood = "surprised"; pn.fx = []; } if (strip && i === 2) pn.focus = 1; return addPanel(pg, pn); });
+  /* under each panel, one full-size button shows its shot; tapping it moves to the next shot */
+  const L3 = ["wide", "medium", "close"], setShot = [];
+  Ps.forEach((Pn, i) => {
+    if (notes[i]) Pn.div.insertAdjacentHTML("beforeend", `<span class="jnote jnote--s">${NOTE[notes[i]]}</span>`);
+    const cyc = document.createElement("button"); cyc.type = "button"; cyc.className = "tagb shotb";
+    const show = (s) => { cyc.textContent = SHOTS[s]; cyc.dataset.shot = s; cyc.setAttribute("aria-label", `Panel ${i + 1}: ${SHOTS[s]}. Tap for the next shot.`); };
+    setShot[i] = (s) => { if (q.done) return; show(s); Pn.div.classList.remove("pnl--bad"); zoomTo(Pn, s); };
+    cyc.addEventListener("click", () => setShot[i](L3[(L3.indexOf(cyc.dataset.shot) + 1) % 3]));
+    show(Pn.pn.shot); under(pg, Pn, cyc);
+  });
+  /* shots onto panels: drag a camera shot onto a panel, or tap it and tap the panel, or pick it up with Enter */
+  const t = trayEl();
+  const cam = trayRow(t, `<span class="blab">Camera</span>` + ["wide", "medium", "close"].map((s) => `<button type="button" class="chip chip--pick shotc" data-s="${s}">${SHOTS[s]}</button>`).join(""));
+  cam.querySelectorAll(".shotc").forEach((b) => {
+    const o = { spots: () => q.done ? [] : Ps.map((x) => x.div), drop: (d) => setShot[Ps.findIndex((x) => x.div === d)](b.dataset.s) };
+    o.tap = () => holdPiece(b, o); grab(b, o);
+  });
+  trayRow(t, (strip ? "" : `<p class="rule">Open wide. Find the biggest moment and make it a close-up.</p>`) + checkBtn(), "trow--end").querySelector("[data-k]").addEventListener("click", () => {
+    if (q.done) return;
+    const bad = Ps.map((Pn, i) => !want[i].includes(Pn.pn.shot));
+    if (!bad.some(Boolean)){ answer(true, Ps.map((x) => x.pn.shot).join(" ")); return; }
+    Ps.forEach((Pn, i) => Pn.div.classList.toggle("pnl--bad", bad[i]));
+    miss(Ps.map((x) => x.pn.shot).join(" "), strip ? HINT.strip : HINT.pop, "shots");
+  });
+}
+
+/* ---------- Part 3: speech and thought ---------- */
+const bubbleSpot = (pn, sp) => { const i = pn.it.findIndex((it) => SPR[it.s].who === sp); const it = pn.it[i]; return { i, x: clamp(it.x + (it.x < 200 ? 50 : -50), 90, 310), y: 62 }; };
+function whoQuestion(q, my){
+  const talk = q.sp, pn = P("park", [I(talk === "pip" ? "pip-talk" : "pip-stand", 120), I(talk === "tock" ? "tock-talk" : "tock-wave", 285)]);
+  const b = { k: "speech", t: BUBBLE[q.t], x: 205, y: 62, aim: [205, 150] };
+  pn.bu = [b];
+  const pg = comicPage(1), Pn = addPanel(pg, pn);
+  const handle = () => { Pn.svg.querySelector(".handle")?.remove(); const end = b.aim || headAt(pn, b.to, Pn.last.v, false); if (!end) return; const h = el("circle", { cx: end[0], cy: end[1], r: 16, class: "handle" }, Pn.svg); };
+  handle();
+  Pn.svg.style.touchAction = "none";   /* the tail's round end is dragged inside this panel */
+  const decide = (i) => {
+    if (q.done) return;
+    b.to = i; delete b.aim; Pn.draw(); handle();
+    const ok = SPR[pn.it[i].s].who === talk;
+    if (ok){ Pn.div.classList.add("pnl--ok"); answer(true, talk); return; }
+    flash(Pn.div); miss(SPR[pn.it[i].s].who, HINT.who, "bubbles", "speech");
+  };
+  let drag = false;
+  Pn.svg.addEventListener("pointerdown", (e) => { if (q.done) return; if (e.target.classList.contains("handle")){ drag = true; Pn.svg.setPointerCapture(e.pointerId); } });
+  Pn.svg.addEventListener("pointermove", (e) => { if (!drag) return; const [x, y] = toPanel(Pn, e.clientX, e.clientY); b.aim = [clamp(x, 10, 390), clamp(y, 10, 290)]; delete b.to; Pn.draw(); handle(); });
+  Pn.svg.addEventListener("pointerup", (e) => {
+    const [x, y] = toPanel(Pn, e.clientX, e.clientY);
+    if (drag){ drag = false; let best = -1, bd = 1e9; pn.it.forEach((it, i) => { const h = headAt(pn, i, Pn.last.v, false), d = Math.hypot(h[0] - x, h[1] - y); if (d < bd){ bd = d; best = i; } }); if (bd < 130) decide(best); else { b.aim = [205, 150]; Pn.draw(); handle(); } return; }
+    const i = itemAt(Pn, e.clientX, e.clientY); if (i >= 0) decide(i);
+  });
+  Pn.div.tabIndex = 0; Pn.div.setAttribute("aria-label", "Panel: use the arrow keys to point the tail, then Enter");
+  let kbi = -1;
+  Pn.div.addEventListener("keydown", (e) => {
+    if (q.done) return;
+    const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key];
+    if (step){ e.preventDefault(); kbi = (kbi + step + pn.it.length) % pn.it.length; b.to = kbi; delete b.aim; Pn.draw(); handle(); return; }
+    if ((e.key === "Enter" || e.key === " ") && kbi >= 0){ e.preventDefault(); decide(kbi); }
+  });
+  trayRow(trayEl(), `<p class="rule">Drag the round end of the tail to the one who is talking, or tap them.</p>`, "trow--end");
+}
+/** pick the kind of bubble for a line (2 or 3 kinds) */
+function kindQuestion(q, my){
+  const kinds = q.type === "kind" ? ["speech", "thought"] : ["speech", "thought", "shout"];
+  const pn = P(pick(["park", "yard"]), [I(q.s, 140)]);
+  const pg = comicPage(1), Pn = addPanel(pg, pn);
+  pg.insertAdjacentHTML("beforeend", `<span class="jnote">${BUBBLE[q.t]}</span>`);
+  const t = trayEl();
+  const row = trayRow(t, kinds.map((k) => `<button type="button" class="kindb" data-k="${k}">${bubbleIcon(k)}<span>${({ speech: "Speech", thought: "Thought", shout: "Shout" })[k]}</span></button>`).join(""), "trow--kinds");
+  row.querySelectorAll(".kindb").forEach((x) => x.addEventListener("click", () => {
+    if (q.done) return;
+    pn.bu = [{ k: x.dataset.k, t: BUBBLE[q.t], x: 268, y: 72, to: 0 }]; Pn.draw();
+    if (x.dataset.k === q.k){ x.classList.add("right"); Pn.div.classList.add("pnl--ok"); answer(true, q.k); return; }
+    flash(Pn.div); miss(x.dataset.k, q.type === "kind" ? HINT.kind : HINT.kind3, "bubbles", q.k);
+  }));
+  pressToo(".kindb", row);
+}
+/** put bubbles in reading order: tap the chips in the order they are said (or drag them to the slots) */
+function orderBubbles(q, my){
+  const three = q.type === "three", lines = q.lines;
+  const who = three ? (lines[2] === "thanksPip" ? ["pip", "tock", "tock"] : ["pip", "tock", "pip"]) : (q.first === "pip" ? ["pip", "tock"] : ["tock", "pip"]);
+  const pn = P(three ? pick(["pond", "sandbox"]) : pick(["park", "rain", "yard"]), [I(three ? "pip-talk" : "pip-talk", 110), I("tock-talk", 290)]);
+  const spots = three ? [[100, 52], [250, 46], [150, 132]] : [[118, 58], [272, 108]];
+  const pg = comicPage(1), Pn = addPanel(pg, pn);
+  const fill = spots.map(() => null);
+  const paint = () => {
+    pn.bu = fill.map((c, k) => c === null ? null : { k: "speech", t: BUBBLE[lines[c]], x: spots[k][0], y: spots[k][1], to: who[c] === "pip" ? 0 : 1, fs: three ? 18 : 20 }).filter(Boolean);
+    Pn.draw();
+    spots.forEach(([x, y], k) => { if (fill[k] === null){ el("ellipse", { cx: x, cy: y, rx: 58, ry: 30, class: "slotb", "data-k": k }, Pn.svg); const tt = el("text", { x, y: y + 7, "text-anchor": "middle", class: "slotn" }, Pn.svg); tt.textContent = String(k + 1); } });
+    row.querySelectorAll(".wordb").forEach((b) => b.disabled = q.done || fill.includes(+b.dataset.c));
+  };
+  const order = shuffle(lines.map((_, i) => i));
+  const row = trayRow(trayEl(), order.map((c) => `<button type="button" class="wordb" data-c="${c}">${BUBBLE[lines[c]]}</button>`).join(""), "trow--words");
+  const put = (c, k) => { if (q.done) return; if (k === undefined) k = fill.indexOf(null); if (k < 0 || fill[k] !== null) return; fill[k] = c; paint(); if (fill.every((x) => x !== null)) judge(); };
+  row.querySelectorAll(".wordb").forEach((b) => grab(b, { spots: () => q.done || judging ? [] : [...Pn.svg.querySelectorAll(".slotb")], drop: (d) => put(+b.dataset.c, +d.dataset.k), tap: () => put(+b.dataset.c) }));
+  Pn.div.addEventListener("click", (e) => { if (q.done || judging) return; const [px, py] = toPanel(Pn, e.clientX, e.clientY); spots.forEach(([sx, sy], k) => { if (fill[k] !== null && Math.hypot(sx - px, sy - py) < 60){ fill[k] = null; paint(); } }); });
+  let judging = false;
+  async function judge(){
+    judging = true;
+    if (fill.every((c, k) => c === k)){ Pn.div.classList.add("pnl--ok"); answer(true, fill.join("")); paint(); return; }
+    flash(Pn.div); miss(fill.join(""), three ? HINT.three : HINT.order2, "bubbles", "speech");
+    await wait(2400); if (!alive(my)) return;
+    fill.fill(null); judging = false; paint();
+  }
+  paint();
+}
+/** pick words (or a caption) from tiles; the bubble appears in the panel */
+function wordsQuestion(q, my){
+  const cap = q.type === "caption", pn = beat(q.beat); pn.fx = []; pn.bu = [];
+  const pi = Math.max(0, pn.it.findIndex((it) => SPR[it.s].who === "pip"));
+  const tiles = cap ? shuffle([["c", CAPTION[q.ok], true], ["s", BUBBLE.thanks, false], ["w", "Splash!", false]]) : shuffle([[q.ok[0], BUBBLE[q.ok[0]], true], [q.ok[1], BUBBLE[q.ok[1]], true], [q.bad, BUBBLE[q.bad], false]]);
+  const pg = comicPage(1), Pn = addPanel(pg, pn);
+  const row = trayRow(trayEl(), tiles.map(([k, t], i) => `<button type="button" class="wordb" data-i="${i}">${t}</button>`).join(""), "trow--words");
+  row.querySelectorAll(".wordb").forEach((b) => b.addEventListener("click", () => {
+    if (q.done) return;
+    const [, t, ok] = tiles[+b.dataset.i];
+    if (cap) pn.bu = [{ k: "caption", t, x: 112, y: 30, fs: 18 }];
+    else { const sp = bubbleSpot(pn, "pip"); pn.bu = [{ k: "speech", t, x: sp.x, y: sp.y, to: pi }]; }
+    Pn.draw();
+    if (ok){ b.classList.add("right"); Pn.div.classList.add("pnl--ok"); answer(true, t); return; }
+    b.classList.add("wrong"); flash(Pn.div); miss(t, cap ? HINT.caption : HINT.say, "bubbles", cap ? "caption" : "speech");
+  }));
+  pressToo(".wordb", row);
+}
+function trimQuestion(q, my){
+  const [long, short, odd] = q.lines, pn = beat("ball-p3"); pn.fx = [];
+  pn.it = [I("pip-talk", 110), I("tock-wave", 300), I("ball", 220, 228)];
+  pn.bu = [{ k: "speech", t: BUBBLE[long], x: 210, y: 92, to: 0, fs: 19 }];
+  const pg = comicPage(1), Pn = addPanel(pg, pn);
+  const tiles = shuffle([[short, true], [odd, false], [long, false]]);
+  const t = trayEl();
+  const row = trayRow(t, tiles.map(([k], i) => `<button type="button" class="wordb" data-i="${i}">${BUBBLE[k].length > 40 ? BUBBLE[k].slice(0, 38) + "..." : BUBBLE[k]}</button>`).join(""), "trow--words");
+  const mine = trayRow(t, `<label class="typein"><span>Or type your own</span><input type="text" maxlength="60" autocomplete="off" spellcheck="true"></label><span class="wc" aria-live="polite">0 words</span><button type="button" class="btn-s" data-k="mine">Use mine</button>`, "trow--type");
+  const inp = mine.querySelector("input"), wc = mine.querySelector(".wc");
+  inp.addEventListener("input", () => { const n = wordCount(inp.value); wc.textContent = `${n} word${n === 1 ? "" : "s"}`; wc.classList.toggle("over", n > 8); });
+  const use = (text, ok, hint) => {
+    if (q.done) return;
+    pn.bu = [{ k: "speech", t: text, x: 140, y: 64, to: 0 }]; Pn.draw();
+    if (ok){ Pn.div.classList.add("pnl--ok"); answer(true, text); return; }
+    flash(Pn.div); miss(text, hint, "bubbles", "speech");
+  };
+  row.querySelectorAll(".wordb").forEach((b) => b.addEventListener("click", () => { const [k, ok] = tiles[+b.dataset.i]; if (!ok) b.classList.add("wrong"); use(BUBBLE[k], ok, HINT.trim); }));
+  pressToo(".wordb", row);
+  mine.querySelector('[data-k="mine"]').addEventListener("click", () => { const v = inp.value.trim().replace(/\s+/g, " "), n = wordCount(v); if (!n) return; use(v, n <= 8, HINT.trim); });
+}
+function sortQuestion(q, my){
+  const pg = comicPage(1, "cpage--bins");
+  const bins = ["speech", "thought", "caption"].map((k) => { const d = document.createElement("div"); d.className = "bin"; d.dataset.k = k; d.innerHTML = bubbleIcon(k) + `<b>${({ speech: "Speech", thought: "Thought", caption: "Caption" })[k]}</b><ul></ul>`; pg.appendChild(d); return d; });
+  const row = trayRow(trayEl(), shuffle(q.lines.map((l, i) => i)).map((i) => { const [k, kind] = q.lines[i]; return `<button type="button" class="wordb" data-i="${i}">${kind === "caption" ? CAPTION[k] : BUBBLE[k]}</button>`; }).join(""), "trow--words");
+  let placed = 0;
+  const drop = (b, bin) => {
+    if (q.done || b.disabled) return;
+    const [k, kind] = q.lines[+b.dataset.i];
+    if (bin.dataset.k === kind){ b.disabled = true; b.classList.add("right"); { const li = document.createElement("li"); li.textContent = b.textContent; bin.querySelector("ul").appendChild(li); } placed++; if (placed === q.lines.length) answer(true, "sorted"); return; }
+    flash(bin); miss(bin.dataset.k, HINT.sort, "bubbles", kind);
+  };
+  row.querySelectorAll(".wordb").forEach((b) => { const o = { spots: () => q.done ? [] : bins, drop: (bin) => drop(b, bin) }; o.tap = () => holdPiece(b, o); grab(b, o); });
+}
+
+/* ---------- Part 4: action and sound ---------- */
+const DIRS8 = [0, 45, 90, 135, 180, 225, 270, 315];
+/** spots around the mover: where motion lines can go (4 or 8 of them) */
+function moverSpots(it, n){
+  const b = itemBox(it), cx = it.x, cy = b.y + b.h / 2, r = Math.max(b.w, b.h) / 2 + 30;
+  return (n === 4 ? [0, 90, 180, 270] : DIRS8).map((a) => ({ a, x: clamp(cx + Math.cos(a * Math.PI / 180) * r, 26, 374), y: clamp(cy + Math.sin(a * Math.PI / 180) * r, 22, 278) }));
+}
+function linesQuestion(q, my, then){
+  const m = MOVERS[q.mover || "ballDown"], pn = beat(m.beat); pn.fx = []; pn.bu = [];
+  if (m.put){ pn.it[m.i].x = m.put[0]; pn.it[m.i].y = m.put[1]; pn.it[0].s = "pip-reach"; }
+  const pg = comicPage(1), Pn = addPanel(pg, pn);
+  pg.insertAdjacentHTML("beforeend", `<span class="jnote">${m.name}</span>`);
+  const n = q.type === "lines" ? 4 : 8, spots = moverSpots(pn.it[m.i], n);
+  let busy = false;
+  const paintSpots = () => { Pn.svg.querySelectorAll(".spot").forEach((x) => x.remove()); if (q.done || busy) return; spots.forEach((s, k) => { const c = el("circle", { cx: s.x, cy: s.y, r: 28, class: "spot", "data-k": k, tabindex: 0, role: "button", "aria-label": `Spot ${k + 1}` }, Pn.svg); c.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " "){ e.preventDefault(); choose(k); } }); }); };
+  const choose = async (k) => {
+    if (q.done || busy) return;
+    const s = spots[k]; busy = true;
+    pn.fx = [{ k: "swoosh", x: s.x, y: s.y, s: 40, r: m.dir }]; Pn.draw();
+    if (trailOk(s.a, m.dir)){ if (then){ busy = false; then(Pn); return; } Pn.div.classList.add("pnl--ok"); answer(true, s.a); return; }
+    flash(Pn.div); miss(s.a, HINT.lines, "lines");
+    await wait(2200); if (!alive(my)) return;
+    pn.fx = []; Pn.draw(); busy = false; paintSpots();
+  };
+  Pn.div.addEventListener("click", (e) => { const sp = e.target.closest && e.target.closest(".spot"); if (sp) choose(+sp.dataset.k); });
+  const row = trayRow(trayEl(), `<button type="button" class="piece piece--fx" aria-label="Motion lines"><img src="${ART}fx-swoosh.webp" alt=""></button><p class="rule">Drag the motion lines to a dot, or tap a dot.</p>`, "trow--pieces");
+  const sw = row.querySelector(".piece");
+  const so = { spots: () => [...Pn.svg.querySelectorAll(".spot")], drop: (d) => choose(+d.dataset.k) }; so.tap = () => holdPiece(sw, so); grab(sw, so);
+  paintSpots();
+  return Pn;
+}
+function shapeButtons(t, kinds, onPick){
+  const row = trayRow(t, kinds.map((k) => `<button type="button" class="kindb" data-k="${k}"><img src="${ART}fx-${k}.webp" alt=""><span>${FX[k].label}</span></button>`).join(""), "trow--kinds");
+  row.querySelectorAll(".kindb").forEach((b) => b.addEventListener("click", () => onPick(b.dataset.k, b)));
+  pressToo(".kindb", row);
+  return row;
+}
+function soundQuestion(q, my){
+  const ev = EVENTS[q.ev], pn = beat(ev.beat); pn.fx = (pn.fx || []).filter((f) => f.k === "swoosh"); pn.bu = [];
+  const pg = comicPage(1), Pn = addPanel(pg, pn);
+  pg.insertAdjacentHTML("beforeend", `<span class="jnote">${ev.name}</span>`);
+  const t = trayEl();
+  if (q.type === "sound"){
+    shapeButtons(t, ["burst", "splash", "puff"], (k, b) => {
+      if (q.done) return;
+      pn.fx = pn.fx.filter((f) => f.k === "swoosh").concat([{ k, x: ev.at[0], y: ev.at[1], s: 74, w: ev.word }]); Pn.draw();
+      if (ev.shapes.includes(k)){ b.classList.add("right"); Pn.div.classList.add("pnl--ok"); answer(true, k); return; }
+      flash(Pn.div); miss(k, HINT.sound, "sounds", ev.shapes[0]);
+    });
+    return;
+  }
+  /* 2-3: the word and the shape */
+  let word = null, shape = null;
+  const words = shuffle(ev.words);
+  const wr = trayRow(t, `<span class="blab">Word</span>` + words.map((w) => `<button type="button" class="chip chip--pick" data-w="${w}" aria-pressed="false">${w}</button>`).join(""));
+  const paint = () => { pn.fx = pn.fx.filter((f) => f.k === "swoosh"); if (shape) pn.fx.push({ k: shape, x: ev.at[0], y: ev.at[1], s: 74, w: word || "" }); Pn.draw(); chk.disabled = !(word && shape); };
+  wr.querySelectorAll("[data-w]").forEach((b) => b.addEventListener("click", () => { word = b.dataset.w; wr.querySelectorAll("[data-w]").forEach((y) => y.setAttribute("aria-pressed", String(y === b))); paint(); }));
+  pressToo("[data-w]", wr);
+  const sr = shapeButtons(t, ["burst", "splash", "puff"], (k, b) => { shape = k; sr.querySelectorAll(".kindb").forEach((y) => y.setAttribute("aria-pressed", String(y === b))); paint(); });
+  const chk = trayRow(t, checkBtn(), "trow--end").querySelector("[data-k]"); chk.disabled = true;
+  chk.addEventListener("click", () => {
+    if (q.done) return;
+    if (word === ev.word && ev.shapes.includes(shape)){ Pn.div.classList.add("pnl--ok"); answer(true, word + " " + shape); return; }
+    flash(Pn.div); miss(word + " " + shape, HINT.match, "sounds", ev.shapes[0]);
+  });
+}
+/** 2-3: the sound covers a face: drag it beside the action */
+function coverQuestion(q, my){
+  const ev = EVENTS[q.ev], pn = beat(ev.beat); pn.bu = [];
+  const pi = pn.it.findIndex((it) => SPR[it.s].who === "pip");
+  const pg = comicPage(1), Pn = addPanel(pg, pn);
+  const v = Pn.last.v, head = headAt(pn, pi, v, false);
+  const fx = { k: ev.shapes[0], x: head[0], y: head[1] + 6, s: 74, w: ev.word };
+  pn.fx = [fx]; Pn.draw();
+  const faces = () => pn.it.map((it, i) => isWho(it) ? headAt(pn, i, v, false) : null).filter(Boolean);
+  let drag = null;
+  Pn.svg.style.touchAction = "none";   /* the sound word is dragged inside this panel */
+  Pn.div.tabIndex = 0; Pn.div.setAttribute("aria-label", "Panel: arrow keys move the sound word, Enter checks it");
+  const judgeCover = () => {
+    const clear = faces().every(([hx, hy]) => Math.hypot(hx - fx.x, hy - fx.y) > 52), near = Math.hypot(ev.at[0] - fx.x, ev.at[1] - fx.y) < 110;
+    if (clear && near){ Pn.div.classList.add("pnl--ok"); answer(true, `${Math.round(fx.x)},${Math.round(fx.y)}`); return; }
+    flash(Pn.div); miss("moved", HINT.cover);
+  };
+  Pn.div.addEventListener("keydown", (e) => {
+    if (q.done) return;
+    const d = { ArrowRight: [20, 0], ArrowLeft: [-20, 0], ArrowDown: [0, 20], ArrowUp: [0, -20] }[e.key];
+    if (d){ e.preventDefault(); fx.x = clamp(fx.x + d[0], 30, 370); fx.y = clamp(fx.y + d[1], 30, 270); Pn.draw(); return; }
+    if (e.key === "Enter" || e.key === " "){ e.preventDefault(); judgeCover(); }
+  });
+  Pn.svg.addEventListener("pointerdown", (e) => { if (q.done) return; const [x, y] = toPanel(Pn, e.clientX, e.clientY); if (Math.hypot(x - fx.x, y - fx.y) < 50){ drag = [x - fx.x, y - fx.y]; Pn.svg.setPointerCapture(e.pointerId); } });
+  Pn.svg.addEventListener("pointermove", (e) => { if (!drag) return; const [x, y] = toPanel(Pn, e.clientX, e.clientY); fx.x = clamp(x - drag[0], 30, 370); fx.y = clamp(y - drag[1], 30, 270); Pn.draw(); });
+  Pn.svg.addEventListener("pointerup", () => {
+    if (!drag) return; drag = null;
+    judgeCover();
+  });
+  trayRow(trayEl(), `<p class="rule">Drag the ${FX[ev.shapes[0]].label.toLowerCase()} off Pip's face and put it by the action.</p>`, "trow--end");
+}
+/** 4-5: three panels, size each sound so the loudest is biggest */
+function loudQuestion(q, my){
+  const list = shuffle(["poof", "bounce", "thud"]), rank = { poof: 0, bounce: 1, thud: 2 }, SIZE = [44, 64, 86];
+  const pg = comicPage(3);
+  const sizes = list.map(() => 1);
+  const Ps = list.map((e, i) => {
+    const ev = EVENTS[e], pn = beat(ev.beat); pn.bu = []; pn.fx = [{ k: "burst", x: ev.at[0], y: ev.at[1], s: SIZE[1], w: ev.word }];
+    if (e === "poof") pn.fx[0].k = "puff";
+    const Pn = addPanel(pg, pn);
+    const seg = document.createElement("div"); seg.className = "pseg";
+    seg.innerHTML = ["Small", "Medium", "Big"].map((s, k) => `<button type="button" data-z="${k}" aria-pressed="${k === 1}" aria-label="Panel ${i + 1}: ${s}">${s}</button>`).join("");
+    seg.querySelectorAll("button").forEach((b) => b.addEventListener("click", () => { if (q.done) return; sizes[i] = +b.dataset.z; seg.querySelectorAll("button").forEach((y) => y.setAttribute("aria-pressed", String(y === b))); pn.fx[0].s = SIZE[sizes[i]]; Pn.draw(); }));
+    under(pg, Pn, seg);
+    return Pn;
+  });
+  trayRow(trayEl(), checkBtn(), "trow--end").querySelector("[data-k]").addEventListener("click", () => {
+    if (q.done) return;
+    const byLoud = [0, 1, 2].map((r) => sizes[list.findIndex((e) => rank[e] === r)]);
+    if (sizesOk(byLoud)){ Ps.forEach((x) => x.div.classList.add("pnl--ok")); answer(true, byLoud.join("")); return; }
+    flash(pg); miss(byLoud.join(""), HINT.loud, "loud");
+  });
+}
+/** 4-5: lines behind the flying ball, then the shape where it hits */
+function actionQuestion(q, my){
+  linesQuestion(Object.assign(q, { mover: "ballDown" }), my, (Pn) => {
+    say("Now check it!");
+    const t = trayEl();
+    shapeButtons(t, ["burst", "splash", "puff"], (k, b) => {
+      if (q.done) return;
+      Pn.pn.fx = Pn.pn.fx.filter((f) => f.k === "swoosh").concat([{ k, x: 214, y: 186, s: 78, w: "Thud" }]); Pn.draw();
+      if (k === "burst"){ b.classList.add("right"); Pn.div.classList.add("pnl--ok"); answer(true, k); return; }
+      flash(Pn.div); miss(k, HINT.action, "sounds", "burst");
+    });
+  });
+}
+function ownQuestion(q, my){
+  const pn = beat("rain-e"); pn.bu = [];
+  const pg = comicPage(1), Pn = addPanel(pg, pn);
+  const t = trayEl();
+  const r = trayRow(t, `<label class="typein"><span>Sound word</span><input type="text" maxlength="10" autocomplete="off" spellcheck="false"></label>`, "trow--type");
+  const inp = r.querySelector("input");
+  let shape = null;
+  const paint = () => { const w = inp.value.replace(/[^A-Za-z]/g, "").slice(0, 10); pn.fx = shape ? [{ k: shape, x: 300, y: 70, s: 80, w: w ? w[0].toUpperCase() + w.slice(1).toLowerCase() : "" }] : []; Pn.draw(); chk.disabled = !(w && shape); };
+  inp.addEventListener("input", paint);
+  const sr = shapeButtons(t, ["burst", "splash", "puff"], (k, b) => { shape = k; sr.querySelectorAll(".kindb").forEach((y) => y.setAttribute("aria-pressed", String(y === b))); paint(); });
+  const chk = trayRow(t, checkBtn(), "trow--end").querySelector("[data-k]"); chk.disabled = true;
+  chk.addEventListener("click", () => {
+    if (q.done) return;
+    if (shape === "burst" || shape === "puff"){ Pn.div.classList.add("pnl--ok"); answer(true, shape); return; }
+    flash(Pn.div); miss(shape, HINT.own, "sounds", "burst");
+  });
+}
+const RENDER = { build: buildQuestion, build6: buildQuestion, order: orderQuestion, zorder: orderQuestion, tag: tagQuestion, plan: tagQuestion, intruder: intruderQuestion,
+  shot: shotQuestion, fixShot: shotQuestion, strip: stripQuestion, pop: stripQuestion,
+  who: whoQuestion, kind: kindQuestion, kind3: kindQuestion, order2: orderBubbles, three: orderBubbles, say: wordsQuestion, caption: wordsQuestion, trim: trimQuestion, sort: sortQuestion,
+  lines: linesQuestion, dir: linesQuestion, sound: soundQuestion, match: soundQuestion, cover: coverQuestion, loud: loudQuestion, action: actionQuestion, own: ownQuestion };
+
+/* ======================= the lessons: Kiyah shows it first ======================= */
+function teach(p){
+  const my = ++run; skip = false; R = null; hostPic("explain");
+  const P = PARTS[p];
+  showCard(P.name, P.color, [], P.note);
+  goalLine(p, "5 questions after the lesson");
+  buttons([["Now you try", () => { taught.add(p + ":" + band); newRound(p); }, true, "go"], ["Show me again", () => teach(p)], ["Skip", () => { skip = true; }, false, "skip", true]]);
+  setBtn("go", false);
+  base("Watch me first");
+  const line = async (t, ms) => { if (!alive(my)) return false; say(t); await wait(ms); return alive(my); };
+  const done = () => { if (!alive(my)) return; say("Your turn! Tap Now you try."); hostPic("point"); setBtn("go", true); setBtn("skip", false); };
+  TEACH[p](my, line).then((ok) => { if (ok !== false) done(); });
+}
+const clearStage = () => { stageEl().innerHTML = ""; };
+/* reveal a strip panel by panel */
+async function showStrip(my, ids, n, o = {}){
+  const pg = comicPage(n || ids.length, o.cls || "");
+  const Ps = [];
+  for (const id of ids){ const pn = typeof id === "string" ? beat(id) : id; const Pn = addPanel(pg, pn, { cls: "fadein" }); Ps.push(Pn); if (o.step){ await wait(o.step); if (!alive(my)) return null; } }
+  return { pg, Ps };
+}
+function tagPills(Ps, tags){ Ps.forEach((Pn, i) => { Pn.div.querySelector(".ptag")?.remove(); if (tags[i]) Pn.div.insertAdjacentHTML("beforeend", `<span class="ptag ptag--${tags[i]} fadein">${TAGN[tags[i]]}</span>`); }); }
+function readArrow(pg, z){ pg.insertAdjacentHTML("beforeend", `<svg class="rarrow fadein" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><path d="${z ? "M8 26 H90 L10 76 H92" : "M6 52 H94"}" vector-effect="non-scaling-stroke"/></svg>`); }
+const TEACH = [
+  async (my, line) => {
+    const s = await showStrip(my, STORIES.hat.b3, 3, { step: 500 }); if (!s) return false;
+    if (!await line(STORY[band][0], 5200)) return false;
+    if (!await line("A comic tells a story in boxes called panels.", 3000)) return false;
+    let { pg, Ps } = s;
+    if (band !== "K-1"){ clearStage(); const s2 = await showStrip(my, STORIES.hat.b4, 4); if (!s2) return false; pg = s2.pg; Ps = s2.Ps; }
+    readArrow(pg, band !== "K-1");
+    if (!await line("We read them like a book: left to right, then down to the next row.", 4200)) return false;
+    pg.querySelector(".rarrow")?.remove();
+    const tags = Ps.map((x) => x.pn.tag);
+    tagPills(Ps, [tags[0]]); if (!await line("A good story has a beginning: who and where.", 3200)) return false;
+    tagPills(Ps, tags.map((t) => t === "E" ? "" : t)); if (!await line("Then a problem: something goes wrong.", 2800)) return false;
+    tagPills(Ps, tags); if (!await line("And an end: how it gets fixed.", 2600)) return false;
+    if (band === "K-1"){
+      clearStage();
+      const s3 = await showStrip(my, stripBeats(STORIES.hat.b3, 2), 3); if (!s3) return false;
+      const T = s3.Ps[2]; T.div.classList.add("pnl--drop");
+      if (!await line("Watch me. The problem was the hat flying away, so the end has to fix it. Tock catches the hat!", 5600)) return false;
+      T.pn = beat("hat-e"); T.pn.it.forEach(() => {}); T.draw(); T.div.classList.remove("pnl--drop"); T.div.classList.add("fadein");
+      hostPic("cheer"); await wait(1400); return alive(my);
+    }
+    if (band === "2-3"){
+      tagPills(Ps, []);
+      if (!await line("Watch me. I tag each panel: beginning, problem, problem, end.", 3400)) return false;
+      for (let i = 0; i < Ps.length; i++){ tagPills(Ps, tags.slice(0, i + 1)); await wait(700); if (!alive(my)) return false; }
+      return;
+    }
+    clearStage();
+    const s6 = await showStrip(my, STORIES.hat.b6, 6, { cls: "cpage--thumbs" }); if (!s6) return false;
+    tagPills(s6.Ps, ["B", "B", "B", "B", "P", "E"]);
+    if (!await line("My first draft has the problem in panel five. The story feels rushed!", 4600)) return false;
+    tagPills(s6.Ps, ["B", "P", "P", "P", "E", "E"]);
+    if (!await line("I'll move the problem earlier and let it grow.", 3200)) return false;
+  },
+  async (my, line) => {
+    const pn = beat("ball-p2"); pn.fx = []; pn.it[0].mood = "surprised";
+    const pg = comicPage(1), Pn = addPanel(pg, pn);
+    if (!await line(STORY[band][1], 4400)) return false;
+    if (!await line("A comic artist is also the camera.", 2400)) return false;
+    pg.insertAdjacentHTML("beforeend", `<span class="jnote">Wide</span>`);
+    if (!await line("A wide shot shows the whole place, so readers know where we are.", 3800)) return false;
+    if (band !== "K-1"){
+      if (!await zoomTo(Pn, "medium", my)) return false; pg.querySelector(".jnote").textContent = "Medium";
+      if (!await line("A medium shot shows the whole friend and what they're doing.", 3600)) return false;
+    }
+    if (!await zoomTo(Pn, "close", my)) return false; pg.querySelector(".jnote").textContent = "Close-up";
+    if (!await line("A close-up shows a face up close, so readers can see how someone feels.", 4200)) return false;
+    clearStage();
+    const shots = band === "K-1" ? ["wide", "close"] : ["wide", "medium", "close"];
+    const s = await showStrip(my, shots.map((sh) => { const x = beat("ball-p2"); x.fx = []; x.it[0].mood = "surprised"; x.shot = sh; return x; }), shots.length === 2 ? 2 : 3); if (!s) return false;
+    s.Ps.forEach((x, i) => x.div.insertAdjacentHTML("beforeend", `<span class="ptag">${SHOTS[shots[i]]}</span>`));
+    await wait(2600); if (!alive(my)) return false;
+    clearStage();
+    if (band === "4-5"){
+      const s4 = await showStrip(my, STORIES.hat.b4, 4); if (!s4) return false;
+      const want = ["wide", "close", "medium", "wide"];
+      if (!await line("Start wide so readers know it's the park. Close-up when the hat flies off, because that's the big feeling.", 6000)) return false;
+      for (let i = 0; i < 4; i++){ s4.Ps[i].pn.shot = "wide"; if (want[i] !== "wide"){ if (i === 1) s4.Ps[i].pn.it[0].mood = "surprised"; if (!await zoomTo(s4.Ps[i], want[i], my)) return false; } s4.Ps[i].div.insertAdjacentHTML("beforeend", `<span class="ptag">${SHOTS[want[i]]}</span>`); }
+      await wait(1200); return alive(my);
+    }
+    const w = beat("hat-p"); w.fx = []; w.it[0].mood = "surprised";
+    const pg2 = comicPage(1), P2 = addPanel(pg2, w);
+    pg2.insertAdjacentHTML("beforeend", `<span class="jnote">${JOB.surprise}</span>`);
+    if (!await line("Watch me. I want to show that Pip is surprised. I need to see the face, so I get close.", 5200)) return false;
+    if (!await zoomTo(P2, "close", my)) return false;
+    if (band === "2-3"){
+      await wait(1000); if (!alive(my)) return false;
+      clearStage();
+      const pg3 = comicPage(1), P3 = addPanel(pg3, beat("pop-b"));
+      if (!await line("Watch me. To show what Pip is doing with the ice pop, a medium shot is just right.", 4800)) return false;
+      if (!await zoomTo(P3, "medium", my)) return false;
+    }
+    await wait(1000); return alive(my);
+  },
+  async (my, line) => {
+    const pn = beat("hat-e"); pn.it[0].s = "pip-talk";
+    const pg = comicPage(1), Pn = addPanel(pg, pn);
+    if (!await line(STORY[band][2], 4600)) return false;
+    if (!await line("Words in a comic live in bubbles.", 2400)) return false;
+    pn.bu = [{ k: "speech", t: BUBBLE.thanks, x: 210, y: 60, to: 0 }]; Pn.draw();
+    if (!await line("A speech bubble is smooth, and its tail points at who is talking.", 4000)) return false;
+    pn.it[0].s = "pip-think"; pn.bu = [{ k: "thought", t: BUBBLE.wonder, x: 230, y: 66, to: 0 }]; pn.it = pn.it.slice(0, 1); Pn.draw();
+    if (!await line("A thought bubble is a puffy cloud, with little circles leading to who is thinking.", 4600)) return false;
+    if (band !== "K-1"){
+      pn.it = [I("pip-talk", 120), I("tock-wave", 290)]; pn.bu = [{ k: "shout", t: BUBBLE.look, x: 230, y: 66, to: 0 }]; Pn.draw();
+      if (!await line("A spiky bubble is a shout.", 2200)) return false;
+      pn.it = [I("pip-talk", 110), I("tock-talk", 290)]; pn.bu = [{ k: "speech", t: BUBBLE.here, x: 120, y: 54, to: 0 }, { k: "speech", t: BUBBLE.thanksPip, x: 280, y: 110, to: 1 }]; Pn.draw();
+      readArrow(pg, false);
+      if (!await line("The first one to talk goes on the left or at the top, so we read it first.", 4600)) return false;
+      pg.querySelector(".rarrow")?.remove();
+    }
+    if (band === "4-5"){
+      pn.bu = [{ k: "caption", t: CAPTION.pond, x: 112, y: 30, fs: 18 }]; pn.sc = "pond"; pn.it = [I("pip-stand", 120), I("tock-wave", 290)]; Pn.draw();
+      if (!await line("A caption box is the storyteller's voice. It tells when and where.", 4200)) return false;
+      pn.sc = "park"; pn.it = [I("pip-talk", 110), I("tock-wave", 300)]; pn.bu = [{ k: "speech", t: BUBBLE.hatLong, x: 210, y: 92, to: 0, fs: 19 }]; Pn.draw();
+      await wait(1800); if (!alive(my)) return false;
+      pn.bu = [{ k: "speech", t: BUBBLE.hat, x: 160, y: 66, to: 0 }]; Pn.draw();
+      if (!await line("Readers look at pictures first. Keep words short.", 3200)) return false;
+      return;
+    }
+    if (band === "K-1"){
+      pn.sc = "rain"; pn.it = [I("tock-surprised", 200), I("rain-cloud", 205, 122)]; pn.bu = []; Pn.draw();
+      await wait(800); if (!alive(my)) return false;
+      pn.bu = [{ k: "thought", t: BUBBLE.umbrella, x: 300, y: 70, to: 0 }]; Pn.draw();
+      if (!await line("Watch me. Tock is thinking, so I use a thought cloud.", 3400)) return false;
+      return;
+    }
+    pn.sc = "rain"; pn.it = beat("rain-e").it; pn.it[0].s = "pip-talk"; pn.it[1].s = "tock-talk"; pn.bu = []; Pn.draw();
+    await wait(700); if (!alive(my)) return false;
+    pn.bu = [{ k: "speech", t: BUBBLE.here, x: 96, y: 44, to: 0 }]; Pn.draw(); await wait(600); if (!alive(my)) return false;
+    pn.bu.push({ k: "speech", t: BUBBLE.thanksPip, x: 316, y: 76, to: 1 }); Pn.draw();
+    if (!await line("Watch me. Pip talks first, so Pip's bubble goes on the left.", 3800)) return false;
+  },
+  async (my, line) => {
+    const pn = beat("ball-b"); pn.fx = [];
+    const pg = comicPage(1), Pn = addPanel(pg, pn);
+    if (!await line(STORY[band][3], 4000)) return false;
+    if (!await line("Comics can't move or make noise, so artists draw it.", 3200)) return false;
+    /* Pip kicked the ball up and to the right: the lines trail behind it, on the left, above Pip and clear of Tock */
+    const ball = pn.it.find((it) => it.s === "ball"); ball.x = 214; ball.y = 128;
+    pn.fx = [{ k: "swoosh", x: 162, y: 96, s: 34, r: 0 }]; Pn.draw();
+    if (!await line("Motion lines go behind a moving thing, on the side it came from.", 4000)) return false;
+    const p2 = beat("ball-p2"), fx = p2.fx[0]; p2.fx = [];
+    Pn.pn = p2; Pn.draw();
+    await tween(700, (t) => { p2.fx = [Object.assign({}, fx, { s: fx.s * (.3 + .7 * easeOut(t)) })]; Pn.draw(); }); if (!alive(my)) return false;
+    if (!await line("A sound word in a shape lets you hear the panel.", 3000)) return false;
+    clearStage();
+    const row = comicPage(1, "cpage--bins");
+    [["burst", "Thud"], ["splash", "Splash"], ["puff", "Poof"]].forEach(([k, w]) => { const d = document.createElement("div"); d.className = "bin bin--fx fadein"; const svg = el("svg", { viewBox: "-60 -45 120 90" }, d); drawFx(svg, { k, x: 0, y: 0, s: 80, w }); d.insertAdjacentHTML("beforeend", `<b>${FX[k].label}</b>`); row.appendChild(d); });
+    if (!await line("The shape matches the sound: spiky for a bump, a splash for water, a puffy cloud for something soft.", 5600)) return false;
+    clearStage();
+    if (band === "K-1"){
+      const w = beat("rain-b"), pg2 = comicPage(1), P2 = addPanel(pg2, w);
+      pg2.insertAdjacentHTML("beforeend", `<span class="jnote">${MOVERS.walk.name}</span>`);
+      await wait(900); if (!alive(my)) return false;
+      w.fx = [{ k: "swoosh", x: 112, y: 210, s: 44, r: 0 }]; P2.draw();
+      if (!await line("Watch me. Tock walks to the right. He came from the left, so the lines go on the left.", 5400)) return false;
+      return;
+    }
+    if (band === "2-3"){
+      const w = beat("hat-b"), pg2 = comicPage(1), P2 = addPanel(pg2, w);
+      w.it[1] = I("hat", 250, 86, { h: 46, r: 10 });
+      await wait(700); if (!alive(my)) return false;
+      w.fx = [{ k: "swoosh", x: 250, y: 140, s: 40, r: 270 }]; P2.draw(); await wait(700); if (!alive(my)) return false;
+      w.fx.push({ k: "puff", x: 330, y: 56, s: 64, w: "Whoosh" }); P2.draw();
+      if (!await line("Watch me. The hat flies up, so the lines go below it. Whoosh goes in a puffy cloud.", 5200)) return false;
+      return;
+    }
+    const s = await showStrip(my, ["hat-b", "hat-p"], 3); if (!s) return false;
+    s.Ps[0].pn.fx = [{ k: "puff", x: 320, y: 56, s: 42, w: "Whoosh" }]; s.Ps[0].draw();
+    s.Ps[1].pn.fx = [{ k: "puff", x: 290, y: 64, s: 86, w: "Whoosh" }]; s.Ps[1].draw();
+    if (!await line("Watch me. A small whoosh for the breeze, a big whoosh for the gust. Bigger shape, louder sound.", 5600)) return false;
+  }
+];
+
+/* ======================= Part 5: your own comic and My comics ======================= */
+const COMIC_KEY = "ccs-comic-strip-creator-comics";
+const NPAN = { "K-1": [3], "2-3": [3, 4], "4-5": [4, 5, 6] };
+const MAXI = 8, MAXB = 3, MAXF = 3;
+const num = (v, a, b) => typeof v === "number" && isFinite(v) && v >= a && v <= b;
+const okItem = (it) => it && SPR[it.s] && num(it.x, 0, 400) && num(it.y, 0, 320) && (it.h === undefined || num(it.h, 10, 200));
+const okBub = (b) => b && ["speech", "thought", "shout", "caption"].includes(b.k) && typeof b.t === "string" && b.t.length <= 60 && num(b.x, 0, 400) && num(b.y, 0, 300);
+const okFx = (f) => f && FX[f.k] && num(f.x, 0, 400) && num(f.y, 0, 300) && num(f.s, 10, 140) && (f.w === undefined || (typeof f.w === "string" && f.w.length <= 12));
+const okPanel = (p) => p && SCENES[p.sc] && ["wide", "medium", "close"].includes(p.shot) && ["", "B", "P", "E"].includes(p.tag)
+  && Array.isArray(p.it) && p.it.length <= MAXI && p.it.every(okItem) && Array.isArray(p.bu) && p.bu.length <= MAXB && p.bu.every(okBub) && Array.isArray(p.fx) && p.fx.length <= MAXF && p.fx.every(okFx);
+/* only well-formed comics come back from storage, rebuilt field by field */
+const okComic = (c) => c && BANDS.includes(c.band) && typeof c.title === "string" && c.title.length <= 40 && Array.isArray(c.panels) && c.panels.length >= 3 && c.panels.length <= 6 && c.panels.every(okPanel);
+const cleanPanel = (p) => ({ sc: p.sc, shot: p.shot, tag: p.tag, it: p.it.map((x) => ({ s: x.s, x: x.x, y: x.y, ...(x.h ? { h: x.h } : {}), ...(x.mood ? { mood: String(x.mood).slice(0, 12) } : {}) })),
+  bu: p.bu.map((b) => ({ k: b.k, t: b.t, x: b.x, y: b.y, ...(num(b.fs, 12, 40) ? { fs: b.fs } : {}), ...(Number.isInteger(b.to) ? { to: b.to } : {}) })), fx: p.fx.map((f) => ({ k: f.k, x: f.x, y: f.y, s: f.s, ...(f.r ? { r: f.r } : {}), ...(f.w ? { w: f.w } : {}) })) });
+const comics = (() => { try { const a = JSON.parse(localStorage.getItem(COMIC_KEY) || "[]"); return Array.isArray(a) ? a.filter(okComic).map((c) => ({ band: c.band, title: c.title, panels: c.panels.map(cleanPanel) })).slice(-12) : []; } catch (_e) { return []; } })();
+const keepComics = () => { try { localStorage.setItem(COMIC_KEY, JSON.stringify(comics.slice(-12))); return true; } catch (_e) { return false; } };
+/* Continue where you left off: the part, the grade chip and which lessons were watched; the unsaved comic is a draft */
+const RESUME_KEY = "ccs-comic-strip-creator-resume", DRAFT_KEY = "ccs-comic-strip-creator-draft";
+function keepResume(){ if (curPart < 0) return; try { localStorage.setItem(RESUME_KEY, JSON.stringify({ part: curPart, band, taught: [...taught] })); } catch (_e) { /* private mode */ } }
+function readResume(){
+  try {
+    const r = JSON.parse(localStorage.getItem(RESUME_KEY) || "null");
+    if (r && Number.isInteger(r.part) && r.part >= 0 && r.part < PARTS.length && BANDS.includes(r.band))
+      return { part: r.part, band: r.band, taught: Array.isArray(r.taught) ? r.taught.filter((x) => typeof x === "string" && /^[0-4]:(K-1|2-3|4-5)$/.test(x)) : [] };
+  } catch (_e) { /* not readable */ }
+  return null;
+}
+const clearResume = () => { try { localStorage.removeItem(RESUME_KEY); localStorage.removeItem(DRAFT_KEY); } catch (_e) { /* private mode */ } };
+function keepDraft(){
+  if (!draft) return;
+  try { localStorage.setItem(DRAFT_KEY, JSON.stringify({ band: draft.band, title: draft.title.slice(0, 40), panels: draft.panels.map(cleanPanel) })); } catch (_e) { /* private mode */ }
+  const st = $("btns").querySelector(".savest"); if (st && !st.querySelector("button")) st.textContent = "";   /* changed since the last save */
+}
+function readDraft(){
+  try {
+    const d = JSON.parse(localStorage.getItem(DRAFT_KEY) || "null");
+    if (d && typeof d.title === "string" && okComic(d)) return { band: d.band, title: d.title, panels: d.panels.map(cleanPanel) };
+  } catch (_e) { /* not readable */ }
+  return null;
+}
+let draftTried = false;
+const comicDone = (c) => ["B", "P", "E"].every((t) => c.panels.some((p) => p.tag === t)) && c.panels.some((p) => p.bu.length > 0);
+let draft = null, sel = 0, demoShown = false, tab = "place", picked = null;
+const blankPanel = (sc) => ({ sc, shot: "wide", tag: "", it: [], bu: [], fx: [] });
+function freshDraft(n){
+  n = n || NPAN[band][0];
+  const panels = Array.from({ length: n }, (_, i) => blankPanel(SCENE_IDS[i % 3]));
+  panels[0].it = [{ s: "pip-stand", x: 140, y: GROUND }]; panels[0].tag = "B";   /* a starting point, never a blank page */
+  return { band, title: "", panels };
+}
+const WORD_TILES = ["Hi, Tock!", "Look!", "Oh no!", "I can help!", "Thank you!", "Yay!", "Hmm...", "Let's play!"];
+const SOUND_TILES = ["Splash", "Boing", "Whoosh", "Thud", "Drip", "Poof", "Pop"];
+const BUILD_SPR = ["pip-stand", "pip-run", "pip-cheer", "pip-reach", "pip-sad", "pip-talk", "pip-think", "tock-wave", "tock-walk", "tock-swim", "tock-surprised", "tock-talk"];
+const PROPS = ["hat", "ball", "umbrella-open", "umbrella-closed", "ice-pop", "cup", "sand-castle", "rain-cloud"];
+function mountBuild(){
+  const my = ++run; skip = false; R = null;
+  if (!draft && !draftTried){ draftTried = true; const d = readDraft(); if (d){ draft = d; band = d.band; demoShown = true; } }
+  keepResume();
+  chips(BANDS.map((b) => ({ id: b, name: "Grades " + b })), band, (b) => { band = b.id; draft = null; mountBuild(); });
+  const P5 = PARTS[4];
+  showCard(P5.name, P5.color, [], P5.note); goalLine(4, comics.some(comicDone) ? "Comic saved" : "Save a comic with a beginning, a problem, an end and a bubble");
+  buttons([["My comics", () => showComics()], ["Start over", () => {
+    const was = draft; draft = freshDraft(); keepDraft(); mountBuild();
+    undoBar("Comic cleared", () => { draft = was; keepDraft(); if (alive(run) && stageEl().querySelector(".cpage--edit")) mountBuild(); });
+  }], ["Save my comic", () => saveComic(run), true]]);
+  $("btns").insertAdjacentHTML("beforeend", `<span class="savest" aria-live="polite"></span>`);
+  base("Make your own comic strip");
+  if (!draft || draft.band !== band) draft = freshDraft();
+  if (!demoShown){ demoShown = true; return demo(my); }
+  editor(my); say(LINE.part[4]);
+}
+async function demo(my){
+  hostPic("explain");
+  const ids = STORIES.hat.b4, shots = ["wide", "close", "medium", "wide"];
+  const pns = ids.map((id, i) => { const pn = beat(id); pn.shot = shots[i]; return pn; });
+  pns[1].it[0].mood = "surprised"; pns[1].bu = [{ k: "speech", t: BUBBLE.hat, x: 300, y: 56, to: 0 }];
+  pns[3].bu = [{ k: "speech", t: BUBBLE.gotit, x: 300, y: 48, to: 1 }, { k: "speech", t: BUBBLE.thanks, x: 100, y: 48, to: 0 }];
+  pns[2].fx.push({ k: "puff", x: 330, y: 60, s: 60, w: "Whoosh" });
+  const s = await showStrip(my, pns, 4, { step: 350 }); if (!s) return;
+  tagPills(s.Ps, ["B", "P", "P", "E"]);
+  say("Here's my comic for the library wall."); await wait(3000); if (!alive(my)) return;
+  say("Beginning, problem, end. Wide to start, close for the big feeling."); await wait(4200); if (!alive(my)) return;
+  say("Bubbles point at who is talking, and a splash you can hear. Now make yours!"); await wait(4200); if (!alive(my)) return;
+  hostPic("point"); editor(my);
+}
+function editor(my){
+  base("Make your own comic strip"); stageEl().parentElement.classList.add("edit");
+  const x = draft, n = x.panels.length;
+  sel = Math.min(sel, n - 1); picked = null;
+  const pg = comicPage(n, "cpage--edit");
+  const Ps = x.panels.map((pn, i) => {
+    const Pn = addPanel(pg, pn, { cls: i === sel ? "pnl--sel" : "" });
+    Pn.div.dataset.i = i;
+    if (pn.tag) Pn.div.insertAdjacentHTML("beforeend", `<span class="ptag ptag--${pn.tag}">${TAGN[pn.tag]}</span>`);
+    Pn.div.insertAdjacentHTML("beforeend", `<b class="pnum">${i + 1}</b>`);
+    return Pn;
+  });
+  const redraw = (i) => { const Pn = Ps[i]; Pn.draw(); Pn.svg.querySelectorAll(".pick").forEach((z) => z.remove()); if (picked && picked.p === i) ringPicked(Pn); keepDraft(); };
+  keepDraft();
+  const panelDivs = () => Ps.map((Pn) => Pn.div);
+  /* where a drop lands in panel i (a key drop: the default spot) */
+  const at = (i, cx, cy, key) => key ? [undefined, undefined] : toPanel(Ps[i], cx, cy);
+  const choosePanel = (i) => { sel = i; Ps.forEach((Pn, k) => Pn.div.classList.toggle("pnl--sel", k === i)); paintTray(); };
+  function ringPicked(Pn){
+    const pn = Pn.pn, v = Pn.last.v;
+    let box = null;
+    if (picked.kind === "it" && pn.it[picked.i] && pn.shot !== "close"){ const b = itemBox(pn.it[picked.i]), [x0, y0] = v.P(b.x, b.y); box = [x0, y0, b.w * v.z, b.h * v.z]; }
+    if (picked.kind === "bu" && pn.bu[picked.i]){ const b = pn.bu[picked.i], s = bubbleSize(b); box = [b.x - s.rx, b.y - s.ry, s.rx * 2, s.ry * 2]; }
+    if (picked.kind === "fx" && pn.fx[picked.i]){ const f = pn.fx[picked.i], w = f.s * FX[f.k].a; box = [f.x - w / 2, f.y - f.s / 2, w, f.s]; }
+    if (box) el("rect", { x: box[0] - 5, y: box[1] - 5, width: box[2] + 10, height: box[3] + 10, rx: 10, class: "ring pick" }, Pn.svg);
+  }
+  /* what is under a point in panel i: bubble, then sound, then the topmost thing */
+  function hitAt(i, px, py){
+    const pn = x.panels[i], v = Ps[i].last.v;
+    for (let k = pn.bu.length - 1; k >= 0; k--){ const b = pn.bu[k], s = bubbleSize(b); if (Math.abs(px - b.x) < s.rx && Math.abs(py - b.y) < s.ry) return { kind: "bu", i: k }; }
+    for (let k = pn.fx.length - 1; k >= 0; k--){ const f = pn.fx[k], w = f.s * FX[f.k].a; if (Math.abs(px - f.x) < w / 2 && Math.abs(py - f.y) < f.s / 2) return { kind: "fx", i: k }; }
+    if (pn.shot !== "close") for (let k = pn.it.length - 1; k >= 0; k--){ const b = itemBox(pn.it[k]), [x0, y0] = v.P(b.x, b.y); if (px >= x0 && px <= x0 + b.w * v.z && py >= y0 && py <= y0 + b.h * v.z) return { kind: "it", i: k }; }
+    return null;
+  }
+  /* drag what you tap inside a panel; a tap picks it (so Remove can take it out) */
+  Ps.forEach((Pn, i) => {
+    Pn.svg.style.touchAction = "none";
+    let drag = null;
+    Pn.svg.addEventListener("pointerdown", (e) => {
+      if (held) return;
+      if (sel !== i) choosePanel(i);
+      const [px, py] = toPanel(Pn, e.clientX, e.clientY), h = hitAt(i, px, py);
+      picked = h ? { p: i, ...h } : null; Ps.forEach((_, k) => redraw(k)); paintTray();
+      if (!h) return;
+      const o = h.kind === "it" ? x.panels[i].it[h.i] : h.kind === "bu" ? x.panels[i].bu[h.i] : x.panels[i].fx[h.i];
+      const v = Pn.last.v;
+      drag = { o, h, x0: px, y0: py, ox: o.x, oy: o.y, z: h.kind === "it" ? v.z : 1 };
+      Pn.svg.setPointerCapture(e.pointerId);
+    });
+    Pn.svg.addEventListener("pointermove", (e) => {
+      if (!drag) return;
+      const [px, py] = toPanel(Pn, e.clientX, e.clientY), o = drag.o;
+      o.x = clamp(drag.ox + (px - drag.x0) / drag.z, 10, 390); o.y = clamp(drag.oy + (py - drag.y0) / drag.z, drag.h.kind === "it" ? 40 : 20, drag.h.kind === "it" ? 300 : 280);
+      redraw(i);
+    });
+    Pn.svg.addEventListener("pointerup", () => { if (drag && drag.h.kind === "bu") aimBubble(x.panels[i], drag.o); drag = null; redraw(i); });
+  });
+  const aimBubble = (pn, b) => { if (b.k === "caption") return; let best = -1, bd = 1e9; pn.it.forEach((it, k) => { if (!isWho(it)) return; const bx = itemBox(it), d = Math.hypot(it.x - b.x, bx.y - b.y); if (d < bd){ bd = d; best = k; } }); if (best >= 0) b.to = best; else delete b.to; };
+  function addTo(i, h, px, py){
+    const pn = x.panels[i];
+    if (h.s){ if (pn.it.length >= MAXI) return; if (pn.shot === "close") pn.shot = "wide"; placeIn(Ps[i], h.s, px, py); pn.it[pn.it.length - 1].mine = undefined; delete pn.it[pn.it.length - 1].mine; pn.bu.forEach((b) => aimBubble(pn, b)); }
+    if (h.sc){ pn.sc = h.sc; }
+    choosePanel(i); redraw(i);
+  }
+  function addBubble(i, kind, text, px, py){
+    const pn = x.panels[i]; text = String(text).trim().slice(0, 40); if (!text || pn.bu.length >= MAXB) return;
+    const b = kind === "caption" ? { k: kind, t: text, x: 130, y: 34, fs: 28 } : { k: kind, t: text, x: pn.bu.length % 2 ? 280 : 120, y: 62 + pn.bu.length * 20, fs: 30 };
+    if (px !== undefined){ b.x = clamp(px, 60, 340); b.y = clamp(py, 30, 250); }
+    pn.bu.push(b); aimBubble(pn, b); choosePanel(i); redraw(i);
+  }
+  function addSound(i, k, word, px, py){
+    const pn = x.panels[i]; if (pn.fx.length >= MAXF) return;
+    const f = k === "swoosh" ? { k, x: 200, y: 200, s: 50, r: 0 } : { k, x: 300, y: 80, s: 96, w: word };
+    if (px !== undefined){ f.x = clamp(px, 40, 360); f.y = clamp(py, 40, 260); }
+    pn.fx.push(f); choosePanel(i); redraw(i);
+  }
+  /* drag a tray button onto any panel; a plain tap still adds it to the chosen panel */
+  const toPanels = (b, put) => grab(b, { spots: panelDivs, drop: (d, cx, cy, key) => { const i = +d.dataset.i, [px, py] = at(i, cx, cy, key); put(i, px, py); }, key: false });
+  const t = trayEl();
+  function paintTray(){
+    t.innerHTML = "";
+    const tabs = [["place", "Place"], ["friends", "Friends"], ["things", "Things"], ["bubbles", "Bubbles"], ["sounds", "Sounds"], ["camera", "Camera"], ["tag", "Story part"]];
+    const tr = trayRow(t, `<span class="blab">Panel ${sel + 1}</span>` + tabs.map(([k, n]) => `<button type="button" class="chip tabb" data-t="${k}" aria-pressed="${k === tab}">${n}</button>`).join("")
+      + (picked ? `<button type="button" class="btn-s" data-k="del">Remove</button>` : ""), "trow--tabs");
+    tr.querySelectorAll(".tabb").forEach((b) => b.addEventListener("click", () => { tab = b.dataset.t; paintTray(); }));
+    const del = tr.querySelector('[data-k="del"]');
+    if (del) del.addEventListener("click", () => {
+      const p = picked.p, pn = x.panels[p], before = JSON.stringify(pn), gone = pn[picked.kind][picked.i];
+      const what = picked.kind === "it" ? (SPR[gone.s] || {}).label || "Picture" : picked.kind === "bu" ? "Bubble" : gone.k === "swoosh" ? "Motion lines" : "Sound word";
+      pn[picked.kind].splice(picked.i, 1); if (picked.kind === "it") pn.bu.forEach((b) => { if (b.to === picked.i) delete b.to; else if (b.to > picked.i) b.to--; });
+      picked = null; redraw(p); paintTray();
+      undoBar(`${what} removed`, () => { if (x.panels[p] !== pn) return; x.panels[p] = JSON.parse(before); keepDraft(); if (draft === x && stageEl().querySelector(".cpage--edit")) editor(my); });
+    });
+    const pn = x.panels[sel];
+    if (tab === "place"){
+      const r = trayRow(t, SCENE_IDS.map((s) => `<button type="button" class="scb" data-sc="${s}" aria-pressed="${pn.sc === s}" aria-label="${SCENES[s]}"><img src="${ART}scene-${s}.webp" alt=""><span>${SCENES[s]}</span></button>`).join(""), "trow--pieces");
+      r.querySelectorAll(".scb").forEach((b) => { b.addEventListener("click", () => { pn.sc = b.dataset.sc; redraw(sel); paintTray(); }); toPanels(b, (i) => { addTo(i, { sc: b.dataset.sc }); paintTray(); }); });
+    } else if (tab === "friends" || tab === "things"){
+      const ids = tab === "friends" ? BUILD_SPR : PROPS;
+      const r = trayRow(t, ids.map((s) => pieceBtn(s)).join(""), "trow--pieces trow--scroll");
+      r.querySelectorAll(".piece").forEach((b) => grab(b, { spots: panelDivs, drop: (d, cx, cy, key) => { const i = +d.dataset.i, [px, py] = at(i, cx, cy, key); addTo(i, { s: b.dataset.s }, px, py); }, tap: () => addTo(sel, { s: b.dataset.s }) }));
+      if (tab === "friends" && pn.shot === "close") trayRow(t, `<p class="rule">This panel is a close-up. Adding a friend sets it back to wide.</p>`);
+    } else if (tab === "bubbles"){
+      const kinds = band === "4-5" ? ["speech", "thought", "shout", "caption"] : band === "2-3" ? ["speech", "thought", "shout"] : ["speech", "thought"];
+      let kind = "speech";
+      const kr = trayRow(t, kinds.map((k) => `<button type="button" class="kindb kindb--s" data-k="${k}" aria-pressed="${k === kind}">${bubbleIcon(k)}<span>${({ speech: "Speech", thought: "Thought", shout: "Shout", caption: "Caption" })[k]}</span></button>`).join(""), "trow--kinds");
+      kr.querySelectorAll(".kindb").forEach((b) => b.addEventListener("click", () => { kind = b.dataset.k; kr.querySelectorAll(".kindb").forEach((y) => y.setAttribute("aria-pressed", String(y === b))); }));
+      const add = (text) => addBubble(sel, kind, text);
+      const wr = trayRow(t, WORD_TILES.map((w) => `<button type="button" class="wordb wordb--s">${w}</button>`).join(""), "trow--words trow--scroll");
+      wr.querySelectorAll(".wordb").forEach((b) => { b.addEventListener("click", () => add(b.textContent)); toPanels(b, (i, px, py) => addBubble(i, kind, b.textContent, px, py)); });
+      if (band !== "K-1"){
+        const ty = trayRow(t, `<label class="typein"><span>Your words</span><input type="text" maxlength="40" autocomplete="off"></label><button type="button" class="btn-s" data-k="add">Add bubble</button>`, "trow--type");
+        ty.querySelector('[data-k="add"]').addEventListener("click", () => { const inp = ty.querySelector("input"); add(inp.value); inp.value = ""; });
+      }
+    } else if (tab === "sounds"){
+      let word = "Splash";
+      const wr = trayRow(t, SOUND_TILES.map((w) => `<button type="button" class="chip chip--pick" data-w="${w}" aria-pressed="${w === word}">${w}</button>`).join(""), "trow--words trow--scroll");
+      wr.querySelectorAll("[data-w]").forEach((b) => b.addEventListener("click", () => { word = b.dataset.w; wr.querySelectorAll("[data-w]").forEach((y) => y.setAttribute("aria-pressed", String(y === b))); }));
+      const add = (k) => addSound(sel, k, word);
+      shapeButtons(t, ["burst", "splash", "puff", "swoosh"], (k) => add(k)).querySelectorAll(".kindb").forEach((b) => { b.classList.add("kindb--s"); toPanels(b, (i, px, py) => addSound(i, b.dataset.k, word, px, py)); });
+      if (picked && picked.p === sel && picked.kind === "fx" && pn.fx[picked.i]){
+        const f = pn.fx[picked.i];
+        const rr = trayRow(t, `<button type="button" class="btn-s" data-k="smaller">Smaller</button><button type="button" class="btn-s" data-k="bigger">Bigger</button>${f.k === "swoosh" ? `<button type="button" class="btn-s" data-k="turn">Turn</button>` : ""}`);
+        rr.querySelector('[data-k="smaller"]').addEventListener("click", () => { f.s = Math.max(30, f.s - 12); redraw(sel); });
+        rr.querySelector('[data-k="bigger"]').addEventListener("click", () => { f.s = Math.min(120, f.s + 12); redraw(sel); });
+        const tb = rr.querySelector('[data-k="turn"]'); if (tb) tb.addEventListener("click", () => { f.r = ((f.r || 0) + 45) % 360; redraw(sel); });
+      }
+    } else if (tab === "camera"){
+      const has = pn.it.some(isWho);
+      const cr = shotPills(t, bandShots(), pn.shot, (s) => { if (s !== "wide" && !has) return; pn.shot = s; picked = null; redraw(sel); });
+      cr.querySelectorAll("[data-shot]").forEach((b) => toPanels(b, (i) => { const q2 = x.panels[i]; if (b.dataset.shot !== "wide" && !q2.it.some(isWho)) return; q2.shot = b.dataset.shot; picked = null; choosePanel(i); redraw(i); }));
+      if (!has) trayRow(t, `<p class="rule">Add a friend first, then move the camera close.</p>`);
+    } else if (tab === "tag"){
+      const r = trayRow(t, ["B", "P", "E"].map((k) => `<button type="button" class="chip chip--pick" data-tag="${k}" aria-pressed="${pn.tag === k}">${TAGN[k]}</button>`).join("")
+        + (band !== "K-1" ? `<span class="blab">Panels</span>` + NPAN[band].map((m) => `<button type="button" class="chip" data-n="${m}" aria-pressed="${m === n}">${m}</button>`).join("") : ""));
+      r.querySelectorAll("[data-tag]").forEach((b) => b.addEventListener("click", () => { pn.tag = pn.tag === b.dataset.tag ? "" : b.dataset.tag; editor(my); }));
+      const sv = trayRow(t, `<label class="typein typein--title"><span>Title</span><input type="text" maxlength="40" autocomplete="off" value=""></label>`);
+      const ti = sv.querySelector("input"); ti.value = x.title; ti.addEventListener("input", () => { x.title = ti.value.slice(0, 40); keepDraft(); });
+      r.querySelectorAll("[data-n]").forEach((b) => b.addEventListener("click", () => {
+        const m = +b.dataset.n, before = JSON.stringify(x.panels), cut = x.panels.length - m;
+        while (x.panels.length < m) x.panels.push(blankPanel(SCENE_IDS[x.panels.length % 6])); x.panels.length = m; editor(my);
+        if (cut > 0) undoBar(`${cut} panel${cut > 1 ? "s" : ""} removed`, () => { x.panels = JSON.parse(before); keepDraft(); if (draft === x && stageEl().querySelector(".cpage--edit")) editor(my); });
+      }));
+    }
+  }
+  paintTray();
+}
+/* one save status beside Save: Saving..., then Saved, or Couldn't save with Try again */
+function saveStatus(state, my){
+  const st = $("btns").querySelector(".savest"); if (!st) return;
+  st.dataset.s = state;
+  if (state === "fail"){ st.innerHTML = `Couldn't save. <button type="button" class="savest__retry">Try again</button>`; st.querySelector("button").addEventListener("click", () => saveComic(my)); }
+  else st.textContent = state === "saving" ? "Saving…" : state === "saved" ? "Saved" : "";
+}
+async function saveComic(my){
+  const x = draft, c = { band: x.band, title: x.title.trim() || "My comic", panels: x.panels.map(cleanPanel) };
+  if (!okComic(c)) return;
+  saveStatus("saving", my);
+  await new Promise((r) => setTimeout(r, 300)); if (!alive(my)) return;
+  comics.push(c);
+  if (!keepComics()){ comics.pop(); saveStatus("fail", my); return; }
+  saveStatus("saved", my);
+  hostPic("cheer"); say("Saved to My comics!");
+  const g = $("card").querySelector(".goal"); if (g) g.remove();
+  const P5 = PARTS[4];
+  if (comicDone(c) && !earned.has(P5.badge)){
+    await wait(1600); if (!alive(my)) return; run++; hideTray(); $("qt").innerHTML = "";
+    celebrate(P5.badge, "A comic with a beginning, a problem, an end and a bubble"); say(LINE.badge(P5.bname)); goalLine(4, "Comic saved");
+    clearResume(); draftTried = true;   /* the lesson is finished: nothing to continue */
+    buttons([["Keep making", () => mountBuild(), true], ["My comics", () => showComics()]]);
+    return;
+  }
+  goalLine(4, comicDone(c) ? "Comic saved" : "Save a comic with a beginning, a problem, an end and a bubble");
+  if (!comicDone(c)){ await wait(1800); if (alive(my)) say("Tag a beginning, a problem and an end, and add a bubble, to earn the badge."); }
+}
+/* My comics: the strips pinned in Kiyah's sketchbook */
+function showComics(){
+  const my = ++run; base("My comics");
+  const sheet = document.createElement("div"); sheet.className = "shelf2"; stageEl().appendChild(sheet);
+  const box = document.createElement("div"); box.className = "shelf2__in"; sheet.appendChild(box);
+  if (!comics.length) box.innerHTML = `<p class="nb-empty">No comics yet. Make one, then tap Save.</p>`;
+  comics.map((c, i) => ({ c, i })).reverse().forEach(({ c, i }) => {
+    const f = document.createElement("figure"); f.className = "mycomic";
+    const strip = document.createElement("button"); strip.type = "button"; strip.className = "mycomic__open"; strip.setAttribute("aria-label", `Open ${c.title}`);
+    c.panels.forEach((pn) => { const svg = el("svg", { viewBox: "0 0 400 300", "aria-hidden": "true" }, strip); drawPanel(svg, pn); });
+    f.appendChild(strip);
+    f.insertAdjacentHTML("beforeend", `<figcaption><b></b><span>${c.panels.length} panels</span><button type="button" class="plan__del" aria-label="Remove ${c.title.replace(/[<>&"]/g, "")}">Remove</button></figcaption>`);
+    f.querySelector("b").textContent = c.title;
+    strip.addEventListener("click", () => { band = c.band; draft = { band: c.band, title: c.title, panels: JSON.parse(JSON.stringify(c.panels)) }; sel = 0; mountBuild(); });
+    f.querySelector(".plan__del").addEventListener("click", () => {
+      const [gone] = comics.splice(i, 1); keepComics(); showComics(); const mine = run;
+      undoBar("Comic removed", () => { comics.splice(Math.min(i, comics.length), 0, gone); keepComics(); if (alive(mine)) showComics(); });
+    });
+    box.appendChild(f);
+  });
+  buttons([["Back to my comic", () => mountBuild(), true]]);
+}
+
+/* ======================= badges and the page around the parts ======================= */
+const BADGE_KEY = "ccs-comic-strip-creator-badges";
+const earned = new Set((() => { try { return JSON.parse(localStorage.getItem(BADGE_KEY) || "[]"); } catch (_e) { return []; } })().filter((id) => PARTS.some((p) => p.badge === id)));
+const keepBadges = () => { try { localStorage.setItem(BADGE_KEY, JSON.stringify([...earned])); } catch (_e) { /* private mode */ } };
+function goalLine(p, text){
+  const P = PARTS[p], on = earned.has(P.badge);
+  $("card").insertAdjacentHTML("beforeend", `<p class="goal${on ? " on" : ""}"><img src="${badgeSrc(P.badge)}" alt="" width="34" height="34"><span><b>${P.bname}</b> ${on ? "badge earned" : text}</span></p>`);
+}
+function celebrate(id, score){
+  earned.add(id); keepBadges(); paintPath();
+  const P = PARTS.find((x) => x.badge === id);
+  stageEl().innerHTML = `<div class="award">
+    <img class="award__badge" src="${badgeSrc(id)}" alt="" width="200" height="200">
+    <p class="award__kicker">You earned a badge</p>
+    <h2 class="award__name">${P.bname}</h2>
+    <p class="award__score">${score}</p>
+    <div class="shelf" role="list" aria-label="Comic Strip Creator badges">${PARTS.map((x) => `<figure role="listitem" class="${earned.has(x.badge) ? "on" : ""}"><img src="${badgeSrc(x.badge)}" alt="" width="52" height="52"><figcaption>${x.bname}${earned.has(x.badge) ? "" : '<span class="sr"> (not earned yet)</span>'}</figcaption></figure>`).join("")}</div>
+  </div>`;
+}
+function chips(list, current, choose){
+  const box = $("chips"); box.innerHTML = "";
+  list.forEach((s) => {
+    const b = document.createElement("button"); b.type = "button"; b.className = "chip"; b.setAttribute("aria-pressed", String(s.id === current));
+    b.textContent = s.name;
+    b.addEventListener("click", () => choose(s));
+    box.appendChild(b);
+  });
+}
+function showCard(title, color, facts, note){
+  $("card").innerHTML = `<h2><span class="swatch" style="background:${color}"></span>${title}</h2>` + (facts.length ? `<ul class="facts">${facts.map(([k, v]) => `<li><span>${k}</span><b>${v}</b></li>`).join("")}</ul>` : "") + (note ? `<p>${note}</p>` : "");
+}
+function buttons(list){
+  const box = $("btns"); box.innerHTML = "";
+  list.forEach(([label, fn, blue, id, quiet]) => { const b = document.createElement("button"); b.type = "button"; b.className = "btn" + (blue ? " btn--blue" : "") + (quiet ? " btn--quiet" : ""); b.textContent = label; if (id) b.dataset.id = id; b.addEventListener("click", fn); box.appendChild(b); });
+  addNext();
+}
+function addNext(){
+  const box = $("btns"); box.querySelectorAll(".nexthint, .btn--next").forEach((x) => x.remove());
+  if (curPart < 0 || curPart >= PARTS.length - 1) return;
+  const got = earned.has(PARTS[curPart].badge);
+  if (!got && box.querySelector(".btn--blue")) return;
+  if (got) box.querySelectorAll(".btn--blue").forEach((x) => x.classList.remove("btn--blue"));
+  else { const h = document.createElement("span"); h.className = "nexthint"; h.textContent = "Finish this part to earn its badge"; box.appendChild(h); }
+  const n = document.createElement("button"); n.type = "button"; n.className = "btn btn--next" + (got ? " btn--blue" : ""); n.disabled = !got;
+  n.textContent = PARTS[curPart + 1].name.length > 14 ? "Next part" : "Next: " + PARTS[curPart + 1].name; n.addEventListener("click", () => openPart(curPart + 1)); box.appendChild(n);
+}
+const CHECK = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
+function paintPath(){
+  document.querySelectorAll("#parts .stp").forEach((li, i) => {
+    const got = earned.has(PARTS[i].badge); li.classList.toggle("done", got && i !== curPart); li.classList.toggle("now", i === curPart);
+    li.querySelector(".dot").innerHTML = got && i !== curPart ? CHECK : String(i + 1);
+    const b = li.querySelector(".part"); if (i === curPart) b.setAttribute("aria-current", "step"); else b.removeAttribute("aria-current");
+  });
+}
+const setBtn = (id, on) => { const b = $("btns").querySelector(`[data-id="${id}"]`); if (b) b.disabled = !on; };
+document.querySelectorAll(".part").forEach((p, i) => p.addEventListener("click", () => { curPart = i; paintPath(); mountPart(i); }));
+$("home").addEventListener("click", () => {
+  run++; curPart = -1; try { if (voice) voice.pause(); } catch (_e) {}
+  document.body.classList.add("landing"); $("landing").hidden = false; paintStops(); window.scrollTo(0, 0);
+});
+if (window.CCSSound) $("soundSlot").appendChild(CCSSound.button({ compact: true, background: "#FFFFFF" }));
+function openPart(i){ document.body.classList.remove("landing"); $("landing").hidden = true; window.scrollTo(0, 0); document.querySelectorAll(".part")[i].click(); }
+function paintStops(){
+  $("stops").innerHTML = PARTS.map((P, i) => `<button class="sstop" type="button" data-i="${i}" aria-label="Part ${i + 1}: ${P.name}. ${P.line}">`
+    + `<span class="sart"><img src="${badgeSrc(P.badge)}" alt="" decoding="async"><span class="snum">${i + 1}</span></span>`
+    + `<span class="sname">${P.name}</span><span class="sline">${P.line}</span>${earned.has(P.badge) ? '<span class="sgot">Badge earned</span>' : ""}</button>`).join("");
+  $("stops").querySelectorAll(".sstop").forEach((b) => b.addEventListener("click", () => openPart(+b.dataset.i)));
+  const firstOpen = PARTS.findIndex((P) => !earned.has(P.badge));
+  $("bStart").textContent = firstOpen < 0 ? "Practice again" : earned.size ? "Keep going" : "Start lesson";
+  $("bStart").dataset.i = String(Math.max(0, firstOpen));
+  paintResume();
+}
+function paintResume(){
+  const go = $("bStart").closest(".land__go"), r = readResume();
+  let box = $("resume");
+  if (!box){ box = document.createElement("div"); box.id = "resume"; box.className = "resume"; go.before(box); }
+  box.hidden = !r; go.hidden = !!r;
+  if (!r) return;
+  box.innerHTML = `<p class="resume__t">Continue where you left off: <b>Part ${r.part + 1}, ${PARTS[r.part].name}</b></p>`
+    + `<div class="resume__b"><button type="button" class="resume__go">Continue</button><button type="button" class="resume__new">Start over</button></div>`;
+  box.querySelector(".resume__go").addEventListener("click", () => { band = r.band; r.taught.forEach((x) => taught.add(x)); openPart(r.part); });
+  box.querySelector(".resume__new").addEventListener("click", () => { clearResume(); draft = null; draftTried = true; paintResume(); openPart(+$("bStart").dataset.i || 0); });
+}
+/* the child's grade picks the starting band */
+(() => { try { const raw = window.CCS_GRADE ?? new URLSearchParams(location.search).get("grade"); const n = Number(raw); if (raw !== null && raw !== undefined && Number.isInteger(n) && n >= 0) band = n <= 1 ? "K-1" : n <= 3 ? "2-3" : "4-5"; } catch (_e) { /* K-1 */ } })();
+paintStops();
+$("bStart").addEventListener("click", () => openPart(+$("bStart").dataset.i || 0));
+if (!REDUCED) $("landing").classList.add("in");
+
+</script>
+<script>
+/* inside the site's lesson frame: Close asks the page to close it (the site's own bar is hidden for lessons) */
+(function(){ let framed = false; try { framed = window.parent !== window && window.parent.location.origin === location.origin; } catch (_e) { framed = false; }
+  const x = document.getElementById("xclose"); if (!x || !framed) return;
+  x.hidden = false; x.onclick = () => { try { window.parent.postMessage({ ccsStudio: "close" }, location.origin); } catch (_e) {} };
+})();
+</script>
+</body>
+</html>

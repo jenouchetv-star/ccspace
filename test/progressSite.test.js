@@ -190,10 +190,11 @@ describe("the progress report page", () => {
     const report = fn("progressLoadReport", "ProgressState", "kidCall", "progressSessionEnded", "progressShownHere", "rerender", "async ")(S, noSession, ended, () => true, () => {});
     await report("c1");
     expect(S.reports.c1).toBe(undefined);
-    for (const f of ["progressSaveChild", "progressRemoveChild"]) {
+    /* the child form says Saved in its own status line now (site friction reducers, 2026-12-31), not in a toast */
+    for (const [f, said] of [["progressSaveChild", "S.saved = {"], ["progressRemoveChild", "toast("]]) {
       const b = body(f);
       expect(b.indexOf("if (progressSessionEnded(r)) return;")).toBeGreaterThan(-1);
-      expect(b.indexOf("if (progressSessionEnded(r)) return;")).toBeLessThan(b.indexOf("toast("));
+      expect(b.indexOf("if (progressSessionEnded(r)) return;")).toBeLessThan(b.indexOf(said));
     }
   });
 

@@ -27,8 +27,7 @@ describe("the Lessons page", () => {
     expect(index).toContain("const lessonsIn = (subject) => LESSONS.filter(l => l.subject === subject && lessonShown(l));");
     expect(fn("lessonCardHTML")).toContain("Draft</span>");
     expect(fn("lessonCardHTML")).not.toContain("Coming soon");
-    expect(fn("learnDoorsHTML")).toContain('learn-door learn-door--empty" aria-disabled="true"');
-    expect(fn("viewLearnSubject")).toContain('if (!n) return notFound("page");');
+        expect(fn("viewLearnSubject")).toContain('if (!n) return notFound("page");');
   });
   /* Write with Yuna is a Digital Activity only, not a lesson (owner 2026-12-19); a lesson card with its own href still opens it */
   it("keeps Write with Yuna off the Lessons page", () => {
@@ -38,7 +37,9 @@ describe("the Lessons page", () => {
   });
   it("ends with a card made like the Family account page's closing card", () => {
     const c = fn("learnGrownupsHTML");
-    expect(c).toContain('<div class="panel guide__end learn-end"><h3>Ready to see what they can do?</h3>');
+    expect(c).toContain('<div class="panel guide__end learn-end"><img class="learn-end__pic" src="assets/learning/parent-progress.webp"');
+    expect(c).toContain('<div class="learn-end__text"><h3>Ready to see what they can do?</h3>');
+    expect(existsSync(new URL("../assets/learning/parent-progress.webp", import.meta.url))).toBe(true);
     expect(c).toContain('data-act="open-mailing-list"');
     expect(c).toContain('href="#/family"');
     expect(index).not.toContain('class="learn-note"');
@@ -60,13 +61,25 @@ describe("lesson covers", () => {
   });
 });
 
-describe("the STEAMM doors", () => {
-  it("shows all seven: colored and raised with lessons, grey and flat without", () => {
-    const d = fn("learnDoorsHTML");
-    expect(d).toContain(`style="--door:' + s.color + '"`);
-    expect(d).toContain("<small>Coming soon</small></div>");
-    for (const id of ["science", "technology", "engineering", "art", "math", "music", "reading"]) expect(index).toMatch(new RegExp('\{ id:"' + id + '", color:"#[0-9A-F]{6}"'));
-    expect(index).toContain(".learn-door--empty{ box-shadow:none;");
+describe("the STEAMM subject tabs (owner, 2026-12-31: \"turn this into tabs\")", () => {
+  it("fades in a shadow only while pinned under the header", () => {
+    expect(index).toContain(".learn-tabs.is-stuck{ box-shadow:");
+    expect(fn("learnTabsStuck")).toContain('bar.classList.toggle("is-stuck"');
+    expect(index).toContain('window.addEventListener("scroll", learnTabsStuck, { passive:true })');
+  });
+  it("shows All plus all seven: colored with lessons, grey and not pickable without", () => {
+    const d = fn("learnTabsHTML");
+    expect(d).toContain('role="tablist"');
+    expect(d).toContain(`' style="--tab:' + color + '"'`);
+    expect(d).toContain('tab("", "All", "layout-grid", "", all)');
+    expect(d).toContain('learn-tab learn-tab--empty" role="tab" aria-selected="false" aria-disabled="true" disabled>');
+    for (const id of ["science", "technology", "engineering", "art", "math", "music", "reading"]) expect(index).toMatch(new RegExp('\\{ id:"' + id + '", color:"#[0-9A-F]{6}"'));
+    expect(index).toContain('label:"Reading & Writing"');
+  });
+  it("a tab changes the cards in place, and a subject's address shows the page with its tab picked", () => {
+    expect(index).toContain('"learn-tab": (el) => {');
+    expect(fn("viewLearnSubject")).toContain("return viewLearn(s.id);");
+    expect(fn("viewLearn")).toContain("const all = s ? lessonsIn(s.id) :");
   });
 });
 
