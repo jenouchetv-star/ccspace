@@ -220,13 +220,27 @@ describe("Comic Strip Creator", () => {
     expect(page).toContain("const p = picked.p, pn = x.panels[p], before = JSON.stringify(pn)");
   });
 
-  it("bubble tails stop above the speaker's head, never on the face", () => {
+  it("bubble tails touch the top of the speaker's picture, never the face", () => {
     expect(page).toContain("function tailAt(pn, i, v, close, bx){");
-    expect(page).toContain("return [clamp(px, 8, 392), Math.max(6, py - b.h * .1 * v.z)];");   /* 10% of the height above the head */
+    expect(page).toContain("const [px, py] = v.P(hx + side * b.h * .1, b.y + b.h * .02);");   /* touching the top of the picture */
+    expect(page).toContain("[d - 3.5, 3.5]].forEach(");   /* thought dots end at the same point */
     expect(page).toContain("const b = itemBox(it), hx = b.x + b.w * (flip > 0 ? (s.hx ?? .5) : 1 - (s.hx ?? .5));");   /* flipped: the other side */
     expect(page).toContain("(b.kidAim ? headAt(pn, b.to, v, close) : tailAt(pn, b.to, v, close, b.x))");
     expect(page).toContain('aim: [205, 150], kidAim: 1 };');   /* the who-is-talking question: the kid points the tail */
     /* every friend picture says where its head is and which way it looks */
     for (const m of page.matchAll(/^  "(pip|tock)-[a-z]+": \{[^\n]*$/gm)) expect(m[0]).toMatch(/who: "\w+", hx: [.\d]+, m: -?[01],/);
+  });
+
+  it("Your Own Comic tabs have icons, Characters replaces Friends, new bubbles keep clear of the badge", () => {
+    expect(page).toContain('["friends", "Characters"]');
+    expect(page).not.toMatch(/"Friends"/);
+    expect(page).toContain('aria-pressed="${k === tab}">${TAB_ICON[k]}<span>${n}</span></button>');
+    for (const k of ["place", "friends", "things", "bubbles", "sounds", "camera", "tag"]) expect(page).toMatch(new RegExp(`\\n  ${k}: '<`));
+    expect(page).toContain('<svg class="tabi" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false">');
+    expect(page).toMatch(/\.tabi\{[^}]*stroke:currentColor; stroke-width:2;/);
+    expect(page).toMatch(/\.tabb\{ display:inline-flex; align-items:center; gap:8px;/);
+    expect(page).toContain("Adding a character sets it back to wide.");
+    expect(page).toContain("const BADGE_CLEAR = 100;");
+    expect(page).toContain("    else clearBadge(b);");
   });
 });

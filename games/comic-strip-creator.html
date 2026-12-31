@@ -254,7 +254,7 @@
   .board.edit .stage{ aspect-ratio:auto; padding:72px 16px 32px; }   /* only as tall as the strip */
   .board.edit .cpage{ position:relative; left:auto; top:auto; transform:none; margin:0 auto; }
   .board.edit .cpage--5, .board.edit .cpage--6{ width:80%; }
-  .board.edit .tray{ position:static; border-width:3px 0 0; border-radius:0; padding:16px; gap:8px 16px; justify-content:flex-start; }
+  .board.edit .tray{ position:static; border-width:3px 0 0; border-radius:0; padding:16px 12px; gap:8px 16px; justify-content:flex-start; }
   .board.edit .tray > .trow{ flex-basis:100%; justify-content:flex-start; }
   .board.edit .cpage{ padding:8px; gap:8px; }
   .work:has(> .board.edit){ max-width:none; }
@@ -265,6 +265,8 @@
   .tray > .trow--words, .tray > .trow--tabs, .tray > .trow--type{ flex-basis:100%; }
   .trow--scroll{ justify-content:flex-start; }   /* wraps onto more rows; it never scrolls sideways */
   .trow--tabs{ justify-content:flex-start; }
+  .tabb{ display:inline-flex; align-items:center; gap:8px; padding:0 12px 0 10px; }   /* icon side a little tighter: the row fits on one line at 1366 */
+  .tabi{ flex:none; fill:none; stroke:currentColor; stroke-width:2; stroke-linecap:round; stroke-linejoin:round; }
   /* the picked thing's own toolbar: icon buttons just above its top-right corner */
   .edtools{ position:absolute; z-index:6; display:flex; gap:8px; }
   .edtools[hidden], .edt[hidden]{ display:none; }
@@ -481,7 +483,25 @@
     body.landing .top .path{ display:none; }
     html, body{ overflow-x:clip; }
   }
+  /* computers: a part name that wraps to three lines ("Beginning, Problem, End") made the stepper taller than the
+     84px header, so its number circles were cut off at the top (owner 2026-12-31); the header grows to fit them */
+  @media (min-width:1200px){
+    .top{ min-height:max(84px, var(--ccs-path-h, 0px) + 10px) !important; }
+  }
 </style>
+<script id="ccs-path-fit">
+  (function(){
+    function fit(){
+      var p = document.querySelector(".top .path"), t = document.querySelector(".top");
+      if (!p || !t) return;
+      t.style.setProperty("--ccs-path-h", p.offsetHeight + "px");
+    }
+    window.addEventListener("resize", fit);
+    window.addEventListener("load", fit);
+    if (document.fonts && document.fonts.ready) document.fonts.ready.then(fit);
+    document.addEventListener("DOMContentLoaded", fit);
+  })();
+</script>
 </head>
 <body class="landing">
 <div id="ccsLoad" role="status" aria-live="polite" data-name="Comic Strip Creator"><img class="ccsl-lg" src="/assets/brand/logo.webp" alt="Chike's Creative Space"><div class="ccsl-bar"><i></i></div><div class="ccsl-gn"><small>Loading</small><b></b></div></div>
@@ -910,7 +930,7 @@ const PARTS = [
   { id: "effects", name: "Action and Sound", badge: "action-artist", bname: "Action Artist", line: "Make a still picture move and make noise.", color: "#D9473F",
     note: "Motion lines go behind a moving thing. A sound word sits in a shape that fits: spiky, splashy or puffy." },
   { id: "comic", name: "Your Own Comic", badge: "comic-creator", bname: "Comic Creator", line: "Make your own comic strip and save it.", color: "#F2C230",
-    note: "Plan a beginning, a problem and an end. Add friends, shots, bubbles and sounds. Save it to My comics. Nothing is scored." }
+    note: "Plan a beginning, a problem and an end. Add characters, shots, bubbles and sounds. Save it to My comics. Nothing is scored." }
 ];
 const badgeSrc = (id) => `${ART}badge-${id}.webp`;
 
@@ -1018,8 +1038,8 @@ function headAt(pn, i, v, close){
   const b = itemBox(it); return v.P(it.x, b.y + b.h * .22);
 }
 const faceX = (f, v) => clamp(v.P(f.x, 0)[0], 120, 280);
-/** where a bubble's tail stops: in the clear space just above the speaker's head, a little toward the way the mouth
-    points (a friend looking straight at us: toward the bubble). Never on the face. Flipped friends look the other way. */
+/** where a bubble's tail stops: touching the top of the speaker's picture (the top of the head), a little toward the way
+    the mouth points (a friend looking straight at us: toward the bubble). Never on the face. Flipped friends look the other way. */
 function tailAt(pn, i, v, close, bx){
   const it = pn.it[i]; if (!it) return null;
   const s = SPR[it.s] || {}, flip = it.f ? -1 : 1;
@@ -1031,8 +1051,8 @@ function tailAt(pn, i, v, close, bx){
   }
   const b = itemBox(it), hx = b.x + b.w * (flip > 0 ? (s.hx ?? .5) : 1 - (s.hx ?? .5));
   const side = (s.m ? s.m * flip : 0) || (bx < v.P(hx, 0)[0] ? -1 : 1);
-  const [px, py] = v.P(hx + side * b.h * .22, b.y);
-  return [clamp(px, 8, 392), Math.max(6, py - b.h * .1 * v.z)];
+  const [px, py] = v.P(hx + side * b.h * .1, b.y + b.h * .02);
+  return [clamp(px, 8, 392), Math.max(6, py)];
 }
 function wrap(text, max){
   const out = []; let cur = "";
@@ -1077,6 +1097,15 @@ function drawFx(parent, fx, i){
   if (fx.w){ const fs = Math.max(13, Math.min(h * .3, w * .9 / (fx.w.length * .55 + .6))); const t = el("text", { x: 0, y: fs * .36 + (fx.k === "splash" ? h * .12 : 0), "text-anchor": "middle", class: "sfx" + (fx.k === "splash" ? " sfx--w" : ""), "font-size": fs.toFixed(1) }, gg); t.textContent = fx.w + "!"; }
   return gg;
 }
+/** a new bubble keeps clear of the panel's number badge (top left). The badge is a fixed size on screen, so on the
+    smallest phone panel it covers about 100 x 100 panel units: slide the bubble right, or down if it is too wide. */
+const BADGE_CLEAR = 100;
+function clearBadge(b){
+  const { rx, ry } = bubbleSize(b), w = b.k === "thought" ? rx * 1.2 : rx, h = b.k === "thought" ? ry * 1.2 : ry;
+  if (b.y - h >= BADGE_CLEAR || b.x - w >= BADGE_CLEAR) return b;
+  if (BADGE_CLEAR + w <= 396 - w) b.x = BADGE_CLEAR + w + 2; else b.y = BADGE_CLEAR + h + 2;
+  return b;
+}
 /** a bubble: { k: speech | thought | shout | caption, t, x, y (its middle), to: the speaker's item index } */
 function bubbleSize(b){
   const fs = b.fs || 21, lines = wrap(b.t, b.k === "caption" ? 22 : clamp(Math.round(Math.sqrt(b.t.length) * 2.6), 14, 26)), lh = fs * 1.08;
@@ -1098,7 +1127,7 @@ function drawBubble(parent, pn, b, i, v, close){
     for (let k = 0; k < n; k++){ const a = k / n * Math.PI * 2; both("circle", { cx: cx + Math.cos(a) * rx * .78, cy: cy + Math.sin(a) * ry * .74, r: Math.min(rx, ry) * .52 }); }
     both("ellipse", { cx, cy, rx: rx * .86, ry: ry * .84 });
     if (to){ const dx = to[0] - cx, dy = to[1] - cy, d = Math.hypot(dx, dy) || 1, e = Math.min(ry, rx) + 10;
-      [[e + (d - e) * .3, 8], [e + (d - e) * .62, 5]].forEach(([t, r]) => both("circle", { cx: cx + dx / d * t, cy: cy + dy / d * t, r })); }
+      [[e + (d - e) * .3, 8], [e + (d - e) * .66, 5.5], [d - 3.5, 3.5]].forEach(([t, r]) => both("circle", { cx: cx + dx / d * t, cy: cy + dy / d * t, r })); }   /* the last dot ends where the tail would */
   } else {
     const tail = to ? tailPath(cx, cy, rx, ry, to, b.k === "shout" ? 16 : 12) : "";
     if (b.k === "shout"){
@@ -2071,6 +2100,16 @@ let draftTried = false;
 const comicDone = (c) => ["B", "P", "E"].every((t) => c.panels.some((p) => p.tag === t)) && c.panels.some((p) => p.bu.length > 0);
 let draft = null, sel = 0, demoShown = false, tab = "place", picked = null;
 let edTools = null;
+/* the Your Own Comic tabs: Lucide icons (ISC), drawn in the label colour */
+const TAB_ICON = Object.fromEntries(Object.entries({
+  place: '<rect width="18" height="18" x="3" y="3" rx="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21"/>',
+  friends: '<path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/>',
+  things: '<path d="M8.3 10a.7.7 0 0 1-.626-1.079L11.4 3a.7.7 0 0 1 1.198-.043L16.3 8.9a.7.7 0 0 1-.572 1.1Z"/><rect x="3" y="14" width="7" height="7" rx="1"/><circle cx="17.5" cy="17.5" r="3.5"/>',
+  bubbles: '<path d="M7.9 20A9 9 0 1 0 4 16.1L2 22Z"/>',
+  sounds: '<path d="M4 14a1 1 0 0 1-.78-1.63l9.9-10.2a.5.5 0 0 1 .86.46l-1.92 6.02A1 1 0 0 0 13 10h7a1 1 0 0 1 .78 1.63l-9.9 10.2a.5.5 0 0 1-.86-.46l1.92-6.02A1 1 0 0 0 11 14z"/>',
+  camera: '<path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"/><circle cx="12" cy="13" r="3"/>',
+  tag: '<path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/>'
+}).map(([k, d]) => [k, `<svg class="tabi" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false">${d}</svg>`]));
 const TRASH_ICON = `<svg class="edti" viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" focusable="false"><path d="M4 7h16"/><path d="M9 7V4.5h6V7"/><path d="M6.5 7l1 13h9l1-13"/><path d="M10 11v6M14 11v6"/></svg>`;
 const FLIP_ICON = `<svg class="edti" viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" focusable="false"><path d="m3 7 5 5-5 5V7"/><path d="m21 7-5 5 5 5V7"/><path d="M12 20v2"/><path d="M12 14v2"/><path d="M12 8v2"/><path d="M12 2v2"/></svg>`;   /* Lucide flip-horizontal-2 (ISC) */
 const edLive = () => edTools && edTools.tools.isConnected && edTools.has();
@@ -2239,6 +2278,7 @@ function editor(my){
     const pn = x.panels[i]; text = String(text).trim().slice(0, 40); if (!text || pn.bu.length >= MAXB) return;
     const b = kind === "caption" ? { k: kind, t: text, x: 130, y: 34, fs: 28 } : { k: kind, t: text, x: pn.bu.length % 2 ? 280 : 120, y: 62 + pn.bu.length * 20, fs: 30 };
     if (px !== undefined){ b.x = clamp(px, 60, 340); b.y = clamp(py, 30, 250); }
+    else clearBadge(b);
     pn.bu.push(b); aimBubble(pn, b); choosePanel(i); redraw(i);
   }
   function addSound(i, k, word, px, py){
@@ -2252,8 +2292,8 @@ function editor(my){
   const t = trayEl();
   function paintTray(){
     t.innerHTML = "";
-    const tabs = [["place", "Place"], ["friends", "Friends"], ["things", "Things"], ["bubbles", "Bubbles"], ["sounds", "Sounds"], ["camera", "Camera"], ["tag", "Story part"]];
-    const tr = trayRow(t, `<span class="blab">Panel ${sel + 1}</span>` + tabs.map(([k, n]) => `<button type="button" class="chip tabb" data-t="${k}" aria-pressed="${k === tab}">${n}</button>`).join("")
+    const tabs = [["place", "Place"], ["friends", "Characters"], ["things", "Things"], ["bubbles", "Bubbles"], ["sounds", "Sounds"], ["camera", "Camera"], ["tag", "Story part"]];
+    const tr = trayRow(t, `<span class="blab">Panel ${sel + 1}</span>` + tabs.map(([k, n]) => `<button type="button" class="chip tabb" data-t="${k}" aria-pressed="${k === tab}">${TAB_ICON[k]}<span>${n}</span></button>`).join("")
       , "trow--tabs");
     tr.querySelectorAll(".tabb").forEach((b) => b.addEventListener("click", () => { tab = b.dataset.t; paintTray(); }));
     const pn = x.panels[sel];
@@ -2264,7 +2304,7 @@ function editor(my){
       const ids = tab === "friends" ? BUILD_SPR : PROPS;
       const r = trayRow(t, ids.map((s) => pieceBtn(s)).join(""), "trow--pieces trow--scroll");
       r.querySelectorAll(".piece").forEach((b) => grab(b, { spots: panelDivs, drop: (d, cx, cy, key) => { const i = +d.dataset.i, [px, py] = at(i, cx, cy, key); addTo(i, { s: b.dataset.s }, px, py); }, tap: () => addTo(sel, { s: b.dataset.s }) }));
-      if (tab === "friends" && pn.shot === "close") trayRow(t, `<p class="rule">This panel is a close-up. Adding a friend sets it back to wide.</p>`);
+      if (tab === "friends" && pn.shot === "close") trayRow(t, `<p class="rule">This panel is a close-up. Adding a character sets it back to wide.</p>`);
     } else if (tab === "bubbles"){
       const kinds = band === "4-5" ? ["speech", "thought", "shout", "caption"] : band === "2-3" ? ["speech", "thought", "shout"] : ["speech", "thought"];
       let kind = "speech";
