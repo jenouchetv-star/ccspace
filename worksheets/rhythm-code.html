@@ -1,0 +1,180 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Rhythm Code worksheet | Chike's Creative Space</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Lilita+One&family=Patrick+Hand&family=Plus+Jakarta+Sans:wght@500;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/worksheets/kit.css">
+<!-- Rhythm Code worksheets, K to 5th (2026-12-30): the offline version of games/rhythm-code.html and its five parts
+     (Long and Short, Read the Code, Four Beats a Measure, Crack the Code, Write Your Rhythm Code). Kids clap and tap codes,
+     count beats, draw bar lines, fill measures and write their own 4-measure code. Buckets, flashlight, window, snare,
+     sticks, tablet, camera, drum kit, bells, card and code box are the Higgsfield line art in /assets/worksheets/art/rc-*.png.
+     Every task is clap, tap, count, write or compose: no multiple choice. -->
+<style>
+  .ans{ margin:4px 0 0; font-family:"Patrick Hand",cursive; font-size:20px; text-align:center; line-height:1.5; }
+  .row{ display:flex; gap:12px; align-items:center; }
+  .row > .grow{ flex:1; }
+  svg.rc{ display:block; margin:0 auto; height:auto; }
+  .key{ display:flex; gap:18px; justify-content:center; align-items:flex-end; flex-wrap:wrap; }
+  .key > div{ display:flex; flex-direction:column; align-items:center; font-weight:800; font-size:14px; }
+</style>
+</head>
+<body>
+<script type="module">
+import { mount, INK, svg, wl, cards, table } from "/worksheets/kit.js";
+
+const ART = "/assets/worksheets/art/rc-";
+const DASH = 'fill="none" stroke="' + INK + '" stroke-width="2" stroke-dasharray="5 5"';
+const FONT = 'font-family="Plus Jakarta Sans,sans-serif" font-weight="800" fill="' + INK + '"';
+const BEATS = { q: 1, e: 1, r: 1, h: 2, d: 3, w: 4, s: 1 };
+/* real note names only, never rhythm syllables (owner 2026-12-30) */
+const SAY = { q: "quarter note", e: "eighth notes", r: "quarter rest", h: "half note", d: "dotted half note", w: "whole note", s: "sixteenth notes" };
+
+/* a line-art picture from the Higgsfield sheet */
+const art = (name, h) => svg("0 0 120 96", '<image href="' + ART + name + '.png" x="3" y="2" width="114" height="92" preserveAspectRatio="xMidYMid meet"/>', ' style="height:' + (h || 70) + 'px;flex:none"');
+
+/* one note drawn at x (left of its beat), beat width bw, head line y */
+function note(c, x, bw, y){
+  const head = (hx, fill) => '<ellipse cx="' + hx + '" cy="' + y + '" rx="7.5" ry="5.8" transform="rotate(-20 ' + hx + " " + y + ')" fill="' + (fill ? INK : "#fff") + '" stroke="' + INK + '" stroke-width="2.6"/>';
+  const stem = (hx) => '<line x1="' + (hx + 6.5) + '" y1="' + (y - 2) + '" x2="' + (hx + 6.5) + '" y2="' + (y - 40) + '" stroke="' + INK + '" stroke-width="2.8" stroke-linecap="round"/>';
+  const beam = (a, b, dy) => '<line x1="' + (a + 6.5) + '" y1="' + (y - 40 + dy) + '" x2="' + (b + 6.5) + '" y2="' + (y - 40 + dy) + '" stroke="' + INK + '" stroke-width="5.5" stroke-linecap="round"/>';
+  const hx = x + bw * .38;
+  if (c === "q") return head(hx, true) + stem(hx);
+  if (c === "h") return head(hx, false) + stem(hx);
+  if (c === "d") return head(hx, false) + stem(hx) + '<circle cx="' + (hx + 15) + '" cy="' + (y - 2) + '" r="3" fill="' + INK + '"/>';
+  if (c === "w") return head(hx, false);
+  if (c === "e"){ const a = x + bw * .25, b = x + bw * .68; return head(a, true) + stem(a) + head(b, true) + stem(b) + beam(a, b, 0); }
+  if (c === "s"){ const xs = [.14, .34, .54, .74].map((k) => x + bw * k); return xs.map((p) => head(p, true) + stem(p)).join("") + beam(xs[0], xs[3], 0) + beam(xs[0], xs[3], 8); }
+  if (c === "r"){ const cx = x + bw * .45; return '<path d="M' + (cx - 3) + " " + (y - 28) + " l7 9 l-7 8 l7 9 q-9 -3 -5 7" + '" fill="none" stroke="' + INK + '" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"/>'; }
+  return "";
+}
+/* a code on a line. r: tokens ("_" = a dashed beat to fill, "2" to "4" = a dashed box as long as that many beats),
+   o.per: bar lines every per beats, o.cuts: token numbers a bar line follows instead (to show a wrong measure), o.bars: false hides them,
+   o.labels: say words under notes, o.blanks: empty word lines under notes, o.ts: time signature, o.bw: beat width */
+function code(r, o = {}){
+  const per = o.per || 4, bw = o.bw || 52, ts = o.ts ? 26 : 0, len = (c) => BEATS[c] || +c || 1, N = [...r].reduce((a, c) => a + len(c), 0);
+  const x0 = 10 + ts, W = x0 + N * bw + 14, y = 60, H = o.labels ? 110 : o.blanks ? 100 : 80;
+  let s = '<line x1="' + (x0 - 6) + '" y1="' + y + '" x2="' + (x0 + N * bw + 4) + '" y2="' + y + '" stroke="' + INK + '" stroke-width="2"/>';
+  if (ts) s += '<text x="' + (x0 - 14) + '" y="' + (y - 4) + '" text-anchor="middle" ' + FONT + ' font-size="18">' + per + '</text><text x="' + (x0 - 14) + '" y="' + (y + 14) + '" text-anchor="middle" ' + FONT + ' font-size="18">4</text>';
+  let b = 0;
+  [...r].forEach((c, i) => {
+    const x = x0 + b * bw, w = len(c) * bw, gap = c === "_" || +c > 0;
+    if (gap) s += '<rect x="' + (x + 5) + '" y="' + (y - 44) + '" width="' + (w - 10) + '" height="56" rx="8" ' + DASH + "/>";
+    else s += note(c, x, bw, y);
+    if (o.labels && !gap) (SAY[c].length * 6.4 <= w - 4 ? [SAY[c]] : SAY[c].split(" ")).forEach((t, k) => { s += '<text x="' + (x + w / 2) + '" y="' + (y + 30 + k * 13) + '" text-anchor="middle" ' + FONT + ' font-size="11">' + t + "</text>"; });
+    if (o.blanks && !gap) s += '<line x1="' + (x + 6) + '" x2="' + (x + w - 6) + '" y1="' + (y + 32) + '" y2="' + (y + 32) + '" stroke="' + INK + '" stroke-width="1.4"/>';
+    b += len(c);
+    if (o.bars !== false && (o.cuts ? o.cuts.includes(i) || i === r.length - 1 : b % per === 0)) s += b === N ? '<line x1="' + (x0 + b * bw - 4) + '" y1="' + (y - 30) + '" x2="' + (x0 + b * bw - 4) + '" y2="' + (y + 18) + '" stroke="' + INK + '" stroke-width="2"/><line x1="' + (x0 + b * bw + 2) + '" y1="' + (y - 30) + '" x2="' + (x0 + b * bw + 2) + '" y2="' + (y + 18) + '" stroke="' + INK + '" stroke-width="5"/>' : '<line x1="' + (x0 + b * bw) + '" y1="' + (y - 30) + '" x2="' + (x0 + b * bw) + '" y2="' + (y + 18) + '" stroke="' + INK + '" stroke-width="3.5"/>';
+  });
+  return svg("0 0 " + W + " " + H, s, ' class="rc" style="width:' + Math.round(W * (o.scale || 1)) + 'px;max-width:100%"');
+}
+/* empty measures to write in: n measures of per beats, beat ticks under the line */
+function blank(n, per = 4, bw = 46){
+  const W = 20 + n * per * bw, y = 64;
+  let s = '<line x1="6" y1="' + y + '" x2="' + (W - 6) + '" y2="' + y + '" stroke="' + INK + '" stroke-width="2"/>';
+  for (let b = 0; b < n * per; b++) s += '<circle cx="' + (12 + b * bw + bw / 2) + '" cy="' + (y + 18) + '" r="2.5" fill="' + INK + '" opacity=".45"/>';
+  for (let m = 1; m <= n; m++){ const x = 12 + m * per * bw; s += m === n ? '<line x1="' + (x - 4) + '" y1="' + (y - 30) + '" x2="' + (x - 4) + '" y2="' + (y + 18) + '" stroke="' + INK + '" stroke-width="2"/><line x1="' + (x + 2) + '" y1="' + (y - 30) + '" x2="' + (x + 2) + '" y2="' + (y + 18) + '" stroke="' + INK + '" stroke-width="5"/>' : '<line x1="' + x + '" y1="' + (y - 30) + '" x2="' + x + '" y2="' + (y + 18) + '" stroke="' + INK + '" stroke-width="3.5"/>'; }
+  return svg("0 0 " + W + " 94", s, ' class="rc" style="width:' + W + 'px;max-width:100%"');
+}
+const box = (inner) => '<div class="card">' + inner + "</div>";
+const ans = (html) => '<p class="ans">' + html + "</p>";
+const teachRow = (html, pic) => '<div class="row"><div class="grow">' + html + '</div><div style="flex:0 0 auto">' + pic + "</div></div>";
+const KEY = (set) => '<div class="key">' + [...set].map((c) => "<div>" + code(c, { bars: false, bw: c === "s" ? 70 : 52 }) + SAY[c].replace("eighth notes", "two eighth notes").replace("sixteenth notes", "four sixteenth notes") + " = " + BEATS[c] + (BEATS[c] === 1 ? " beat" : " beats") + "</div>").join("") + "</div>";
+const own = (k, title, text, checks, n, per) => k.own(title, text, checks, '<div class="canvas" style="display:flex;align-items:center;justify-content:center">' + blank(n, per, n > 2 ? 34 : 48) + "</div>");
+
+const SHEETS = [
+  /* K: long and short, tap the buckets */
+  (k) => k.page(1, k.top("The Bucket Band") + k.nameLine
+      + k.teach("Long and short", teachRow("<p>Notes are a <b>code</b> for sounds. A <b>quarter note</b> is one beat. <b>Two eighth notes</b> share one beat. A <b>quarter rest</b> is one quiet beat. A <b>half note</b> lasts two beats.</p>", art("bucket-stack", 90)))
+      + KEY("qerh")
+      + k.sec(1, "Say it and tap it", "Point to each note. Say its name, then tap it on a bucket or a box.",
+        cards(2, box(code("qqqq", { labels: true })) + box(code("qeqr", { labels: true }))))
+      + k.sec(2, "Long or short?", "Under each note, draw a short line for a short sound and a long line for a long sound.",
+        cards(2, box(code("qhq", { blanks: true })) + box(code("hqq", { blanks: true })))))
+    + k.page(2, k.nameLine
+      + k.sec(3, "Tap the bucket band", "Tap this code on a bucket, a box or a pot. Say the words as you tap.",
+        '<div class="row" style="justify-content:center">' + art("bucket-stack", 80) + code("qqh" + "eqr", { labels: true, bw: 60 }) + "</div>")
+      + own(k, "Write your bucket code", "Draw quarter notes, eighth notes, rests or a half note so the measure has 4 beats. Then tap it!",
+        ["I filled 4 beats", "I said the note names", "I tapped it for a grown-up"], 1, 4)
+      + k.grown('Tap a short code on a pot or a box. Ask: "Was that a quarter note or two eighth notes? Which sound was long?"')),
+
+  /* 1st: count beats, fill the measure */
+  (k) => k.page(1, k.top("Bucket Band Practice") + k.nameLine
+      + k.teach("Four beats a measure", teachRow("<p>A <b>measure</b> holds 4 beats. A <b>bar line</b> ends it. A quarter note, two eighth notes and a quarter rest fill one beat each. A half note fills two.</p>", art("bucket", 80)))
+      + KEY("qerh")
+      + k.sec(1, "Count the beats", "Write how many beats each code has.",
+        cards(3, box(code("qq", { bars: false }) + ans("Beats: " + wl(40))) + box(code("hq", { bars: false }) + ans("Beats: " + wl(40))) + box(code("eqr", { bars: false }) + ans("Beats: " + wl(40))))))
+    + k.page(2, k.nameLine
+      + k.sec(2, "Fill the measure", "Draw one note in each dashed box so the measure has 4 beats.",
+        cards(2, box(code("qq_q")) + box(code("h_q"))))
+      + own(k, "Write a 2-measure code", "Write 4 beats in each measure. Use a rest somewhere. Tap it on a bucket.",
+        ["Each measure has 4 beats", "I used a rest", "I tapped it"], 2, 4)
+      + k.grown('Clap a code and have your child copy it. Then switch: your child writes, you clap.')),
+
+  /* 2nd: flashlight messages, bar lines */
+  (k) => k.page(1, k.top("Flashlight Messages") + k.nameLine
+      + k.teach("A code for flashes", teachRow("<p>Stacey's friend sends rhythm messages with a flashlight: a quick blink for each sound, a long glow for a half note, dark for a rest. You can write each message as notes.</p>", '<div class="row" style="gap:4px">' + art("flashlight", 70) + art("window", 70) + "</div>"))
+      + k.sec(1, "Name the notes", "Write the name under each note: quarter, eighths, rest or half. Then tap the message.",
+        cards(1, box(code("qeqr" + "hee", { blanks: true, bw: 56 }))))
+      + k.sec(2, "Draw the bar lines", "Count 4 beats, then draw a bar line. Do it again.",
+        cards(1, box(code("qqeq" + "rqh", { bars: false, bw: 56 })))))
+    + k.page(2, k.nameLine
+      + k.sec(3, "Fix the message", "One measure has the wrong number of beats. Circle it and write a fix below it.",
+        cards(1, box(code("qrh" + "hqeq", { bw: 50, cuts: [2] }) + ans("My fix: " + wl(200)))))
+      + own(k, "Write a flashlight message", "Write 2 measures. Use a half note and a rest. Blink it with a flashlight or tap it.",
+        ["Each measure has 4 beats", "I used a half note and a rest", "I blinked or tapped it"], 2, 4)
+      + k.grown('Blink a short message with a flashlight (or tap it). Ask your child to write it as notes.')),
+
+  /* 3rd: crack the code, three beats too */
+  (k) => k.page(1, k.top("Cracking Flashlight Codes") + k.nameLine
+      + k.teach("Crack the code", teachRow("<p>To crack a code, listen for the <b>beats</b>. Two quick sounds in one beat are two eighth notes. A sound that rings for two beats is a half note. Some songs have <b>3 beats</b> a measure, shown by a 3 on top.</p>", art("snare", 80)))
+      + k.sec(1, "Count each measure", "Write the beats under each measure. Circle any measure that does not match the top number.",
+        table(["Code", "Beats in each measure", "Circle the wrong one"], [[code("qqeq" + "hq", { ts: true, cuts: [3], scale: .8 }), "", ""], [code("hq" + "qeqq" + "hq", { ts: true, per: 3, cuts: [1, 5], scale: .8 }), "", ""]]))
+      + k.sec(2, "Fill the measures", "Draw notes in the dashed boxes so every measure is full.",
+        cards(2, box(code("e_q", { ts: true, per: 3 })) + box(code("q_q_", { ts: true })))))
+    + k.page(2, k.nameLine
+      + k.sec(3, "Crack it", "A grown-up taps a code from the box at the bottom. Write what you hear.",
+        cards(1, box(blank(2))))
+      + own(k, "Write a code for a friend", "Write 4 measures of 4 beats. Ask a friend to crack it by tapping it back.",
+        ["Every measure has 4 beats", "I used eighth notes and a half note", "A friend tapped it back"], 4, 4)
+      + k.grown('Codes to tap for part 3: "quarter, quarter, two eighths, quarter | half, rest, quarter" or "two eighths, two eighths, quarter, rest | quarter, half, quarter".')),
+
+  /* 4th: whole, dotted half, morning show */
+  (k) => k.page(1, k.top("The Morning Show Theme") + k.nameLine
+      + k.teach("Longer notes", teachRow("<p>Stacey writes the theme for the school morning show. A <b>dotted half note</b> lasts 3 beats. A <b>whole note</b> fills a whole 4-beat measure.</p>", '<div class="row" style="gap:4px">' + art("video-camera", 70) + art("drum-kit", 70) + "</div>"))
+      + KEY("dw")
+      + k.sec(1, "Count it up", "Write the beats under each note, then the total.",
+        table(["Code", "Beats for each note", "Total"], [[code("dq", { bars: false, scale: .85 }), "", ""], [code("hqe", { bars: false, scale: .85 }), "", ""], [code("w", { bars: false, scale: .85 }), "", ""]])))
+    + k.page(2, k.nameLine
+      + k.sec(2, "Draw the bar lines", "This theme has 4 beats a measure. Draw the bar lines.",
+        cards(1, box(code("dq" + "qeh" + "w", { bars: false, bw: 44 }))))
+      + k.sec(3, "Fill the measure", "Draw one note in each dashed box to fill the measure.",
+        cards(2, box(code("q3", { ts: true })) + box(code("h2", { ts: true }))))
+      + own(k, "Write a morning show theme", "Write 4 measures. End with a whole note. Play it on a drum or desk.",
+        ["Every measure has 4 beats", "I ended with a whole note", "I played it"], 4, 4)
+      + k.grown('Ask your child to tap their theme. Ask: "Which note is the longest? How many beats does it last?"')),
+
+  /* 5th: sixteenths, three and four, compose */
+  (k) => k.page(1, k.top("Stacey's Show Theme, Part Two") + k.nameLine
+      + k.teach("Faster sounds", teachRow("<p><b>Four sixteenth notes</b> share one beat: four quick sounds. Drummers use it to make a theme feel busy. Count each beat as <b>1 e and a</b> to keep the four sounds even.</p>", art("sticks", 80)))
+      + KEY("se")
+      + k.sec(1, "Name the notes", "Write the name of each note under it, then tap the rhythm.",
+        cards(1, box(code("sqeq" + "seh", { blanks: true, bw: 60 }))))
+      + k.sec(2, "Fix the theme", "One measure has the wrong number of beats. Circle it. Write a fixed version under it.",
+        cards(1, box(code("sqq" + "eqh", { ts: true, per: 3, cuts: [2], bw: 52 }) + ans("My fix: " + wl(200))))))
+    + k.page(2, k.nameLine
+      + k.sec(3, "Three or four?", "Count the beats in the first measure. Write the top number for each code.",
+        table(["Code", "Top number"], [[code("dq" + "qqee", { cuts: [1], scale: .8 }), ""], [code("hq" + "qee" + "d", { cuts: [1, 4], scale: .8 }), ""]]))
+      + own(k, "Compose your theme", "Write 4 measures with four sixteenth notes, a rest and a long note. Perform it for someone.",
+        ["Every measure is full", "I used sixteenth notes, a rest and a long note", "I performed it"], 4, 4)
+      + k.grown('Have your child teach you their theme: they read the code, you tap it. Did you get it right?'))
+];
+
+mount({ slug: "rhythm-code", title: "Rhythm Code", subject: "music", friend: "stacey", sheets: SHEETS });
+</script>
+</body>
+</html>
