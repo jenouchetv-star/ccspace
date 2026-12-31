@@ -18,6 +18,7 @@
 <script src="sound-space/cloud.js"></script>
 <script src="sound-space/midi.js"></script>
 <script src="../lib/studioKids.js"></script>
+<script src="../lib/studioUndoDelete.js"></script>
 <script src="sound-space/notation.js"></script>
 <!--
   Sound Space (Chike's Creative Space): kids make their own short songs. Add tracks, pick an instrument for each,
@@ -1851,17 +1852,48 @@ function openDb(){
 /* the open song's owner here (the account it was last in step with), kept beside the song, never inside it */
 let songOwner = "";
 async function saveSong(s){ const st = await openDb(); return st.put(Object.assign(clone(s), songOwner ? { owner:songOwner } : {})); }
-async function listSongs(){ const st = await openDb(); return (await st.list()).filter(r => !r.deleted).map(C.songOf).sort((a, b) => (b.updatedMs || 0) - (a.updatedMs || 0)); }
+async function listSongs(){ const st = await openDb(); return (await st.list()).filter(r => !r.deleted && !songUndo.isGone(r.id)).map(C.songOf).sort((a, b) => (b.updatedMs || 0) - (a.updatedMs || 0)); }
 async function loadRecord(id){ const st = await openDb(); return st.get(id); }
 async function loadSong(id){ return C.songOf(await loadRecord(id)); }
 /* a deleted song leaves a marker here until the account has the delete too, so it never comes back from there */
-async function deleteSong(id){
+async function deleteSong(id, leaving){
   const st = await openDb();
   if (song && song.id === id){ clearTimeout(pushTimer); pushTimer = 0; }
+  /* the song's lock goes as it always did: this tab lets go of it if it holds it */
+  if (songLock && songLock.current === id) songLock.release(leaving ? { keepalive: true } : undefined);
   accountHas.delete(id);
-  /* signed out: gone at once, unless an account has it; signed in: the account too (a running sync clears the marker) */
-  await C.deleteSong({ store: st, id, call: cloud.on() ? (a, x) => cloud.call(a, x) : null, syncBusy: () => !!syncing });
+  /* signed out: gone at once, unless an account has it; signed in: the account too (a running sync clears the marker).
+     The page closing: the account's delete goes as a keepalive request, which has no answer, so the marker stays
+     and the next sync makes sure the account has it. */
+  const call = !cloud.on() ? null
+    : leaving ? (a, x) => { cloud.call(a, Object.assign({}, x, { keepalive: true })); return { ok: false }; }
+    : (a, x) => cloud.call(a, x);
+  await C.deleteSong({ store: st, id, call, syncBusy: () => !!syncing });
 }
+/* Undo for deleting a song (owner, 2026-12-31; assets/lib/studioUndoDelete.js): the song leaves Home at once and a bar
+   offers Undo for 5 seconds; only then does deleteSong run. A delete still waiting when the page closes or the app is
+   left runs then; one the page closed on is written down in localStorage and finished on the next load. Once
+   deleteSong has written its marker here, the delete is safe (the marker keeps the song from coming back). */
+const songUndo = StudioUndoDelete.create({
+  key: "ccs-sound-pending-deletes",
+  storage: (() => { try { return window.localStorage; } catch(e){ return null; } })(),
+  run: async (id, how) => {
+    try { await deleteSong(id, how.leaving); }
+    catch(err){ if (!how.leaving) toast("That song couldn\u2019t be deleted just now. It goes next time you open Sound Space."); return false; }
+    if (!how.leaving && $("#editor").hidden) paintSpace();
+    return true;
+  },
+  onChange: () => paintUndo()
+});
+const undoBar = StudioUndoDelete.createBar(document, id => {
+  if (!songUndo.undo(id)) return;
+  ($("#editor").hidden ? paintHome() : Promise.resolve()).then(() => {
+    const b = document.querySelector('#home .art[data-id="' + CSS.escape(id) + '"] .art__open');
+    if (b) b.focus();
+  });
+});
+function paintUndo(){ const l = songUndo.latest(); if (l) undoBar.show(l.id, l.name); else undoBar.hide(); }
+songUndo.resume();
 
 let saveTimer = 0;
 /* `full`: the account is full, which shows in maroon (as its full bar does); other bad statuses stay red */
@@ -4547,7 +4579,7 @@ async function paintHome(){
   try { list = await listSongs(); } catch(e){}
   /* songs still coming down from the account join the list as cards still loading */
   const have = new Set(list.map(x => x.id));
-  pendingSongs.forEach((it, id) => { if (!have.has(id)) list.push({ id, title: String(it.title || ""), child: it.child || "", updatedMs: Number(it.updated) || 0, thumb: it.thumb, pending: true }); });
+  pendingSongs.forEach((it, id) => { if (!have.has(id) && !songUndo.isGone(id)) list.push({ id, title: String(it.title || ""), child: it.child || "", updatedMs: Number(it.updated) || 0, thumb: it.thumb, pending: true }); });
   list.sort((a, b) => (b.updatedMs || 0) - (a.updatedMs || 0));
   homeList = list;
   /* who's in the family: the first time, wait a moment at most; if the account is slow, show stand-in cards (never a
@@ -4685,13 +4717,11 @@ $("#home").addEventListener("click", async e => {
   const o = e.target.closest("[data-open]"); if (o){ audio(); return openStored(o.dataset.open); }
   const d = e.target.closest("[data-del]");
   if (d){
-    let s = null;
-    try { s = await loadSong(d.dataset.del); } catch(err){}
-    const name = "“" + ((s && s.title) || "My song") + "”";
-    if (await ask("Delete this song?", cloud.on() ? name + " will be gone from your account and every browser you sign in on." : name + " will be gone from this device.", "Delete")){
-      try { await deleteSong(d.dataset.del); } catch(err){ toast("That song couldn’t be deleted just now. Try again."); }
-      paintHome();
-    }
+    /* gone from Home at once, with Undo for 5 seconds (owner, 2026-12-31); no "are you sure?" box */
+    const id = d.dataset.del, card = d.closest(".art"), hadFocus = document.activeElement === d;
+    if (!songUndo.add(id, (card && card.dataset.title) || "My song")) return;
+    await paintHome();
+    if (hadFocus && undoBar.shown === id) undoBar.button.focus();
   }
 });
 $("#home").addEventListener("click", e => {
@@ -4724,14 +4754,16 @@ document.addEventListener("click", async e => {
   if (act === "close-app"){
     stopAll();
     /* back to the site: inside the site, the song is saved here, the site sends it to the account in the background
-       and closes the app at once (owner, 2026-11-25); opened on its own, finish the save, then go to the Studio page */
+       and closes the app at once (owner, 2026-11-25); opened on its own, finish the save, then go to the Studio page.
+       A delete still waiting for its Undo runs first. */
+    const deletes = Promise.race([songUndo.flush({ leaving: true }), wait(600)]).catch(() => {});
     if (window.parent && window.parent !== window){
-      (song && saveTimer ? saveNow() : Promise.resolve()).catch(() => {}).then(() => {
+      deletes.then(() => song && saveTimer ? saveNow() : null).catch(() => {}).then(() => {
         handOffSave();
         try { window.parent.postMessage({ ccsStudio:"close" }, location.origin); } catch(err){}
       });
     } else {
-      (song ? saveNow().then(flushPush) : Promise.resolve()).finally(() => { location.href = "/studio"; });
+      deletes.then(() => song ? saveNow().then(flushPush) : null).finally(() => { location.href = "/studio"; });
     }
     return;
   }
@@ -4792,12 +4824,12 @@ document.addEventListener("click", async e => {
 });
 window.addEventListener("pagehide", () => { if (songLock) songLock.release({ keepalive: true }); });
 window.addEventListener("pageshow", e => { if (e.persisted && songLock && song && !$("#editor").hidden && cloud.on()) songLock.take(song.id); });
-window.addEventListener("pagehide", () => { SS.midi.disconnect(); setPedal(false); if (midiState === "connected") midiState = "idle"; if (song) saveNow().then(flushPush); });
+window.addEventListener("pagehide", () => { songUndo.flush({ leaving: true }); SS.midi.disconnect(); setPedal(false); if (midiState === "connected") midiState = "idle"; if (song) saveNow().then(flushPush); });
 /* back from the browser's page cache: the keyboard connects again if the browser still allows it */
 window.addEventListener("pageshow", e => { if (e.persisted){ renderMidi(); midiConnect(true); } });
 /* leaving the tab: save and send what's waiting. Coming back to Home: bring in what changed in another browser. */
 document.addEventListener("visibilitychange", () => {
-  if (document.hidden){ releaseAll(); if (song) saveNow().then(flushPush); return; }
+  if (document.hidden){ songUndo.flush({ leaving: true }); releaseAll(); if (song) saveNow().then(flushPush); return; }
   if ($("#editor").hidden && !launching) syncHome();
 });
 

@@ -12,6 +12,7 @@
 <script src="../lib/email-suggest.js" defer></script>
 <script src="../lib/pixelblast.js"></script>
 <script src="../lib/studioKids.js"></script>
+<script src="../lib/studioUndoDelete.js"></script>
 <!--
   Art Space (Chike's Creative Space): a standalone drawing and design app laid out like the tools grown-ups use
   (Figma, Sketch, Photoshop, Procreate): a tool bar, a layers panel, the canvas with zoom and pan, and an
@@ -872,7 +873,7 @@ const HELP = [
   ["Getting started", "Saving your work", "save autosave account device sign in cloud",
     "<p>Art Space saves as you go. The line under the picture's name says where: on this device, or to your account when you've signed in with the mailing-list email, so it's there in any browser where you sign in.</p>"],
   ["Getting started", "Delete a picture", "delete remove trash bin",
-    "<p>On the home screen, click the bin under a picture, then <b>Delete</b>. This can't be undone.</p>"],
+    "<p>On the home screen, click the bin under a picture. It goes at once, and a bar at the bottom shows <b>Undo</b> for 5 seconds if you change your mind.</p>"],
   ["Drawing", "Blend colors", "blend smudge soften mix blur smooth colors",
     "<p>The <b>Blend</b> tool (" + K("N") + ") mixes the paint already on the page. <b>Smudge</b> pushes paint along your stroke, like a finger through wet paint; drag from one color into another to mix them. <b>Soften</b> blurs the edges where colors meet. Set its size, strength and edge on the left. It works on the paint layer you've picked, not on shapes or words.</p>"],
   ["Drawing", "Brushes", "brush pen marker pencil airbrush spray",
@@ -1221,6 +1222,40 @@ const artLock = createArtLock({
   }
 });
 
+/* Undo for deleting a picture (owner, 2026-12-31; assets/lib/studioUndoDelete.js): the picture leaves the screen at
+   once and a bar offers Undo for 5 seconds; only then does it go from this browser and the account. A delete still
+   waiting when the page closes or the app is left runs then (the account's delete as a keepalive request), and one
+   the page closed on is written down in localStorage and finished on the next load. */
+const artUndo = StudioUndoDelete.create({
+  key: "ccs-art-pending-deletes",
+  storage: (() => { try { return window.localStorage; } catch(e){ return null; } })(),
+  run: async (id, how) => {
+    /* the picture's lock goes as it always did: this tab lets go of it if it holds it */
+    if (artLock.current === id) artLock.release(how.leaving ? { keepalive: true } : undefined);
+    const both = cloud.on();
+    if (both && how.leaving) cloud.call("delete", { id, keepalive: true });
+    await store.del(id);
+    if (!both) return true;
+    if (how.leaving) return false;          // a keepalive request has no answer: the next load makes sure
+    const r = await cloud.call("delete", { id });
+    if (!cur) paintSpace();
+    if (r && r.ok) return true;
+    if (r && r.error === "no_session") return true;   // signed out meanwhile: gone from this device, as before
+    toast("Deleted here, but your account couldn\u2019t be reached. It goes from your account next time.");
+    return false;
+  },
+  onChange: () => paintUndo()
+});
+const undoBar = StudioUndoDelete.createBar(document, id => {
+  if (!artUndo.undo(id)) return;
+  const back = id;
+  (cur ? Promise.resolve() : renderGallery()).then(() => {
+    const b = document.querySelector('.art[data-id="' + CSS.escape(back) + '"] .art__open');
+    if (b) b.focus({ preventScroll: false });
+  });
+});
+function paintUndo(){ const l = artUndo.latest(); if (l) undoBar.show(l.id, l.name); else undoBar.hide(); }
+artUndo.resume();
 /* The sign-in ended (after 30 days, or the grown-up left the mailing list), found on a save or a sync. Art Space is
    for list members, so: keep the open picture in this browser, go back to the pictures, and ask them to sign in again.
    (The site has already forgotten the old sign-in.) Pictures in this browser are never removed for this. */
@@ -1392,6 +1427,7 @@ function cloudSync(){
     for (const it of r.items){
       const mine = here.get(it.id);
       if (cur && cur.id === it.id) continue;            // never swap the open picture under someone's brush
+      if (artUndo.isGone(it.id)) continue;               // deleted here, waiting for its Undo to run out
       if (mine && !mineToSync(mine)) continue;
       if (it.deleted){
         if (mine && (mine.updated || 0) <= it.updated){ await store.del(it.id); here.delete(it.id); changedHere = true; }
@@ -1423,7 +1459,7 @@ function cloudSync(){
     await Promise.all(Array.from({ length: Math.min(4, todo.length) }, async () => { while (next < todo.length) await one(todo[next++]); }));
     /* up: pictures this browser has that the account doesn't, or has an older copy of */
     for (const p of here.values()){
-      if (!mineToSync(p)) continue;
+      if (!mineToSync(p) || artUndo.isGone(p.id)) continue;
       const c = there.get(p.id);
       if (!c || c.updated < (p.updated || 0)){
         const pr = await cloud.call("put", { project:forCloud(p) });
@@ -1485,10 +1521,10 @@ function handOffSave(){
 const savedText = () => cloud.on() ? "Saved to your account" : "Saved on this device";
 /* leaving the tab: send what's waiting. Coming back to the gallery: bring in what changed in another browser. */
 document.addEventListener("visibilitychange", () => {
-  if (document.hidden){ if (cur) flushPush(); return; }
+  if (document.hidden){ artUndo.flush({ leaving: true }); if (cur) flushPush(); return; }
   if (!cur && document.body.classList.contains("editing") === false) cloudSync().then(c => { if (c && !cur) renderGallery(); });
 });
-window.addEventListener("pagehide", () => { if (cur) flushPush(); });
+window.addEventListener("pagehide", () => { artUndo.flush({ leaving: true }); if (cur) flushPush(); });
 window.addEventListener("pagehide", () => { artLock.release({ keepalive: true }); });
 window.addEventListener("pageshow", e => { if (e.persisted && cur && cloud.on()) artLock.take(cur.id); });
 
@@ -2100,10 +2136,11 @@ function artCard(p, move, mode){
     + '</article>';
 }
 async function renderGallery(){
-  const list = (await store.all().catch(() => [])).sort((a, b) => (b.updated || 0) - (a.updated || 0));
+  /* a picture waiting to be deleted (its Undo bar is up) stays off the shelves; Undo paints it back in its place */
+  const list = (await store.all().catch(() => [])).filter(p => !artUndo.isGone(p.id)).sort((a, b) => (b.updated || 0) - (a.updated || 0));
   /* pictures still coming down from the account join the list as cards still loading */
   const have = new Set(list.map(x => x.id));
-  pendingArt.forEach((it, id) => { if (!have.has(id)) list.push({ id, title: String(it.title || "Untitled"), kind: it.kind, child: it.child || "", updated: Number(it.updated) || 0, thumb: it.thumb, pending: true }); });
+  pendingArt.forEach((it, id) => { if (!have.has(id) && !artUndo.isGone(id)) list.push({ id, title: String(it.title || "Untitled"), kind: it.kind, child: it.child || "", updated: Number(it.updated) || 0, thumb: it.thumb, pending: true }); });
   list.sort((a, b) => (b.updated || 0) - (a.updated || 0));
   homeList = list;
   /* who's in the family: the first time, wait a moment at most; if the account is slow, show stand-in cards (never a
@@ -3326,14 +3363,10 @@ document.addEventListener("click", e => {
   }
   if (b.dataset.open){ openStored(b.dataset.open); return; }
   if (b.dataset.del){
-    const id = b.dataset.del, both = cloud.on();
-    ask("Delete this picture?", both ? "It goes from your account and every browser you sign in on. This can’t be undone."
-      : "It goes from this device. This can’t be undone.", "Delete").then(yes => {
-      if (!yes) return;
-      store.del(id).then(() => both ? cloud.call("delete", { id }) : null)
-        .catch(() => toast("Deleted here, but your account couldn’t be reached. Try again later."))
-        .then(() => { renderGallery(); paintSpace(); });
-    });
+    /* gone from the screen at once, with Undo for 5 seconds (owner, 2026-12-31); no "are you sure?" box */
+    const id = b.dataset.del, card = b.closest(".art"), hadFocus = document.activeElement === b;
+    if (!artUndo.add(id, (card && card.dataset.title) || "Untitled")) return;
+    renderGallery().then(() => { if (hadFocus && undoBar.shown === id) undoBar.button.focus(); });
     return;
   }
   if (!cur && !b.dataset.act) return;
@@ -3374,14 +3407,16 @@ document.addEventListener("click", e => {
   if (act === "home"){ saveNow().then(() => { flushPush(); showHome(); }); return; }
   if (act === "close-app"){
     /* back to the site: inside the site, the picture is saved here, the site sends it to the account in the background
-       and closes the app at once (owner, 2026-11-25); opened on its own, finish the save, then go to the Studio page */
+       and closes the app at once (owner, 2026-11-25); opened on its own, finish the save, then go to the Studio page.
+       A delete still waiting for its Undo runs first. */
+    const deletes = Promise.race([artUndo.flush({ leaving: true }), wait(600)]).catch(() => {});
     if (window.parent && window.parent !== window){
-      (cur && saveTimer ? saveNow() : Promise.resolve()).catch(() => {}).then(() => {
+      deletes.then(() => cur && saveTimer ? saveNow() : null).catch(() => {}).then(() => {
         handOffSave();
         try { window.parent.postMessage({ ccsStudio:"close" }, location.origin); } catch(err){}
       });
     } else {
-      (cur ? saveNow().then(flushPush) : Promise.resolve()).finally(() => { location.href = "/studio"; });
+      deletes.then(() => cur ? saveNow().then(flushPush) : null).finally(() => { location.href = "/studio"; });
     }
     return;
   }

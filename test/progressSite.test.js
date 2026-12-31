@@ -224,16 +224,16 @@ const action = (name) => html.split('"' + name + '": ')[1].split("\n  },")[0];
 
 describe("who's playing, and recording what a child finishes", () => {
   /* progressRecord built with pretend parts: who's signed in, who's playing, and what kid-progress answers */
-  const recorder = ({ session = "tok", playing = "", kids = KIDS, answer = { ok: true } } = {}) => {
+  const recorder = ({ session = "tok", playing = "", kids = KIDS, answer = { ok: true }, dismissed = false } = {}) => {
     const calls = { kid: [], asked: 0, picked: [], done: [], fail: 0 };
     const S = { children: kids };
     let pick = playing;
     const record = fn("progressRecord", "portalSavedSession", "progressKids", "recordTarget", "progressPlaying", "openWhoIsPlaying",
-      "kidCall", "progressSessionEnded", "ProgressState", "progressSetPlaying", "renderTourRoot", "progressPaintMade", "PROGRESS_ASKED", "dayKey", "async ")(
+      "kidCall", "progressSessionEnded", "ProgressState", "progressSetPlaying", "renderTourRoot", "progressPaintMade", "PROGRESS_ASKED", "dayKey", "whoDismissed", "async ")(
       () => session, async () => (session ? S.children || [] : []), recordTarget, () => pick,
       (after) => { calls.asked++; calls.after = after; },
       async (action, extra) => { calls.kid.push([action, extra]); return typeof answer === "function" ? answer(extra) : answer; },
-      (r) => !!r && r.error === "no_session", S, (v) => { pick = v; calls.picked.push(v); }, () => {}, () => {}, false, () => "2026-11-23");
+      (r) => !!r && r.error === "no_session", S, (v) => { pick = v; calls.picked.push(v); }, () => {}, () => {}, false, () => "2026-11-23", () => dismissed);
     return { record, calls, S, setPick: (v) => { pick = v; } };
   };
 
@@ -268,6 +268,15 @@ describe("who's playing, and recording what a child finishes", () => {
     const done = [];
     await t.record("activity", "a1", { pressed: true, done: (kid) => done.push(kid) });
     expect(t.calls.asked).toBe(2);                              // pressing We made it! is asking on purpose
+  });
+
+  it("closed without a pick earlier this visit: doesn't open by itself, but We made it! still asks (2026-12-31)", async () => {
+    const t = recorder({ playing: "", dismissed: true });
+    await t.record("entry", "e1");
+    expect(t.calls.asked).toBe(0);
+    expect(t.calls.kid).toEqual([]);
+    await t.record("activity", "a1", { pressed: true });
+    expect(t.calls.asked).toBe(1);
   });
 
   it("a saved child removed on another device: the pick is forgotten and the picker asks again, no error", async () => {
@@ -410,7 +419,9 @@ describe("who's playing, and recording what a child finishes", () => {
     expect(h).toContain("&lt;Maya&gt;");
     expect(h).not.toContain("<Maya>");
     // an edit pencil beside each child (owner, 2026-12-25): its own button, never inside the child's button
-    expect(h).toContain('<button type="button" class="who__edit" data-who-edit="c1" aria-label="Edit &lt;Maya&gt;" title="Edit &lt;Maya&gt;"><svg data-i="pencil"></svg></button>');
+    // the pencil is drawn inline (2026-12-31: the icon set never drew it, an empty circle), tooltip "Edit"
+    expect(h).toContain('<button type="button" class="who__edit" data-who-edit="c1" aria-label="Edit &lt;Maya&gt;" title="Edit"><span class="who__edit-dot"><svg viewBox="0 0 24 24"');
+    expect(h).not.toContain('data-i="pencil"');
     expect(h).toContain('data-who-edit="c2"');
     expect(h).not.toContain('data-who-edit="grownup"');
   });

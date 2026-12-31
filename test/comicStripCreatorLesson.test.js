@@ -179,7 +179,7 @@ describe("Comic Strip Creator", () => {
     expect(page).toMatch(/celebrate\(P5\.badge[^\n]*\n    clearResume\(\);/);
     expect(page).toContain("Continue where you left off: <b>Part ${r.part + 1}, ${PARTS[r.part].name}</b>");
     expect(page).toContain('<button type="button" class="resume__go">Continue</button><button type="button" class="resume__new">Start over</button>');
-    expect(page).toMatch(/const redraw = \(i\) => \{[^\n]*keepDraft\(\); \};/);   /* the comic in progress is a draft */
+    expect(page).toMatch(/const redraw = \(i\) => \{[^\n]*keepDraft\(\);[^\n]*\};/);   /* the comic in progress is a draft */
     expect(page).toContain('panels[0].it = [{ s: "pip-stand", x: 140, y: GROUND }]; panels[0].tag = "B";');   /* a starting point */
     expect(page).toContain('st.textContent = state === "saving" ? "Saving…" : state === "saved" ? "Saved" : "";');
     expect(page).toContain("Couldn't save. <button type=\"button\" class=\"savest__retry\">Try again</button>");
@@ -191,5 +191,42 @@ describe("Comic Strip Creator", () => {
     expect(sets).toHaveLength(4);
     expect(sets[0]).toContain('node.style.touchAction = node.closest(".trow--scroll") ? "pan-x" : "none";');   /* grab() */
     for (const line of sets.slice(1)) expect(line).toMatch(/^Pn\.svg\.style\.touchAction = "none";/);   /* panels you drag inside */
+  });
+
+  it("a picked picture has its own Flip and Remove icon toolbar, kept in drafts and My comics", () => {
+    /* the toolbar rides on the picked thing, not in the tray */
+    expect(page).not.toContain("pickacts");
+    expect(page).toContain('tools.className = "edtools"; tools.hidden = true;');
+    expect(page).toContain('class="edt" data-k="flip" aria-label="Flip" title="Flip" aria-keyshortcuts="F"');
+    expect(page).toContain('class="edt" data-k="del" aria-label="Remove" title="Remove"');
+    expect(page).toMatch(/\.edt\{[^}]*width:44px; height:44px;[^}]*border:2px solid var\(--ink\); border-radius:50%; background:#fff;/);
+    /* above-right, below-right, right side, left side: the spot covering least of bubbles, pictures and badges */
+    expect(page).toContain("const tries = [[r.r - W, r.t - H - gap], [r.r - W, r.b + gap], [r.r + gap, r.t], [r.l - W - gap, r.t]].map(fit);");
+    expect(page).toContain('cpg.querySelectorAll(".bub, image.it, .pnum, .ptag")');
+    expect(page).toContain('<path d="m3 7 5 5-5 5V7"/><path d="m21 7-5 5 5 5V7"/>');   /* the flip icon */
+    expect(page).toMatch(/const redraw = \(i\) => \{[^\n]*placeTools\(\); \};/);   /* follows a drag */
+    /* flip mirrors around the item's own middle, and flipping again puts it back */
+    expect(page).toContain("if (it.f) t.push(`translate(${2 * it.x} 0) scale(-1 1)`);");
+    expect(page).toContain("if (it.f) delete it.f; else it.f = 1;");
+    /* keys: F flips, Delete/Backspace removes, Escape lets go; never while typing */
+    expect(page).toContain('if ((e.key === "f" || e.key === "F") && !e.repeat){ e.preventDefault(); edTools.flip(); }');
+    expect(page).toContain('else if (e.key === "Delete" || e.key === "Backspace"){ e.preventDefault(); edTools.remove(); }');
+    expect(page).toContain('else if (e.key === "Escape"){ e.preventDefault(); edTools.unpick(); }');
+    expect(page).toContain("if (t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))) return;");
+    /* a tap elsewhere lets go */
+    expect(page).toContain('if (edLive() && !e.target.closest(".cpage--edit .pnl svg, .edtools, .undo")) edTools.unpick();');
+    /* the flip is saved (drafts, My comics, Continue all go through cleanPanel) and Undo keeps the whole panel */
+    expect(page).toContain("...(x.f ? { f: 1 } : {})");
+    expect(page).toContain("const p = picked.p, pn = x.panels[p], before = JSON.stringify(pn)");
+  });
+
+  it("bubble tails stop above the speaker's head, never on the face", () => {
+    expect(page).toContain("function tailAt(pn, i, v, close, bx){");
+    expect(page).toContain("return [clamp(px, 8, 392), Math.max(6, py - b.h * .1 * v.z)];");   /* 10% of the height above the head */
+    expect(page).toContain("const b = itemBox(it), hx = b.x + b.w * (flip > 0 ? (s.hx ?? .5) : 1 - (s.hx ?? .5));");   /* flipped: the other side */
+    expect(page).toContain("(b.kidAim ? headAt(pn, b.to, v, close) : tailAt(pn, b.to, v, close, b.x))");
+    expect(page).toContain('aim: [205, 150], kidAim: 1 };');   /* the who-is-talking question: the kid points the tail */
+    /* every friend picture says where its head is and which way it looks */
+    for (const m of page.matchAll(/^  "(pip|tock)-[a-z]+": \{[^\n]*$/gm)) expect(m[0]).toMatch(/who: "\w+", hx: [.\d]+, m: -?[01],/);
   });
 });

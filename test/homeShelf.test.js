@@ -69,7 +69,7 @@ describe("For Grown-Ups in the top bar", () => {
     expect(html).toContain('const word = ev.target.closest && ev.target.closest(".nav__item--grown > .nav__link");');
     expect(html).toContain("ev.preventDefault(); ev.stopPropagation();");
     expect(html).toContain('body:not(.qu-panel-open) .nav__item--grown.is-open .nav__menu{ opacity:1; visibility:visible; transform:none; }');
-    expect(html).toContain(`(grown ? ' aria-haspopup="true" aria-expanded="false"' : "")`);
+    expect(html).toContain(`(grown ? ' aria-haspopup="true" aria-expanded="false" title="' + E(l.label) + '"' : "")`);
   });
 });
 

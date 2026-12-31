@@ -395,7 +395,8 @@ describe("fix round 1: deletes during a sync, the save rate, and whose songs go 
     expect(page).not.toContain("C.RETRY_MS");                 // the gate holds slow downs, not a timer of its own
     expect(page).toContain("const mineToPush = () => C.mine(songOwner, cloud.email);");
     expect(page).toMatch(/gate: pushGate/);
-    expect(page).toMatch(/C\.deleteSong\(\{ store: st, id, call: cloud\.on\(\) \? \(a, x\) => cloud\.call\(a, x\) : null, syncBusy: \(\) => !!syncing \}\)/);
+    expect(page).toMatch(/C\.deleteSong\(\{ store: st, id, call, syncBusy: \(\) => !!syncing \}\)/);
+    expect(page).toMatch(/const call = !cloud\.on\(\) \? null\s+: leaving \? \(a, x\) => \{ cloud\.call\(a, Object\.assign\(\{\}, x, \{ keepalive: true \}\)\); return \{ ok: false \}; \}\s+: \(a, x\) => cloud\.call\(a, x\);/);   // the page closing (Undo, 2026-12-31): the marker stays for the next sync
     // the account is known from the moment the sign-in is checked, and forgotten when it ends or changes
     expect(page).toMatch(/r = await w\.soundCloudCall\("list"\);[^]*?cloud\.setEmail\(r && r\.ok \? r\.email : ""\);/);
     const lost = page.slice(page.indexOf("function cloudLost("), page.indexOf("\n}", page.indexOf("function cloudLost(")));

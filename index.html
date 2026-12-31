@@ -1122,6 +1122,11 @@ body.qu-panel-open .nav__menu, body.qu-panel-open .nav__chev{ display:none; }
   body:not(.qu-panel-open) .nav__item--grown.is-open .nav__menu{ opacity:1; visibility:visible; transform:none; }
   body:not(.qu-panel-open) .nav__item--grown > .nav__link{ cursor:pointer; }
   body:not(.qu-panel-open) .nav__actions{ padding-left:4px; }
+  /* navFit() adds these when the row would overlap (owner 2026-12-31: "overlapping"): first slimmer links, then
+     For Grown-Ups as its shield icon and arrow only (its name stays for screen readers and in the tooltip) */
+  body.nav-tight:not(.qu-panel-open) .nav__drawer-list .nav__link:not(.nav__link--drawer-only){ padding-left:6px; padding-right:6px; }
+  body.nav-tight:not(.qu-panel-open) .nav__item--grown{ padding-left:8px; }
+  body.nav-tighter:not(.qu-panel-open) .nav__item--grown .nav__label{ position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0 0 0 0); white-space:nowrap; }
 }
 
 @media (max-width:1080px){
@@ -3335,16 +3340,50 @@ body.is-admin .who-slot{ display:none; }
 .who__kid:focus-visible{ outline:3px solid var(--cyan); outline-offset:2px; }
 /* the edit pencil at the avatar's top-right corner (owner, 2026-12-25) */
 .who__kidwrap{ position:relative; }
-.who__names .who__edit{ position:absolute; top:0; right:2px; width:36px; height:36px; min-height:0; padding:0; display:grid; place-items:center;
-  border-radius:50%; background:var(--paper-card); border:2px solid var(--ink); box-shadow:2px 2px 0 var(--ink); color:var(--ink); font-size:0; }
-.who__names .who__edit svg{ width:17px; height:17px; }
-.who__names .who__edit:hover{ background:var(--sun); }
-.who__names .who__edit:focus-visible{ outline:3px solid var(--cyan); outline-offset:2px; }
-@media (max-width:640px){ .who__names .who__edit{ width:32px; height:32px; right:0; } }
+/* a 44px hit area (transparent) around a 34px drawn circle (32px on phones); the pencil is inline SVG, so it never waits
+   on the icon set (2026-12-31: it showed as an empty circle) */
+.who__names .who__edit{ position:absolute; top:-6px; right:-4px; width:44px; height:44px; min-height:0; padding:0; display:grid; place-items:center;
+  border-radius:50%; background:none; border:0; box-shadow:none; color:var(--ink); font-size:0; }
+.who__edit-dot{ width:34px; height:34px; display:grid; place-items:center; border-radius:50%; background:var(--paper-card);
+  border:2px solid var(--ink); box-shadow:2px 2px 0 var(--ink); }
+.who__edit-dot svg{ width:16px; height:16px; }
+.who__names .who__edit:hover .who__edit-dot{ background:var(--sun); }
+.who__names .who__edit:focus-visible{ outline:none; }
+.who__names .who__edit:focus-visible .who__edit-dot{ outline:3px solid var(--cyan); outline-offset:2px; }
+@media (max-width:640px){ .who__edit-dot{ width:32px; height:32px; } }
 @media (max-width:640px){ .who__kid .kid-av{ width:72px; height:72px; } .who__names .who__kid{ min-width:80px; } }
 @media (prefers-reduced-motion: reduce){ .who__kid .kid-av{ transition:none; } .who__kid:hover .kid-av{ transform:none; } }
 .who__names .who__grown{ background:none; border:0; box-shadow:none; padding:10px 6px; font-size:.95rem; color:var(--ink-mute); text-decoration:underline; text-underline-offset:3px; }
 .who__names .who__grown small{ font-weight:600; font-size:inherit; }
+/* On phones (up to 767px) "Who's creating today?" is a bottom sheet within thumb reach (owner, 2026-12-31): it slides up
+   and settles (decelerating, never bouncy; none under reduced motion), with a grab handle, a dimmed backdrop and a 44px
+   close button. A tap on the backdrop, Escape, the close button or a drag down on the handle closes it. Only the picker
+   (#who-root), not the quiz card that shares .who. The handle and the close button stay hidden on larger screens. */
+.who__grab, .who__close{ display:none; }
+@keyframes who-sheet-up{ from{ transform:translateY(100%); } to{ transform:none; } }
+@media (max-width:767px){
+  #who-root.who{ display:flex; flex-direction:column; justify-content:flex-end; padding:0; overflow:hidden; animation:fade .2s ease-out; }
+  #who-root .who__card{
+    position:relative; width:100%; max-height:88vh; max-height:88dvh; overflow-y:auto; overscroll-behavior:contain;
+    border-radius:22px 22px 0 0; border-bottom:0; box-shadow:none;
+    padding:8px 18px calc(20px + env(safe-area-inset-bottom, 0px));
+    animation:who-sheet-up .34s var(--mo-ease-out) both;
+  }
+  #who-root .who__grab{ display:flex; justify-content:center; align-items:center; height:28px; margin:0 56px 4px; touch-action:none; cursor:grab; }
+  #who-root .who__grab::before{ content:""; width:44px; height:5px; border-radius:999px; background:var(--ink-mute); opacity:.55; }
+  #who-root .who__close{ display:grid; place-items:center; position:absolute; top:8px; right:10px; width:44px; height:44px; padding:0;
+    border-radius:50%; border:2px solid var(--ink); background:var(--paper-card); color:var(--ink); cursor:pointer; box-shadow:2px 2px 0 var(--ink); }
+  #who-root .who__close svg{ width:20px; height:20px; }
+  #who-root .who__close:focus-visible{ outline:3px solid var(--cyan); outline-offset:2px; }
+  #who-root .who__row{ padding-right:44px; }
+  #who-root .who__row img{ width:64px; height:64px; }
+  #who-root.is-dragging .who__card{ transition:none; }
+  #who-root .who__card.is-settling{ transition:transform .22s var(--mo-ease-out); }
+}
+@media (max-width:767px) and (prefers-reduced-motion: reduce){
+  #who-root.who, #who-root .who__card{ animation:none; }
+  #who-root .who__card.is-settling{ transition:none; }
+}
 /* "We made it!" under an activity's steps */
 .made{ display:flex; flex-wrap:wrap; align-items:center; gap:12px 22px; margin-top:26px; }
 .made:empty{ display:none; }
@@ -4466,6 +4505,12 @@ h1.admin-page-title{ font-size:1.7rem; }
 .toast__x:hover{ background:rgba(250,244,230,.14); }
 .toast .toast__x svg{ width:15px; height:15px; color:var(--paper); }
 @media (prefers-reduced-motion:reduce){ .toast{ animation:none; transition:none; } }
+/* "Draft restored. Clear" above a form box whose typed words came back (form drafts, owner 2026-12-31) */
+.draft-note{ display:flex; align-items:center; gap:4px; margin:0 0 2px; font-size:.9rem; font-weight:700; color:var(--ink-soft); }
+.draft-note__clear{ display:inline-flex; align-items:center; min-height:44px; padding:0 8px; border:0; background:none; font:inherit; font-weight:800;
+  color:#1273B0; text-decoration:underline; text-underline-offset:3px; cursor:pointer; }
+.draft-note__clear:focus-visible{ outline:3px solid var(--cyan); outline-offset:2px; border-radius:8px; }
+.foot__news .draft-note{ color:inherit; }
 .toast svg{ width:17px; height:17px; color:var(--sun); }
 .toast--bad svg{ color:#FF8E80; }
 
@@ -11213,6 +11258,108 @@ document.addEventListener("change", (e) => {
   if (form && CHECKED_FORMS.indexOf(form.getAttribute("data-act")) >= 0) joinFieldError(form, "");
 }, true);
 
+/* ---- Form drafts (owner, 2026-12-31): what is typed in Join, Contact, Business inquiries and Report a problem is kept
+   on this device (localStorage, half a second after typing stops) and put back when the form is drawn again, even after
+   a reload, with a small "Draft restored" note and a Clear link. A successful send forgets it. Only the name, email and
+   message boxes are kept: never a password, a code, or anything else. */
+const FORM_DRAFT_KINDS = { "newsletter-submit": "join", "ticket-submit": "contact", "business-ticket-submit": "business", "report-problem-submit": "report" };
+const FORM_DRAFT_FIELDS = ["name", "email", "body"];
+const FORM_DRAFT_PREFIX = "ccs_form_draft_";
+const FORM_DRAFT_TIMERS = {};
+const FORM_DRAFT_TYPED = {};      /* kinds typed into on this page load: kept as they are, no "restored" note */
+function formDraftKind(form){
+  return form && form.getAttribute ? (FORM_DRAFT_KINDS[form.getAttribute("data-act")] || "") : "";
+}
+/** The boxes of a form that may be kept: by name, text-like only (never a password, a hidden box or a code). */
+function formDraftBoxes(form){
+  return FORM_DRAFT_FIELDS.map(n => form.elements ? form.elements[n] : null)
+    .filter(el => el && el.tagName && /^(INPUT|TEXTAREA)$/.test(el.tagName) && /^(text|email|textarea|)$/.test(String(el.type || "").toLowerCase()));
+}
+function formDraftRead(kind){
+  let raw = null;
+  try { raw = localStorage.getItem(FORM_DRAFT_PREFIX + kind); } catch(_e){ return null; }
+  if (!raw) return null;
+  try {
+    const d = JSON.parse(raw);
+    if (!d || typeof d !== "object" || Array.isArray(d)) return null;
+    const out = {};
+    FORM_DRAFT_FIELDS.forEach(n => { if (typeof d[n] === "string" && d[n].trim()) out[n] = d[n]; });
+    return Object.keys(out).length ? out : null;
+  } catch(_e){ return null; }
+}
+function formDraftWrite(kind, values){
+  const keep = {};
+  FORM_DRAFT_FIELDS.forEach(n => { if (typeof values[n] === "string" && values[n].trim()) keep[n] = values[n].slice(0, 2000); });
+  try {
+    if (Object.keys(keep).length) localStorage.setItem(FORM_DRAFT_PREFIX + kind, JSON.stringify(keep));
+    else localStorage.removeItem(FORM_DRAFT_PREFIX + kind);
+  } catch(_e){ /* private window or full: nothing kept */ }
+}
+/** Forget a form's draft (a successful send, or Clear). */
+function formDraftClear(kind){
+  clearTimeout(FORM_DRAFT_TIMERS[kind]);
+  try { localStorage.removeItem(FORM_DRAFT_PREFIX + kind); } catch(_e){ /* private window */ }
+}
+function formDraftSave(form){
+  const kind = formDraftKind(form);
+  if (!kind) return;
+  const values = {};
+  formDraftBoxes(form).forEach(el => { values[el.name] = String(el.value || ""); });
+  formDraftWrite(kind, values);
+}
+/** Puts a kept draft back into a form just drawn (only into empty boxes), and says so once per page load. */
+function formDraftRestore(form){
+  if (!form || form.hasAttribute("data-draft")) return;
+  form.setAttribute("data-draft", "1");
+  const kind = formDraftKind(form);
+  if (!kind) return;
+  const d = formDraftRead(kind);
+  if (!d) return;
+  const filled = [];
+  formDraftBoxes(form).forEach(el => { if (d[el.name] && !String(el.value || "").trim()){ el.value = d[el.name]; filled.push(el); } });
+  /* the note stays through a redraw (a page draws again when its data arrives) until the person types or clears */
+  if (!filled.length || FORM_DRAFT_TYPED[kind]) return;
+  const note = document.createElement("p");
+  note.className = "draft-note";
+  note.setAttribute("role", "status");
+  note.innerHTML = '<span>Draft restored.</span> <button type="button" class="draft-note__clear">Clear</button>';
+  const at = filled[0].closest(".field, .foot__row, .nlbox__row") || filled[0];
+  at.insertAdjacentElement("beforebegin", note);
+  note.querySelector(".draft-note__clear").addEventListener("click", () => {
+    const was = {};
+    filled.forEach(el => { if (el.isConnected){ was[el.name] = el.value; el.value = ""; } });
+    formDraftClear(kind);
+    FORM_DRAFT_TYPED[kind] = true;
+    note.remove();
+    if (filled[0].isConnected) filled[0].focus();
+    undoToast("Draft cleared", () => {
+      filled.forEach(el => { if (el.isConnected && was[el.name] !== undefined) el.value = was[el.name]; });
+      formDraftSave(form);
+    });
+  });
+}
+document.addEventListener("input", (e) => {
+  const t = e.target;
+  if (!t || !t.closest || FORM_DRAFT_FIELDS.indexOf(t.name) < 0) return;
+  const form = t.closest("form"), kind = formDraftKind(form);
+  if (!kind) return;
+  FORM_DRAFT_TYPED[kind] = true;
+  const note = form.querySelector(".draft-note");
+  if (note) note.remove();
+  clearTimeout(FORM_DRAFT_TIMERS[kind]);
+  FORM_DRAFT_TIMERS[kind] = setTimeout(() => formDraftSave(form), 500);
+}, true);
+/* the forms are drawn by many views (pages, the footer, boxes): one cheap look per batch of page changes, before the
+   page paints, so the words are back before anyone sees an empty box */
+const FORM_DRAFT_SELECTOR = Object.keys(FORM_DRAFT_KINDS).map(a => 'form[data-act="' + a + '"]:not([data-draft])').join(",");
+function formDraftScan(){
+  document.querySelectorAll(FORM_DRAFT_SELECTOR).forEach(formDraftRestore);
+}
+if (typeof MutationObserver === "function"){
+  new MutationObserver(formDraftScan).observe(document.documentElement, { childList: true, subtree: true });
+}
+/* ---- end form drafts ---- */
+
 /** Says the new page's name to a screen reader after a page change (draft M). The live region sits outside #app, which
     is drawn again on every page, so it is there before its words change (a region made with its words isn't read). */
 function routeAnnounce(text){
@@ -12104,7 +12251,7 @@ function navBar(isAdmin){
     const drawerOnly = key === "about" || key === "shop";
     /* on desktop, About and Shop live in the For Grown-Ups menu, so their pages light For Grown-Ups up */
     const inMenu = grown && (under.about.concat(under.shop)).indexOf(r.name) >= 0;
-    const link = '<a class="nav__link' + (drawerOnly ? " nav__link--drawer-only" : "") + (inMenu ? " nav__link--in-menu" : "") + '" href="' + l.hash + '" data-sec="' + E(key) + '"' + (on ? ' aria-current="page"' : "") + (grown ? ' aria-haspopup="true" aria-expanded="false"' : "") + '>'
+    const link = '<a class="nav__link' + (drawerOnly ? " nav__link--drawer-only" : "") + (inMenu ? " nav__link--in-menu" : "") + '" href="' + l.hash + '" data-sec="' + E(key) + '"' + (on ? ' aria-current="page"' : "") + (grown ? ' aria-haspopup="true" aria-expanded="false" title="' + E(l.label) + '"' : "") + '>'
       + ic(l.icon, "i nav__link-icon") + '<span class="nav__label">' + E(l.label).replace(/-/g, "-&#8288;") + '</span>'   /* "Grown-Ups" never splits at its hyphen */ + ((trays[key] && !on) || grown ? ic("chevron-down", "i nav__chev") : "") + '</a>';
     if (grown) return '<div class="nav__item nav__item--grown">' + link + grownMenu() + '</div>';
     if (!trays[key] || on) return link;
@@ -14984,6 +15131,45 @@ function learnTabsStuck(){
   bar.classList.toggle("is-stuck", window.scrollY > 0 && bar.getBoundingClientRect().top <= top + 1);
 }
 if (!window.__learnTabsStuckOn){ window.__learnTabsStuckOn = true; window.addEventListener("scroll", learnTabsStuck, { passive:true }); window.addEventListener("resize", learnTabsStuck); }
+/* the header row never overlaps (owner 2026-12-31: "overlapping"): on narrower laptops, or when signing in adds
+   buttons on the right, it first tightens the links, then shows For Grown-Ups as its icon only */
+function navFit(){
+  const b = document.body, inn = document.querySelector(".nav__in");
+  if (!b || !inn) return;
+  b.classList.remove("nav-tight", "nav-tighter");
+  const menu = inn.querySelector(".nav__item--grown .nav__menu");
+  if (menu) menu.style.right = "";
+  if (window.innerWidth <= 1080 || b.classList.contains("qu-panel-open")) return;
+  const clash = () => {
+    const g = inn.querySelector(".nav__item--grown"), a = inn.querySelector(".nav__actions");
+    return !!(g && a && g.getBoundingClientRect().right > a.getBoundingClientRect().left - 6);
+  };
+  if (clash()) b.classList.add("nav-tight");
+  if (clash()) b.classList.add("nav-tighter");
+  /* the For Grown-Ups menu hangs from the right of its link; on a narrower screen slide it right so it never
+     opens past the left edge of the window */
+  if (menu){
+    const left = menu.getBoundingClientRect().left;
+    if (left < 16) menu.style.right = Math.round(left - 16) + "px";
+  }
+}
+if (!window.__navFitOn){
+  window.__navFitOn = true;
+  window.addEventListener("resize", navFit);
+  window.addEventListener("load", navFit);
+  const navFitStart = () => {
+    navFit();
+    /* the header is redrawn when someone signs in or out, so watch the app and refit once per frame at most */
+    const app = document.getElementById("app");
+    let queued = false;
+    if (app && window.MutationObserver) new MutationObserver(() => {
+      if (queued) return; queued = true;
+      requestAnimationFrame(() => { queued = false; navFit(); });
+    }).observe(app, { childList:true, subtree:true });
+    if (document.fonts && document.fonts.ready) document.fonts.ready.then(navFit);
+  };
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", navFitStart); else navFitStart();
+}
 function learnTabsCenter(){
   learnTabsStuck();
   const t = document.querySelector('.learn-tab[aria-selected="true"]');
@@ -19887,6 +20073,8 @@ async function progressRecord(kind, itemId, opts){
   if (!target) return;
   if (target === "ask"){
     if (PROGRESS_ASKED && !o.pressed) return;
+    /* closed without a pick earlier in this visit: it doesn't open by itself again (only from the name tag, or We made it!) */
+    if (!o.pressed && whoDismissed()) return;
     PROGRESS_ASKED = true;
     openWhoIsPlaying(() => progressRecord(kind, itemId, Object.assign({}, o, { pressed: false })));
     return;
@@ -19912,6 +20100,10 @@ async function progressRecord(kind, itemId, opts){
 /** The picker's inside: Chike waving, one button per child, and "Just me, the grown-up". */
 function progressWhoHTML(kids){
   return '<div class="who__card">'
+    /* phones only (CSS): the bottom sheet's grab handle and its 44px close button */
+    + '<div class="who__grab" aria-hidden="true"></div>'
+    + '<button type="button" class="who__close" data-who-close aria-label="Close">'
+    + '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true" focusable="false"><path d="M18 6 6 18M6 6l12 12"/></svg></button>'
     + '<div class="who__row"><img src="assets/characters/chike-pose-wave.png" alt="" width="84" height="84" decoding="async">'
     + '<div><h3 id="who-title">Who’s creating today?</h3><p>Tell me, and I’ll remember what you do.</p></div></div>'
     + '<div class="who__names">'
@@ -19919,7 +20111,9 @@ function progressWhoHTML(kids){
     /* and a round pencil at the avatar's corner that opens the child's edit form (owner, 2026-12-25): its own button
        beside the child's, as a button can't hold another */
     + kids.map(c => '<div class="who__kidwrap"><button type="button" class="who__kid" data-who="' + E(c.id) + '"><span class="kid-av">' + avatarSVG(avatarFor(c)) + '</span>' + E(c.name) + '</button>'
-      + '<button type="button" class="who__edit" data-who-edit="' + E(c.id) + '" aria-label="Edit ' + E(c.name) + '" title="Edit ' + E(c.name) + '">' + ic("pencil") + '</button></div>').join("")
+      + '<button type="button" class="who__edit" data-who-edit="' + E(c.id) + '" aria-label="Edit ' + E(c.name) + '" title="Edit">'
+      + '<span class="who__edit-dot"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">'
+      + '<path d="M21.17 6.81a2.83 2.83 0 0 0-4-4L3.84 16.17a2 2 0 0 0-.5.83l-1.32 4.35a.5.5 0 0 0 .62.62l4.35-1.32a2 2 0 0 0 .83-.5z"/><path d="m15 5 4 4"/></svg></span></button></div>').join("")
     + '<button type="button" class="who__grown" data-who="grownup">Just me, the grown-up <small>(nothing saved)</small></button>'
     + '</div></div>';
 }
@@ -19937,6 +20131,44 @@ function progressShowEditForm(){
     if (++tries < 80) setTimeout(look, 100);
   };
   setTimeout(look, 0);
+}
+/* "Who's creating today?" closed without a pick (backdrop, Escape, the close button, a drag down): it stops opening by
+   itself for the rest of this visit (sessionStorage; owner, 2026-12-31: it kept popping up). The name tag still opens it. */
+const WHO_DISMISSED_KEY = "ccs_who_dismissed";
+let WHO_DISMISSED_MEM = false;    /* a private window that can't keep it */
+function whoDismissed(){
+  try { return sessionStorage.getItem(WHO_DISMISSED_KEY) === "1" || WHO_DISMISSED_MEM; } catch(_e){ return WHO_DISMISSED_MEM; }
+}
+function whoSetDismissed(on){
+  WHO_DISMISSED_MEM = !!on;
+  try { if (on) sessionStorage.setItem(WHO_DISMISSED_KEY, "1"); else sessionStorage.removeItem(WHO_DISMISSED_KEY); } catch(_e){ /* private window */ }
+}
+/** Drag the bottom sheet down by its grab handle (phones): past 90px it closes, else it settles back. */
+function whoSheetDrag(box, onClose){
+  const grab = box.querySelector(".who__grab"), card = box.querySelector(".who__card");
+  if (!grab || !card) return;
+  let y0 = null, dy = 0;
+  grab.addEventListener("pointerdown", (ev) => {
+    y0 = ev.clientY; dy = 0;
+    card.classList.remove("is-settling");
+    box.classList.add("is-dragging");
+    try { grab.setPointerCapture(ev.pointerId); } catch(_e){ /* old browser */ }
+  });
+  grab.addEventListener("pointermove", (ev) => {
+    if (y0 === null) return;
+    dy = Math.max(0, ev.clientY - y0);
+    card.style.transform = dy ? "translateY(" + dy + "px)" : "";
+  });
+  const end = () => {
+    if (y0 === null) return;
+    y0 = null;
+    box.classList.remove("is-dragging");
+    if (dy > 90){ onClose(); return; }
+    card.classList.add("is-settling");
+    card.style.transform = "";
+  };
+  grab.addEventListener("pointerup", end);
+  grab.addEventListener("pointercancel", end);
 }
 function closeWhoIsPlaying(){
   const box = document.getElementById("who-root");
@@ -19960,7 +20192,11 @@ async function openWhoIsPlaying(after){
   document.body.appendChild(box);
   document.body.classList.add("no-scroll");
   const done = () => { closeWhoIsPlaying(); if (back && document.contains(back)) back.focus(); };
+  /* closed without picking anyone: not again by itself this visit */
+  const dismiss = () => { whoSetDismissed(true); done(); };
+  whoSheetDrag(box, dismiss);
   box.addEventListener("click", (ev) => {
+    if (ev.target.closest("[data-who-close]")){ dismiss(); return; }
     /* the pencil: the child's edit form on the progress page (behind the grown-up check there), nobody picked */
     const ed = ev.target.closest("[data-who-edit]");
     if (ed){
@@ -19974,6 +20210,7 @@ async function openWhoIsPlaying(after){
     const b = ev.target.closest("[data-who]");
     if (b){
       progressSetPlaying(b.getAttribute("data-who"));
+      whoSetDismissed(false);
       /* games and books open at the child's own grade again */
       gradePickKeep("");
       done();
@@ -19983,12 +20220,13 @@ async function openWhoIsPlaying(after){
       if (after) after();
       return;
     }
-    if (ev.target === box) done();
+    if (ev.target === box) dismiss();
   });
   box.addEventListener("keydown", (ev) => {
-    if (ev.key === "Escape"){ ev.stopPropagation(); done(); return; }
+    if (ev.key === "Escape"){ ev.stopPropagation(); dismiss(); return; }
     if (ev.key === "Tab"){
-      const all = Array.from(box.querySelectorAll("button"));
+      /* only the buttons on screen: the sheet's close button is hidden on larger screens */
+      const all = Array.from(box.querySelectorAll("button")).filter(b => b.offsetParent !== null || b.getClientRects().length);
       const first = all[0], last = all[all.length - 1];
       if (ev.shiftKey && document.activeElement === first){ ev.preventDefault(); last.focus(); }
       else if (!ev.shiftKey && document.activeElement === last){ ev.preventDefault(); first.focus(); }
@@ -38379,6 +38617,7 @@ async function handleSubmit(form, act){
       return;
     }
     form.reset();
+    formDraftClear("join");
     /* a Sign in for a portal page (the top bar's goes to the portal itself) opens that page once the code is right */
     openModal(newsletterCodeHTML(email, game, member && !!back, member, back), null, "modal--narrow");
     const codeBox = $("#ml-code"); if (codeBox) codeBox.focus();
@@ -38454,6 +38693,7 @@ async function handleSubmit(form, act){
     });
     resetTurnstileWidget("business_contact");
     if (error){ joinFieldError(form, error); return; }
+    formDraftClear("business");
     AppState.contactFormSent.business = true;
     rerender();
     return;
@@ -38480,6 +38720,7 @@ async function handleSubmit(form, act){
     });
     resetTurnstileWidget("contact");
     if (error){ joinFieldError(form, error); return; }
+    formDraftClear("contact");
     AppState.contactFormSent.ticket = true;
     rerender();
     return;
@@ -38503,6 +38744,7 @@ async function handleSubmit(form, act){
     });
     resetTurnstileWidget("report_problem");
     if (error){ joinFieldError(form, error); return; }
+    formDraftClear("report");
     openModal(reportProblemThankYouHTML(), null);
     return;
   }
