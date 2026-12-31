@@ -1,5 +1,5 @@
 // CCS 3D kit phase 4: Sky Hoops on the kit (docs/superpowers/plans/2026-12-30-ccs-3d-kit-phase4-sky-hoops.md).
-// Without ?look=new the page loads exactly today's scripts; with it, the trimmed three.js 0.160 and flight-new.js.
+// With ?look=old the page loads exactly the old scripts; otherwise (everyone, owner 2026-12-31) the trimmed three.js 0.160 and flight-new.js.
 import { describe, it, expect } from "vitest";
 import { readFileSync, existsSync } from "node:fs";
 
@@ -16,9 +16,9 @@ describe("Sky Hoops boot", () => {
     at.forEach((i, k) => expect(i, old[k]).toBeGreaterThan(-1));
     expect([...at].sort((a, b) => a - b)).toEqual(at);
   });
-  it("new look loads only the kit boot, and only when asked for", () => {
+  it("new look loads only the kit boot, and is on for everyone (owner 2026-12-31); ?look=old is the old one", () => {
     expect(loader).toContain("/games/kit3d/boot-flight.js");
-    expect(loader).toMatch(/look === "new"/);
+    expect(loader).toMatch(/f\.look !== "old" : !\/\[\?&\]look=old/);
     expect(boot).toContain("three.kit.min.js");
     expect(boot).not.toContain("three.min.js\"");
     expect(boot).toContain("/games/ai-game-lab/games/flight-new.js");
