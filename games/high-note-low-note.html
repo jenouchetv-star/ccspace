@@ -1,0 +1,1973 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style id="ccsLoadCss">
+  /* the Chike's Creative Space loading screen (draft: docs/mockups/game-loader-draft.html) */
+  #ccsLoad{position:fixed;inset:0;z-index:2147483000;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:22px;padding:24px;box-sizing:border-box;margin:0;
+    background:radial-gradient(ellipse at 50% 42%,#1f3f86 0,#0f1d45 52%,#081028 100%);font-family:system-ui,-apple-system,"Segoe UI",sans-serif;
+    transition:opacity .45s cubic-bezier(.2,.7,.2,1),visibility 0s linear .45s}
+  #ccsLoad.gone{opacity:0;visibility:hidden;pointer-events:none}
+  #ccsLoad .ccsl-lg{display:block;width:min(320px,70vw);height:auto;opacity:0;transform:translateY(10px) scale(.96);animation:ccsLoadIn .7s cubic-bezier(.2,.7,.2,1) .05s forwards;filter:drop-shadow(0 8px 18px rgba(0,0,0,.45))}
+  #ccsLoad .ccsl-bar{width:min(240px,56vw);height:10px;border-radius:999px;background:rgba(255,255,255,.14);overflow:hidden;box-shadow:inset 0 0 0 2px rgba(0,0,0,.25)}
+  #ccsLoad .ccsl-bar i{display:block;height:100%;width:0;border-radius:999px;background:#ffd23f;animation:ccsLoadFill 2.4s cubic-bezier(.2,.7,.2,1) .2s forwards}
+  #ccsLoad.ready .ccsl-bar i{animation:none;width:100%;transition:width .3s cubic-bezier(.2,.7,.2,1)}
+  #ccsLoad .ccsl-gn{font-weight:800;font-size:16px;letter-spacing:.02em;line-height:1.3;color:#fff;text-align:center;opacity:0;animation:ccsLoadIn .6s cubic-bezier(.2,.7,.2,1) .25s forwards}
+  #ccsLoad .ccsl-gn small{display:block;font-weight:600;font-size:12px;letter-spacing:.12em;text-transform:uppercase;color:#9fb6e8;margin-bottom:4px}
+  @keyframes ccsLoadIn{to{opacity:1;transform:none}}
+  @keyframes ccsLoadFill{0%{width:0}100%{width:86%}}
+  @media (prefers-reduced-motion: reduce){ #ccsLoad .ccsl-lg,#ccsLoad .ccsl-gn{animation:none;opacity:1;transform:none} #ccsLoad .ccsl-bar i{animation:none;width:60%} #ccsLoad{transition:none} }
+  /* inside the site the lesson's header is the only bar (the site's is hidden), so it carries Close; it stays at the top
+     while the page scrolls (owner 2026-12-19: "keep the lesson header fixed") */
+  .top{ position:sticky !important; top:0; z-index:30; }
+  .xclose{ flex:none; display:inline-flex; align-items:center; gap:6px; height:38px; padding:0 14px 0 10px; border:2px solid var(--ink); border-radius:999px; background:#fff; color:var(--ink);
+    font:800 14px/1 "Plus Jakarta Sans", system-ui, sans-serif; cursor:pointer; box-shadow:2px 2px 0 var(--ink); }
+  .xclose svg{ width:18px; height:18px; fill:none; stroke:currentColor; stroke-width:2.6; stroke-linecap:round; }
+  @media (hover:hover){ .xclose:hover{ transform:translate(-1px,-1px); box-shadow:3px 3px 0 var(--ink); } }
+  @media (max-width:680px){ .xclose{ padding:0 10px; } .xclose span{ display:none; } }
+</style>
+<title>High Note, Low Note | Chike's Creative Space</title>
+<!-- High Note, Low Note (owner, 2026-12-30: complete the lessons), a K-5 Music lesson with Stacey in five parts on the
+     Shapes with Kiyah shell: High or Low, Up, Down or Same, Steps and Leaps, Melody Maps (grades 4-5 read a staff), Write Your
+     Own Tune. Each part opens with Stacey's "Watch me first" lesson, then five questions; Part 5 is make-your-own (an 8 by 8
+     tune maker that plays back, saved on this device). Every note is a recorded Sound Space sample (marimba, piccolo, tuba,
+     hand chimes, tubular bells, kalimba, flute), pitched the way Sound Space's engine does it: the nearest recording at a
+     playbackRate. Nothing is synthesized. Every line Stacey says is a Kokoro clip in /assets/learning/voice
+     (scripts/highlow-lines.mjs lists them). Badges stay on this device; answers post { ccsAnswer } as "lesson-high-note-low-note". -->
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Lilita+One&family=Plus+Jakarta+Sans:wght@400;600;700;800&display=swap" rel="stylesheet">
+<style>
+  :root{ --ink:#1E2226; --mute:#616A70; --paper:#FAF4E6; --blue:#1273B0; --sun:#F2C230; --line:3px solid var(--ink); }
+  *{ box-sizing:border-box; }
+  [hidden]{ display:none !important; }
+  /* the lesson screen matches the lesson (owner 2026-12-19: "all of the ui has the same aesthetics ... use similar UI and
+     format as the lesson"): the dotted blue-to-cream page, the logo bar with the dot stepper, the host and the lesson card on the
+     left, the work on the right with the light blue button ledge under it, and the site's buttons */
+  body{ margin:0; min-height:100vh; color:var(--ink); font:16px/1.5 "Plus Jakarta Sans", system-ui, sans-serif;
+    background:radial-gradient(circle at center, rgba(30,52,62,.09) 1px, transparent 1.2px), linear-gradient(152deg, #CFE4EC 0%, #F0E7D2 60%, #FFF6E2 100%); background-size:7px 7px, 100% 100%; background-attachment:fixed; }
+  button{ font-family:inherit; color:inherit; }
+
+  .top{ display:flex; align-items:center; gap:10px 20px; padding:8px 22px 8px 18px; flex-wrap:wrap; background:rgba(255,251,243,.94); border-bottom:var(--line); position:relative; z-index:2; }
+  .brand{ display:block; flex:none; }
+  .brand img{ height:46px; width:auto; display:block; }
+  .ttl{ display:flex; align-items:center; gap:10px; padding:0 0 0 16px; border:0; border-left:2px solid rgba(30,34,38,.18); background:none; cursor:pointer; text-align:left; }
+  .ttl__back{ width:34px; height:34px; border-radius:50%; border:2px solid var(--ink); background:#fff; display:grid; place-items:center; box-shadow:2px 2px 0 var(--ink); transition:transform .2s cubic-bezier(.2,.7,.2,1), box-shadow .2s cubic-bezier(.2,.7,.2,1); }
+  .ttl__back svg{ width:18px; height:18px; fill:none; stroke:currentColor; stroke-width:2.4; stroke-linecap:round; stroke-linejoin:round; }
+  .ttl:hover .ttl__back{ transform:translate(-1px,-1px); box-shadow:3px 3px 0 var(--ink); }
+  body.landing .ttl{ cursor:default; pointer-events:none; }
+  body.landing .ttl__back{ display:none; }
+  .ttl__name{ display:block; font-family:"Lilita One", system-ui, sans-serif; font-weight:400; font-size:25px; line-height:1; }
+  .tags{ display:flex; gap:6px; margin-top:4px; }
+  .tag{ font-size:11px; font-weight:800; letter-spacing:.06em; text-transform:uppercase; border:2px solid var(--ink); border-radius:999px; padding:0 9px; line-height:17px; background:var(--blue); color:#fff; }
+  .path{ margin-left:auto; display:flex; flex-direction:column; align-items:center; }
+  body.landing .path{ visibility:hidden; }
+  .path ol{ display:flex; list-style:none; margin:0; padding:0; }
+  .stp{ position:relative; width:128px; display:flex; justify-content:center; }
+  .stp + .stp::before{ content:""; position:absolute; top:16px; left:calc(-50% + 22px); width:calc(100% - 44px); height:4px; border-radius:2px;
+    background:repeating-linear-gradient(90deg, rgba(30,34,38,.32) 0 6px, transparent 6px 11px); }
+  .stp.done + .stp::before{ background:#3A7A37; }
+  .part{ display:flex; flex-direction:column; align-items:center; gap:4px; background:none; border:0; padding:0; cursor:pointer; }
+  .part .dot{ width:36px; height:36px; border-radius:50%; border:2.5px solid var(--ink); background:#fff; display:grid; place-items:center; font:400 17px/1 "Lilita One", system-ui, sans-serif;
+    box-shadow:2px 2px 0 var(--ink); transition:transform .2s cubic-bezier(.2,.7,.2,1), box-shadow .2s cubic-bezier(.2,.7,.2,1); }
+  .part .dot svg{ width:17px; height:17px; fill:none; stroke:#fff; stroke-width:3.6; stroke-linecap:round; stroke-linejoin:round; }
+  .part:hover .dot{ transform:translate(-1px,-1px); box-shadow:3px 3px 0 var(--ink); }
+  .part .nm{ font-size:12px; font-weight:800; color:var(--mute); white-space:nowrap; line-height:1.1; border:2px solid transparent; border-radius:999px; padding:1px 8px; }
+  .stp.done .dot{ background:#3A7A37; }
+  .stp.now .dot{ background:var(--sun); color:var(--ink); }
+  .stp.now .nm{ color:var(--ink); background:var(--sun); border-color:var(--ink); }
+  .sound{ display:flex; padding-left:16px; border-left:2px solid rgba(30,34,38,.18); }
+  @media (max-width:1199px){ .path{ order:5; margin-left:0; width:100%; } .stp{ width:96px; } .sound{ margin-left:auto; } }
+  /* the progress stepper sits in the middle of the top bar, centered on the page, in every lesson (owner 2026-12-19: "center all progress steppers in all of the lessons"); the lesson name stays on the left, sound and score on the right */
+  @media (min-width:1200px){
+    .top{ min-height:84px; }
+    .path{ position:absolute; left:410px; right:410px; top:50%; transform:translateY(-50%); margin:0; }
+    .path ol{ justify-content:center; width:100%; }
+    .stp{ flex:0 1 128px; width:auto; min-width:0; }
+    .part .nm{ max-width:100%; white-space:normal; text-align:center; }
+    .sound{ margin-left:auto; }
+  }
+
+  /* the landing page (owner, 2026-12-19: "a landing page for every lesson"): a painted banner with the title
+     on its label, then the lesson's path on a page of graph paper, one stop per part with the badge it earns, then
+     Start lesson. Same build as the lesson player's landing pages; this one's theme is Stacey's songbook. */
+  body.landing .wrap{ display:none; }
+  .land{ max-width:1200px; margin:0 auto; padding:18px 22px 30px; }
+  .land__card{ background:#fff; border:var(--line); border-radius:14px; overflow:hidden; }
+  .lbanner{ position:relative; display:flex; align-items:flex-end; padding:16px 20px; min-height:clamp(220px, min(30vw, 100vh - 470px), 360px); border-bottom:var(--line); overflow:hidden; background:#CFE4EC; }
+  .lbanner img{ position:absolute; inset:0; width:100%; height:100%; object-fit:cover; object-position:50% 40%; display:block; }
+  .lbanner .ht{ position:relative; z-index:1; max-width:min(540px, 64%); background:#fff; border:var(--line); border-radius:14px; padding:12px 18px 14px; }
+  .eyebrow{ display:inline-block; margin:0; font-weight:800; font-size:12px; letter-spacing:.12em; text-transform:uppercase; color:#fff; background:var(--blue); border-radius:999px; padding:3px 12px; }
+  .lbanner h1{ font-family:"Lilita One", system-ui, sans-serif; font-weight:400; font-size:clamp(30px, 4.6vw, 44px); line-height:1.05; margin:6px 0 4px; }
+  .lbanner h1 span{ background:linear-gradient(transparent 60%, var(--sun) 60%); padding:0 6px 0 2px; }
+  .lbanner .sum{ margin:0 0 2px; color:#3E464C; font-size:16px; }
+  .lbanner .facts{ margin:0; font-size:13px; font-weight:700; color:var(--mute); }
+  .land__body{ padding:14px 22px 20px; text-align:center; }
+  .land__body h2{ font-size:16px; font-weight:800; margin:2px 0 10px; text-align:center; }
+  /* the path: graph paper with a pencil line from stop to stop */
+  .sketchpath{ position:relative; border:var(--line); border-radius:14px; overflow:hidden; padding:16px 14px 14px;
+    background:linear-gradient(rgba(18,115,176,.10) 1px, transparent 1px) 0 0 / 24px 24px,
+      linear-gradient(90deg, rgba(18,115,176,.10) 1px, transparent 1px) 0 0 / 24px 24px, #FFFDF6; }
+  .sketchpath svg.trail{ position:absolute; left:0; top:0; width:100%; height:120px; pointer-events:none; }
+  .srow{ position:relative; display:flex; gap:8px; justify-content:center; align-items:flex-start; }
+  .sstop{ flex:1 1 0; min-width:0; display:flex; flex-direction:column; align-items:center; background:none; border:0; padding:4px 4px 8px; cursor:pointer; border-radius:14px; font:inherit; color:inherit; }
+  .sstop:hover .sart img, .sstop:focus-visible .sart img{ transform:translateY(-3px); }
+  .sstop:focus-visible{ outline:3px solid var(--blue); outline-offset:2px; }
+  .sart{ position:relative; width:104px; height:104px; }
+  .sart img{ position:absolute; inset:0; width:100%; height:100%; object-fit:contain; transition:transform .25s cubic-bezier(.2,.7,.2,1); }
+  .snum{ position:absolute; left:-4px; top:-4px; z-index:1; width:28px; height:28px; border-radius:50%; background:var(--blue); color:#fff; border:2px solid var(--ink);
+    font-family:"Lilita One", system-ui, sans-serif; font-size:15px; line-height:24px; text-align:center; }
+  .sname{ font-family:"Lilita One", system-ui, sans-serif; font-size:20px; line-height:1.1; margin:6px 0 4px; }
+  .sline{ margin:0; font-size:13px; line-height:1.35; color:#3E464C; max-width:200px; background:rgba(255,253,246,.9); border-radius:8px; padding:0 4px; }
+  .sgot{ display:inline-block; margin-top:6px; font-size:11px; font-weight:800; letter-spacing:.06em; text-transform:uppercase; color:#fff; background:#2E9E6B; border-radius:999px; padding:2px 10px; }
+  .land__go{ display:flex; justify-content:center; margin-top:16px; }
+  /* Start lesson / Practice again use the site's button (index.html .btn--lg .btn--cyan, like Play now): Plus Jakarta Sans 800, hard ink shadow that lifts on hover and presses in (owner 2026-12-19); fully rounded like Play now (owner 2026-12-19) */
+  #bStart{ display:inline-flex; align-items:center; justify-content:center; gap:10px; min-height:58px; padding:0 36px; border:var(--line); border-radius:999px; background:#1273B0; color:#FFF6EE; cursor:pointer;
+    font-family:"Plus Jakarta Sans", system-ui, sans-serif; font-weight:800; font-size:19px; letter-spacing:.005em; box-shadow:4px 4px 0 var(--ink);
+    transition:transform .14s cubic-bezier(.2,.9,.3,1), box-shadow .14s cubic-bezier(.2,.9,.3,1), background .14s; }
+  @media (hover:hover){ #bStart:hover{ transform:translate(-2px,-2px); box-shadow:6px 6px 0 var(--ink); background:#0F659C; } }
+  #bStart:active{ transform:translate(3px,3px); box-shadow:1px 1px 0 var(--ink); transition-duration:.07s; }
+  #bStart:focus-visible{ outline:3px solid var(--sun); outline-offset:3px; }
+  .land.in .sstop{ animation:sIn .5s cubic-bezier(.2,.7,.2,1) both; }
+  .land.in .sstop:nth-child(2){ animation-delay:.06s } .land.in .sstop:nth-child(3){ animation-delay:.12s }
+  .land.in .sstop:nth-child(4){ animation-delay:.18s } .land.in .sstop:nth-child(5){ animation-delay:.24s }
+  @keyframes sIn{ from{ opacity:0; transform:translateY(6px); } to{ opacity:1; transform:none; } }
+  /* laptops: a smaller path so Start lesson stays above the fold (owner: "the CTA is hidden on laptop") */
+  @media (max-height:900px) and (min-width:761px){
+    .land{ padding-top:12px; } .sart{ width:82px; height:82px; } .sname{ font-size:18px; margin-top:4px; }
+    .land__body{ padding:10px 20px 14px; } .land__go{ margin-top:12px; } #bStart{ min-height:54px; font-size:18px; }
+    .lbanner .ht{ padding:10px 16px 12px; } .lbanner .sum{ font-size:15px; }
+  }
+  @media (max-width:760px){
+    .land{ padding:12px 12px 24px; }
+    .lbanner{ display:block; min-height:0; padding:0; background:none; border-bottom:0; }
+    .lbanner img{ position:static; height:190px; border-bottom:var(--line); }
+    .lbanner .ht{ max-width:none; margin:-40px 12px 0; }
+    .srow{ flex-wrap:wrap; gap:12px 8px; } .sstop{ flex:0 0 calc(50% - 8px); } .sstop:last-child{ flex-basis:100%; }
+    .sketchpath svg.trail{ display:none; }
+  }
+  @media (prefers-reduced-motion: reduce){ .land.in .sstop{ animation:none; } .sart img{ transition:none; } }
+
+  /* right side: the host, the shape card, the buttons */
+  .panel{ display:flex; flex-direction:column; gap:16px; padding-top:4px; }
+  /* the host talks in a speech bubble (soft, rounded, a tail pointing at her), so it never reads as another card */
+  .host{ display:grid; grid-template-columns:96px 1fr; gap:14px; align-items:end; }
+  .host__pic{ width:96px; height:auto; display:block; }
+  .bubble{ position:relative; align-self:center; background:#fff; border:2px solid var(--ink); border-radius:26px 26px 26px 8px;
+    padding:12px 16px 13px; font-weight:600; font-size:17px; line-height:1.4; min-height:58px; }
+  .bubble::before, .bubble::after{ content:""; position:absolute; left:-15px; bottom:14px; width:0; height:0; border-style:solid; }
+  .bubble::before{ border-width:9px 16px 9px 0; border-color:transparent var(--ink) transparent transparent; }
+  .bubble::after{ left:-11px; bottom:16px; border-width:7px 13px 7px 0; border-color:transparent #fff transparent transparent; }
+  .bubble b{ position:absolute; top:-12px; left:14px; font-size:11px; font-weight:800; letter-spacing:.08em; text-transform:uppercase; color:#fff; background:var(--blue); border:2px solid var(--ink); border-radius:999px; padding:1px 9px; line-height:16px; }
+  .bubble{ padding-top:16px; }
+  /* the lesson card: an index card taped down, like Color Kitchen's */
+  .card{ position:relative; margin-top:6px; padding:16px 18px 14px 34px; border:2.5px solid var(--ink); border-radius:6px; transform:rotate(.6deg);
+    background:linear-gradient(90deg, transparent 23px, rgba(217,71,63,.45) 23px 25px, transparent 25px), linear-gradient(#FFFBF3 0 50px, transparent 50px), repeating-linear-gradient(#FFFBF3 0 25px, #CFE0EA 25px 26px); }
+  .card::before{ content:""; position:absolute; top:-13px; left:50%; width:96px; height:24px; margin-left:-48px; background:rgba(242,194,48,.8); transform:rotate(-3deg);
+    clip-path:polygon(3% 0, 97% 4%, 100% 30%, 96% 55%, 100% 80%, 97% 100%, 2% 96%, 0 70%, 4% 45%, 0 20%); }
+  .card h2{ margin:0 0 10px; font-family:"Lilita One", system-ui, sans-serif; font-weight:400; font-size:26px; line-height:28px; display:flex; align-items:center; gap:10px; }
+  .swatch{ width:20px; height:20px; border-radius:6px; border:2px solid var(--ink); flex:none; }
+  .facts{ margin:0; padding:0; list-style:none; display:grid; grid-template-columns:repeat(auto-fit, minmax(96px, 1fr)); gap:8px; }
+  .facts li{ display:flex; flex-direction:column-reverse; align-items:flex-start; gap:0; background:#fff; border:2px solid var(--ink); border-radius:10px; padding:6px 12px 7px; }
+  .facts li span{ font-size:13px; font-weight:700; color:var(--mute); }
+  .facts li b{ font-size:26px; line-height:1.1; font-weight:800; }
+  .card p{ margin:12px 0 0; font-size:15px; line-height:1.5; color:#3A4148; }
+  /* the button ledge: the CCS light blue strip under the sketchbook, so the buttons and their hover lift show up */
+  .ledge{ display:flex; align-items:center; gap:12px; flex-wrap:wrap; min-height:72px; margin:30px 0 0; padding:12px 16px; border:var(--line); border-radius:14px; background:#E6F0F2; position:relative; z-index:5; }
+  /* the site's button: thick ink outline, hard ink shadow, lifts toward the shadow on hover, presses into it */
+  .btn{ display:inline-flex; align-items:center; gap:8px; border:3px solid var(--ink); border-radius:999px; background:#fff; font:inherit; font-weight:800; font-size:15px; padding:9px 16px; min-height:46px; cursor:pointer; color:var(--ink); white-space:nowrap;
+    box-shadow:4px 4px 0 var(--ink); transition:transform .16s cubic-bezier(.2,.7,.2,1), box-shadow .16s cubic-bezier(.2,.7,.2,1), background .16s; }
+  @media (hover:hover){ .btn:hover:not(:disabled){ transform:translate(-2px,-2px); box-shadow:6px 6px 0 var(--ink); } }
+  .btn:active:not(:disabled){ transform:translate(3px,3px); box-shadow:1px 1px 0 var(--ink); transition-duration:.07s; }
+  .btn:focus-visible{ outline:3px solid var(--blue); outline-offset:3px; }
+  .btn--blue{ order:9; margin-left:auto; background:var(--blue); color:#fff; font-size:17px; padding:11px 24px; min-height:52px; }
+  .btn--quiet{ border-color:transparent; background:transparent; box-shadow:none; text-decoration:underline; text-underline-offset:3px; padding:9px 6px; }
+  @media (hover:hover){ .btn--quiet:hover:not(:disabled){ box-shadow:none; transform:none; } }
+  .btn:disabled{ opacity:.45; cursor:default; }
+  .nexthint{ order:8; margin-left:auto; font-size:14px; font-weight:700; color:#3E464C; }
+  .nexthint + .btn--blue, .nexthint ~ .btn--next{ margin-left:0; }
+  .btn--next{ order:10; }
+  .goal{ display:flex; align-items:center; gap:10px; margin:12px 0 0; font-size:14px; font-weight:600; line-height:1.3; }
+  .goal img{ width:34px; height:34px; flex:none; filter:grayscale(1); opacity:.55; }
+  .goal.on img{ filter:none; opacity:1; }
+  .goal b{ display:block; font-weight:800; }
+  .note{ font-size:12px; line-height:1.5; color:var(--mute); margin:0; }
+  /* the badge screen */
+  .award{ position:absolute; inset:0; display:flex; flex-direction:column; align-items:center; justify-content:center; text-align:center; padding:8px 20px; }
+  .award__badge{ width:min(40%, 200px); height:auto; animation:awardIn .7s cubic-bezier(.2,.7,.2,1) both; }
+  .award__kicker{ margin:6px 0 0; font-size:14px; font-weight:800; color:var(--mute); }
+  .award__name{ margin:0; font-size:30px; line-height:1.15; font-weight:800; }
+  .award__score{ margin:2px 0 12px; font-size:16px; color:#3A4148; }
+  .shelf{ display:flex; gap:10px; justify-content:center; flex-wrap:wrap; }
+  .shelf figure{ margin:0; width:84px; display:flex; flex-direction:column; align-items:center; gap:2px; }
+  .shelf img{ width:52px; height:52px; filter:grayscale(1); opacity:.35; }
+  .shelf .on img{ filter:none; opacity:1; }
+  .shelf figcaption{ font-size:11px; line-height:1.25; font-weight:700; color:var(--mute); }
+  .shelf .on figcaption{ color:var(--ink); }
+  .sr{ position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0 0 0 0); }
+  @keyframes awardIn{ from{ opacity:0; transform:scale(.86); } to{ opacity:1; transform:none; } }
+  /* Part 3: the question, the five progress dots, the answer buttons */
+  .qtext{ position:absolute; left:0; right:0; top:2px; text-align:center; font-weight:800; font-size:24px; z-index:2; pointer-events:none; padding:0 110px; line-height:1.25; }
+  .prog{ position:absolute; right:6px; top:8px; display:flex; gap:6px; z-index:3; }
+  .prog i{ width:14px; height:14px; border-radius:50%; border:2.5px solid var(--ink); background:#fff; }
+  .prog i.now{ background:#FFE9A8; } .prog i.ok{ background:#2E9E6B; } .prog i.retry{ background:#F2C230; }
+  .answers{ position:absolute; left:0; right:0; bottom:6px; display:flex; justify-content:center; flex-wrap:wrap; gap:10px; z-index:3; }
+  .ans{ min-width:70px; min-height:62px; padding:4px 16px; border:var(--line); border-radius:12px; background:#fff; font:inherit; font-weight:800; font-size:28px; color:var(--ink); cursor:pointer; }
+  .ans--word{ font-size:19px; }
+  .ans:hover:not(:disabled){ box-shadow:0 4px 0 rgba(30,34,38,.2); }
+  .ans.right, .tile.right{ background:#2E9E6B; color:#fff; }
+  .ans.wrong, .tile.wrong{ background:#F1ECE4; color:#8A9096; border-color:#B8BDC2; cursor:default; }
+  .fadein{ animation:fadein .6s cubic-bezier(.2,.7,.2,1) both; }
+  @keyframes fadein{ from{ opacity:0; } to{ opacity:1; } }
+
+  .wrap{ max-width:1320px; margin:0 auto; padding:18px 22px 30px; display:grid; grid-template-columns:330px minmax(0,1fr); gap:24px; align-items:start; }
+  .wrap > .panel{ order:-1; }
+  .work{ min-width:0; width:100%; max-width:calc((100vh - 330px) * 1.43 + 60px); justify-self:center; }
+  @media (max-width:980px){ .wrap{ grid-template-columns:1fr; } }
+  /* the landing path on a page of Stacey's songbook: five faint staff lines */
+  .sketchpath{ background:repeating-linear-gradient(transparent 0 15px, rgba(181,72,122,.16) 15px 17px, transparent 17px 30px) 0 0 / 100% 150px, #FBF1F6; }
+  .lbanner img{ object-position:50% 40%; }
+  .chips{ display:flex; flex-wrap:wrap; gap:8px; margin:0 0 10px; min-height:0; }
+  .chip{ border:2px solid var(--ink); border-radius:999px; background:#fff; padding:5px 13px; font-weight:800; font-size:14px; cursor:pointer; }
+  .chip[aria-pressed="true"]{ background:var(--ink); color:#fff; }
+  /* Stacey's songbook: a plain cream page (no ruled lines, so they never look like a staff) */
+  .board{ position:relative; border:var(--line); border-radius:18px; padding:12px;
+    background:#FFF8F0; }
+  .stage{ position:relative; width:100%; aspect-ratio:600/420; user-select:none; -webkit-user-select:none; }
+  .stage > svg{ position:absolute; inset:0; width:100%; height:100%; display:block; }
+  .stage .tap{ cursor:pointer; outline:none; }
+  .stage .tap:focus-visible{ stroke:#F2C230; stroke-width:4; }
+  .board .qtext{ color:var(--ink); font-size:23px; top:6px; padding:0 120px 0 20px; text-align:left; }
+  .board .prog i{ border-color:var(--ink); }
+  .num{ transform-box:fill-box; transform-origin:center; animation:pop .45s cubic-bezier(.2,.7,.2,1) both; }
+  @keyframes pop{ from{ transform:scale(.2); opacity:0; } to{ transform:scale(1); opacity:1; } }
+  /* the control card on the right of the floor */
+  .ctl{ position:absolute; left:61%; right:1%; top:19%; bottom:2%; background:#FFFDF6; border:var(--line); border-radius:14px; padding:10px 12px; display:flex; flex-direction:column; gap:7px; overflow:auto; }
+  .ctl h3{ margin:2px 0 0; font-size:12px; font-weight:800; letter-spacing:.08em; text-transform:uppercase; color:var(--mute); }
+  .strip{ display:flex; flex-wrap:wrap; gap:6px; align-items:center; min-height:44px; }
+  .tile-a{ position:relative; flex:none; width:40px; height:40px; border-radius:10px; background:var(--blue); color:#fff; border:2.5px solid var(--ink); display:grid; place-items:center; padding:0; font:inherit;
+    transition:background .2s, transform .2s cubic-bezier(.2,.7,.2,1); }
+  .tile-a svg{ width:26px; height:26px; }
+  .tile-a b{ position:absolute; right:-7px; bottom:-8px; background:var(--sun); color:var(--ink); border:2px solid var(--ink); border-radius:999px; font-size:12px; line-height:16px; padding:0 5px; }
+  .tile-a.on{ background:var(--sun); color:var(--ink); transform:translateY(-3px); }
+  .tile-a.bad{ background:#E5534B; }
+  .tile-a.ring{ outline:4px solid #E5534B; outline-offset:2px; }
+  button.tile-a:not(:disabled){ cursor:pointer; box-shadow:0 3px 0 var(--ink); }
+  @media (hover:hover){ button.tile-a:not(:disabled):hover{ transform:translateY(-2px); } }
+  .opt--pic{ padding:6px 10px; font-weight:800; font-size:17px; }
+  .opt--pic img{ width:50px; height:50px; object-fit:contain; flex:none; }
+  .optlist{ display:flex; flex-direction:column; gap:8px; }
+  .drumpad{ display:flex; flex-direction:column; align-items:center; justify-content:center; gap:2px; width:100%; min-height:100px; padding:6px; border:var(--line); border-radius:16px; background:#fff; font:inherit; font-weight:800; font-size:16px; color:var(--ink); cursor:pointer; box-shadow:0 4px 0 var(--ink); touch-action:manipulation; }
+  .drumpad img{ width:72px; height:72px; object-fit:contain; pointer-events:none; }
+  /* the button bar keeps one row: the badge hint wraps in its own space instead of pushing Next to a second row */
+  #btns{ flex-wrap:nowrap; } #btns .nexthint{ flex:1 1 0; min-width:0; text-align:right; line-height:1.25; }
+  .drumpad:disabled{ opacity:.5; cursor:default; }
+  .drumpad:focus-visible{ outline:4px solid var(--blue); outline-offset:2px; }
+  .drumpad.hit img{ animation:padHit .18s ease-out; }
+  @keyframes padHit{ from{ transform:scale(.88); } to{ transform:scale(1); } }
+  .pads2{ display:grid; grid-template-columns:1fr 1fr; gap:8px; }
+  .pads2 .drumpad{ min-height:110px; } .pads2 .drumpad img{ width:70px; height:70px; }
+  .maker{ position:absolute; left:2%; right:2%; top:12%; bottom:2%; display:flex; flex-direction:column; gap:6px; }
+  .mwrap{ position:relative; flex:1; min-height:0; display:flex; flex-direction:column; gap:4px; }
+  .mgrid{ position:relative; flex:1; min-height:0; background:#FFFDF6; border:var(--line); border-radius:14px; padding:6px 8px; display:flex; flex-direction:column; gap:3px; }
+  .mrow{ flex:1; min-height:0; display:grid; grid-template-columns:96px repeat(8, 1fr); gap:5px; align-items:stretch; }
+  .mlab{ position:relative; display:flex; align-items:center; gap:4px; }
+  .mlab i{ display:block; height:62%; border:2px solid var(--ink); border-radius:4px; background:#FFF3D6; }
+  .mlab img{ position:absolute; right:-4px; width:44px; height:44px; object-fit:contain; }
+  .mcell{ min-height:0; border:2px solid rgba(30,34,38,.35); border-radius:8px; background:#fff; cursor:pointer; padding:0; }
+  .mcell:hover{ border-color:var(--ink); }
+  .mcell.on{ background:#F2C230; border-color:var(--ink); }
+  .mcell.now{ outline:3px solid #1273B0; outline-offset:1px; }
+  .mshape{ position:absolute; inset:0; width:100%; height:100%; pointer-events:none; }
+  .qtext span{ background:rgba(255,253,246,.92); border-radius:12px; padding:2px 12px; -webkit-box-decoration-break:clone; box-decoration-break:clone; }
+  .stage svg.bench{ border-radius:12px; overflow:hidden; }
+  .opt--pic img{ width:66px; height:66px; }
+  .drumpad img, .pads2 .drumpad img{ width:88px; height:88px; }
+  .ctl{ bottom:auto; max-height:79%; }
+  .crow{ margin-top:8px; }
+  .ledge:empty{ display:none; }
+  .mlab i{ background:linear-gradient(90deg,#FFFBEF,#F9E2A6) !important; border-width:2.5px !important; box-shadow:inset 4px 0 0 rgba(255,255,255,.8); }
+  .mstaff{ display:block; width:100%; height:86px; background:#FFFDF6; border:2px solid var(--ink); border-radius:12px; flex:none; }
+  .mstaff[hidden]{ display:none; }
+  .mbar{ display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
+  .mtempo{ display:flex; gap:6px; }
+  .mbar .chip{ background:#fff; }
+  .mbar .chip[aria-pressed="true"]{ background:var(--ink); color:#fff; }
+  .mbar .runb{ margin-left:auto; }
+  .mine{ display:flex; flex-wrap:wrap; gap:6px; align-items:center; min-height:30px; }
+  .mbook{ width:30px; height:30px; object-fit:contain; }
+  .board .mine .ph{ color:var(--mute); }
+  /* note chips, arrow tiles and small pictures on the control card */
+  .nchips{ display:flex; gap:8px; flex-wrap:wrap; }
+  .nchip{ width:52px; height:52px; border-radius:50%; border:var(--line); background:var(--c); color:var(--ink); display:grid; place-items:center; cursor:pointer; box-shadow:0 3px 0 var(--ink); padding:0; }
+  .nchip svg{ width:24px; height:24px; }
+  .nchip.sel{ outline:4px solid var(--ink); outline-offset:2px; }
+  .nchip.used{ opacity:.45; box-shadow:none; }
+  .tiles{ gap:8px; }
+  .ctile{ width:50px; height:50px; border:2.5px solid var(--ink); border-radius:12px; background:#fff; color:var(--ink); display:grid; place-items:center; padding:0; font:inherit; }
+  button.ctile{ cursor:pointer; box-shadow:0 3px 0 var(--ink); }
+  .ctile svg{ width:30px; height:30px; } .ctile img{ width:40px; height:40px; object-fit:contain; } .ctile b{ font-size:22px; color:var(--mute); }
+  .ctile.good{ background:#DDF3E8; border-color:#2E9E6B; } .ctile.bad{ background:#F8C9C5; border-color:#E5534B; }
+  .ctlpic{ width:84px; height:84px; object-fit:contain; align-self:center; }
+  .pads2.pics{ align-items:center; justify-items:center; } .pads2.pics img{ width:70px; height:70px; object-fit:contain; }
+  .bigarrow{ display:grid; place-items:center; width:64px; height:64px; color:#2E9E6B; } .bigarrow svg{ width:56px; height:56px; }
+  .mini-map{ width:96px; height:48px; flex:none; background:#FFFDF6; border:2px solid rgba(30,34,38,.25); border-radius:8px; }
+  .ph{ font-size:14px; font-weight:700; color:var(--mute); }
+  .opt{ display:flex; align-items:center; gap:8px; width:100%; padding:8px; border:var(--line); border-radius:12px; background:#fff; cursor:pointer; text-align:left; font:inherit; color:var(--ink); box-shadow:0 3px 0 var(--ink); }
+  .opt .strip{ min-height:0; gap:4px; }
+  .opt .tile-a{ width:30px; height:30px; border-width:2px; border-radius:8px; } .opt .tile-a svg{ width:19px; height:19px; }
+  .opt .tile-a b{ font-size:11px; line-height:14px; right:-8px; bottom:-8px; }
+  .opt em{ font-style:normal; font-family:"Lilita One", system-ui, sans-serif; font-size:20px; width:22px; flex:none; }
+  @media (hover:hover){ .opt:not(:disabled):hover{ transform:translateY(-2px); } }
+  .opt:disabled{ cursor:default; }
+  .opt.right{ background:#DDF3E8; border-color:#2E9E6B; }
+  .opt.wrong{ opacity:.45; box-shadow:none; }
+  .opt--show{ cursor:default; box-shadow:none; }
+  .pad{ display:grid; grid-template-columns:repeat(3, 46px); grid-template-rows:repeat(2, 46px); gap:6px; justify-content:center; margin-top:2px; }
+  .padb{ width:46px; height:46px; display:grid; place-items:center; padding:0; border:var(--line); border-radius:12px; background:var(--blue); color:#fff; cursor:pointer; box-shadow:0 3px 0 var(--ink); }
+  .padb svg{ width:28px; height:28px; }
+  .padb:active:not(:disabled){ transform:translateY(2px); box-shadow:0 1px 0 var(--ink); }
+  .padb:disabled{ opacity:.4; cursor:default; }
+  .padb.wrong{ background:#B8BDC2; }
+  .padb--U{ grid-column:2; grid-row:1; } .padb--L{ grid-column:1; grid-row:2; } .padb--D{ grid-column:2; grid-row:2; } .padb--R{ grid-column:3; grid-row:2; }
+  .fixes{ display:flex; gap:8px; justify-content:center; }
+  .crow{ display:flex; gap:8px; align-items:center; margin-top:auto; }
+  .btn-s{ border:2.5px solid var(--ink); border-radius:999px; background:#fff; font:inherit; font-weight:800; font-size:14px; padding:6px 12px; cursor:pointer; box-shadow:0 3px 0 var(--ink); }
+  .btn-s:disabled{ opacity:.4; cursor:default; }
+  .runb{ margin-left:auto; border:var(--line); border-radius:999px; background:var(--blue); color:#fff; font:inherit; font-weight:800; font-size:17px; padding:7px 24px; cursor:pointer; box-shadow:0 4px 0 var(--ink); }
+  .runb:disabled{ opacity:.45; cursor:default; }
+  .runb:active:not(:disabled){ transform:translateY(3px); box-shadow:0 1px 0 var(--ink); }
+  .ask{ margin:4px 0 0; font-weight:800; font-size:16px; line-height:1.3; }
+  .nums{ display:flex; flex-wrap:wrap; gap:8px; justify-content:center; }
+  .keyrow{ display:flex; gap:10px; flex-wrap:wrap; }
+  .keyrow span{ display:flex; flex-direction:column; align-items:center; gap:2px; } .keyrow small{ font-weight:700; color:var(--mute); }
+  .tools{ display:flex; gap:6px; flex-wrap:wrap; }
+  .eqline{ margin:4px 0 0; text-align:center; font-weight:800; font-size:28px; }
+  /* Part 1: picture cards */
+  .seq{ position:absolute; left:2%; right:2%; top:17%; bottom:3%; display:flex; flex-direction:column; justify-content:space-around; gap:14px; }
+  .slots, .pool{ display:flex; justify-content:center; gap:12px; }
+  .slot{ position:relative; flex:0 1 168px; aspect-ratio:1; border:3px dashed rgba(255,255,255,.6); border-radius:14px; display:grid; place-items:center; }
+  .slot.filled, .slot:has(img){ background:#fff; border:var(--line); }
+  .slot > img, .slot > div{ width:90%; height:90%; } .slot img, .card3 img, .mini img{ width:100%; height:100%; object-fit:contain; display:block; pointer-events:none; }
+  .slot b{ position:absolute; top:-13px; left:50%; transform:translateX(-50%); z-index:1; background:var(--sun); border:2px solid var(--ink); border-radius:999px; font-size:12px; line-height:18px; padding:0 9px; white-space:nowrap; color:var(--ink); }
+  .qm{ font-family:"Lilita One", system-ui, sans-serif; font-size:46px; color:#fff; }
+  .card3{ flex:0 1 168px; aspect-ratio:1; padding:6px; background:#fff; border:var(--line); border-radius:14px; cursor:pointer; box-shadow:0 4px 0 var(--ink); transition:transform .2s cubic-bezier(.2,.7,.2,1); }
+  
+  @media (hover:hover){ .card3:not(:disabled):hover{ transform:translateY(-3px); } }
+  .card3.used{ visibility:hidden; }
+  .card3.right{ background:#DDF3E8; border-color:#2E9E6B; }
+  .card3:disabled{ cursor:default; }
+  .card3:disabled:not(.right){ opacity:.5; box-shadow:none; }
+  .pool--big .card3{ flex-basis:210px; }
+  .no{ animation:shake .4s cubic-bezier(.2,.7,.2,1); }
+  @keyframes shake{ 0%,100%{ transform:none; } 25%{ transform:translateX(-6px); } 75%{ transform:translateX(6px); } }
+  .mixed{ position:relative; display:flex; gap:8px; padding:12px 14px 10px; border:3px solid #E5534B; border-radius:14px; background:rgba(255,255,255,.95); }
+  .mini{ width:74px; height:74px; }
+  .tagx{ position:absolute; top:-13px; left:12px; background:#E5534B; color:#fff; border:2px solid var(--ink); border-radius:999px; font-size:12px; font-weight:800; line-height:18px; padding:0 9px; }
+  .award{ position:absolute; inset:4% 8%; background:#FFFDF6; border:var(--line); border-radius:16px; }
+  @media (prefers-reduced-motion:reduce){ .num, .no, .fadein{ animation:none; } .tile-a, .card3{ transition:none; } }
+
+</style>
+</head>
+<body class="landing">
+<div id="ccsLoad" role="status" aria-live="polite" data-name="High Note, Low Note"><img class="ccsl-lg" src="/assets/brand/logo.webp" alt="Chike's Creative Space"><div class="ccsl-bar"><i></i></div><div class="ccsl-gn"><small>Loading</small><b></b></div></div>
+<script id="ccsLoadJs">(function(){ var el = document.getElementById("ccsLoad"); if (!el) return; var t0 = Date.now(), gone = false, hold = 1000, snd = null; var b = el.querySelector(".ccsl-gn b"); if (b) b.textContent = el.getAttribute("data-name") || "";
+  /* the logo sound (owner's pick 1A, 2026-11-17): played a bit faster; quiet when sound is off on the site or the browser blocks it */
+  var on = window.CCS_SOUND === "on"; if (!window.CCS_SOUND){ try { on = localStorage.getItem("ccs-sound") === "on"; } catch (e) { /* a sealed frame gets the site's setting as window.CCS_SOUND */ } }
+  if (on){ try { snd = new Audio("/assets/games/loader/logo-intro.mp3"); snd.volume = 0.7; snd.playbackRate = 1.5; var p = snd.play(); if (p && p.then) p.then(function(){ hold = 1600; }, function(){ snd = null; }); } catch (e) { snd = null; } }
+  function fade(){ var a = snd; if (!a) return; var t = setInterval(function(){ a.volume = Math.max(0, a.volume - 0.07); if (a.volume <= 0){ clearInterval(t); a.pause(); } }, 90); }
+  function hide(){ if (gone) return; gone = true; el.className = "ready"; setTimeout(function(){ el.className = "ready gone"; fade(); setTimeout(function(){ if (el.parentNode) el.parentNode.removeChild(el); }, 500); }, 320); }
+  function done(){ setTimeout(function(){ setTimeout(hide, Math.max(0, hold - (Date.now() - t0))); }, 60); }
+  if (document.readyState === "complete") done(); else window.addEventListener("load", done);
+  setTimeout(function(){ hide(); }, 9000); })();</script>
+<header class="top">
+  <a class="brand" href="/" aria-label="Chike's Creative Space home"><img src="/assets/brand/logo.webp" alt="" width="603" height="320"></a>
+  <button class="ttl" id="home" type="button" aria-label="Back to the lesson home">
+    <span class="ttl__back" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></span>
+    <span><span class="ttl__name">High Note, Low Note</span><span class="tags"><span class="tag">Music</span></span></span>
+  </button>
+  <nav class="path" aria-label="Lesson parts"><ol id="parts">
+    <li class="stp"><button class="part" type="button"><span class="dot">1</span><span class="nm">High or Low</span></button></li>
+    <li class="stp"><button class="part" type="button"><span class="dot">2</span><span class="nm">Up, Down or Same</span></button></li>
+    <li class="stp"><button class="part" type="button"><span class="dot">3</span><span class="nm">Steps and Leaps</span></button></li>
+    <li class="stp"><button class="part" type="button"><span class="dot">4</span><span class="nm">Melody Maps</span></button></li>
+    <li class="stp"><button class="part" type="button"><span class="dot">5</span><span class="nm">Write Your Own Tune</span></button></li>
+  </ol></nav>
+  <span class="sound" id="soundSlot"></span>
+  <button class="xclose" id="xclose" type="button" aria-label="Close the lesson" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg><span>Close</span></button>
+</header>
+
+<section class="land" id="landing" aria-labelledby="landTitle">
+  <div class="land__card">
+    <div class="lbanner"><img src="/assets/learning/banners/high-note-low-note.webp" alt="" decoding="async">
+      <div class="ht">
+        <p class="eyebrow">Music</p>
+        <h1 id="landTitle"><span>High Note, Low Note</span></h1>
+        <p class="sum">Is it high or low? Listen with Stacey, follow a tune up and down, step and leap, then write your own tune.</p>
+        <p class="facts">5 parts. Grades K to 5. A badge for each part.</p>
+      </div>
+    </div>
+    <div class="land__body">
+      <h2>Here's what you'll do</h2>
+      <div class="sketchpath">
+        <svg class="trail" viewBox="0 0 1000 120" preserveAspectRatio="none" aria-hidden="true"><path d="M90 58 H910" fill="none" stroke="#1273B0" stroke-width="2.5" stroke-dasharray="7 9" stroke-linecap="round" vector-effect="non-scaling-stroke"/></svg>
+        <div class="srow" id="stops"></div>
+      </div>
+      <div class="land__go"><button id="bStart" type="button">Start lesson</button></div>
+      <p class="land__sound" style="display:flex;align-items:center;justify-content:center;gap:8px;margin:12px auto 0;max-width:560px;font-size:14px;font-weight:700;line-height:1.35;color:var(--ink);text-align:left"><svg viewBox="0 0 24 24" aria-hidden="true" style="flex:none;width:22px;height:22px"><path d="M4 9v6h4l5 4V5L8 9H4z" fill="#1273B0"/><path d="M16 8.5a5 5 0 0 1 0 7M18.5 6a8.5 8.5 0 0 1 0 12" fill="none" stroke="#1273B0" stroke-width="2" stroke-linecap="round"/></svg>This lesson uses sound. Check that your speakers or headphones work, then turn on the sound button at the top right.</p>
+    </div>
+  </div>
+</section>
+
+<div class="wrap">
+  <div class="work">
+    <div class="chips" id="chips"></div>
+    <div class="board">
+      <div class="stage" id="stage"></div>
+    </div>
+    <div class="ledge" id="btns"></div>
+  </div>
+  <aside class="panel">
+    <div class="host">
+      <img class="host__pic" id="hostPic" src="/assets/characters/poses/web/stacey-explain.webp" alt="Stacey" width="248" height="480">
+      <div class="bubble" role="status" aria-live="polite"><b>Stacey</b><span id="say">Hi! I'm Stacey. Let's listen for high notes and low notes.</span></div>
+    </div>
+    <div class="card" id="card"></div>
+    <p class="note">Finish each part to earn its badge.</p>
+  </aside>
+</div>
+<script src="/games/game-sound.js"></script>
+<script>
+"use strict";
+const NAME = "Stacey";   /* one place for the host's on-screen name */
+const NS = "http://www.w3.org/2000/svg";
+const REDUCED = matchMedia("(prefers-reduced-motion: reduce)").matches;
+const $ = (id) => document.getElementById(id);
+const el = (tag, attrs, parent) => { const e = document.createElementNS(NS, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); if (parent) parent.appendChild(e); return e; };
+const rand = (a, b) => a + Math.random() * (b - a);
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const easeOut = (t) => 1 - Math.pow(1 - t, 3);
+const easeInOut = (t) => t < .5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
+let skip = false, run = 0;
+const fast = () => skip || REDUCED;
+const say = (t) => { $("say").textContent = t; speak(t); };
+
+/* BEGIN voice-pure (the lesson player's clip names: games/lesson-player.html) */
+const FRACTION = { 2: ["half", "halves"], 3: ["third", "thirds"], 4: ["fourth", "fourths"], 5: ["fifth", "fifths"], 6: ["sixth", "sixths"], 7: ["seventh", "sevenths"], 8: ["eighth", "eighths"], 9: ["ninth", "ninths"], 10: ["tenth", "tenths"], 12: ["twelfth", "twelfths"] };
+const SUPER = { "⁰": "0", "¹": "1", "²": "2", "³": "3", "⁴": "4", "⁵": "5", "⁶": "6", "⁷": "7", "⁸": "8", "⁹": "9" };
+function spoken(t){
+  return String(t)
+    .replace(/[⁰¹²³⁴⁵⁶⁷⁸⁹]+/g, (m) => " to the power of " + m.split("").map(c => SUPER[c]).join("") + " ")
+    .replace(/\b(\d+)\/(\d+)\b/g, (m, a, b) => FRACTION[b] ? a + " " + FRACTION[b][a === "1" ? 0 : 1] : a + " over " + b)
+    .replace(/×/g, " times ").replace(/÷/g, " divided by ")
+    .replace(/(\d) - (\d)/g, "$1 minus $2").replace(/ = /g, " equals ").replace(/ \? /g, " what number ")
+    .replace(/\s+/g, " ").trim();
+}
+/** The clip name for a line (FNV-1a, 32 bit, base 36, of the line as said). */
+function lineKey(text){ const t = spoken(text); let h = 0x811c9dc5; for (let i = 0; i < t.length; i++){ h ^= t.charCodeAt(i); h = Math.imul(h, 0x01000193) >>> 0; } return h.toString(36); }
+/* END voice-pure */
+/* Stacey's voice: a new line stops the one before; no clip means silence (the words still show). Voices at 80% of the
+   volume panel's Game sounds level (owner, 2026-11-23). */
+const voice = typeof Audio === "function" ? new Audio() : null;
+function speak(t){
+  if (!voice) return;
+  try { voice.pause(); } catch (_e) {}
+  if (window.CCSSound && CCSSound.isOn && !CCSSound.isOn()) return;
+  try {
+    voice.src = "/assets/learning/voice/" + lineKey(t) + ".mp3";
+    voice.volume = Math.max(0, Math.min(1, 0.8 * (window.CCSSound && CCSSound.volume ? CCSSound.volume("sfx") : 1)));
+    const p = voice.play(); if (p && p.catch) p.catch(() => {});
+  } catch (_e) { /* no sound */ }
+}
+
+/* a tween that stops when a new run starts (another shape picked) */
+function tween(ms, fn){
+  const my = run;
+  return new Promise((res) => {
+    if (fast() || ms <= 0){ fn(1); return res(); }
+    const t0 = performance.now();
+    const f = (now) => { if (my !== run) return res(); const t = Math.min(1, (now - t0) / ms); fn(t); if (t < 1) requestAnimationFrame(f); else res(); };
+    requestAnimationFrame(f);
+  });
+}
+const wait = (ms) => new Promise((r) => setTimeout(r, fast() ? 0 : ms));
+const alive = (my) => my === run;
+/* ======================= Stacey's songwriting room ======================= */
+const pick = (a) => a[Math.floor(Math.random() * a.length)];
+const shuffle = (a) => { a = a.slice(); for (let i = a.length - 1; i > 0; i--){ const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+const rint = (a, b) => a + Math.floor(Math.random() * (b - a + 1));
+const INK = "#1E2226";
+const BANDS = ["K-1", "2-3", "4-5"];
+
+/* ---------- the pitch model ----------
+   Notes are MIDI numbers. The marimba's 8 bars are C4 to C5 (bar 0 is the long low bar on the left).
+   On the staff, position 0 is the bottom line (E4); each position up is the next line or space. Bar = position + 2. */
+const BARS = [60, 62, 64, 65, 67, 69, 71, 72];
+const DIA = [60, 62, 64, 65, 67, 69, 71, 72, 74, 76, 77, 79];
+const posMidi = (p) => DIA[p + 2];
+/** up / down / same for each move between notes */
+const dirsOf = (ns) => ns.slice(1).map((n, i) => n > ns[i] ? "up" : n < ns[i] ? "down" : "same");
+const isLeap = (a, b) => Math.abs(a - b) >= 2;
+const leapsOf = (ns) => ns.slice(1).filter((n, i) => isLeap(ns[i], n)).length;
+/** n bars going one way (K-1 moves by 2 bars so the change is easy to hear) */
+function monoTune(n, way, big){
+  if (way === "same"){ const b = rint(1, 6); return Array(n).fill(b); }
+  for (;;){
+    const mv = Array.from({ length: n - 1 }, () => big ? 2 : rint(1, 2)), span = mv.reduce((a, b) => a + b, 0);
+    if (span > 7) continue;
+    const s = rint(0, 7 - span), up = [s]; mv.forEach((d) => up.push(up[up.length - 1] + d));
+    return way === "up" ? up : up.map((b) => 7 - b);
+  }
+}
+/** a tune of n bars that moves more than one way (no two notes the same when noSame) */
+function mixedTune(n, noSame){
+  for (;;){
+    const t = [rint(1, 6)];
+    while (t.length < n){ const d = pick(noSame ? [-2, -1, 1, 2] : [-2, -1, 0, 1, 2]); const b = t[t.length - 1] + d; if (b >= 0 && b <= 7) t.push(b); }
+    const ds = dirsOf(t);
+    if (new Set(ds).size >= 2 && ds.filter((d) => d !== "same").length >= 2) return t;
+  }
+}
+/** five notes that climb to a top (or fall to a bottom) and turn around: { notes, at } */
+function turnTune(){
+  for (;;){
+    const at = rint(1, 3), peak = Math.random() < .5, t = Array(5);
+    t[at] = peak ? rint(4, 7) : rint(0, 3);
+    for (let i = at - 1; i >= 0; i--) t[i] = t[i + 1] + (peak ? -rint(1, 2) : rint(1, 2));
+    for (let i = at + 1; i < 5; i++) t[i] = t[i - 1] + (peak ? -rint(1, 2) : rint(1, 2));
+    if (t.every((b) => b >= 0 && b <= 7)) return { notes: t, at };
+  }
+}
+/** n bars with exactly k leaps; the other moves are steps */
+function leapTune(n, k){
+  for (;;){
+    const where = new Set(shuffle(Array.from({ length: n - 1 }, (_, i) => i)).slice(0, k)), t = [rint(0, 7)];
+    for (let i = 0; i < n - 1; i++) t.push(t[i] + (Math.random() < .5 ? -1 : 1) * (where.has(i) ? rint(2, 3) : 1));
+    if (t.every((b) => b >= 0 && b <= 7) && leapsOf(t) === k) return t;
+  }
+}
+
+/* ---------- every line Stacey says (scripts/highlow-lines.mjs records them in Kokoro's voice) ---------- */
+const LINE = {
+  part: [
+    "A note can be high, up in the sky, or low, down deep like the sea.",
+    "A tune can go up, go down, or stay the same.",
+    "A step goes to the very next bar. A leap jumps over bars.",
+    "You can draw a tune as dots. Higher dots are higher notes.",
+    "Write your own tune! Tap a square in each column, then press Play."
+  ],
+  badge: (name) => `You earned the ${name} badge!`
+};
+/* each grade band's story: Stacey is writing songs */
+const STORY = {
+  "K-1": [
+    "I'm making up a song to sing when I fly my kite at the park.",
+    "My kite goes up, and it comes down. I want my song to do that too.",
+    "My kite song needs little steps and big jumps, like a frog.",
+    "I don't want to forget my kite song, so I'll draw it as dots.",
+    "Now make a song of your own, just like my kite song."
+  ],
+  "2-3": [
+    "My baby cousin is staying over, so I'm writing two songs: one for bedtime, one for morning.",
+    "The bedtime song should drift down, down, down. The morning song should climb up.",
+    "My bedtime song sounded too jumpy. I found out why: it had big leaps.",
+    "I'll draw both songs as dot maps in my notebook, so I can play them again.",
+    "Write a song for someone you love, with steps and at least one leap."
+  ],
+  "4-5": [
+    "I made a new tune on my guitar. The school band's marimba player will play it at the fall concert.",
+    "First I need to know my tune's shape: where it goes up, where it goes down, and where it turns.",
+    "Steps and leaps give a tune its feel. My concert tune uses both.",
+    "To share it, I have to write it on a staff, so the marimba player can read it.",
+    "Write a tune for a concert of your own. Try starting and ending on the same note."
+  ]
+};
+const SAY = {
+  hi: "Hi! I'm Stacey. Let's listen for high notes and low notes.",
+  turn: "Your turn! Tap Now you try.",
+  /* Part 1: high or low */
+  p0tuba: "Watch me first. This big tuba plays a low note.",
+  p0low: "Low. Down deep, with the whale.",
+  p0picc: "This tiny piccolo plays a high note.",
+  p0high: "High! Up in the sky, with the bird.",
+  p0size: "Small things sing high. Big things sing low. Listen to my bells.",
+  p0bells: "The small bell is high. The big bell is low.",
+  p0loud: "High doesn't mean loud. It means up.",
+  p0which: "Now two notes. Which one is higher? Listen for the one that goes up.",
+  p0whichA: "The first one is low. The second one is higher.",
+  p0whichClose: "These two are close. Listen for the tiny lift. The second one is higher.",
+  p0lower: "Sometimes I'll ask which one is lower. That's the one down deep.",
+  p0play: "When I ask for a high note, tap the small bell. For a low note, tap the big bell.",
+  p0order: "Now I'll line up some notes from lowest to highest. I listen to each one first.",
+  p0orderDone: "Lowest at the bottom, highest at the top. They climb the sky.",
+  p0bars: "On my marimba, long bars sing low and short bars sing high.",
+  p0higher: "I play this bar. Any bar to the right is shorter, so it sings higher.",
+  p0lowerbar: "Any bar to the left is longer, so it sings lower.",
+  /* Part 2: up, down or same */
+  p1up: "Watch me first. These notes go up, like my kite climbing.",
+  p1down: "These notes go down, like a leaf falling.",
+  p1same: "These notes stay the same, like a boat on calm water.",
+  p1play: "To make a tune go up, I play bars to the right. To go down, I play bars to the left.",
+  p1arrows: "I can show each move with an arrow: up, down, or same.",
+  p1arrowsEx: "Up, then same, then up.",
+  p1shape: "I can follow arrows too. Up, up, down, same.",
+  p1turn: "This tune goes up, up, then turns around and comes down. The turn is the highest note.",
+  /* Part 3: steps and leaps */
+  p2step: "Watch me first. A step goes to the very next bar, like walking up one stair.",
+  p2leap: "A leap jumps over bars, like a frog.",
+  p2sound: "Steps sound smooth. Leaps sound bright and bouncy.",
+  p2playstep: "When a bar glows, I can play a step: the bar right next to it.",
+  p2playleap: "To play a leap, I skip over at least one bar.",
+  p2fix: "My bedtime song had a leap. I moved that note so every move is a step. Now it's calm.",
+  p2fix45: "This tune has two leaps. I move notes until every move is a step.",
+  p2sl2: "In a tune, each move is a step or a leap. This one is a step, then a leap.",
+  p2steps: "To play only steps, each note goes to the bar right next door.",
+  /* Part 4: melody maps and the staff */
+  p3map: "Watch me first. I draw a dot for each note. Higher notes get higher dots.",
+  p3mapEx: "Low, high, low. My map goes up, then down.",
+  p3pick: "Then I can hear a tune and find its map.",
+  p3echo: "I can also play a tune back. Watch the bars, then copy them.",
+  p3draw: "To draw a map, I move each dot up or down to match what I hear.",
+  p3staff: "Musicians write notes on a staff: five lines, with spaces between.",
+  p3staffHigh: "A note higher on the staff is a higher note.",
+  p3staffStep: "From a line to the very next space is a step. Skip a line or a space, and it's a leap.",
+  p3read: "To play it, I find each note on the marimba. One step on the staff is one bar on the marimba.",
+  p3staffPick: "And when I hear a tune, I can find the staff that matches.",
+  /* the finale */
+  mkPlay: "Press Play to hear your tune.",
+  mkFour: "Add at least four notes, then press Play.",
+  mkThree: "Write three different tunes to earn your badge.",
+  mkK1: "Make a tune that goes up like a kite.",
+  mk23: "Use steps and at least one leap.",
+  mk45: "Start and end on the same note, and turn around once.",
+  /* Stacey's reaction to a saved tune (from its shape, never a score) */
+  rHome: "Your tune starts and ends on the same note. That feels like home.",
+  rBouncy: "Big leaps! Your tune sounds bright and bouncy.",
+  rBoth: "Your tune leaps and then steps. That's bright and smooth.",
+  rUp: "Your tune climbs up like a kite. I love that.",
+  rDown: "Your tune floats down like a leaf. So calm.",
+  rSmooth: "Your tune moves in smooth steps. That sounds so calm.",
+  /* right answers */
+  ok1: "That's it!", ok2: "Great job!", ok3: "You got it!", ok4: "Your ears are sharp!"
+};
+/* the question each kind asks */
+const QTEXT = {
+  hear: "Is it high like a bird, or low like a whale?",
+  whichH: "Which one is higher?", whichL: "Which one is lower?",
+  playH: "Play a high note.", playL: "Play a low note.",
+  order: "Put the notes in order, lowest at the bottom, highest at the top.",
+  higherU: "I'll play a bar. Then you play any bar higher than mine.",
+  higherD: "I'll play a bar. Then you play any bar lower than mine.",
+  way: "Does it go up, go down, or stay the same?",
+  arrows: "Set an arrow for each move, then press Check.",
+  playway3up: "Play three notes that go up.", playway3down: "Play three notes that go down.",
+  playway4up: "Play four notes that go up.", playway4down: "Play four notes that go down.",
+  shape: "Play five notes that follow the arrows.",
+  turn: "Tap the note where the tune turns around.",
+  sl: "Is it a step or a leap?",
+  playstep: "Play a step from the glowing bar.",
+  playleap: "Play a leap up from the glowing bar.",
+  stepsonly: "Start on the glowing bar. Play five notes using only steps.",
+  sl2: "Is each move a step or a leap? Set both, then press Check.",
+  smooth: "Move notes so every move is a step. Then press Check.",
+  map: "Which map matches the tune?",
+  echo: "Watch and listen, then play it back.",
+  draw: "Move the dots to match the tune, then press Check.",
+  staffhigh: "Tap the higher note.",
+  writestepup: "Tap the staff to put the next note one step up.",
+  writestepdown: "Tap the staff to put the next note one step down.",
+  writeleapup: "Tap the staff to put the next note a leap up.",
+  writeleapdown: "Tap the staff to put the next note a leap down.",
+  read: "Play this tune on the marimba.",
+  staffpick: "Which staff matches the tune?"
+};
+/* what Stacey says after a miss (the page also replays the picture from the lesson) */
+const HINT = {
+  hear: "Listen again. Is it up with the bird, or down with the whale?",
+  which: "Listen again. Watch where each note sits in the sky.",
+  play: "The small bell sings high. The big bell sings low.",
+  order: "Listen to each note again. The lowest one goes at the bottom.",
+  higherU: "Short bars sing high. Try a bar further to the right.",
+  higherD: "Long bars sing low. Try a bar further to the left.",
+  way: "Listen again. Watch the dots this time.",
+  arrows: "Listen to each move. Does the next note go up, down, or stay?",
+  playUp: "To go up, play bars further to the right.",
+  playDown: "To go down, play bars further to the left.",
+  shape: "Look at each arrow, then pick a bar that goes that way.",
+  turn: "Find where the line changes direction.",
+  sl: "Listen again. Was it the very next bar, or did it jump?",
+  playstep: "A step is the bar right next door.",
+  playleap: "Skip over at least one bar, going up.",
+  stepsonly: "Each note goes to the bar right next door.",
+  smooth: "Find the move that jumps, and bring that note closer.",
+  map: "Listen again. Follow the dots up and down.",
+  echo: "Watch the bars light up, then copy them in the same order.",
+  draw: "Listen to each move. Does the next dot go up, down, or stay?",
+  staffhigh: "Higher on the staff means a higher note.",
+  writeStep: "A step goes to the very next line or space.",
+  writeLeap: "A leap skips at least one line or space.",
+  read: "One step on the staff is one bar on the marimba. Find the glowing note.",
+  staffpick: "Listen again. Follow the notes up and down the staff."
+};
+/** Every line the page can say, for the voice clips. */
+function allLines(){
+  const L = new Set([...LINE.part, ...Object.values(SAY), ...Object.values(QTEXT), ...Object.values(HINT)]);
+  for (const b of BANDS) STORY[b].forEach((t) => L.add(t));
+  for (const p of PARTS) L.add(LINE.badge(p.bname));
+  return [...L];
+}
+
+/* the five parts and their badges */
+const PARTS = [
+  { id: "high", name: "High or Low", badge: "sharp-ears", bname: "Sharp Ears", line: "Hear the bird notes and the whale notes.", color: "#3BB3D9",
+    note: "High notes sit up in the sky. Low notes sit down deep. Small bells and short bars sing high." },
+  { id: "way", name: "Up, Down or Same", badge: "kite-flyer", bname: "Kite Flyer", line: "Follow a tune as it climbs and falls.", color: "#2E9E6B",
+    note: "A tune can go up, go down, or stay the same. An arrow shows each move." },
+  { id: "step", name: "Steps and Leaps", badge: "step-and-leap", bname: "Step and Leap", line: "Walk up the stairs, then leap like a frog.", color: "#F2C230",
+    note: "A step goes to the very next bar. A leap jumps over at least one bar." },
+  { id: "map", name: "Melody Maps", badge: "melody-map", bname: "Melody Map", line: "Draw a tune as dots and read it back.", color: "#B5487A",
+    note: "Draw a tune as dots: higher dots for higher notes. On a staff, higher is higher too." },
+  { id: "make", name: "Write Your Own Tune", badge: "melody-maker", bname: "Melody Maker", line: "Write a tune and hear it play.", color: "#1273B0",
+    note: "Tap a square in each column to pick its note. Tap it again to clear it. Save 3 different tunes." }
+];
+const ART = "/assets/learning/high-note-low-note/";
+const badgeSrc = (id) => `${ART}badge-${id}.webp`;
+
+/* ---------- the questions for each part, five a round (every kind is taught first in that band's lesson) ---------- */
+const KINDS = [
+  { "K-1": ["hear", "which", "play", "hear", "which"], "2-3": ["which", "order", "higher", "which", "order"], "4-5": ["which", "order", "higher", "which", "higher"] },
+  { "K-1": ["way", "playway", "way", "way", "playway"], "2-3": ["way", "arrows", "playway", "arrows", "way"], "4-5": ["arrows", "turn", "shape", "arrows", "turn"] },
+  { "K-1": ["sl", "playstep", "sl", "playstep", "sl"], "2-3": ["sl", "playleap", "smooth", "sl", "smooth"], "4-5": ["sl2", "stepsonly", "smooth", "sl2", "sl"] },
+  { "K-1": ["map", "echo", "map", "echo", "map"], "2-3": ["map", "draw", "echo", "draw", "map"], "4-5": ["staffhigh", "write", "read", "staffpick", "write"] }
+];
+function makeQ(type, band){
+  const K1 = band === "K-1", G45 = band === "4-5";
+  switch (type){
+    case "hear": { const high = Math.random() < .5, inst = pick(["wind", "marimba"]);
+      return { type, high, inst: inst === "wind" ? (high ? "piccolo" : "tuba") : "marimba", n: inst === "wind" ? (high ? 93 : 36) : (high ? 88 : 45) }; }
+    case "which": {
+      let a, b;
+      if (K1){ const bells = Math.random() < .5; a = bells ? { inst: "chime", n: 96 } : { inst: "marimba", n: 84 }; b = bells ? { inst: "bell", n: 60 } : { inst: "marimba", n: 48 }; }
+      else { const d = band === "2-3" ? rint(5, 7) : rint(2, 3), lo = rint(60, 72 - d); a = { inst: "marimba", n: lo + d }; b = { inst: "marimba", n: lo }; }
+      const hiFirst = Math.random() < .5;
+      return { type, first: hiFirst ? a : b, second: hiFirst ? b : a, hiFirst, ask: K1 || Math.random() < .5 ? "higher" : "lower" }; }
+    case "play": return { type, high: Math.random() < .5 };
+    case "order": { const n = G45 ? 4 : 3; let bars;
+      do { bars = shuffle([0, 1, 2, 3, 4, 5, 6, 7]).slice(0, n).sort((x, y) => x - y); } while (!G45 && bars.some((x, i) => i && x - bars[i - 1] < 2));
+      return { type, notes: shuffle(bars.map((x) => BARS[x])) }; }
+    case "higher": { const up = !G45 || Math.random() < .5; return { type, up, from: up ? rint(1, 5) : rint(2, 6) }; }
+    case "way": { const way = pick(["up", "down", "same"]); return { type, way, notes: monoTune(K1 ? 3 : 4, way, K1) }; }
+    case "arrows": return { type, notes: mixedTune(G45 ? 5 : 4) };
+    case "playway": return { type, n: K1 ? 3 : 4, up: Math.random() < .5 };
+    case "shape": { const ds = Array.from({ length: 4 }, () => pick(["up", "down", "same"])); if (new Set(ds).size < 2) ds[rint(0, 3)] = ds[0] === "up" ? "down" : "up"; return { type, dirs: ds }; }
+    case "turn": return Object.assign({ type }, turnTune());
+    case "sl": { const leap = Math.random() < .5, a = rint(0, 7); let b;
+      do { b = a + (Math.random() < .5 ? -1 : 1) * (leap ? rint(2, 4) : 1); } while (b < 0 || b > 7);
+      return { type, leap, a, b, see: K1 }; }
+    case "playstep": return { type, from: rint(1, 6) };
+    case "playleap": return { type, from: rint(0, 4) };
+    case "stepsonly": return { type, from: rint(1, 6) };
+    case "sl2": { let t; do { t = [rint(0, 7)]; for (let i = 0; i < 2; i++) t.push(t[i] + (Math.random() < .5 ? -1 : 1) * (Math.random() < .5 ? 1 : rint(2, 3))); } while (!t.every((b) => b >= 0 && b <= 7)); return { type, notes: t }; }
+    case "smooth": return { type, notes: leapTune(G45 ? 5 : 4, G45 ? 2 : 1) };
+    case "map": { const n = K1 ? 3 : 4, opts = [];
+      while (opts.length < (K1 ? 2 : 3)){ const t = mixedTune(n, true); if (!opts.some((o) => dirsOf(o).join() === dirsOf(t).join())) opts.push(t); }
+      return { type, opts, right: rint(0, opts.length - 1) }; }
+    case "echo": return { type, bars: K1 ? 5 : 8, notes: (() => { for (;;){ const t = mixedTune(K1 ? 3 : 4, true); if (t.every((b) => b < (K1 ? 5 : 8))) return t; } })() };
+    case "draw": { let t; do { t = mixedTune(4, true); } while (t[0] === 3 && t.every((b) => b === 3)); return { type, notes: t }; }
+    case "staffhigh": { const a = rint(0, 8); let b; do { b = rint(0, 8); } while (Math.abs(a - b) < 2); return { type, a, b }; }
+    case "write": { const mv = pick(["stepup", "stepdown", "leapup", "leapdown"]);
+      const from = mv === "stepup" ? rint(0, 7) : mv === "leapup" ? rint(0, 6) : mv === "stepdown" ? rint(1, 8) : rint(2, 8);
+      return { type, mv, from }; }
+    case "read": { let t; do { t = [rint(0, 5)]; while (t.length < 4){ const p = t[t.length - 1] + pick([-2, -1, 1, 2]); if (p >= 0 && p <= 5) t.push(p); } } while (new Set(t).size < 3); return { type, notes: t }; }
+    case "staffpick": { const opts = []; while (opts.length < 2){ const t = mixedTune(4, true).map((b) => Math.min(8, b + rint(0, 1))); if (!opts.some((o) => dirsOf(o).join() === dirsOf(t).join())) opts.push(t); }
+      return { type, opts, right: rint(0, 1) }; }
+  }
+  return { type };
+}
+const GEN = KINDS.map((k) => (band) => k[band].map((t) => makeQ(t, band)));
+/** the question line for a question (each is one of the QTEXT lines) */
+function qText(q){
+  switch (q.type){
+    case "which": return q.ask === "higher" ? QTEXT.whichH : QTEXT.whichL;
+    case "play": return q.high ? QTEXT.playH : QTEXT.playL;
+    case "higher": return q.up ? QTEXT.higherU : QTEXT.higherD;
+    case "playway": return QTEXT[`playway${q.n}${q.up ? "up" : "down"}`];
+    case "write": return QTEXT["write" + q.mv];
+    default: return QTEXT[q.type];
+  }
+}
+/* PAGE START (everything above runs without the page; scripts/highlow-lines.mjs reads it) */
+
+/* ======================= the songwriting room on the page ======================= */
+const stageEl = () => $("stage");
+const hostPic = (p) => { const i = $("hostPic"); if (i) i.src = `/assets/characters/poses/web/stacey-${p}.webp`; };
+
+/* ---------- recorded notes (Sound Space's recorded instruments; never synthesized) ----------
+   Each instrument has six recordings, named by MIDI note. A note plays the nearest recording, faster or slower to reach
+   its pitch: the same thing Sound Space's engine does (assets/apps/sound-space/engine.js, playSample). */
+const INST = { marimba: ["marimba", [45, 55, 65, 76, 86, 96]], piccolo: ["piccolo", [74, 81, 88, 94, 101, 108]], tuba: ["tuba", [28, 34, 40, 46, 52, 58]],
+  chime: ["hand-chimes", [72, 79, 86, 94, 101, 108]], bell: ["tubular-bells", [60, 66, 71, 77]], kalimba: ["kalimba", [60, 66, 72, 79, 85, 91]], flute: ["flute", [60, 67, 74, 82, 89, 96]] };
+let actx = null;
+const bufs = {}, loadingInst = {}, live = new Set();
+const soundOn = () => !(window.CCSSound && CCSSound.isOn && !CCSSound.isOn());
+const sfxVol = () => (window.CCSSound && CCSSound.volume ? CCSSound.volume("sfx") : 1);
+function loadInst(name){
+  if (loadingInst[name]) return loadingInst[name];
+  const C = window.AudioContext || window.webkitAudioContext;
+  if (!C) return (loadingInst[name] = Promise.resolve());
+  if (!actx) actx = new C();
+  const [dir, notes] = INST[name];
+  loadingInst[name] = Promise.all(notes.map(async (m) => {
+    try { const r = await fetch(`/assets/apps/sound-space/samples/${dir}/${m}.wav`); bufs[name + m] = await actx.decodeAudioData(await r.arrayBuffer()); } catch (_e) { /* that note stays quiet */ }
+  }));
+  return loadingInst[name];
+}
+const loadSounds = (list = ["marimba"]) => Promise.all(list.map(loadInst));
+/** Plays one recorded note now, or at an AudioContext time. */
+function note(inst, midi, when = 0, gain = 1, len = 1.3){
+  if (!actx || !soundOn()) return;
+  let near = null;
+  for (const m of INST[inst][1]) if (bufs[inst + m] && (near === null || Math.abs(m - midi) < Math.abs(near - midi))) near = m;
+  if (near === null) return;
+  if (actx.state === "suspended") actx.resume();
+  const s = actx.createBufferSource(), g = actx.createGain();
+  s.buffer = bufs[inst + near]; s.playbackRate.value = Math.pow(2, (midi - near) / 12);
+  const t = when ? Math.max(actx.currentTime, when) : actx.currentTime, end = t + Math.min(len, s.buffer.duration / s.playbackRate.value);
+  const v = Math.max(0, Math.min(1, gain * .9 * sfxVol()));
+  g.gain.setValueAtTime(v, t); g.gain.setValueAtTime(v, Math.max(t, end - .25)); g.gain.linearRampToValueAtTime(.0001, end);
+  s.connect(g); g.connect(actx.destination); s.start(t); s.stop(end + .02);
+  live.add(s); s.onended = () => live.delete(s);
+}
+function hush(){ live.forEach((s) => { try { s.stop(); } catch (_e) {} }); live.clear(); }
+/** Plays events [{t, inst, n}] (t in ms) starting `lead` ms from now; onEvent(ev) runs at each event's time. */
+function play(evts, my, onEvent, lead = 300){
+  const t0 = performance.now() + lead, a0 = actx ? actx.currentTime + lead / 1000 : 0;
+  for (const ev of evts){
+    if (ev.n) note(ev.inst || "marimba", ev.n, a0 + ev.t / 1000);
+    setTimeout(() => { if (alive(my) && onEvent) onEvent(ev); }, Math.max(0, t0 + ev.t - performance.now()));
+  }
+  const end = evts.length ? Math.max(...evts.map((e) => e.t)) : 0;
+  return { t0, done: new Promise((res) => setTimeout(res, Math.max(0, t0 + end + 650 - performance.now()))) };
+}
+const GAP = { "K-1": 720, "2-3": 640, "4-5": 580 };
+/** a tune of marimba bars (or midi notes with midi: true) as events, one note every GAP ms */
+const tuneEvts = (bars, o = {}) => bars.map((b, i) => ({ t: i * (o.gap || GAP[band]), inst: o.inst || "marimba", n: o.midi ? b : BARS[b], i, b }));
+
+/* ---------- the stage ---------- */
+let X0 = 40, X1 = 330;
+/** wide = no control card on the right, so the picture can use the whole stage */
+function makeStage(wide){
+  X0 = wide ? 70 : 40; X1 = wide ? 530 : 330;
+  const svg = el("svg", { viewBox: "0 0 600 420", class: "bench" }, stageEl());
+  /* sky at the top, the park in the middle, the deep lake at the bottom: high to low */
+  if (curPart >= 0 && curPart <= 3){
+    el("image", { href: ART + "backdrop.webp", x: 0, y: 0, width: 600, height: 420, preserveAspectRatio: "xMidYMid slice" }, svg);
+    if (curPart >= 2) el("rect", { x: 0, y: 0, width: 600, height: 420, fill: "#FFFDF6", opacity: .4 }, svg);
+  }
+  return { svg, back: el("g", {}, svg), mid: el("g", {}, svg), front: el("g", {}, svg) };
+}
+const img = (g, pic, x, y, w, attrs = {}) => el("image", Object.assign({ href: ART + pic + ".webp", x, y, width: w, height: w }, attrs), g);
+/** The sky pole: sky at the top (the bird), sea at the bottom (the whale). dot(midi) drops a note to its height. */
+let gaugeN = 0;
+function skyPole(S, cx, o = {}){
+  const y0 = o.y0 ?? 128, y1 = o.y1 ?? 326, lo = o.lo ?? 30, hi = o.hi ?? 100, g = el("g", {}, S.back), W = 66, mid = (y0 + y1) / 2;
+  const id = "hlg" + (++gaugeN), split = Math.max(.3, Math.min(.75, (252 - y0) / (y1 - y0)));   /* the backdrop's water line sits at y 252 */
+  const defs = el("defs", {}, g), lg = el("linearGradient", { id, x1: 0, y1: 0, x2: 0, y2: 1 }, defs);
+  [[0, "#D8F1FB"], [split - .02, "#9ED8EF"], [split, "#3BB3D9"], [1, "#1273B0"]].forEach(([k, c]) => el("stop", { offset: k, "stop-color": c }, lg));
+  el("rect", { x: cx - W / 2, y: y0, width: W, height: y1 - y0, rx: W / 2, fill: "#FFFDF6", stroke: INK, "stroke-width": 5 }, g);
+  el("rect", { x: cx - W / 2 + 7, y: y0 + 7, width: W - 14, height: y1 - y0 - 14, rx: W / 2 - 7, fill: `url(#${id})` }, g);
+  el("rect", { x: cx - W / 2 + 13, y: y0 + 20, width: 9, height: y1 - y0 - 40, rx: 4.5, fill: "#fff", opacity: .6 }, g);
+  for (let k = 1; k < 4; k++){ const ty = y0 + (y1 - y0) * k / 4; el("line", { x1: cx + W / 2 - 15, y1: ty, x2: cx + W / 2 - 7, y2: ty, stroke: "#fff", "stroke-width": 3, "stroke-linecap": "round", opacity: .8 }, g); }
+  const bs = o.icon ? o.icon * 1.7 : 96, ws = o.icon ? o.icon * 1.9 : 108;
+  img(g, "bird", cx - bs / 2, y0 - bs * .86, bs); img(g, "whale", cx - ws / 2, y1 - ws * .22, ws);
+  const y = (m) => y1 - 24 - (Math.max(lo, Math.min(hi, m)) - lo) / (hi - lo) * (y1 - y0 - 48);
+  const dots = el("g", {}, S.front);
+  const dot = (m, label, col = "#F2C230") => {
+    const d = el("g", {}, dots), c = el("circle", { cx, cy: mid, r: 16, fill: col, stroke: INK, "stroke-width": 3.5 }, d);
+    let t = null; if (label){ t = el("text", { x: cx, y: mid + 5, "text-anchor": "middle", "font-weight": 800, "font-size": 15, fill: INK }, d); t.textContent = label; }
+    const to = y(m); tween(520, (k) => { const yy = mid + (to - mid) * easeOut(k); c.setAttribute("cy", yy); if (t) t.setAttribute("y", yy + 5); });
+    return d;
+  };
+  return { g, y, dot, clear: () => { dots.innerHTML = ""; } };
+}
+/** The marimba: cream bars on a royal blue frame, long and low on the left, short and high on the right.
+    o.bars: which bars to show (default all 8); o.onTap(bar) when a child taps a bar (bars play themselves). */
+let activeMar = null;
+function marimba(S, o = {}){
+  const bars = o.bars || [0, 1, 2, 3, 4, 5, 6, 7], x0 = o.x0 ?? X0, x1 = o.x1 ?? X1, cy = o.y ?? 300, n = bars.length;
+  const step = (x1 - x0) / n, w = Math.min(46, step * .8), hOf = (b) => (o.big || 150) - b * ((o.big || 150) * .42) / 7;
+  const g = el("g", {}, S.mid), xs = {}, rects = {}, halos = {};
+  bars.forEach((b, k) => { xs[b] = x0 + step * (k + .5); });
+  const first = bars[0], last = bars[n - 1], id = "hlm" + (++gaugeN), BASE = `url(#${id})`;
+  const lg = el("linearGradient", { id, x1: 0, y1: 0, x2: 1, y2: 0 }, el("defs", {}, g));
+  [[0, "#FFFBEF"], [.55, "#FFF1CC"], [1, "#F9E2A6"]].forEach(([k, c]) => el("stop", { offset: k, "stop-color": c }, lg));
+  /* the royal blue frame the bars rest on */
+  const xl = xs[first] - w * .95, xr = xs[last] + w * .95, hf = hOf(first) * .36 + 10, hl = hOf(last) * .36 + 10;
+  el("path", { d: `M${xl} ${cy - hf} L${xr} ${cy - hl} L${xr} ${cy + hl} L${xl} ${cy + hf} Z`, fill: "#1273B0", stroke: INK, "stroke-width": 4.5, "stroke-linejoin": "round" }, g);
+  el("path", { d: `M${xl + 8} ${cy - hf + 7} L${xr - 8} ${cy - hl + 7}`, stroke: "#5FA8DA", "stroke-width": 4, "stroke-linecap": "round" }, g);
+  for (const lx of [xl + 14, xr - 14]){ const hh = lx < (xl + xr) / 2 ? hf : hl; el("rect", { x: lx - 6, y: cy + hh - 2, width: 12, height: 26, rx: 4, fill: "#1273B0", stroke: INK, "stroke-width": 3.5 }, g); }
+  let on = !!o.onTap;
+  bars.forEach((b) => {
+    const h = hOf(b), x = xs[b];
+    halos[b] = el("rect", { x: x - w / 2 - 5, y: cy - h / 2 - 5, width: w + 10, height: h + 10, rx: 9, fill: "none", stroke: "#F2C230", "stroke-width": 6, opacity: 0 }, g);
+    const r = el("rect", { x: x - w / 2, y: cy - h / 2, width: w, height: h, rx: 8, fill: BASE, stroke: INK, "stroke-width": 3.5,
+      class: on ? "tap" : "", tabindex: on ? 0 : -1, role: on ? "button" : "img", "aria-label": `Bar ${b + 1} of 8${b === 0 ? ", lowest" : b === 7 ? ", highest" : ""}` }, g);
+    el("rect", { x: x - w / 2 + 6, y: cy - h / 2 + 8, width: 6, height: h - 16, rx: 3, fill: "#fff", opacity: .75, "pointer-events": "none" }, g);
+    for (const s of [-.3, .3]) el("circle", { cx: x, cy: cy + s * h, r: 3.5, fill: INK, "pointer-events": "none" }, g);
+    rects[b] = r;
+    const go = (e) => { if (!on) return; e.preventDefault(); note(o.inst || "marimba", BARS[b]); light(b); o.onTap(b); };
+    r.addEventListener("pointerdown", go);
+    r.addEventListener("keydown", (e) => { if ((e.key === " " || e.key === "Enter") && !e.repeat) go(e); });
+  });
+  const light = (b, col = "#F2C230", ms = 320) => { const r = rects[b]; if (!r) return; r.setAttribute("fill", col); setTimeout(() => r.setAttribute("fill", r.dataset.mark || BASE), ms); };
+  const glow = (b, show = true) => { if (halos[b]) halos[b].setAttribute("opacity", show ? 1 : 0); };
+  const mark = (b, col) => { const r = rects[b]; if (!r) return; if (col){ r.dataset.mark = col; r.setAttribute("fill", col); } else { delete r.dataset.mark; r.setAttribute("fill", BASE); } };
+  const M = { g, x: (b) => xs[b], top: (b) => cy - hOf(b) / 2, light, glow, mark, enable: (v) => { on = v; bars.forEach((b) => rects[b].classList.toggle("tap", v)); },
+    tap: (b) => rects[b] && rects[b].dispatchEvent(new Event("pointerdown")), bars };
+  if (o.onTap){ activeMar = { my: run, M, bars }; }
+  if (o.mallets !== false && x1 - x0 < 320) img(S.back, "mallets", x0 + 4, 52, 118, { class: "hl-mallets" });
+  return M;
+}
+/* number keys 1 to 8 play the marimba's bars */
+document.addEventListener("keydown", (e) => {
+  if (!activeMar || activeMar.my !== run || e.repeat || e.altKey || e.ctrlKey || e.metaKey) return;
+  const k = Number(e.key); if (!(k >= 1 && k <= 8)) return;
+  const b = k - 1; if (activeMar.bars.includes(b)){ e.preventDefault(); activeMar.M.tap(b); }
+});
+/** An arrow for a move: up, down or same, drawn at (x, y). */
+function arrowGlyph(g, dir, x, y, s = 1, col = INK){
+  const p = dir === "up" ? `M${x} ${y + 11 * s} V${y - 9 * s} M${x - 7 * s} ${y - 2 * s} L${x} ${y - 10 * s} L${x + 7 * s} ${y - 2 * s}`
+    : dir === "down" ? `M${x} ${y - 11 * s} V${y + 9 * s} M${x - 7 * s} ${y + 2 * s} L${x} ${y + 10 * s} L${x + 7 * s} ${y + 2 * s}`
+    : `M${x - 11 * s} ${y} H${x + 9 * s} M${x + 2 * s} ${y - 7 * s} L${x + 10 * s} ${y} L${x + 2 * s} ${y + 7 * s}`;
+  return el("path", { d: p, fill: "none", stroke: col, "stroke-width": 3.5 * Math.min(1.2, s), "stroke-linecap": "round", "stroke-linejoin": "round" }, g);
+}
+const ARROW_SVG = (dir) => `<svg viewBox="-16 -16 32 32" aria-hidden="true"><path d="${dir === "up" ? "M0 11 V-9 M-7 -2 L0 -10 L7 -2" : dir === "down" ? "M0 -11 V9 M-7 2 L0 10 L7 2" : "M-11 0 H9 M2 -7 L10 0 L2 7"}" fill="none" stroke="currentColor" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+const DIRNAME = { up: "Up", down: "Down", same: "Same" };
+/** A melody map: a dot for each note (bars 0 to 7), higher dots for higher notes, joined by a line. */
+function melodyLine(S, notes, o = {}){
+  const x0 = o.x0 ?? X0 + 20, x1 = o.x1 ?? X1 - 20, y0 = o.y0 ?? 100, y1 = o.y1 ?? 330, n = notes.length, g = el("g", {}, o.layer || S.mid);
+  const x = (i) => n === 1 ? (x0 + x1) / 2 : x0 + i * (x1 - x0) / (n - 1), y = (b) => y1 - b * (y1 - y0) / 7;
+  if (o.guide !== false) el("rect", { x: x0 - 34, y: y0 - 28, width: x1 - x0 + 68, height: y1 - y0 + 56, rx: 16, fill: "#FFFDF6", stroke: INK, "stroke-width": 2.5 }, g);
+  if (o.guide !== false) for (let b = 0; b < 8; b++) el("line", { x1: x0 - 18, y1: y(b), x2: x1 + 18, y2: y(b), stroke: "rgba(181,72,122,.13)", "stroke-width": 2 }, g);
+  const segs = notes.slice(1).map((b, i) => el("line", { x1: x(i), y1: y(notes[i]), x2: x(i + 1), y2: y(b), stroke: INK, "stroke-width": 3, "stroke-linecap": "round", opacity: o.hidden ? 0 : 1 }, g));
+  const arrows = o.arrows ? dirsOf(notes).map((d, i) => { const a = arrowGlyph(g, d, (x(i) + x(i + 1)) / 2, Math.min(y(notes[i]), y(notes[i + 1])) - 22, .9, "#2E9E6B"); a.setAttribute("opacity", o.hidden ? 0 : 1); return a; }) : [];
+  const dots = notes.map((b, i) => el("circle", { cx: x(i), cy: y(b), r: o.r || 13, fill: "#F2C230", stroke: INK, "stroke-width": 2.5, opacity: o.hidden ? 0 : 1 }, g));
+  const show = (i) => {
+    if (!dots[i]) return;
+    dots[i].setAttribute("opacity", 1); if (i){ segs[i - 1].setAttribute("opacity", 1); if (arrows[i - 1]) arrows[i - 1].setAttribute("opacity", 1); }
+    tween(260, (t) => dots[i].setAttribute("r", (o.r || 13) * (1.35 - .35 * t)));
+  };
+  return { g, x, y, dots, segs, arrows, show, showAll: () => notes.forEach((_, i) => show(i)) };
+}
+/** A five-line staff. Position 0 is the bottom line; each position up is the next line or space. */
+function staff(layer, o = {}){
+  const x0 = o.x0 ?? X0, x1 = o.x1 ?? X1, yb = o.yb ?? 300, sp = o.sp ?? 11, g = el("g", {}, layer);
+  const y = (p) => yb - p * sp;
+  if (o.board !== false) el("rect", { x: x0 - 16, y: y(11), width: x1 - x0 + 32, height: y(-3) - y(11), rx: 14, fill: "#FFFDF6", stroke: INK, "stroke-width": 2.5 }, g);
+  for (let p = 0; p <= 8; p += 2) el("line", { x1: x0, y1: y(p), x2: x1, y2: y(p), stroke: INK, "stroke-width": 2 }, g);
+  const head = (p, x, col = INK, parent = g) => {
+    const h = el("g", {}, parent);
+    if (p <= -2) for (let q = -2; q >= p; q -= 2) el("line", { x1: x - 17, y1: y(q), x2: x + 17, y2: y(q), stroke: INK, "stroke-width": 2 }, h);
+    if (p >= 10) for (let q = 10; q <= p; q += 2) el("line", { x1: x - 17, y1: y(q), x2: x + 17, y2: y(q), stroke: INK, "stroke-width": 2 }, h);
+    el("ellipse", { cx: x, cy: y(p), rx: sp * 1.05, ry: sp * .78, fill: col, stroke: INK, "stroke-width": 2, transform: `rotate(-18 ${x} ${y(p)})` }, h);
+    return h;
+  };
+  return { g, y, head, sp };
+}
+/** A small picture of a dot map or a staff, for answer buttons. */
+function miniMap(notes){
+  const n = notes.length, x = (i) => 14 + i * 92 / (n - 1), y = (b) => 52 - b * 6;
+  return `<svg class="mini-map" viewBox="0 0 120 60" aria-hidden="true"><polyline points="${notes.map((b, i) => `${x(i)},${y(b)}`).join(" ")}" fill="none" stroke="${INK}" stroke-width="2.5"/>${notes.map((b, i) => `<circle cx="${x(i)}" cy="${y(b)}" r="6" fill="#F2C230" stroke="${INK}" stroke-width="2"/>`).join("")}</svg>`;
+}
+function miniStaff(pos){
+  const n = pos.length, x = (i) => 26 + i * 80 / (n - 1), y = (p) => 50 - p * 5;
+  return `<svg class="mini-map" viewBox="0 0 120 60" aria-hidden="true">${[0, 2, 4, 6, 8].map((p) => `<line x1="6" x2="114" y1="${y(p)}" y2="${y(p)}" stroke="${INK}" stroke-width="1.4"/>`).join("")}${pos.map((p, i) => `<ellipse cx="${x(i)}" cy="${y(p)}" rx="6" ry="4.4" fill="${INK}" transform="rotate(-18 ${x(i)} ${y(p)})"/>`).join("")}</svg>`;
+}
+/** the stairs for a step, or the frog's hop for a leap, drawn over the marimba between two bars */
+function hop(S, M, a, b){
+  const g = el("g", {}, S.front), xa = M.x(a), xb = M.x(b), ya = Math.min(M.top(a), M.top(b)) - 16;
+  if (Math.abs(a - b) <= 1){
+    el("path", { d: `M${xa} ${ya} H${(xa + xb) / 2} V${ya - 18} H${xb}`, fill: "none", stroke: "#1273B0", "stroke-width": 4, "stroke-linecap": "round", "stroke-linejoin": "round" }, g);
+    img(g, "stairs", (xa + xb) / 2 - 26, ya - 82, 52);
+  } else {
+    const peak = ya - 40 - Math.abs(a - b) * 6;
+    el("path", { d: `M${xa} ${ya} Q${(xa + xb) / 2} ${peak - 30} ${xb} ${ya}`, fill: "none", stroke: "#2E9E6B", "stroke-width": 4, "stroke-dasharray": "8 7", "stroke-linecap": "round" }, g);
+    img(g, "frog", (xa + xb) / 2 - 28, peak - 64, 56);
+  }
+  return g;
+}
+/** A grid of dots the child moves: one column per note, 8 rows (the marimba's bars). locked: columns that can't move. */
+function dotGrid(S, notes, o = {}){
+  const n = notes.length, x0 = o.x0 ?? X0 + 10, x1 = o.x1 ?? X1 - 44, y0 = o.y0 ?? 84, y1 = o.y1 ?? 384, cw = (x1 - x0) / n, rh = (y1 - y0) / 8;
+  const g = el("g", {}, S.mid), lineG = el("g", { "pointer-events": "none" }, g), dotG = el("g", { "pointer-events": "none" }, g);
+  const cx = (c) => x0 + cw * (c + .5), cy = (r) => y1 - rh * (r + .5);
+  el("rect", { x: x0, y: y0, width: x1 - x0, height: y1 - y0, rx: 12, fill: "#FFFDF6", stroke: INK, "stroke-width": 2.5 }, g);
+  for (let r = 0; r < 8; r++) el("line", { x1: x0 + 8, y1: cy(r), x2: x1 - 8, y2: cy(r), stroke: "rgba(181,72,122,.15)", "stroke-width": 2 }, g);
+  img(g, "bird", x1 + 2, y0 - 6, 58); img(g, "whale", x1 + 1, y1 - 52, 62);
+  g.appendChild(lineG); g.appendChild(dotG);
+  let bad = new Set();
+  const draw = () => {
+    lineG.innerHTML = ""; dotG.innerHTML = "";
+    notes.slice(1).forEach((b, i) => el("line", { x1: cx(i), y1: cy(notes[i]), x2: cx(i + 1), y2: cy(b), stroke: bad.has(i) ? "#E5534B" : INK, "stroke-width": bad.has(i) ? 5 : 3, "stroke-linecap": "round" }, lineG));
+    notes.forEach((b, c) => el("circle", { cx: cx(c), cy: cy(b), r: 13, fill: (o.locked || []).includes(c) ? "#fff" : "#F2C230", stroke: INK, "stroke-width": 2.5, "pointer-events": "none" }, dotG));
+  };
+  for (let c = 0; c < n; c++){
+    if ((o.locked || []).includes(c)) continue;
+    for (let r = 0; r < 8; r++){
+      const cell = el("rect", { x: cx(c) - cw / 2 + 3, y: cy(r) - rh / 2, width: cw - 6, height: rh, fill: "transparent", class: "tap", tabindex: 0, role: "button", "aria-label": `Note ${c + 1}, height ${r + 1} of 8` }, g);
+      const set = (e) => { e.preventDefault(); if (o.off && o.off()) return; notes[c] = r; bad = new Set(); draw(); note("marimba", BARS[r]); if (o.onChange) o.onChange(); };
+      cell.addEventListener("pointerdown", set); cell.addEventListener("keydown", (e) => { if (e.key === " " || e.key === "Enter") set(e); });
+    }
+  }
+  g.appendChild(lineG); g.appendChild(dotG);
+  draw();
+  return { notes, draw, cx, cy, setBad: (s) => { bad = s; draw(); }, light: (c) => { const d = dotG.children[c]; if (d) tween(260, (t) => d.setAttribute("r", 13 * (1.4 - .4 * t))); } };
+}
+/* the white control card on the right */
+function ctl(html){ const d = document.createElement("div"); d.className = "ctl"; d.innerHTML = html; stageEl().appendChild(d); return d; }
+function base(text){
+  const s = stageEl(); s.innerHTML = `<div class="qtext"><span>${text}</span></div>`;
+  if (R && R.qs) s.insertAdjacentHTML("beforeend", progDots(R.marks, R.i));
+  return s;
+}
+const progDots = (marks, i) => `<div class="prog" aria-label="Question ${i + 1} of 5">${[0, 1, 2, 3, 4].map((k) => `<i class="${k === i ? "now" : marks[k] || ""}"></i>`).join("")}</div>`;
+const quietNote = () => soundOn() ? "" : `<p class="ph">Turn on the sound (top right) to hear the notes.</p>`;
+const PAD = (label, pic) => `<button type="button" class="drumpad" aria-label="${label}"><img src="${ART}${pic}.webp" alt="" draggable="false"><span>${label}</span></button>`;
+/** Wires a pad: a tap (or space bar / Enter) runs onTap. */
+function wirePad(btn, onTap){
+  const go = (e) => { e.preventDefault(); if (btn.disabled) return; btn.classList.remove("hit"); void btn.offsetWidth; btn.classList.add("hit"); onTap(); };
+  btn.addEventListener("pointerdown", go);
+  btn.addEventListener("keydown", (e) => { if ((e.key === " " || e.key === "Enter") && !e.repeat) go(e); });
+  btn.addEventListener("click", (e) => e.preventDefault());
+}
+const later = (my, ms) => new Promise((r) => setTimeout(() => r(alive(my)), ms));
+
+/* ======================= a round: the lesson, then five questions ======================= */
+let band = "K-1", R = null, curPart = -1;
+const taught = new Set();
+const LEVEL = { "K-1": "k1", "2-3": "g23", "4-5": "g45" };
+const PART_SOUNDS = [["marimba", "piccolo", "tuba", "chime", "bell"], ["marimba"], ["marimba"], ["marimba"], ["marimba", "kalimba", "flute"]];
+function report(a){
+  const msg = { ccsAnswer: Object.assign({ game: "lesson-high-note-low-note", subject: "music", hints: 0 }, a, { qid: a.qid.slice(0, 40), level: LEVEL[a.level] || "k1" }) };
+  if (window.parent !== window) window.parent.postMessage(msg, location.origin);
+}
+function mountPart(p){
+  run++; hush(); R = null; activeMar = null; hostPic("explain"); loadSounds(PART_SOUNDS[p]);
+  if (p === 4) return mountBuild();
+  chips(BANDS.map((b) => ({ id: b, name: "Grades " + b })), band, (b) => { band = b.id; mountPart(p); });
+  if (taught.has(p + ":" + band)) newRound(p); else teach(p);
+}
+function newRound(p){ R = { p, qs: GEN[p](band), i: 0, marks: [], score: 0 }; renderQ(); }
+function renderQ(){
+  const my = ++run; hush(); skip = false; activeMar = null; hostPic("point");
+  const q = R.qs[R.i]; q.tries = 0; q.done = false;
+  const P = PARTS[R.p];
+  showCard(P.name, P.color, [], P.note); goalLine(R.p, `Question ${R.i + 1} of 5`);
+  buttons([["Watch Stacey again", () => teach(R.p), false]]);
+  const text = qText(q);
+  base(text); say(text);
+  RENDER[q.type](q, my);
+}
+function answer(ok, given){
+  const q = R.qs[R.i];
+  if (q.done) return;
+  if (!ok){ q.tries++; hostPic("explain"); return; }
+  q.done = true;
+  const first = !q.tries; R.marks[R.i] = first ? "ok" : "retry"; if (first) R.score++;
+  report({ qid: `hl-${PARTS[R.p].id}-${q.type}-${R.i}`, level: band, correct: first, question: qText(q), answer: "right", given: String(given ?? ""), tries: q.tries, skill: q.type });
+  const dots = stageEl().querySelector(".prog"); if (dots) dots.outerHTML = progDots(R.marks, R.i);
+  hostPic("cheer");
+  say(first ? pick([SAY.ok1, SAY.ok2, SAY.ok4]) : SAY.ok3);
+  const my = run;
+  setTimeout(() => { if (!alive(my)) return; R.i++; if (R.i < R.qs.length) renderQ(); else endRound(); }, 2200);
+}
+function endRound(){
+  run++; hush(); activeMar = null;
+  const P = PARTS[R.p], p = R.p, next = BANDS[BANDS.indexOf(band) + 1];
+  celebrate(P.badge, `${R.score} of 5 right on the first try`);
+  say(LINE.badge(P.bname)); hostPic("cheer");
+  showCard(P.bname, "#F2C230", [], "Badge earned. Practice again any time.");
+  const list = [["Practice again", () => newRound(p)]];
+  if (R.score >= 4 && next) list.push([`Try grades ${next}`, () => { band = next; mountPart(p); }]);
+  buttons(list);
+}
+/* picture choices on the control card; onPick(value, button). html: extra markup inside each button */
+function choices(c, list, onPick){
+  const box = document.createElement("div"); box.className = "optlist"; c.insertBefore(box, c.querySelector(".crow"));
+  box.innerHTML = list.map(([v, label, pics, html]) => `<button type="button" class="opt opt--pic" data-v="${v}">${(pics || []).map((p) => `<img src="${ART}${p}.webp" alt="">`).join("")}${html || ""}<span>${label}</span></button>`).join("");
+  box.querySelectorAll(".opt").forEach((b) => b.addEventListener("click", () => onPick(b.dataset.v, b)));
+  return box;
+}
+/** A listen-and-pick question: playIt() plays it (again); onMiss() replays the lesson's picture after a miss. */
+function listenPick(q, my, c, list, right, playIt, hint, onMiss, onRight){
+  let busy = false;
+  const again = c.querySelector('[data-k="again"]');
+  const run1 = async (fn = playIt) => { busy = true; c.querySelectorAll("button").forEach((b) => b.disabled = true); await fn(); if (!alive(my)) return; busy = false; c.querySelectorAll("button:not(.wrong)").forEach((b) => b.disabled = false); };
+  again.addEventListener("click", () => run1());
+  const box = choices(c, list, (v, b) => {
+    if (busy || q.done) return;
+    if (v === right){ b.classList.add("right"); box.querySelectorAll(".opt").forEach((x) => x.disabled = true); again.disabled = true; if (onRight) onRight(); answer(true, v); return; }
+    b.classList.add("wrong"); b.disabled = true; answer(false, v); say(hint);
+    if (onMiss) setTimeout(() => { if (alive(my) && !q.done) run1(onMiss); }, 2600);
+  });
+  setTimeout(() => { if (alive(my)) run1(); }, 1900);
+}
+const listenCard = (title) => ctl(`<h3>${title || "Listen"}</h3>${quietNote()}<div class="crow"><button type="button" class="btn-s" data-k="again">Hear it again</button></div>`);
+/** the headphones that pulse while a tune plays (nothing on screen gives the answer away) */
+function ears(S, x = 185, y = 220, s = 130){
+  const im = img(S.back, "headphones", x - s / 2, y - s / 2, s);
+  return { im, pulse: () => tween(260, (t) => { const w = s * (1.08 - .08 * t); im.setAttribute("width", w); im.setAttribute("height", w); im.setAttribute("x", x - w / 2); im.setAttribute("y", y - w / 2); }) };
+}
+
+/* ---------- Part 1: high or low ---------- */
+function hearQ(q, my){
+  const S = makeStage(), pole = skyPole(S, 95), E = ears(S, 245, 230, 120);
+  const c = listenCard();
+  const show = async () => { pole.clear(); await play([{ t: 0, inst: q.inst, n: q.n }], my, () => { pole.dot(q.n); E.pulse(); }).done; };
+  listenPick(q, my, c, [["high", "High", ["bird"]], ["low", "Low", ["whale"]]], q.high ? "high" : "low",
+    async () => { pole.clear(); await play([{ t: 0, inst: q.inst, n: q.n }], my, () => E.pulse()).done; }, HINT.hear, show, () => pole.dot(q.n));
+}
+function whichQ(q, my){
+  const S = makeStage(), pole = skyPole(S, 272, q.first.inst === "marimba" && band !== "K-1" ? { lo: 56, hi: 76 } : {});
+  const cards = [q.first, q.second].map((_, k) => {
+    const g = el("g", {}, S.mid), x = 70 + k * 110;
+    const r = el("rect", { x: x - 42, y: 170, width: 84, height: 100, rx: 14, fill: "#fff", stroke: INK, "stroke-width": 2.5 }, g);
+    const t = el("text", { x, y: 238, "text-anchor": "middle", "font-family": "Lilita One, system-ui, sans-serif", "font-size": 48, fill: INK }, g); t.textContent = String(k + 1);
+    return { r, pulse: () => { r.setAttribute("fill", "#F2C230"); setTimeout(() => r.setAttribute("fill", "#fff"), 420); } };
+  });
+  const evts = (dots) => [q.first, q.second].map((x, k) => ({ t: k * 1100, inst: x.inst, n: x.n, k, dots }));
+  const onEv = (ev) => { cards[ev.k].pulse(); if (ev.dots) pole.dot(ev.n, String(ev.k + 1)); };
+  const highIs = q.hiFirst ? "1" : "2", right = q.ask === "higher" ? highIs : highIs === "1" ? "2" : "1";
+  listenPick(q, my, listenCard(), [["1", "The first one", []], ["2", "The second one", []]], right,
+    async () => { pole.clear(); await play(evts(false), my, onEv).done; }, HINT.which,
+    async () => { pole.clear(); await play(evts(true), my, onEv).done; },
+    () => { pole.clear(); [q.first, q.second].forEach((x, k) => pole.dot(x.n, String(k + 1))); });
+}
+function playBellQ(q, my){
+  const S = makeStage(), pole = skyPole(S, 95);
+  img(S.mid, q.high ? "bird" : "whale", 170, 130, 150);
+  const c = ctl(`<h3>Play it</h3><div class="pads2">${PAD("Small bell", "chime-small")}${PAD("Big bell", "bell-big")}</div>${quietNote()}`);
+  const [small, big] = c.querySelectorAll(".drumpad");
+  const tap = (isHigh) => {
+    if (q.done) return;
+    const n = isHigh ? 96 : 60; note(isHigh ? "chime" : "bell", n); pole.clear(); pole.dot(n);
+    if (isHigh === q.high){ small.disabled = big.disabled = true; answer(true, isHigh ? "small bell" : "big bell"); return; }
+    answer(false, isHigh ? "small bell" : "big bell"); say(HINT.play);
+    small.disabled = big.disabled = true;
+    const evts = [{ t: 2600, inst: "chime", n: 96, b: small }, { t: 3800, inst: "bell", n: 60, b: big }];
+    play(evts, my, (ev) => { pole.clear(); pole.dot(ev.n); ev.b.classList.remove("hit"); void ev.b.offsetWidth; ev.b.classList.add("hit"); }, 0).done
+      .then(() => { if (alive(my)){ pole.clear(); small.disabled = big.disabled = false; } });
+  };
+  wirePad(small, () => tap(true)); wirePad(big, () => tap(false));
+}
+const CHIP = [["#F2C230", "Sun"], ["#3BB3D9", "Sky"], ["#2E9E6B", "Leaf"], ["#B5487A", "Plum"]];
+function orderQ(q, my){
+  const S = makeStage(), n = q.notes.length, pole = skyPole(S, 272, { lo: 56, hi: 76 });
+  /* the ladder: n slots from the bottom (lowest) to the top (highest) */
+  const sy = (k) => 350 - k * (250 / (n - 1)), slots = [];
+  el("line", { x1: 150, y1: sy(0) + 30, x2: 150, y2: sy(n - 1) - 30, stroke: "rgba(30,34,38,.3)", "stroke-width": 4, "stroke-linecap": "round" }, S.back);
+  const lab = (t, y) => { const e = el("text", { x: 40, y, "font-weight": 800, "font-size": 15, fill: INK }, S.back); e.textContent = t; };
+  lab("Highest", sy(n - 1) + 5); lab("Lowest", sy(0) + 5);
+  let placed = Array(n).fill(-1), sel = -1;
+  for (let k = 0; k < n; k++){
+    const c = el("circle", { cx: 150, cy: sy(k), r: 24, fill: "#fff", stroke: INK, "stroke-width": 2.5, "stroke-dasharray": "6 5", class: "tap", tabindex: 0, role: "button", "aria-label": `Place ${k + 1} from the bottom` }, S.mid);
+    const put = (e) => {
+      e.preventDefault(); if (q.done || busy) return;
+      if (sel < 0){ if (placed[k] >= 0){ placed[k] = -1; paint(); } return; }
+      const was = placed.indexOf(sel); if (was >= 0) placed[was] = -1;
+      placed[k] = sel; sel = -1; paint();
+    };
+    c.addEventListener("pointerdown", put); c.addEventListener("keydown", (e) => { if (e.key === " " || e.key === "Enter") put(e); });
+    slots.push(c);
+  }
+  const c = ctl(`<h3>Tap a note to hear it</h3><div class="nchips">${q.notes.map((_, i) => `<button type="button" class="nchip" data-i="${i}" style="--c:${CHIP[i][0]}" aria-label="${CHIP[i][1]} note"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9zM16 8.5a5 5 0 0 1 0 7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>`).join("")}</div>
+    <p class="ph">Then tap a circle on the ladder to put it there.</p>${quietNote()}<div class="crow"><button type="button" class="runb" data-k="check" disabled>Check</button></div>`);
+  const chipsEl = c.querySelectorAll(".nchip"), check = c.querySelector('[data-k="check"]');
+  let busy = false;
+  const paint = () => {
+    slots.forEach((s, k) => { const v = placed[k]; s.setAttribute("fill", v >= 0 ? CHIP[v][0] : "#fff"); s.setAttribute("stroke-dasharray", v >= 0 ? "" : "6 5"); s.setAttribute("stroke", INK); });
+    chipsEl.forEach((b, i) => { b.classList.toggle("sel", i === sel); b.classList.toggle("used", placed.includes(i)); });
+    check.disabled = placed.includes(-1);
+  };
+  chipsEl.forEach((b, i) => b.addEventListener("click", () => { if (q.done || busy) return; note("marimba", q.notes[i]); sel = sel === i ? -1 : i; paint(); }));
+  check.addEventListener("click", async () => {
+    if (q.done || busy) return;
+    const got = placed.map((i) => q.notes[i]), ok = got.every((m, k) => !k || m > got[k - 1]);
+    const order = q.notes.map((m, i) => i).sort((a, b) => q.notes[a] - q.notes[b]);
+    busy = true; check.disabled = true;
+    if (ok){ order.forEach((i) => pole.dot(q.notes[i], "", CHIP[i][0])); answer(true, got.join(" ")); return; }
+    slots.forEach((s, k) => { if (placed[k] !== order[k]) s.setAttribute("stroke", "#E5534B"); });
+    answer(false, got.join(" ")); say(HINT.order);
+    /* the lesson again: each note, lowest to highest, sits at its height in the sky */
+    await later(my, 2600); if (!alive(my)) return;
+    pole.clear();
+    await play(order.map((i, k) => ({ t: k * 900, n: q.notes[i], i })), my, (ev) => pole.dot(ev.n, "", CHIP[ev.i][0])).done; if (!alive(my)) return;
+    await later(my, 900); if (!alive(my)) return;
+    pole.clear(); placed = Array(n).fill(-1); sel = -1; busy = false; paint();
+  });
+  paint();
+}
+function higherQ(q, my){
+  const S = makeStage(); let listening = true;
+  const M = marimba(S, { y: 270, onTap: (b) => {
+    if (q.done || listening) return;
+    if (q.up ? b > q.from : b < q.from){ M.enable(false); answer(true, b); return; }
+    answer(false, b); say(q.up ? HINT.higherU : HINT.higherD); reteach();
+  } });
+  M.glow(q.from);
+  const c = ctl(`<h3>Listen, then play</h3>${quietNote()}<p class="ph">Mine is the glowing bar.</p><div class="crow"><button type="button" class="btn-s" data-k="again">Hear mine again</button></div>`);
+  const again = c.querySelector('[data-k="again"]');
+  const mine = async () => { listening = true; again.disabled = true; await play([{ t: 0, n: BARS[q.from] }], my, () => M.light(q.from)).done; if (alive(my)){ listening = false; again.disabled = false; } };
+  /* the lesson again: the bars on the right side (or the left) light up one by one, getting shorter (or longer) */
+  const reteach = async () => {
+    listening = true; await later(my, 2400); if (!alive(my)) return;
+    const side = q.up ? M.bars.filter((b) => b > q.from) : M.bars.filter((b) => b < q.from).reverse();
+    await play(side.map((b, k) => ({ t: k * 300, n: BARS[b], b })), my, (ev) => M.light(ev.b, "#BFF0D3", 600)).done;
+    if (alive(my)) listening = false;
+  };
+  again.addEventListener("click", mine);
+  setTimeout(() => { if (alive(my)) mine(); }, 1900);
+}
+
+/* ---------- Part 2: up, down or same ---------- */
+const WAYS = [["up", "Up", ["kite"]], ["down", "Down", ["leaf"]], ["same", "Same", ["sailboat"]]];
+function wayQ(q, my){
+  const S = makeStage(), E = ears(S, 185, 210, 110);
+  let ml = null;
+  const reveal = async () => { E.im.setAttribute("opacity", .18); if (ml) ml.g.remove(); ml = melodyLine(S, q.notes, { hidden: true }); await play(tuneEvts(q.notes), my, (ev) => ml.show(ev.i)).done; };
+  listenPick(q, my, listenCard(), WAYS, q.way,
+    async () => { if (ml){ ml.g.remove(); ml = null; } E.im.setAttribute("opacity", 1); await play(tuneEvts(q.notes), my, () => E.pulse()).done; },
+    HINT.way, reveal, () => { E.im.setAttribute("opacity", .18); ml = melodyLine(S, q.notes); });
+}
+/** arrow tiles on the control card that cycle through the given states; returns { tiles, vals } */
+function cycleTiles(c, n, states, render, label){
+  const strip = document.createElement("div"); strip.className = "strip tiles"; c.insertBefore(strip, c.querySelector(".crow"));
+  const vals = Array(n).fill("");
+  strip.innerHTML = vals.map((_, i) => `<button type="button" class="ctile" data-i="${i}" aria-label="${label(i, "")}"><b>?</b></button>`).join("");
+  const tiles = [...strip.querySelectorAll(".ctile")];
+  tiles.forEach((b, i) => b.addEventListener("click", () => {
+    if (b.disabled) return;
+    vals[i] = states[(states.indexOf(vals[i]) + 1) % states.length]; b.classList.remove("bad", "good");
+    b.innerHTML = vals[i] ? render(vals[i]) : "<b>?</b>"; b.setAttribute("aria-label", label(i, vals[i]));
+    if (strip.onchange) strip.onchange();
+  }));
+  return { strip, tiles, vals };
+}
+function arrowsQ(q, my){
+  const S = makeStage(), n = q.notes.length;
+  /* equal markers while it plays; the real dots show only after Check */
+  const mx = (i) => X0 + 20 + i * (X1 - X0 - 40) / (n - 1), marks = q.notes.map((_, i) => el("circle", { cx: mx(i), cy: 360, r: 14, fill: "#fff", stroke: INK, "stroke-width": 3 }, S.back));
+  const E = ears(S, 185, 262, 130);
+  [["kite", 52], ["leaf", 140], ["sailboat", 228]].forEach(([pic, x], k) => { img(S.back, pic, x, 58, 74); arrowGlyph(S.back, ["up", "down", "same"][k], x + 37, 146, 1.1); });
+  const c = ctl(`<h3>Tap each arrow to set it</h3>${quietNote()}<div class="crow"><button type="button" class="btn-s" data-k="again">Hear it</button><button type="button" class="runb" data-k="check" disabled>Check</button></div>`);
+  const T = cycleTiles(c, n - 1, ["up", "down", "same"], ARROW_SVG, (i, v) => `Move ${i + 1}: ${v ? DIRNAME[v] : "not set"}`);
+  const again = c.querySelector('[data-k="again"]'), check = c.querySelector('[data-k="check"]');
+  T.strip.onchange = () => { check.disabled = T.vals.includes(""); };
+  let ml = null;
+  const pulse = (i) => { E.pulse(); marks[i].setAttribute("fill", "#F2C230"); setTimeout(() => marks[i].setAttribute("fill", "#fff"), 380); };
+  const hear = async () => { again.disabled = true; await play(tuneEvts(q.notes), my, (ev) => pulse(ev.i)).done; if (alive(my)) again.disabled = false; };
+  again.addEventListener("click", hear);
+  check.addEventListener("click", async () => {
+    if (q.done) return;
+    const want = dirsOf(q.notes), ok = want.every((d, i) => d === T.vals[i]);
+    T.tiles.forEach((b, i) => b.classList.add(want[i] === T.vals[i] ? "good" : "bad"));
+    check.disabled = again.disabled = true;
+    if (ml) ml.g.remove(); ml = melodyLine(S, q.notes, { hidden: true, arrows: true, y1: 310 });
+    if (ok){ ml.showAll(); answer(true, T.vals.join(" ")); return; }
+    answer(false, T.vals.join(" ")); say(HINT.arrows);
+    await later(my, 2400); if (!alive(my)) return;
+    await play(tuneEvts(q.notes), my, (ev) => ml.show(ev.i)).done; if (!alive(my)) return;
+    again.disabled = false; check.disabled = false;
+  });
+  setTimeout(() => { if (alive(my)) hear(); }, 1900);
+}
+/** the notes a child plays show as dots above the marimba */
+function playedLine(S){
+  const g = el("g", {}, S.front);
+  return { g, draw: (bars, bad = -1) => { g.innerHTML = ""; S.svg.querySelectorAll(".hl-mallets").forEach((m) => m.setAttribute("opacity", bars.length ? 0 : 1)); if (!bars.length) return; const ml = melodyLine(S, bars.length > 1 ? bars : [bars[0]], { layer: g, y0: 92, y1: 178, r: 10, guide: false, x0: X0 + 30, x1: X0 + 30 + Math.max(1, bars.length - 1) * 50 });
+    if (bad >= 1 && ml.segs[bad - 1]){ ml.segs[bad - 1].setAttribute("stroke", "#E5534B"); ml.segs[bad - 1].setAttribute("stroke-width", 5); } } };
+}
+function playWayQ(q, my){
+  const S = makeStage(), P = playedLine(S); let got = [], hold = false;
+  const M = marimba(S, { y: 305, onTap: (b) => {
+    if (q.done || hold) return;
+    got.push(b);
+    const k = got.length - 1, ok = !k || (q.up ? b > got[k - 1] : b < got[k - 1]);
+    P.draw(got, ok ? -1 : k);
+    if (!ok){
+      answer(false, got.join(" ")); say(q.up ? HINT.playUp : HINT.playDown); hold = true;
+      setTimeout(async () => { if (!alive(my)) return; const demo = q.up ? [1, 3, 5, 7].slice(0, q.n) : [6, 4, 2, 0].slice(0, q.n);
+        P.draw([]); await play(tuneEvts(demo), my, (ev) => { M.light(ev.b, "#BFF0D3", 500); P.draw(demo.slice(0, ev.i + 1)); }).done;
+        if (alive(my)){ await later(my, 700); got = []; P.draw([]); hold = false; } }, 2200);
+      return;
+    }
+    if (got.length === q.n){ M.enable(false); answer(true, got.join(" ")); }
+  } });
+  ctl(`<h3>Play it</h3><img class="ctlpic" src="${ART}${q.up ? "kite" : "leaf"}.webp" alt=""><p class="ph">${q.up ? "Each note higher than the one before." : "Each note lower than the one before."}</p>${quietNote()}`);
+}
+function shapeQ(q, my){
+  const S = makeStage(), P = playedLine(S); let got = [], hold = false;
+  const c = ctl(`<h3>Follow the arrows</h3><div class="strip tiles">${q.dirs.map((d, i) => `<span class="ctile" data-i="${i}" aria-label="${DIRNAME[d]}">${ARROW_SVG(d)}</span>`).join("")}</div><p class="ph">Play any first note. Then follow each arrow.</p>${quietNote()}`);
+  const tiles = c.querySelectorAll(".ctile");
+  const M = marimba(S, { y: 305, onTap: (b) => {
+    if (q.done || hold) return;
+    got.push(b);
+    const k = got.length - 1;
+    if (k){
+      const d = b > got[k - 1] ? "up" : b < got[k - 1] ? "down" : "same";
+      if (d !== q.dirs[k - 1]){
+        tiles[k - 1].classList.add("bad"); P.draw(got, k); answer(false, got.join(" ")); say(HINT.shape); hold = true;
+        setTimeout(() => { if (!alive(my)) return; tiles.forEach((t) => t.classList.remove("bad", "good")); got = []; P.draw([]); hold = false; }, 2600);
+        return;
+      }
+      tiles[k - 1].classList.add("good");
+    }
+    P.draw(got);
+    if (got.length === 5){ M.enable(false); answer(true, got.join(" ")); }
+  } });
+}
+function turnQ(q, my){
+  const S = makeStage(), ml = melodyLine(S, q.notes, { y0: 110, y1: 340 });
+  ml.dots.forEach((d, i) => {
+    d.classList.add("tap"); d.setAttribute("tabindex", 0); d.setAttribute("role", "button"); d.setAttribute("aria-label", `Note ${i + 1}`);
+    const go = (e) => { e.preventDefault(); if (q.done) return;
+      if (i === q.at){ d.setAttribute("fill", "#BFF0D3"); answer(true, i); return; }
+      d.setAttribute("fill", "#F8C9C5"); answer(false, i); say(HINT.turn);
+      /* the lesson again: the moves before the turn go one way (green), the moves after go the other (blue) */
+      ml.segs.forEach((s, k) => { s.setAttribute("stroke", k < q.at ? "#2E9E6B" : "#1273B0"); s.setAttribute("stroke-width", 5); });
+      setTimeout(() => { if (alive(my)){ d.setAttribute("fill", "#F2C230"); } }, 1400);
+    };
+    d.addEventListener("pointerdown", go); d.addEventListener("keydown", (e) => { if (e.key === " " || e.key === "Enter") go(e); });
+  });
+  const c = ctl(`<h3>Listen and look</h3>${quietNote()}<div class="crow"><button type="button" class="btn-s" data-k="again">Hear it</button></div>`);
+  const again = c.querySelector('[data-k="again"]');
+  const hear = async () => { again.disabled = true; await play(tuneEvts(q.notes), my, (ev) => ml.show(ev.i)).done; if (alive(my)) again.disabled = false; };
+  again.addEventListener("click", hear);
+  setTimeout(() => { if (alive(my)) hear(); }, 1900);
+}
+
+/* ---------- Part 3: steps and leaps ---------- */
+function slQ(q, my){
+  const S = makeStage(), M2 = marimba(S, { y: 320 });
+  let over = null;
+  const evts = () => [{ t: 0, n: BARS[q.a], b: q.a }, { t: 800, n: BARS[q.b], b: q.b }];
+  const show = async () => { if (over) over.remove(); await play(evts(), my, (ev) => M2.light(ev.b, "#F2C230", 700)).done; if (alive(my)) over = hop(S, M2, q.a, q.b); };
+  listenPick(q, my, listenCard(), [["step", "Step", ["stairs"]], ["leap", "Leap", ["frog"]]], q.leap ? "leap" : "step",
+    async () => { if (over){ over.remove(); over = null; } await play(evts(), my, (ev) => { if (q.see) M2.light(ev.b, "#F2C230", 700); }).done; },
+    HINT.sl, show, () => { over = hop(S, M2, q.a, q.b); });
+}
+function glowBarQ(q, my, test, hint, teachFn){
+  const S = makeStage(); let hold = false, over = null;
+  const M2 = marimba(S, { y: 300, onTap: (b) => {
+    if (q.done || hold) return;
+    if (over){ over.remove(); over = null; }
+    if (test(b)){ M2.enable(false); over = hop(S, M2, q.from, b); answer(true, b); return; }
+    answer(false, b); say(hint); hold = true;
+    setTimeout(async () => { if (!alive(my)) return; await teachFn(S, M2); if (alive(my)) hold = false; }, 2200);
+  } });
+  M2.glow(q.from);
+  const c = ctl(`<h3>Play it</h3><div class="pads2 pics"><img src="${ART}stairs.webp" alt="A step"><img src="${ART}frog.webp" alt="A leap"></div>${quietNote()}<div class="crow"><button type="button" class="btn-s" data-k="again">Hear the glowing bar</button></div>`);
+  c.querySelector('[data-k="again"]').addEventListener("click", () => { note("marimba", BARS[q.from]); M2.light(q.from); });
+  return M2;
+}
+function playStepQ(q, my){
+  glowBarQ(q, my, (b) => Math.abs(b - q.from) === 1, HINT.playstep, async (S, M2) => {
+    const g = hop(S, M2, q.from, q.from + 1);
+    await play([{ t: 0, n: BARS[q.from], b: q.from }, { t: 600, n: BARS[q.from + 1], b: q.from + 1 }, { t: 1400, n: BARS[q.from], b: q.from }, { t: 2000, n: BARS[q.from - 1], b: q.from - 1 }], my, (ev) => M2.light(ev.b, "#BFF0D3", 500)).done;
+    g.remove();
+  });
+}
+function playLeapQ(q, my){
+  glowBarQ(q, my, (b) => b - q.from >= 2, HINT.playleap, async (S, M2) => {
+    const to = Math.min(7, q.from + 3), g = hop(S, M2, q.from, to);
+    await play([{ t: 0, n: BARS[q.from], b: q.from }, { t: 700, n: BARS[to], b: to }], my, (ev) => M2.light(ev.b, "#BFF0D3", 600)).done;
+    g.remove();
+  });
+}
+function stepsOnlyQ(q, my){
+  const S = makeStage(), P = playedLine(S); let got = [], hold = false;
+  const M2 = marimba(S, { y: 305, onTap: (b) => {
+    if (q.done || hold) return;
+    got.push(b);
+    const k = got.length - 1, ok = k ? Math.abs(b - got[k - 1]) === 1 : b === q.from;
+    P.draw(got, ok ? -1 : k);
+    if (!ok){
+      answer(false, got.join(" ")); say(HINT.stepsonly); hold = true;
+      setTimeout(async () => { if (!alive(my)) return;
+        const demo = [q.from, q.from + 1, q.from, q.from - 1, q.from];
+        P.draw([]); await play(tuneEvts(demo), my, (ev) => { M2.light(ev.b, "#BFF0D3", 450); P.draw(demo.slice(0, ev.i + 1)); }).done;
+        if (alive(my)){ await later(my, 700); got = []; P.draw([]); hold = false; } }, 2200);
+      return;
+    }
+    if (got.length === 5){ M2.enable(false); answer(true, got.join(" ")); }
+  } });
+  M2.glow(q.from);
+  ctl(`<h3>Steps only</h3><img class="ctlpic" src="${ART}stairs.webp" alt=""><p class="ph">Start on the glowing bar. Each next note is the bar right next door.</p>${quietNote()}`);
+}
+const SL_SVG = (v) => `<img src="${ART}${v === "step" ? "stairs" : "frog"}.webp" alt="">`;
+function sl2Q(q, my){
+  const S = makeStage(), M2 = marimba(S, { y: 320 });
+  const c = ctl(`<h3>Tap each one to set it</h3><p class="ph">First move, then second move.</p>${quietNote()}<div class="crow"><button type="button" class="btn-s" data-k="again">Hear it</button><button type="button" class="runb" data-k="check" disabled>Check</button></div>`);
+  const T = cycleTiles(c, 2, ["step", "leap"], SL_SVG, (i, v) => `Move ${i + 1}: ${v ? (v === "step" ? "Step" : "Leap") : "not set"}`);
+  const again = c.querySelector('[data-k="again"]'), check = c.querySelector('[data-k="check"]');
+  T.strip.onchange = () => { check.disabled = T.vals.includes(""); };
+  let overs = [];
+  const hear = async (see) => { again.disabled = true; await play(tuneEvts(q.notes, { gap: 800 }), my, (ev) => { if (see) M2.light(ev.b, "#F2C230", 650); }).done; if (alive(my)) again.disabled = false; };
+  again.addEventListener("click", () => hear(false));
+  check.addEventListener("click", async () => {
+    if (q.done) return;
+    const want = [0, 1].map((i) => isLeap(q.notes[i], q.notes[i + 1]) ? "leap" : "step"), ok = want.every((w, i) => w === T.vals[i]);
+    T.tiles.forEach((b, i) => b.classList.add(want[i] === T.vals[i] ? "good" : "bad"));
+    check.disabled = again.disabled = true;
+    overs.forEach((g) => g.remove()); overs = [hop(S, M2, q.notes[0], q.notes[1]), hop(S, M2, q.notes[1], q.notes[2])];
+    if (ok){ answer(true, T.vals.join(" ")); return; }
+    answer(false, T.vals.join(" ")); say(HINT.sl);
+    await later(my, 2400); if (!alive(my)) return;
+    await hear(true); if (!alive(my)) return;
+    overs.forEach((g) => g.remove()); overs = []; check.disabled = false;
+  });
+  setTimeout(() => { if (alive(my)) hear(false); }, 1900);
+}
+function smoothQ(q, my){
+  const S = makeStage(), start = q.notes.slice();
+  const G = dotGrid(S, q.notes.slice(), { locked: [0], off: () => q.done || busy });
+  let busy = false;
+  const leapSet = () => new Set(G.notes.slice(1).map((b, i) => isLeap(G.notes[i], b) ? i : -1).filter((i) => i >= 0));
+  G.setBad(leapSet());
+  const c = ctl(`<h3>Smooth it out</h3><p class="ph">Red lines are leaps. Tap a new spot for a dot to move it. The white dot stays.</p>${quietNote()}<div class="crow"><button type="button" class="btn-s" data-k="again">Hear it</button><button type="button" class="runb" data-k="check">Check</button></div>`);
+  const again = c.querySelector('[data-k="again"]'), check = c.querySelector('[data-k="check"]');
+  const hear = async () => { busy = true; again.disabled = check.disabled = true; await play(tuneEvts(G.notes), my, (ev) => G.light(ev.i)).done; if (alive(my)){ busy = false; again.disabled = check.disabled = false; } };
+  again.addEventListener("click", hear);
+  check.addEventListener("click", async () => {
+    if (q.done || busy) return;
+    const bad = leapSet();
+    if (!bad.size && G.notes.join() !== start.join()){ await hear(); if (alive(my)) answer(true, G.notes.join(" ")); return; }
+    G.setBad(bad); answer(false, G.notes.join(" ")); say(HINT.smooth);
+  });
+  setTimeout(() => { if (alive(my)) hear(); }, 1900);
+}
+
+/* ---------- Part 4: melody maps and the staff ---------- */
+function mapQ(q, my){
+  const S = makeStage(), E = ears(S, 185, 220, 110), tune = q.opts[q.right];
+  let ml = null;
+  listenPick(q, my, listenCard(), q.opts.map((t, i) => [String(i), `Map ${i + 1}`, [], miniMap(t)]), String(q.right),
+    async () => { if (ml){ ml.g.remove(); ml = null; } E.im.setAttribute("opacity", 1); await play(tuneEvts(tune), my, () => E.pulse()).done; },
+    HINT.map,
+    async () => { E.im.setAttribute("opacity", .15); if (ml) ml.g.remove(); ml = melodyLine(S, tune, { hidden: true }); await play(tuneEvts(tune), my, (ev) => ml.show(ev.i)).done; await later(my, 900); if (ml){ ml.g.remove(); ml = null; } E.im.setAttribute("opacity", 1); },
+    () => { E.im.setAttribute("opacity", .15); ml = melodyLine(S, tune); });
+}
+function echoQ(q, my){
+  const S = makeStage(), bars = Array.from({ length: q.bars }, (_, i) => i); let got = [], listening = true;
+  const M2 = marimba(S, { y: 290, bars, x0: q.bars === 5 ? 70 : X0, x1: q.bars === 5 ? 300 : X1, onTap: (b) => {
+    if (q.done || listening) return;
+    got.push(b);
+    const k = got.length - 1;
+    if (b !== q.notes[k]){
+      M2.light(b, "#F8C9C5", 600); answer(false, got.join(" ")); say(HINT.echo); listening = true;
+      setTimeout(async () => { if (!alive(my)) return; got = []; await show(); }, 2400);
+      return;
+    }
+    if (got.length === q.notes.length){ M2.enable(false); answer(true, got.join(" ")); }
+  } });
+  const c = ctl(`<h3>Copy Stacey</h3><img class="ctlpic" src="${ART}mallets.webp" alt="">${quietNote()}<div class="crow"><button type="button" class="btn-s" data-k="again">Watch again</button></div>`);
+  const again = c.querySelector('[data-k="again"]');
+  const show = async () => { listening = true; again.disabled = true; got = []; await play(tuneEvts(q.notes, { gap: GAP[band] + 120 }), my, (ev) => M2.light(ev.b, "#F2C230", 520)).done; if (alive(my)){ listening = false; again.disabled = false; } };
+  again.addEventListener("click", show);
+  setTimeout(() => { if (alive(my)) show(); }, 1900);
+}
+function drawQ(q, my){
+  const S = makeStage(); let busy = false;
+  const G = dotGrid(S, [3, 3, 3, 3], { off: () => q.done || busy });
+  const c = ctl(`<h3>Draw the map</h3><p class="ph">Tap a new spot in a column to move that dot.</p>${quietNote()}<div class="crow"><button type="button" class="btn-s" data-k="again">Hear it</button><button type="button" class="runb" data-k="check">Check</button></div>`);
+  const again = c.querySelector('[data-k="again"]'), check = c.querySelector('[data-k="check"]');
+  const hear = async (bars, lit) => { busy = true; again.disabled = check.disabled = true; await play(tuneEvts(bars), my, (ev) => { if (lit) G.light(ev.i); }).done; if (alive(my)){ busy = false; again.disabled = check.disabled = false; } };
+  again.addEventListener("click", () => hear(q.notes, false));
+  check.addEventListener("click", async () => {
+    if (q.done || busy) return;
+    const want = dirsOf(q.notes), mine = dirsOf(G.notes), bad = new Set(want.map((d, i) => d === mine[i] ? -1 : i).filter((i) => i >= 0));
+    await hear(G.notes, true); if (!alive(my)) return;
+    if (!bad.size){ answer(true, G.notes.join(" ")); return; }
+    G.setBad(bad); answer(false, G.notes.join(" ")); say(HINT.draw);
+    /* the lesson again: Stacey's tune, drawn dot by dot on top, then it fades */
+    busy = true; await later(my, 2400); if (!alive(my)) return;
+    const ml = melodyLine(S, q.notes, { hidden: true, layer: S.front, x0: G.cx(0), x1: G.cx(3), y0: G.cy(7), y1: G.cy(0), guide: false, r: 9 });
+    ml.g.setAttribute("opacity", .55);
+    await play(tuneEvts(q.notes), my, (ev) => ml.show(ev.i)).done; await later(my, 1200);
+    ml.g.remove(); if (alive(my)){ busy = false; }
+  });
+  setTimeout(() => { if (alive(my)) hear(q.notes, false); }, 1900);
+}
+function staffHighQ(q, my){
+  const S = makeStage(), st = staff(S.mid, { x0: 50, x1: 250, yb: 290, sp: 13 }), pole = skyPole(S, 310, { lo: 60, hi: 80, icon: 46 });
+  [q.a, q.b].forEach((p, k) => {
+    const h = st.head(p, 105 + k * 95);
+    const hit = el("rect", { x: 105 + k * 95 - 30, y: st.y(p) - 22, width: 60, height: 44, fill: "transparent", class: "tap", tabindex: 0, role: "button", "aria-label": `Note ${k + 1}` }, S.mid);
+    const go = async (e) => { e.preventDefault(); if (q.done) return;
+      const ok = p === Math.max(q.a, q.b);
+      h.querySelector("ellipse").setAttribute("fill", ok ? "#2E9E6B" : "#E5534B");
+      if (ok){ pole.dot(posMidi(q.a), "1"); pole.dot(posMidi(q.b), "2"); await play([{ t: 0, n: posMidi(q.a) }, { t: 700, n: posMidi(q.b) }], my).done; if (alive(my)) answer(true, k + 1); return; }
+      answer(false, k + 1); say(HINT.staffhigh);
+      await later(my, 2400); if (!alive(my)) return;
+      pole.clear(); await play([{ t: 0, n: posMidi(q.a), k: 0 }, { t: 900, n: posMidi(q.b), k: 1 }], my, (ev) => pole.dot(ev.n, String(ev.k + 1))).done;
+      if (alive(my)) h.querySelector("ellipse").setAttribute("fill", INK);
+    };
+    hit.addEventListener("pointerdown", go); hit.addEventListener("keydown", (e) => { if (e.key === " " || e.key === "Enter") go(e); });
+    const lb = el("text", { x: 105 + k * 95, y: 372, "text-anchor": "middle", "font-weight": 800, "font-size": 16, fill: INK }, S.mid); lb.textContent = String(k + 1);
+  });
+  ctl(`<h3>Read the staff</h3><img class="ctlpic" src="${ART}music-stand.webp" alt=""><p class="ph">Tap the note that is higher on the staff.</p>${quietNote()}`);
+}
+function writeQ(q, my){
+  const S = makeStage(), st = staff(S.mid, { x0: 50, x1: 320, yb: 320, sp: 13 }), up = q.mv.endsWith("up"), leap = q.mv.startsWith("leap");
+  st.head(q.from, 120);
+  const ok = (p) => leap ? (up ? p - q.from >= 2 : q.from - p >= 2) && p >= -1 && p <= 9 : p === q.from + (up ? 1 : -1);
+  const ghost = el("g", {}, S.front), band2 = el("g", {}, S.back);
+  for (let p = -1; p <= 9; p++){
+    const z = el("rect", { x: 170, y: st.y(p) - st.sp / 2, width: 130, height: st.sp, fill: "transparent", class: "tap", tabindex: 0, role: "button", "aria-label": p % 2 ? `Space ${Math.ceil(p / 2)}` : `Line ${p / 2 + 1}` }, S.mid);
+    const go = async (e) => { e.preventDefault(); if (q.done) return;
+      ghost.innerHTML = ""; const good = ok(p); st.head(p, 235, good ? "#2E9E6B" : "#E5534B", ghost);
+      await play([{ t: 0, n: posMidi(q.from) }, { t: 600, n: posMidi(Math.max(-2, Math.min(9, p))) }], my).done; if (!alive(my)) return;
+      if (good){ answer(true, p); return; }
+      answer(false, p); say(leap ? HINT.writeLeap : HINT.writeStep);
+      /* the lesson again: the places that would be right glow */
+      band2.innerHTML = "";
+      for (let r = -1; r <= 9; r++) if (ok(r)) el("rect", { x: 170, y: st.y(r) - st.sp / 2, width: 130, height: st.sp, fill: "rgba(242,194,48,.45)" }, band2);
+      await later(my, 2600); band2.innerHTML = ""; if (alive(my)) ghost.innerHTML = "";
+    };
+    z.addEventListener("pointerdown", go); z.addEventListener("keydown", (e) => { if (e.key === " " || e.key === "Enter") go(e); });
+  }
+  el("line", { x1: 170, y1: 110, x2: 170, y2: 350, stroke: "rgba(30,34,38,.15)", "stroke-width": 2, "stroke-dasharray": "5 6" }, S.back);
+  ctl(`<h3>Write the next note</h3><div class="pads2 pics"><img src="${ART}${leap ? "frog" : "stairs"}.webp" alt=""><span class="bigarrow">${ARROW_SVG(up ? "up" : "down")}</span></div><p class="ph">${leap ? "A leap skips at least one line or space." : "A step is the very next line or space."}</p>${quietNote()}`);
+}
+function readQ(q, my){
+  const S = makeStage(), st = staff(S.mid, { x0: 50, x1: 330, yb: 180, sp: 11 }), xs = q.notes.map((_, i) => 100 + i * 62), heads = q.notes.map((p, i) => st.head(p, xs[i]));
+  let k = 0, hold = false;
+  const glowAt = () => heads.forEach((h, i) => h.querySelector("ellipse").setAttribute("fill", i < k ? "#2E9E6B" : i === k ? "#F2C230" : INK));
+  const M2 = marimba(S, { y: 320, big: 120, onTap: (b) => {
+    if (q.done || hold) return;
+    if (b === q.notes[k] + 2){ k++; glowAt(); if (k === q.notes.length){ M2.enable(false); answer(true, q.notes.join(" ")); } return; }
+    M2.light(b, "#F8C9C5", 600); answer(false, b); say(HINT.read); hold = true;
+    /* the lesson again: one step on the staff is one bar; the right bar glows */
+    setTimeout(() => { if (!alive(my)) return; M2.glow(q.notes[k] + 2); note("marimba", BARS[q.notes[k] + 2]); M2.light(q.notes[k] + 2, "#BFF0D3", 900);
+      setTimeout(() => { if (alive(my)){ M2.glow(q.notes[k] + 2, false); hold = false; } }, 1600); }, 2200);
+  } });
+  glowAt();
+  ctl(`<h3>Read and play</h3><img class="ctlpic" src="${ART}music-stand.webp" alt=""><p class="ph">Play the glowing note. The bottom line is the third bar.</p>${quietNote()}`);
+}
+function staffPickQ(q, my){
+  const S = makeStage(), E = ears(S, 185, 220, 110), tune = q.opts[q.right];
+  let st = null;
+  const showStaff = async () => { E.im.setAttribute("opacity", .15); if (st) st.g.remove(); st = staff(S.mid, { x0: 50, x1: 330, yb: 280, sp: 13 });
+    await play(tune.map((p, i) => ({ t: i * GAP[band], n: posMidi(p), i })), my, (ev) => st.head(tune[ev.i], 100 + ev.i * 62)).done; };
+  listenPick(q, my, listenCard(), q.opts.map((t, i) => [String(i), `Staff ${i + 1}`, [], miniStaff(t)]), String(q.right),
+    async () => { if (st){ st.g.remove(); st = null; } E.im.setAttribute("opacity", 1); await play(tune.map((p, i) => ({ t: i * GAP[band], n: posMidi(p) })), my, () => E.pulse()).done; },
+    HINT.staffpick, showStaff, () => { E.im.setAttribute("opacity", .15); st = staff(S.mid, { x0: 50, x1: 330, yb: 280, sp: 13 }); tune.forEach((p, i) => st.head(p, 100 + i * 62)); });
+}
+const RENDER = { hear: hearQ, which: whichQ, play: playBellQ, order: orderQ, higher: higherQ, way: wayQ, arrows: arrowsQ, playway: playWayQ, shape: shapeQ, turn: turnQ,
+  sl: slQ, playstep: playStepQ, playleap: playLeapQ, stepsonly: stepsOnlyQ, sl2: sl2Q, smooth: smoothQ,
+  map: mapQ, echo: echoQ, draw: drawQ, staffhigh: staffHighQ, write: writeQ, read: readQ, staffpick: staffPickQ };
+
+/* ======================= the lessons: Stacey shows it first ======================= */
+function teach(p){
+  const my = ++run; hush(); skip = false; R = null; activeMar = null; hostPic("explain");
+  const P = PARTS[p];
+  showCard(P.name, P.color, [], P.note);
+  goalLine(p, "5 questions after the lesson");
+  buttons([["Now you try", () => { taught.add(p + ":" + band); newRound(p); }, true, "go"], ["Show me again", () => teach(p)]]);
+  setBtn("go", false);
+  base("Watch me first");
+  /* each line stays up about as long as it takes to say */
+  const line = async (t) => { if (!alive(my)) return false; say(t); await wait(Math.max(1900, t.length * 62 + 500)); return alive(my); };
+  const playing = async (evts, fn) => { if (!alive(my)) return false; await play(evts, my, fn).done; return alive(my); };
+  const fresh = (wide = true) => { const s = stageEl(); s.querySelectorAll("svg").forEach((x) => x.remove()); return makeStage(wide); };
+  const done = () => { if (!alive(my)) return; hush(); say(SAY.turn); hostPic("point"); setBtn("go", true); };
+  loadSounds(PART_SOUNDS[p]).then(() => TEACH[p](my, line, playing, fresh)).then((ok) => { if (ok !== false) done(); });
+}
+const TEACH = [
+  /* Part 1: high or low */
+  async (my, line, playing, fresh) => {
+    let S = fresh(), pole = skyPole(S, 150);
+    const bird = img(S.mid, "kite", 320, 50, 170), whale = img(S.mid, "sailboat", 360, 150, 150);
+    if (!await line(STORY[band][0])) return false;
+    if (!await line(LINE.part[0])) return false;
+    bird.remove(); whale.remove();
+    let pic = img(S.mid, "tuba", 280, 90, 220);
+    if (!await line(SAY.p0tuba)) return false;
+    if (!await playing([{ t: 0, inst: "tuba", n: 36 }], () => pole.dot(36))) return false;
+    if (!await line(SAY.p0low)) return false;
+    pic.setAttribute("href", ART + "piccolo.webp");
+    if (!await line(SAY.p0picc)) return false;
+    if (!await playing([{ t: 0, inst: "piccolo", n: 93 }], () => pole.dot(93))) return false;
+    if (!await line(SAY.p0high)) return false;
+    pic.remove(); pole.clear();
+    const small = img(S.mid, "chime-small", 250, 100, 130), big = img(S.mid, "bell-big", 380, 80, 200);
+    if (!await line(SAY.p0size)) return false;
+    if (!await playing([{ t: 0, inst: "chime", n: 96, w: small }, { t: 1300, inst: "bell", n: 60, w: big }], (ev) => pole.dot(ev.n))) return false;
+    if (!await line(SAY.p0bells)) return false;
+    if (!await line(SAY.p0loud)) return false;
+    /* which one is higher */
+    S = fresh(); const close = band === "4-5", pair = band === "K-1" ? [48, 84] : close ? [67, 69] : [62, 69];
+    pole = skyPole(S, 400, band === "K-1" ? {} : { lo: 56, hi: 76 });
+    const cards = [0, 1].map((k) => { const x = 170 + k * 110, r = el("rect", { x: x - 42, y: 170, width: 84, height: 100, rx: 14, fill: "#fff", stroke: INK, "stroke-width": 2.5 }, S.mid);
+      const t = el("text", { x, y: 238, "text-anchor": "middle", "font-family": "Lilita One, system-ui, sans-serif", "font-size": 48, fill: INK }, S.mid); t.textContent = String(k + 1); return r; });
+    if (!await line(SAY.p0which)) return false;
+    if (!await playing(pair.map((n, k) => ({ t: k * 1100, n, k })), (ev) => { cards[ev.k].setAttribute("fill", "#F2C230"); setTimeout(() => cards[ev.k].setAttribute("fill", "#fff"), 420); pole.dot(ev.n, String(ev.k + 1)); })) return false;
+    if (!await line(close ? SAY.p0whichClose : SAY.p0whichA)) return false;
+    if (band !== "K-1" && !await line(SAY.p0lower)) return false;
+    if (band === "K-1"){
+      S = fresh(); pole = skyPole(S, 150);
+      const a = img(S.mid, "chime-small", 250, 100, 130), b = img(S.mid, "bell-big", 380, 80, 200);
+      if (!await line(SAY.p0play)) return false;
+      if (!await playing([{ t: 0, inst: "chime", n: 96 }, { t: 1300, inst: "bell", n: 60 }], (ev) => { pole.dot(ev.n); (ev.n > 70 ? a : b).setAttribute("opacity", 1); })) return false;
+      return;
+    }
+    /* lining notes up, lowest to highest */
+    S = fresh(); pole = skyPole(S, 430, { lo: 56, hi: 76 });
+    const ns = band === "4-5" ? [67, 60, 72, 64] : [65, 60, 72];
+    const circ = ns.map((_, i) => el("circle", { cx: 140 + i * 70, cy: 160, r: 24, fill: CHIP[i][0], stroke: INK, "stroke-width": 2.5 }, S.mid));
+    if (!await line(SAY.p0order)) return false;
+    if (!await playing(ns.map((n, i) => ({ t: i * 900, n, i })), (ev) => tween(260, (t) => circ[ev.i].setAttribute("r", 24 * (1.3 - .3 * t))))) return false;
+    const order = ns.map((_, i) => i).sort((a, b) => ns[a] - ns[b]);
+    if (!await playing(order.map((i, k) => ({ t: k * 800, n: ns[i], i })), (ev) => { circ[ev.i].setAttribute("opacity", .3); pole.dot(ev.n, "", CHIP[ev.i][0]); })) return false;
+    if (!await line(SAY.p0orderDone)) return false;
+    /* the marimba: short bars sing high */
+    S = fresh(); const M2 = marimba(S, { x0: 120, x1: 480, y: 270 });
+    if (!await line(SAY.p0bars)) return false;
+    if (!await playing([{ t: 0, n: BARS[0], b: 0 }, { t: 900, n: BARS[7], b: 7 }], (ev) => M2.light(ev.b, "#F2C230", 700))) return false;
+    M2.glow(3);
+    if (!await line(SAY.p0higher)) return false;
+    if (!await playing([3, 4, 5, 6, 7].map((b, k) => ({ t: k * 380, n: BARS[b], b })), (ev) => M2.light(ev.b, ev.b === 3 ? "#F2C230" : "#BFF0D3", 600))) return false;
+    if (band === "4-5"){
+      if (!await line(SAY.p0lowerbar)) return false;
+      if (!await playing([3, 2, 1, 0].map((b, k) => ({ t: k * 380, n: BARS[b], b })), (ev) => M2.light(ev.b, ev.b === 3 ? "#F2C230" : "#BFF0D3", 600))) return false;
+    }
+  },
+  /* Part 2: up, down or same */
+  async (my, line, playing, fresh) => {
+    let S = fresh();
+    img(S.mid, "kite", 90, 50, 150); img(S.mid, "leaf", 270, 90, 110); img(S.mid, "sailboat", 400, 150, 150);
+    if (!await line(STORY[band][1])) return false;
+    if (!await line(LINE.part[1])) return false;
+    const K1 = band === "K-1", show = async (notes, pic, say1) => {
+      S = fresh(); img(S.front, pic, 462, 40, 128);
+      const ml = melodyLine(S, notes, { hidden: true, x0: 130, x1: 430 });
+      if (!await line(say1)) return false;
+      return playing(tuneEvts(notes), (ev) => ml.show(ev.i));
+    };
+    if (!await show(K1 ? [0, 2, 4] : [1, 3, 5, 7], "kite", SAY.p1up)) return false;
+    if (!await show(K1 ? [5, 3, 1] : [7, 5, 3, 1], "leaf", SAY.p1down)) return false;
+    if (!await show(K1 ? [3, 3, 3] : [4, 4, 4, 4], "sailboat", SAY.p1same)) return false;
+    if (band !== "4-5"){
+      S = fresh(); const M2 = marimba(S, { x0: 120, x1: 480, y: 280 }), up = K1 ? [1, 3, 5] : [1, 3, 5, 7], dn = up.slice().reverse();
+      if (!await line(SAY.p1play)) return false;
+      if (!await playing(tuneEvts(up), (ev) => M2.light(ev.b, "#BFF0D3", 500))) return false;
+      if (!await playing(tuneEvts(dn), (ev) => M2.light(ev.b, "#BFF0D3", 500))) return false;
+    }
+    if (K1) return;
+    S = fresh(); const ex = [1, 3, 3, 5], ml = melodyLine(S, ex, { hidden: true, arrows: true, x0: 130, x1: 430 });
+    if (!await line(SAY.p1arrows)) return false;
+    if (!await playing(tuneEvts(ex, { gap: 900 }), (ev) => ml.show(ev.i))) return false;
+    if (!await line(SAY.p1arrowsEx)) return false;
+    if (band !== "4-5") return;
+    /* following arrows on the marimba */
+    S = fresh(); const dirs = ["up", "up", "down", "same"];
+    dirs.forEach((d, i) => { el("rect", { x: 170 + i * 66, y: 86, width: 52, height: 52, rx: 10, fill: "#fff", stroke: INK, "stroke-width": 2.5 }, S.mid); arrowGlyph(S.mid, d, 196 + i * 66, 112, 1.1); });
+    const M3 = marimba(S, { x0: 120, x1: 480, y: 300 });
+    if (!await line(SAY.p1shape)) return false;
+    if (!await playing(tuneEvts([2, 4, 6, 5, 5], { gap: 800 }), (ev) => M3.light(ev.b, "#BFF0D3", 600))) return false;
+    /* the turn */
+    S = fresh(); const tt = [1, 3, 5, 3, 2], ml2 = melodyLine(S, tt, { hidden: true, x0: 130, x1: 430 });
+    if (!await playing(tuneEvts(tt), (ev) => ml2.show(ev.i))) return false;
+    el("circle", { cx: ml2.x(2), cy: ml2.y(5), r: 24, fill: "none", stroke: "#1273B0", "stroke-width": 4 }, S.front);
+    if (!await line(SAY.p1turn)) return false;
+  },
+  /* Part 3: steps and leaps */
+  async (my, line, playing, fresh) => {
+    let S = fresh(), M2 = marimba(S, { x0: 100, x1: 500, y: 300 });
+    if (!await line(STORY[band][2])) return false;
+    if (!await line(LINE.part[2])) return false;
+    let g = null;
+    if (!await line(SAY.p2step)) return false;
+    if (!await playing([{ t: 0, n: BARS[2], b: 2 }, { t: 700, n: BARS[3], b: 3 }], (ev) => M2.light(ev.b, "#F2C230", 600))) return false;
+    g = hop(S, M2, 2, 3); await wait(900); g.remove();
+    if (!await line(SAY.p2leap)) return false;
+    if (!await playing([{ t: 0, n: BARS[2], b: 2 }, { t: 700, n: BARS[5], b: 5 }], (ev) => M2.light(ev.b, "#F2C230", 600))) return false;
+    g = hop(S, M2, 2, 5); await wait(900); g.remove();
+    if (!await line(SAY.p2sound)) return false;
+    if (!await playing(tuneEvts([0, 1, 2, 3, 4]), (ev) => M2.light(ev.b, "#BFF0D3", 450))) return false;
+    if (!await playing(tuneEvts([0, 3, 1, 5, 2]), (ev) => M2.light(ev.b, "#BFF0D3", 450))) return false;
+    if (band === "K-1"){
+      M2.glow(4);
+      if (!await line(SAY.p2playstep)) return false;
+      if (!await playing([{ t: 0, n: BARS[4], b: 4 }, { t: 700, n: BARS[5], b: 5 }], (ev) => M2.light(ev.b, "#BFF0D3", 600))) return false;
+      g = hop(S, M2, 4, 5); await wait(1000);
+      return;
+    }
+    if (band === "2-3"){
+      M2.glow(2);
+      if (!await line(SAY.p2playleap)) return false;
+      if (!await playing([{ t: 0, n: BARS[2], b: 2 }, { t: 700, n: BARS[5], b: 5 }], (ev) => M2.light(ev.b, "#BFF0D3", 600))) return false;
+      g = hop(S, M2, 2, 5); await wait(900); g.remove(); M2.glow(2, false);
+    } else {
+      M2.glow(3);
+      if (!await line(SAY.p2steps)) return false;
+      if (!await playing(tuneEvts([3, 4, 5, 4, 3]), (ev) => M2.light(ev.b, "#BFF0D3", 450))) return false;
+      M2.glow(3, false);
+      const gs = [hop(S, M2, 1, 2), hop(S, M2, 2, 5)];
+      if (!await line(SAY.p2sl2)) return false;
+      if (!await playing(tuneEvts([1, 2, 5], { gap: 800 }), (ev) => M2.light(ev.b, "#F2C230", 600))) return false;
+      gs.forEach((x) => x.remove());
+    }
+    /* smoothing a tune out on the dot grid */
+    S = fresh(); const ex = band === "2-3" ? [4, 3, 0, 1] : [5, 2, 3, 6, 5], fixed = band === "2-3" ? [4, 3, 2, 1] : [5, 4, 3, 4, 5];
+    const G = dotGrid(S, ex.slice(), { x0: 130, x1: 430, locked: [0], off: () => true });
+    G.setBad(new Set(ex.slice(1).map((b, i) => isLeap(ex[i], b) ? i : -1).filter((i) => i >= 0)));
+    if (!await playing(tuneEvts(ex), (ev) => G.light(ev.i))) return false;
+    if (!await line(band === "2-3" ? SAY.p2fix : SAY.p2fix45)) return false;
+    fixed.forEach((b, i) => { G.notes[i] = b; }); G.setBad(new Set());
+    if (!await playing(tuneEvts(fixed), (ev) => G.light(ev.i))) return false;
+  },
+  /* Part 4: melody maps and the staff */
+  async (my, line, playing, fresh) => {
+    let S = fresh();
+    const open = [img(S.mid, "songbook", 110, 120, 180), img(S.mid, "music-stand", 320, 90, 200)];
+    if (!await line(STORY[band][3])) return false;
+    open.forEach((x) => x.remove());
+    if (band === "4-5"){
+      const st = staff(S.mid, { x0: 110, x1: 490, yb: 250, sp: 14 });
+      img(S.front, "music-stand", 478, 36, 116);
+      if (!await line(SAY.p3staff)) return false;
+      st.head(1, 200); st.head(6, 320);
+      if (!await line(SAY.p3staffHigh)) return false;
+      if (!await playing([{ t: 0, n: posMidi(1) }, { t: 900, n: posMidi(6) }])) return false;
+      S = fresh(); const st2 = staff(S.mid, { x0: 110, x1: 490, yb: 250, sp: 14 });
+      if (!await line(SAY.p3staffStep)) return false;
+      const ex = [2, 3, 5];
+      if (!await playing(ex.map((p, i) => ({ t: i * 1000, n: posMidi(p), i })), (ev) => st2.head(ex[ev.i], 190 + ev.i * 100, ev.i ? "#B5487A" : INK))) return false;
+      S = fresh(); const st3 = staff(S.mid, { x0: 120, x1: 480, yb: 170, sp: 11 }), M2 = marimba(S, { x0: 120, x1: 480, y: 320, big: 120 }), rd = [2, 3, 5, 4];
+      rd.forEach((p, i) => st3.head(p, 190 + i * 75));
+      if (!await line(SAY.p3read)) return false;
+      if (!await playing(rd.map((p, i) => ({ t: i * 900, n: posMidi(p), b: p + 2 })), (ev) => M2.light(ev.b, "#F2C230", 700))) return false;
+      S = fresh();
+      const tA = [1, 3, 2, 5], tB = [5, 3, 4, 1];
+      [tA, tB].forEach((t, k) => { const s = staff(S.mid, { x0: 110 + k * 210, x1: 280 + k * 210, yb: 250, sp: 10 }); t.forEach((p, i) => s.head(p, 140 + k * 210 + i * 36)); });
+      if (!await line(SAY.p3staffPick)) return false;
+      if (!await playing(tA.map((p, i) => ({ t: i * 700, n: posMidi(p) })))) return false;
+      el("rect", { x: 98, y: 150, width: 194, height: 130, rx: 14, fill: "none", stroke: "#2E9E6B", "stroke-width": 4 }, S.front);
+      await wait(1200);
+      return;
+    }
+    if (!await line(LINE.part[3])) return false;
+    S = fresh(); img(S.front, "songbook", 462, 40, 124);
+    const ex = [0, 4, 0], ml = melodyLine(S, ex, { hidden: true, x0: 150, x1: 400 });
+    if (!await line(SAY.p3map)) return false;
+    if (!await playing(tuneEvts(ex, { gap: 900 }), (ev) => ml.show(ev.i))) return false;
+    if (!await line(SAY.p3mapEx)) return false;
+    S = fresh();
+    const maps = band === "K-1" ? [[1, 5, 1], [5, 1, 5]] : [[2, 4, 4, 0], [0, 2, 5, 7], [6, 3, 1, 4]];
+    maps.forEach((t, k) => { const x0 = 90 + k * (band === "K-1" ? 230 : 150); el("rect", { x: x0 - 20, y: 140, width: 150, height: 150, rx: 14, fill: "#fff", stroke: INK, "stroke-width": 2.5 }, S.back); melodyLine(S, t, { x0, x1: x0 + 110, y0: 160, y1: 270, r: 9, guide: false }); });
+    if (!await line(SAY.p3pick)) return false;
+    if (!await playing(tuneEvts(maps[0]))) return false;
+    el("rect", { x: 66, y: 136, width: 158, height: 158, rx: 16, fill: "none", stroke: "#2E9E6B", "stroke-width": 5 }, S.front);
+    await wait(900);
+    S = fresh(); const M2 = marimba(S, { x0: 140, x1: 460, y: 290, bars: band === "K-1" ? [0, 1, 2, 3, 4] : undefined });
+    if (!await line(SAY.p3echo)) return false;
+    if (!await playing(tuneEvts([0, 2, 4], { gap: 840 }), (ev) => M2.light(ev.b, "#F2C230", 520))) return false;
+    if (!await playing(tuneEvts([0, 2, 4], { gap: 840 }), (ev) => M2.light(ev.b, "#BFF0D3", 520))) return false;
+    if (band !== "2-3") return;
+    S = fresh(); const G = dotGrid(S, [3, 3, 3, 3], { x0: 150, x1: 420, off: () => true }), want = [2, 4, 4, 0];
+    if (!await line(SAY.p3draw)) return false;
+    if (!await playing(tuneEvts(want, { gap: 1000 }), (ev) => { G.notes[ev.i] = want[ev.i]; G.draw(); G.light(ev.i); })) return false;
+  }
+];
+
+/* ======================= Part 5: write your own tune ======================= */
+const MK_INST = [["marimba", "Marimba"], ["kalimba", "Kalimba"], ["flute", "Flute"]];
+const MINE_KEY = "ccs-high-note-low-note-mine";
+const mine = (() => { try { const a = JSON.parse(localStorage.getItem(MINE_KEY) || "[]"); return Array.isArray(a) ? a.filter((x) => x && typeof x.notes === "string" && /^[0-7-]{8}$/.test(x.notes)).map((x) => ({ notes: x.notes, inst: MK_INST.some((t) => t[0] === x.inst) ? x.inst : "marimba" })).slice(-12) : []; } catch (_e) { return []; } })();
+const keepMine = () => { try { localStorage.setItem(MINE_KEY, JSON.stringify(mine.slice(-12))); } catch (_e) { /* private mode */ } };
+let mk = { notes: Array(8).fill(-1), inst: "marimba", staff: false };
+const mkStr = () => mk.notes.map((b) => b < 0 ? "-" : String(b)).join("");
+/** what Stacey says about a saved tune: something true about its shape */
+function reaction(ns){
+  const t = ns.filter((b) => b >= 0), lp = leapsOf(t), steps = t.slice(1).filter((b, i) => Math.abs(b - t[i]) === 1).length;
+  if (t[0] === t[t.length - 1]) return SAY.rHome;
+  if (lp >= 3) return SAY.rBouncy;
+  if (lp && steps) return SAY.rBoth;
+  if (t[t.length - 1] - t[0] >= 3) return SAY.rUp;
+  if (t[0] - t[t.length - 1] >= 3) return SAY.rDown;
+  return SAY.rSmooth;
+}
+function mountBuild(){
+  const my = ++run; hush(); skip = false; R = null; activeMar = null;
+  chips(BANDS.map((b) => ({ id: b, name: "Grades " + b })), band, (b) => { band = b.id; mountBuild(); });
+  const P = PARTS[4];
+  const madeCount = () => new Set(mine.map((x) => x.notes)).size;
+  showCard(P.name, P.color, [], P.note); goalLine(4, `${Math.min(madeCount(), 3)} of 3 tunes saved`);
+  buttons([]);
+  const s = stageEl(); s.innerHTML = `<div class="qtext">Write a tune, then press Play</div>`;
+  const box = document.createElement("div"); box.className = "maker"; s.appendChild(box);
+  const ROWS = [7, 6, 5, 4, 3, 2, 1, 0];
+  box.innerHTML = `<div class="mwrap"><div class="mgrid" role="grid" aria-label="Your tune: 8 notes, 8 heights">${ROWS.map((r) =>
+    `<div class="mrow" role="row"><span class="mlab" role="rowheader"><i style="width:${28 + (7 - r) * 5}%"></i>${r === 7 ? `<img src="${ART}bird.webp" alt="High">` : r === 0 ? `<img src="${ART}whale.webp" alt="Low">` : ""}</span>${Array.from({ length: 8 }, (_, c) =>
+      `<button type="button" role="gridcell" class="mcell" data-r="${r}" data-c="${c}" aria-label="Note ${c + 1}, height ${r + 1}"></button>`).join("")}</div>`).join("")}
+    <svg class="mshape" aria-hidden="true"></svg></div><svg class="mstaff" viewBox="0 0 600 76" aria-hidden="true"${mk.staff || band === "4-5" ? "" : " hidden"}></svg></div>
+    <div class="mbar"><div class="mtempo" role="group" aria-label="Sound">${MK_INST.map(([id, name]) => `<button type="button" class="chip" data-t="${id}" aria-pressed="${mk.inst === id}">${name}</button>`).join("")}</div>
+    <button type="button" class="chip" data-k="staff" aria-pressed="${mk.staff || band === "4-5"}">Show the staff</button>
+    <button type="button" class="btn-s" data-k="clear">Clear</button><button type="button" class="btn-s" data-k="save">Save to my songbook</button><button type="button" class="runb" data-k="play">Play</button></div>
+    <div class="mine" aria-label="Your songbook"></div>`;
+  const cellsEl = box.querySelectorAll(".mcell"), playB = box.querySelector('[data-k="play"]'), saveB = box.querySelector('[data-k="save"]'), mineEl = box.querySelector(".mine");
+  box.querySelector('[data-k="clear"]').addEventListener("click", () => { mk.notes = Array(8).fill(-1); mountBuild(); });
+  const shape = box.querySelector(".mshape"), staffSvg = box.querySelector(".mstaff"), grid = box.querySelector(".mgrid"), staffB = box.querySelector('[data-k="staff"]');
+  /* the tune's shape, drawn over the grid: dots joined by a line */
+  const drawShape = () => {
+    const gr = grid.getBoundingClientRect(), pts = [];
+    shape.setAttribute("viewBox", `0 0 ${gr.width} ${gr.height}`);
+    mk.notes.forEach((b, c) => { if (b < 0) return; const cell = box.querySelector(`.mcell[data-r="${b}"][data-c="${c}"]`).getBoundingClientRect(); pts.push([cell.left - gr.left + cell.width / 2, cell.top - gr.top + cell.height / 2]); });
+    shape.innerHTML = pts.length > 1 ? `<polyline points="${pts.map((p) => p.join(",")).join(" ")}" fill="none" stroke="${INK}" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>` : "";
+  };
+  /* the same tune on a staff (bar 0 is middle C, one ledger line below) */
+  const drawStaff = () => {
+    staffSvg.innerHTML = "";
+    const st = staff(staffSvg, { x0: 20, x1: 580, yb: 58, sp: 6 });
+    mk.notes.forEach((b, c) => { if (b >= 0) st.head(b - 2, 70 + c * 66); });
+  };
+  const paint = () => {
+    cellsEl.forEach((b) => { const r = +b.dataset.r, c = +b.dataset.c, on = mk.notes[c] === r; b.classList.toggle("on", on); b.setAttribute("aria-pressed", String(on)); });
+    drawShape(); if (!staffSvg.hidden) drawStaff();
+    const n = mk.notes.filter((b) => b >= 0).length;
+    saveB.disabled = n < 4 || mine.some((x) => x.notes === mkStr());
+    mineEl.innerHTML = mine.length ? `<img src="${ART}songbook.webp" alt="" class="mbook"><span class="ph">My songbook:</span>` + mine.map((x, i) => `<button type="button" class="chip" data-m="${i}">Tune ${i + 1}</button>`).join("") : `<span class="ph">Add 4 or more notes, play it, then save it to your songbook.</span>`;
+    mineEl.querySelectorAll("[data-m]").forEach((b) => b.addEventListener("click", () => { const x = mine[+b.dataset.m]; mk.notes = x.notes.split("").map((ch) => ch === "-" ? -1 : Number(ch)); mk.inst = x.inst; stop(); mountBuild(); }));
+  };
+  cellsEl.forEach((b) => b.addEventListener("click", () => {
+    const r = +b.dataset.r, c = +b.dataset.c;
+    mk.notes[c] = mk.notes[c] === r ? -1 : r; played = false; paint();
+    if (mk.notes[c] >= 0) loadInst(mk.inst).then(() => note(mk.inst, BARS[r]));
+  }));
+  box.querySelectorAll(".mtempo .chip").forEach((b) => b.addEventListener("click", () => { mk.inst = b.dataset.t; loadInst(mk.inst); box.querySelectorAll(".mtempo .chip").forEach((x) => x.setAttribute("aria-pressed", String(x === b))); }));
+  staffB.addEventListener("click", () => { staffSvg.hidden = !staffSvg.hidden; mk.staff = !staffSvg.hidden; staffB.setAttribute("aria-pressed", String(mk.staff)); paint(); });
+  let playing = false, played = false, endTimer = 0;
+  const stop = () => { playing = false; clearTimeout(endTimer); hush(); playB.textContent = "Play"; cellsEl.forEach((b) => b.classList.remove("now")); };
+  playB.addEventListener("click", async () => {
+    if (playing){ stop(); return; }
+    await loadInst(mk.inst); if (!alive(my)) return;
+    const n = mk.notes.filter((b) => b >= 0).length;
+    if (!n){ say(SAY.mkFour); return; }
+    playing = true; played = true; playB.textContent = "Stop";
+    const step = 520, evts = mk.notes.map((b, c) => ({ t: c * step, c, inst: mk.inst, n: b >= 0 ? BARS[b] : 0 }));
+    play(evts, my, (ev) => cellsEl.forEach((x) => x.classList.toggle("now", +x.dataset.c === ev.c)), 80);
+    endTimer = setTimeout(() => { if (alive(my)) stop(); }, 8 * step + 700);
+    if (n < 4) say(SAY.mkFour);
+  });
+  saveB.addEventListener("click", async () => {
+    if (!played){ say(SAY.mkPlay); return; }
+    mine.push({ notes: mkStr(), inst: mk.inst }); keepMine(); paint();
+    const card = $("card").querySelector(".goal"); if (card) card.remove(); goalLine(4, `${Math.min(madeCount(), 3)} of 3 tunes saved`);
+    say(reaction(mk.notes));
+    if (madeCount() >= 3 && !earned.has(P.badge)){
+      stop(); await later(my, 3600); if (!alive(my)) return; run++;
+      celebrate(P.badge, "3 tunes of your own"); say(LINE.badge(P.bname)); hostPic("cheer");
+      buttons([["Keep writing tunes", mountBuild, true]]); return;
+    }
+  });
+  paint();
+  mkRedraw = () => { if (alive(my)) drawShape(); };
+  requestAnimationFrame(mkRedraw);
+  hostPic("point");
+  say(LINE.part[4]);
+  const nudge = band === "K-1" ? SAY.mkK1 : band === "2-3" ? SAY.mk23 : SAY.mk45;
+  setTimeout(() => { if (alive(my) && !mk.notes.some((b) => b >= 0)) say(nudge); }, 5200);
+  if (madeCount() < 3) setTimeout(() => { if (alive(my) && mine.length && madeCount() < 3) say(SAY.mkThree); }, 9500);
+}
+let mkRedraw = null;
+window.addEventListener("resize", () => { if (mkRedraw && curPart === 4) mkRedraw(); });
+
+/* ======================= badges and the page around the parts ======================= */
+const BADGE_KEY = "ccs-high-note-low-note-badges";
+const earned = new Set((() => { try { return JSON.parse(localStorage.getItem(BADGE_KEY) || "[]"); } catch (_e) { return []; } })().filter((id) => PARTS.some((p) => p.badge === id)));
+const keepBadges = () => { try { localStorage.setItem(BADGE_KEY, JSON.stringify([...earned])); } catch (_e) { /* private mode */ } };
+function goalLine(p, text){
+  const P = PARTS[p], on = earned.has(P.badge);
+  $("card").insertAdjacentHTML("beforeend", `<p class="goal${on ? " on" : ""}"><img src="${badgeSrc(P.badge)}" alt="" width="34" height="34"><span><b>${P.bname}</b> ${on ? "badge earned" : text}</span></p>`);
+}
+function celebrate(id, score){
+  earned.add(id); keepBadges(); paintPath();
+  const P = PARTS.find((x) => x.badge === id);
+  stageEl().innerHTML = `<div class="award">
+    <img class="award__badge" src="${badgeSrc(id)}" alt="" width="200" height="200">
+    <p class="award__kicker">You earned a badge</p>
+    <h2 class="award__name">${P.bname}</h2>
+    <p class="award__score">${score}</p>
+    <div class="shelf" role="list" aria-label="High Note, Low Note badges">${PARTS.map((x) => `<figure role="listitem" class="${earned.has(x.badge) ? "on" : ""}"><img src="${badgeSrc(x.badge)}" alt="" width="52" height="52"><figcaption>${x.bname}${earned.has(x.badge) ? "" : '<span class="sr"> (not earned yet)</span>'}</figcaption></figure>`).join("")}</div>
+  </div>`;
+}
+function chips(list, current, choose){
+  const box = $("chips"); box.innerHTML = "";
+  list.forEach((s) => {
+    const b = document.createElement("button"); b.type = "button"; b.className = "chip"; b.setAttribute("aria-pressed", String(s.id === current));
+    b.textContent = s.name;
+    b.addEventListener("click", () => choose(s));
+    box.appendChild(b);
+  });
+}
+function showCard(title, color, facts, note){
+  $("card").innerHTML = `<h2><span class="swatch" style="background:${color}"></span>${title}</h2>` + (facts.length ? `<ul class="facts">${facts.map(([k, v]) => `<li><span>${k}</span><b>${v}</b></li>`).join("")}</ul>` : "") + (note ? `<p>${note}</p>` : "");
+}
+function buttons(list){
+  const box = $("btns"); box.innerHTML = "";
+  list.forEach(([label, fn, blue, id, quiet]) => { const b = document.createElement("button"); b.type = "button"; b.className = "btn" + (blue ? " btn--blue" : "") + (quiet ? " btn--quiet" : ""); b.textContent = label; if (id) b.dataset.id = id; b.addEventListener("click", fn); box.appendChild(b); });
+  addNext();
+}
+function addNext(){
+  const box = $("btns"); box.querySelectorAll(".nexthint, .btn--next").forEach((x) => x.remove());
+  if (curPart < 0 || curPart >= PARTS.length - 1) return;
+  const got = earned.has(PARTS[curPart].badge);
+  if (!got && box.querySelector(".btn--blue")) return;
+  if (got) box.querySelectorAll(".btn--blue").forEach((x) => x.classList.remove("btn--blue"));
+  else { const h = document.createElement("span"); h.className = "nexthint"; h.textContent = "Finish this part to earn its badge"; box.appendChild(h); }
+  const n = document.createElement("button"); n.type = "button"; n.className = "btn btn--next" + (got ? " btn--blue" : ""); n.disabled = !got;
+  n.textContent = "Next: " + PARTS[curPart + 1].name; n.addEventListener("click", () => openPart(curPart + 1)); box.appendChild(n);
+}
+const CHECK = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
+function paintPath(){
+  document.querySelectorAll("#parts .stp").forEach((li, i) => {
+    const got = earned.has(PARTS[i].badge); li.classList.toggle("done", got && i !== curPart); li.classList.toggle("now", i === curPart);
+    li.querySelector(".dot").innerHTML = got && i !== curPart ? CHECK : String(i + 1);
+    const b = li.querySelector(".part"); if (i === curPart) b.setAttribute("aria-current", "step"); else b.removeAttribute("aria-current");
+  });
+}
+const setBtn = (id, on) => { const b = $("btns").querySelector(`[data-id="${id}"]`); if (b) b.disabled = !on; };
+document.querySelectorAll(".part").forEach((p, i) => p.addEventListener("click", () => { curPart = i; paintPath(); mountPart(i); }));
+$("home").addEventListener("click", () => {
+  run++; hush(); activeMar = null; curPart = -1; try { if (voice) voice.pause(); } catch (_e) {}
+  document.body.classList.add("landing"); $("landing").hidden = false; paintStops(); window.scrollTo(0, 0);
+});
+if (window.CCSSound) $("soundSlot").appendChild(CCSSound.button({ compact: true, background: "#FFFFFF" }));
+function openPart(i){ document.body.classList.remove("landing"); $("landing").hidden = true; window.scrollTo(0, 0); document.querySelectorAll(".part")[i].click(); }
+function paintStops(){
+  $("stops").innerHTML = PARTS.map((P, i) => `<button class="sstop" type="button" data-i="${i}" aria-label="Part ${i + 1}: ${P.name}. ${P.line}">`
+    + `<span class="sart"><img src="${badgeSrc(P.badge)}" alt="" decoding="async"><span class="snum">${i + 1}</span></span>`
+    + `<span class="sname">${P.name}</span><span class="sline">${P.line}</span>${earned.has(P.badge) ? '<span class="sgot">Badge earned</span>' : ""}</button>`).join("");
+  $("stops").querySelectorAll(".sstop").forEach((b) => b.addEventListener("click", () => openPart(+b.dataset.i)));
+  const firstOpen = PARTS.findIndex((P) => !earned.has(P.badge));
+  $("bStart").textContent = firstOpen < 0 ? "Practice again" : earned.size ? "Keep going" : "Start lesson";
+  $("bStart").dataset.i = String(Math.max(0, firstOpen));
+}
+/* the child's grade picks the starting band */
+(() => { try { const raw = window.CCS_GRADE ?? new URLSearchParams(location.search).get("grade"); const n = Number(raw); if (raw !== null && raw !== undefined && Number.isInteger(n) && n >= 0) band = n <= 1 ? "K-1" : n <= 3 ? "2-3" : "4-5"; } catch (_e) { /* K-1 */ } })();
+paintStops();
+$("bStart").addEventListener("click", () => openPart(+$("bStart").dataset.i || 0));
+if (!REDUCED) $("landing").classList.add("in");
+
+</script>
+<script>
+/* inside the site's lesson frame: Close asks the page to close it (the site's own bar is hidden for lessons) */
+(function(){ let framed = false; try { framed = window.parent !== window && window.parent.location.origin === location.origin; } catch (_e) { framed = false; }
+  const x = document.getElementById("xclose"); if (!x || !framed) return;
+  x.hidden = false; x.onclick = () => { try { window.parent.postMessage({ ccsStudio: "close" }, location.origin); } catch (_e) {} };
+})();
+</script>
+</body>
+</html>

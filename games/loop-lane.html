@@ -1,0 +1,1744 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style id="ccsLoadCss">
+  /* the Chike's Creative Space loading screen (draft: docs/mockups/game-loader-draft.html) */
+  #ccsLoad{position:fixed;inset:0;z-index:2147483000;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:22px;padding:24px;box-sizing:border-box;margin:0;
+    background:radial-gradient(ellipse at 50% 42%,#1f3f86 0,#0f1d45 52%,#081028 100%);font-family:system-ui,-apple-system,"Segoe UI",sans-serif;
+    transition:opacity .45s cubic-bezier(.2,.7,.2,1),visibility 0s linear .45s}
+  #ccsLoad.gone{opacity:0;visibility:hidden;pointer-events:none}
+  #ccsLoad .ccsl-lg{display:block;width:min(320px,70vw);height:auto;opacity:0;transform:translateY(10px) scale(.96);animation:ccsLoadIn .7s cubic-bezier(.2,.7,.2,1) .05s forwards;filter:drop-shadow(0 8px 18px rgba(0,0,0,.45))}
+  #ccsLoad .ccsl-bar{width:min(240px,56vw);height:10px;border-radius:999px;background:rgba(255,255,255,.14);overflow:hidden;box-shadow:inset 0 0 0 2px rgba(0,0,0,.25)}
+  #ccsLoad .ccsl-bar i{display:block;height:100%;width:0;border-radius:999px;background:#ffd23f;animation:ccsLoadFill 2.4s cubic-bezier(.2,.7,.2,1) .2s forwards}
+  #ccsLoad.ready .ccsl-bar i{animation:none;width:100%;transition:width .3s cubic-bezier(.2,.7,.2,1)}
+  #ccsLoad .ccsl-gn{font-weight:800;font-size:16px;letter-spacing:.02em;line-height:1.3;color:#fff;text-align:center;opacity:0;animation:ccsLoadIn .6s cubic-bezier(.2,.7,.2,1) .25s forwards}
+  #ccsLoad .ccsl-gn small{display:block;font-weight:600;font-size:12px;letter-spacing:.12em;text-transform:uppercase;color:#9fb6e8;margin-bottom:4px}
+  @keyframes ccsLoadIn{to{opacity:1;transform:none}}
+  @keyframes ccsLoadFill{0%{width:0}100%{width:86%}}
+  @media (prefers-reduced-motion: reduce){ #ccsLoad .ccsl-lg,#ccsLoad .ccsl-gn{animation:none;opacity:1;transform:none} #ccsLoad .ccsl-bar i{animation:none;width:60%} #ccsLoad{transition:none} }
+  /* inside the site the lesson's header is the only bar (the site's is hidden), so it carries Close; it stays at the top
+     while the page scrolls (owner 2026-12-19: "keep the lesson header fixed") */
+  .top{ position:sticky !important; top:0; z-index:30; }
+  .xclose{ flex:none; display:inline-flex; align-items:center; gap:6px; height:38px; padding:0 14px 0 10px; border:2px solid var(--ink); border-radius:999px; background:#fff; color:var(--ink);
+    font:800 14px/1 "Plus Jakarta Sans", system-ui, sans-serif; cursor:pointer; box-shadow:2px 2px 0 var(--ink); }
+  .xclose svg{ width:18px; height:18px; fill:none; stroke:currentColor; stroke-width:2.6; stroke-linecap:round; }
+  @media (hover:hover){ .xclose:hover{ transform:translate(-1px,-1px); box-shadow:3px 3px 0 var(--ink); } }
+  @media (max-width:680px){ .xclose{ padding:0 10px; } .xclose span{ display:none; } }
+</style>
+<title>Loop Lane | Chike's Creative Space</title>
+<!-- Loop Lane (owner, 2026-12-30: fill the Technology door), a K-5 Technology lesson in five parts on the Shapes with Kiyah
+     shell: Too Many Steps, Loop It, How Many Times?, Fix the Loop, Your Own Show. Corey programs his toy carnival on his
+     bedroom floor (a light arch, a dino stage, a brick Ferris wheel) with step cards and repeat blocks. It builds on Chike's
+     Step-by-Step (ordered steps, a first bug) and teaches loops: the part that repeats, the repeat block, the repeat number,
+     inside or outside the loop, and loop bugs. Each part opens with Corey's "Watch me first" lesson, then five questions; a
+     miss brings back a piece of the lesson. Part 5 is make-your-own, saved on this device, not scored. Every line Corey says
+     is a Kokoro clip in /assets/learning/voice (scripts/loop-lane-lines.mjs lists them). Badges stay on this device; answers
+     post { ccsAnswer } as "lesson-loop-lane". -->
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Lilita+One&family=Plus+Jakarta+Sans:wght@400;600;700;800&display=swap" rel="stylesheet">
+<style>
+  :root{ --ink:#1E2226; --mute:#616A70; --paper:#FAF4E6; --blue:#1273B0; --sun:#F2C230; --line:3px solid var(--ink); }
+  *{ box-sizing:border-box; }
+  [hidden]{ display:none !important; }
+  /* the lesson screen matches the lesson (owner 2026-12-19: "all of the ui has the same aesthetics ... use similar UI and
+     format as the lesson"): the dotted blue-to-cream page, the logo bar with the dot stepper, the host and the lesson card on the
+     left, the work on the right with the light blue button ledge under it, and the site's buttons */
+  body{ margin:0; min-height:100vh; color:var(--ink); font:16px/1.5 "Plus Jakarta Sans", system-ui, sans-serif;
+    background:radial-gradient(circle at center, rgba(30,52,62,.09) 1px, transparent 1.2px), linear-gradient(152deg, #CFE4EC 0%, #F0E7D2 60%, #FFF6E2 100%); background-size:7px 7px, 100% 100%; background-attachment:fixed; }
+  button{ font-family:inherit; color:inherit; }
+
+  .top{ display:flex; align-items:center; gap:10px 20px; padding:8px 22px 8px 18px; flex-wrap:wrap; background:rgba(255,251,243,.94); border-bottom:var(--line); position:relative; z-index:2; }
+  .brand{ display:block; flex:none; }
+  .brand img{ height:46px; width:auto; display:block; }
+  .ttl{ display:flex; align-items:center; gap:10px; padding:0 0 0 16px; border:0; border-left:2px solid rgba(30,34,38,.18); background:none; cursor:pointer; text-align:left; }
+  .ttl__back{ width:34px; height:34px; border-radius:50%; border:2px solid var(--ink); background:#fff; display:grid; place-items:center; box-shadow:2px 2px 0 var(--ink); transition:transform .2s cubic-bezier(.2,.7,.2,1), box-shadow .2s cubic-bezier(.2,.7,.2,1); }
+  .ttl__back svg{ width:18px; height:18px; fill:none; stroke:currentColor; stroke-width:2.4; stroke-linecap:round; stroke-linejoin:round; }
+  .ttl:hover .ttl__back{ transform:translate(-1px,-1px); box-shadow:3px 3px 0 var(--ink); }
+  body.landing .ttl{ cursor:default; pointer-events:none; }
+  body.landing .ttl__back{ display:none; }
+  .ttl__name{ display:block; font-family:"Lilita One", system-ui, sans-serif; font-weight:400; font-size:25px; line-height:1; }
+  .tags{ display:flex; gap:6px; margin-top:4px; }
+  .tag{ font-size:11px; font-weight:800; letter-spacing:.06em; text-transform:uppercase; border:2px solid var(--ink); border-radius:999px; padding:0 9px; line-height:17px; background:var(--blue); color:#fff; }
+  .path{ margin-left:auto; display:flex; flex-direction:column; align-items:center; }
+  body.landing .path{ visibility:hidden; }
+  .path ol{ display:flex; list-style:none; margin:0; padding:0; }
+  .stp{ position:relative; width:128px; display:flex; justify-content:center; }
+  .stp + .stp::before{ content:""; position:absolute; top:16px; left:calc(-50% + 22px); width:calc(100% - 44px); height:4px; border-radius:2px;
+    background:repeating-linear-gradient(90deg, rgba(30,34,38,.32) 0 6px, transparent 6px 11px); }
+  .stp.done + .stp::before{ background:#3A7A37; }
+  .part{ display:flex; flex-direction:column; align-items:center; gap:4px; background:none; border:0; padding:0; cursor:pointer; }
+  .part .dot{ width:36px; height:36px; border-radius:50%; border:2.5px solid var(--ink); background:#fff; display:grid; place-items:center; font:400 17px/1 "Lilita One", system-ui, sans-serif;
+    box-shadow:2px 2px 0 var(--ink); transition:transform .2s cubic-bezier(.2,.7,.2,1), box-shadow .2s cubic-bezier(.2,.7,.2,1); }
+  .part .dot svg{ width:17px; height:17px; fill:none; stroke:#fff; stroke-width:3.6; stroke-linecap:round; stroke-linejoin:round; }
+  .part:hover .dot{ transform:translate(-1px,-1px); box-shadow:3px 3px 0 var(--ink); }
+  .part .nm{ font-size:12px; font-weight:800; color:var(--mute); white-space:nowrap; line-height:1.1; border:2px solid transparent; border-radius:999px; padding:1px 8px; }
+  .stp.done .dot{ background:#3A7A37; }
+  .stp.now .dot{ background:var(--sun); color:var(--ink); }
+  .stp.now .nm{ color:var(--ink); background:var(--sun); border-color:var(--ink); }
+  .sound{ display:flex; padding-left:16px; border-left:2px solid rgba(30,34,38,.18); }
+  @media (max-width:1199px){ .path{ order:5; margin-left:0; width:100%; } .stp{ width:96px; } .sound{ margin-left:auto; } }
+  /* the progress stepper sits in the middle of the top bar, centered on the page, in every lesson (owner 2026-12-19: "center all progress steppers in all of the lessons"); the lesson name stays on the left, sound and score on the right */
+  @media (min-width:1200px){
+    .top{ min-height:84px; }
+    .path{ position:absolute; left:410px; right:410px; top:50%; transform:translateY(-50%); margin:0; }
+    .path ol{ justify-content:center; width:100%; }
+    .stp{ flex:0 1 128px; width:auto; min-width:0; }
+    .part .nm{ max-width:100%; white-space:normal; text-align:center; }
+    .sound{ margin-left:auto; }
+  }
+
+  /* the landing page (owner, 2026-12-19: "a landing page for every lesson"): a painted banner with the title
+     on its label, then the lesson's path on a page of graph paper, one stop per part with the badge it earns, then
+     Start lesson. Same build as the lesson player's landing pages; this one's theme is Corey's play rug. */
+  body.landing .wrap{ display:none; }
+  .land{ max-width:1200px; margin:0 auto; padding:18px 22px 30px; }
+  .land__card{ background:#fff; border:var(--line); border-radius:14px; overflow:hidden; }
+  .lbanner{ position:relative; display:flex; align-items:flex-end; padding:16px 20px; min-height:clamp(220px, min(30vw, 100vh - 470px), 360px); border-bottom:var(--line); overflow:hidden; background:#CFE4EC; }
+  .lbanner img{ position:absolute; inset:0; width:100%; height:100%; object-fit:cover; object-position:50% 40%; display:block; }
+  .lbanner .ht{ position:relative; z-index:1; max-width:min(540px, 64%); background:#fff; border:var(--line); border-radius:14px; padding:12px 18px 14px; }
+  .eyebrow{ display:inline-block; margin:0; font-weight:800; font-size:12px; letter-spacing:.12em; text-transform:uppercase; color:#fff; background:var(--blue); border-radius:999px; padding:3px 12px; }
+  .lbanner h1{ font-family:"Lilita One", system-ui, sans-serif; font-weight:400; font-size:clamp(30px, 4.6vw, 44px); line-height:1.05; margin:6px 0 4px; }
+  .lbanner h1 span{ background:linear-gradient(transparent 60%, var(--sun) 60%); padding:0 6px 0 2px; }
+  .lbanner .sum{ margin:0 0 2px; color:#3E464C; font-size:16px; }
+  .lbanner .facts{ margin:0; font-size:13px; font-weight:700; color:var(--mute); }
+  .land__body{ padding:14px 22px 20px; text-align:center; }
+  .land__body h2{ font-size:16px; font-weight:800; margin:2px 0 10px; text-align:center; }
+  /* the path: graph paper with a pencil line from stop to stop */
+  .sketchpath{ position:relative; border:var(--line); border-radius:14px; overflow:hidden; padding:16px 14px 14px;
+    background:linear-gradient(rgba(18,115,176,.10) 1px, transparent 1px) 0 0 / 24px 24px,
+      linear-gradient(90deg, rgba(18,115,176,.10) 1px, transparent 1px) 0 0 / 24px 24px, #FFFDF6; }
+  .sketchpath svg.trail{ position:absolute; left:0; top:0; width:100%; height:120px; pointer-events:none; }
+  .srow{ position:relative; display:flex; gap:8px; justify-content:center; align-items:flex-start; }
+  .sstop{ flex:1 1 0; min-width:0; display:flex; flex-direction:column; align-items:center; background:none; border:0; padding:4px 4px 8px; cursor:pointer; border-radius:14px; font:inherit; color:inherit; }
+  .sstop:hover .sart img, .sstop:focus-visible .sart img{ transform:translateY(-3px); }
+  .sstop:focus-visible{ outline:3px solid var(--blue); outline-offset:2px; }
+  .sart{ position:relative; width:104px; height:104px; }
+  .sart img{ position:absolute; inset:0; width:100%; height:100%; object-fit:contain; transition:transform .25s cubic-bezier(.2,.7,.2,1); }
+  .snum{ position:absolute; left:-4px; top:-4px; z-index:1; width:28px; height:28px; border-radius:50%; background:var(--blue); color:#fff; border:2px solid var(--ink);
+    font-family:"Lilita One", system-ui, sans-serif; font-size:15px; line-height:24px; text-align:center; }
+  .sname{ font-family:"Lilita One", system-ui, sans-serif; font-size:20px; line-height:1.1; margin:6px 0 4px; }
+  .sline{ margin:0; font-size:13px; line-height:1.35; color:#3E464C; max-width:200px; background:rgba(255,253,246,.9); border-radius:8px; padding:0 4px; }
+  .sgot{ display:inline-block; margin-top:6px; font-size:11px; font-weight:800; letter-spacing:.06em; text-transform:uppercase; color:#fff; background:#2E9E6B; border-radius:999px; padding:2px 10px; }
+  .land__go{ display:flex; justify-content:center; margin-top:16px; }
+  /* Start lesson / Practice again use the site's button (index.html .btn--lg .btn--cyan, like Play now): Plus Jakarta Sans 800, hard ink shadow that lifts on hover and presses in (owner 2026-12-19); fully rounded like Play now (owner 2026-12-19) */
+  #bStart{ display:inline-flex; align-items:center; justify-content:center; gap:10px; min-height:58px; padding:0 36px; border:var(--line); border-radius:999px; background:#1273B0; color:#FFF6EE; cursor:pointer;
+    font-family:"Plus Jakarta Sans", system-ui, sans-serif; font-weight:800; font-size:19px; letter-spacing:.005em; box-shadow:4px 4px 0 var(--ink);
+    transition:transform .14s cubic-bezier(.2,.9,.3,1), box-shadow .14s cubic-bezier(.2,.9,.3,1), background .14s; }
+  @media (hover:hover){ #bStart:hover{ transform:translate(-2px,-2px); box-shadow:6px 6px 0 var(--ink); background:#0F659C; } }
+  #bStart:active{ transform:translate(3px,3px); box-shadow:1px 1px 0 var(--ink); transition-duration:.07s; }
+  #bStart:focus-visible{ outline:3px solid var(--sun); outline-offset:3px; }
+  .land.in .sstop{ animation:sIn .5s cubic-bezier(.2,.7,.2,1) both; }
+  .land.in .sstop:nth-child(2){ animation-delay:.06s } .land.in .sstop:nth-child(3){ animation-delay:.12s }
+  .land.in .sstop:nth-child(4){ animation-delay:.18s } .land.in .sstop:nth-child(5){ animation-delay:.24s }
+  @keyframes sIn{ from{ opacity:0; transform:translateY(6px); } to{ opacity:1; transform:none; } }
+  /* laptops: a smaller path so Start lesson stays above the fold (owner: "the CTA is hidden on laptop") */
+  @media (max-height:900px) and (min-width:761px){
+    .land{ padding-top:12px; } .sart{ width:82px; height:82px; } .sname{ font-size:18px; margin-top:4px; }
+    .land__body{ padding:10px 20px 14px; } .land__go{ margin-top:12px; } #bStart{ min-height:54px; font-size:18px; }
+    .lbanner .ht{ padding:10px 16px 12px; } .lbanner .sum{ font-size:15px; }
+  }
+  @media (max-width:760px){
+    .land{ padding:12px 12px 24px; }
+    .lbanner{ display:block; min-height:0; padding:0; background:none; border-bottom:0; }
+    .lbanner img{ position:static; height:190px; border-bottom:var(--line); }
+    .lbanner .ht{ max-width:none; margin:-40px 12px 0; }
+    .srow{ flex-wrap:wrap; gap:12px 8px; } .sstop{ flex:0 0 calc(50% - 8px); } .sstop:last-child{ flex-basis:100%; }
+    .sketchpath svg.trail{ display:none; }
+  }
+  @media (prefers-reduced-motion: reduce){ .land.in .sstop{ animation:none; } .sart img{ transition:none; } }
+
+  /* right side: the host, the shape card, the buttons */
+  .panel{ display:flex; flex-direction:column; gap:16px; padding-top:4px; }
+  /* the host talks in a speech bubble (soft, rounded, a tail pointing at her), so it never reads as another card */
+  .host{ display:grid; grid-template-columns:96px 1fr; gap:14px; align-items:end; }
+  .host__pic{ width:96px; height:auto; display:block; }
+  .bubble{ position:relative; align-self:center; background:#fff; border:2px solid var(--ink); border-radius:26px 26px 26px 8px;
+    padding:12px 16px 13px; font-weight:600; font-size:17px; line-height:1.4; min-height:58px; }
+  .bubble::before, .bubble::after{ content:""; position:absolute; left:-15px; bottom:14px; width:0; height:0; border-style:solid; }
+  .bubble::before{ border-width:9px 16px 9px 0; border-color:transparent var(--ink) transparent transparent; }
+  .bubble::after{ left:-11px; bottom:16px; border-width:7px 13px 7px 0; border-color:transparent #fff transparent transparent; }
+  .bubble b{ position:absolute; top:-12px; left:14px; font-size:11px; font-weight:800; letter-spacing:.08em; text-transform:uppercase; color:#fff; background:var(--blue); border:2px solid var(--ink); border-radius:999px; padding:1px 9px; line-height:16px; }
+  .bubble{ padding-top:16px; }
+  /* the lesson card: an index card taped down, like Color Kitchen's */
+  .card{ position:relative; margin-top:6px; padding:16px 18px 14px 34px; border:2.5px solid var(--ink); border-radius:6px; transform:rotate(.6deg);
+    background:linear-gradient(90deg, transparent 23px, rgba(217,71,63,.45) 23px 25px, transparent 25px), linear-gradient(#FFFBF3 0 50px, transparent 50px), repeating-linear-gradient(#FFFBF3 0 25px, #CFE0EA 25px 26px); }
+  .card::before{ content:""; position:absolute; top:-13px; left:50%; width:96px; height:24px; margin-left:-48px; background:rgba(242,194,48,.8); transform:rotate(-3deg);
+    clip-path:polygon(3% 0, 97% 4%, 100% 30%, 96% 55%, 100% 80%, 97% 100%, 2% 96%, 0 70%, 4% 45%, 0 20%); }
+  .card h2{ margin:0 0 10px; font-family:"Lilita One", system-ui, sans-serif; font-weight:400; font-size:26px; line-height:28px; display:flex; align-items:center; gap:10px; }
+  .swatch{ width:20px; height:20px; border-radius:6px; border:2px solid var(--ink); flex:none; }
+  .facts{ margin:0; padding:0; list-style:none; display:grid; grid-template-columns:repeat(auto-fit, minmax(96px, 1fr)); gap:8px; }
+  .facts li{ display:flex; flex-direction:column-reverse; align-items:flex-start; gap:0; background:#fff; border:2px solid var(--ink); border-radius:10px; padding:6px 12px 7px; }
+  .facts li span{ font-size:13px; font-weight:700; color:var(--mute); }
+  .facts li b{ font-size:26px; line-height:1.1; font-weight:800; }
+  .card p{ margin:12px 0 0; font-size:15px; line-height:1.5; color:#3A4148; }
+  /* the button ledge: the CCS light blue strip under the sketchbook, so the buttons and their hover lift show up */
+  .ledge{ display:flex; align-items:center; gap:12px; flex-wrap:wrap; min-height:72px; margin:30px 0 0; padding:12px 16px; border:var(--line); border-radius:14px; background:#E6F0F2; position:relative; z-index:5; }
+  /* the site's button: thick ink outline, hard ink shadow, lifts toward the shadow on hover, presses into it */
+  .btn{ display:inline-flex; align-items:center; gap:8px; border:3px solid var(--ink); border-radius:999px; background:#fff; font:inherit; font-weight:800; font-size:15px; padding:9px 16px; min-height:46px; cursor:pointer; color:var(--ink); white-space:nowrap;
+    box-shadow:4px 4px 0 var(--ink); transition:transform .16s cubic-bezier(.2,.7,.2,1), box-shadow .16s cubic-bezier(.2,.7,.2,1), background .16s; }
+  @media (hover:hover){ .btn:hover:not(:disabled){ transform:translate(-2px,-2px); box-shadow:6px 6px 0 var(--ink); } }
+  .btn:active:not(:disabled){ transform:translate(3px,3px); box-shadow:1px 1px 0 var(--ink); transition-duration:.07s; }
+  .btn:focus-visible{ outline:3px solid var(--blue); outline-offset:3px; }
+  .btn--blue{ order:9; margin-left:auto; background:var(--blue); color:#fff; font-size:17px; padding:11px 24px; min-height:52px; }
+  .btn--quiet{ border-color:transparent; background:transparent; box-shadow:none; text-decoration:underline; text-underline-offset:3px; padding:9px 6px; }
+  @media (hover:hover){ .btn--quiet:hover:not(:disabled){ box-shadow:none; transform:none; } }
+  .btn:disabled{ opacity:.45; cursor:default; }
+  .nexthint{ order:8; margin-left:auto; font-size:14px; font-weight:700; color:#3E464C; }
+  .nexthint + .btn--blue, .nexthint ~ .btn--next{ margin-left:0; }
+  .btn--next{ order:10; }
+  .goal{ display:flex; align-items:center; gap:10px; margin:12px 0 0; font-size:14px; font-weight:600; line-height:1.3; }
+  .goal img{ width:34px; height:34px; flex:none; filter:grayscale(1); opacity:.55; }
+  .goal.on img{ filter:none; opacity:1; }
+  .goal b{ display:block; font-weight:800; }
+  .note{ font-size:12px; line-height:1.5; color:var(--mute); margin:0; }
+  /* the badge screen */
+  .award{ position:absolute; inset:0; display:flex; flex-direction:column; align-items:center; justify-content:center; text-align:center; padding:8px 20px; }
+  .award__badge{ width:min(40%, 200px); height:auto; animation:awardIn .7s cubic-bezier(.2,.7,.2,1) both; }
+  .award__kicker{ margin:6px 0 0; font-size:14px; font-weight:800; color:var(--mute); }
+  .award__name{ margin:0; font-size:30px; line-height:1.15; font-weight:800; }
+  .award__score{ margin:2px 0 12px; font-size:16px; color:#3A4148; }
+  .shelf{ display:flex; gap:10px; justify-content:center; flex-wrap:wrap; }
+  .shelf figure{ margin:0; width:84px; display:flex; flex-direction:column; align-items:center; gap:2px; }
+  .shelf img{ width:52px; height:52px; filter:grayscale(1); opacity:.35; }
+  .shelf .on img{ filter:none; opacity:1; }
+  .shelf figcaption{ font-size:11px; line-height:1.25; font-weight:700; color:var(--mute); }
+  .shelf .on figcaption{ color:var(--ink); }
+  .sr{ position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0 0 0 0); }
+  @keyframes awardIn{ from{ opacity:0; transform:scale(.86); } to{ opacity:1; transform:none; } }
+  /* Part 3: the question, the five progress dots, the answer buttons */
+  .qtext{ position:absolute; left:0; right:0; top:2px; text-align:center; font-weight:800; font-size:24px; z-index:2; pointer-events:none; padding:0 110px; line-height:1.25; }
+  .prog{ position:absolute; right:6px; top:8px; display:flex; gap:6px; z-index:3; }
+  .prog i{ width:14px; height:14px; border-radius:50%; border:2.5px solid var(--ink); background:#fff; }
+  .prog i.now{ background:#FFE9A8; } .prog i.ok{ background:#2E9E6B; } .prog i.retry{ background:#F2C230; }
+  .answers{ position:absolute; left:0; right:0; bottom:6px; display:flex; justify-content:center; flex-wrap:wrap; gap:10px; z-index:3; }
+  .ans{ min-width:70px; min-height:62px; padding:4px 16px; border:var(--line); border-radius:12px; background:#fff; font:inherit; font-weight:800; font-size:28px; color:var(--ink); cursor:pointer; }
+  .ans--word{ font-size:19px; }
+  .ans:hover:not(:disabled){ box-shadow:0 4px 0 rgba(30,34,38,.2); }
+  .ans.right, .tile.right{ background:#2E9E6B; color:#fff; }
+  .ans.wrong, .tile.wrong{ background:#F1ECE4; color:#8A9096; border-color:#B8BDC2; cursor:default; }
+  .fadein{ animation:fadein .6s cubic-bezier(.2,.7,.2,1) both; }
+  @keyframes fadein{ from{ opacity:0; } to{ opacity:1; } }
+
+  .wrap{ max-width:1320px; margin:0 auto; padding:18px 22px 30px; display:grid; grid-template-columns:330px minmax(0,1fr); gap:24px; align-items:start; }
+  .wrap > .panel{ order:-1; }
+  .work{ min-width:0; width:100%; max-width:calc((100vh - 330px) * 1.43 + 60px); min-width:min(100%, 640px); justify-self:center; }
+  @media (max-width:980px){ .wrap{ grid-template-columns:1fr; } }
+  /* the landing path on Corey's play rug: leaf-green dots */
+  .sketchpath{ background:radial-gradient(rgba(58,122,55,.2) 2px, transparent 2.3px) 0 0 / 22px 22px, #EFF6EE; }
+  /* the banner is mirrored so Corey shows beside the title card, not behind it */
+  .lbanner img{ object-position:50% 40%; transform:scaleX(-1); }
+  .chips{ display:flex; flex-wrap:wrap; gap:8px; margin:0 0 10px; min-height:0; }
+  .chip{ border:2px solid var(--ink); border-radius:999px; background:#fff; padding:5px 13px; font-weight:800; font-size:14px; cursor:pointer; }
+  .chip[aria-pressed="true"]{ background:var(--ink); color:#fff; }
+  /* a light board: pale Technology blue with a faint grid, the carnival on Corey's cream rug */
+  .board{ position:relative; border:var(--line); border-radius:18px; padding:12px;
+    background:linear-gradient(rgba(18,115,176,.07) 1px, transparent 1px) 0 0 / 24px 24px, linear-gradient(90deg, rgba(18,115,176,.07) 1px, transparent 1px) 0 0 / 24px 24px, #EAF3FA; }
+  .stage{ position:relative; width:100%; aspect-ratio:600/420; user-select:none; -webkit-user-select:none; }
+  .stage > svg{ position:absolute; inset:0; width:100%; height:100%; display:block; }
+  /* the question sits over the rides on the left; the control card fills the right side top to bottom */
+  .board .qtext{ color:var(--ink); font-size:19px; line-height:1.25; top:4px; right:41%; padding:0 6px 0 12px; text-align:left; }
+  .board .prog{ right:auto; left:6px; top:auto; bottom:4px; }
+  .board .prog i{ border-color:var(--ink); }
+  /* phones: the question on top, then the rides (the scene's left 60% fills the width), then the control card */
+  @media (max-width:700px){
+    .board .stage{ aspect-ratio:auto; display:flex; flex-direction:column; overflow:hidden; }
+    .board .stage > svg{ position:relative; inset:auto; flex:none; width:166.7%; height:auto; aspect-ratio:600/420; }
+    .board .stage .qtext{ position:static; padding:0 70px 8px 2px; font-size:17px; }
+    .board .prog{ left:auto; right:10px; top:12px; bottom:auto; }
+    .board .stage .rides{ position:static; padding:8px 0; gap:8px; }
+    .board .stage .ctl{ position:static; flex:none; margin-top:10px; overflow:visible; }
+  }
+  /* the control card on the right of the rides */
+  /* sized to what it holds (never a tall empty box); it scrolls only if it would pass the stage */
+  .ctl{ position:absolute; left:60%; right:0; top:0; max-height:100%; background:#FFFDF6; border:var(--line); border-radius:14px; padding:9px 10px; display:flex; flex-direction:column; gap:7px; overflow:auto; z-index:3; }
+  .ctl h3{ margin:2px 0 0; font-size:12px; font-weight:800; letter-spacing:.08em; text-transform:uppercase; color:var(--mute); display:flex; gap:6px; }
+  .ctl h3 .cc{ margin-left:auto; letter-spacing:0; text-transform:none; color:var(--ink); }
+  /* step cards */
+  .strip{ display:flex; flex-wrap:wrap; gap:6px; align-items:center; }
+  .tl{ position:relative; flex:none; width:42px; height:44px; border:2.5px solid var(--ink); border-radius:10px; background:var(--blue); color:#fff; display:inline-flex; flex-direction:column; align-items:center; justify-content:center; gap:1px; padding:2px 0 0; font:inherit;
+    transition:transform .2s cubic-bezier(.2,.7,.2,1), outline-color .2s; }
+  .tl svg{ width:22px; height:22px; }
+  .tl small{ font-size:10px; font-weight:800; line-height:1; }
+  .tl.dark{ color:var(--ink); }
+  .tl.q{ background:#fff; color:var(--ink); border-style:dashed; } .tl.q b{ font-family:"Lilita One", system-ui, sans-serif; font-size:22px; font-weight:400; line-height:1; }
+  button.tl{ cursor:pointer; box-shadow:0 3px 0 var(--ink); }
+  @media (hover:hover){ button.tl:not(:disabled):hover{ transform:translateY(-2px); } }
+  button.tl:disabled{ cursor:default; opacity:.55; box-shadow:none; }
+  .tl.sel{ outline:4px solid #4FC3E8; outline-offset:2px; }
+  .tl.good{ outline:4px solid #2E9E6B; outline-offset:2px; opacity:1; }
+  .tl.once{ outline:4px dashed #F2C230; outline-offset:2px; }
+  .tl.on{ transform:translateY(-3px); outline:4px solid #F2C230; outline-offset:2px; }
+  .tl.ring{ outline:4px solid #E5534B; outline-offset:2px; }
+  .tl.wrong{ opacity:.4; }
+  .strip--mini{ gap:4px; } .strip--mini .tl{ width:30px; height:32px; border-width:2px; border-radius:8px; } .strip--mini .tl svg{ width:16px; height:16px; } .strip--mini .tl small{ display:none; }
+  .pal{ display:flex; flex-wrap:wrap; gap:6px; padding-top:4px; border-top:2px dashed rgba(30,34,38,.18); }
+  .pal--big{ border-top:0; gap:10px; } .pal--big .tl{ width:62px; height:66px; } .pal--big .tl svg{ width:32px; height:32px; } .pal--big .tl small{ font-size:12px; }
+  .tl--rep{ background:#fff; color:var(--ink); border-style:solid; }
+  /* the program: cards and repeat blocks */
+  .ed{ display:flex; flex-direction:column; gap:7px; }
+  .pg{ display:flex; flex-direction:column; gap:4px; }
+  .pr{ display:flex; align-items:center; gap:8px; }
+  .pr .tl{ width:30px; height:30px; border-width:2px; border-radius:8px; } .pr .tl small{ display:none; } .pr .tl svg{ width:18px; height:18px; }
+  .pr .w{ font-weight:800; font-size:14px; line-height:1.15; }
+  .lp{ position:relative; display:flex; flex-direction:column; gap:5px; border:2.5px solid var(--ink); border-left:10px solid var(--blue); border-radius:12px; background:#EAF4FB; padding:4px 6px 5px 7px; }
+  .lp.act{ outline:3px dashed #F2C230; outline-offset:2px; }
+  .lp__h{ display:flex; align-items:center; gap:4px; font-weight:800; font-size:14px; white-space:nowrap; }
+  .lp__g svg{ width:18px; height:18px; display:block; color:var(--blue); }
+  .lp__n{ font-family:"Lilita One", system-ui, sans-serif; font-weight:400; font-size:22px; min-width:20px; text-align:center; line-height:1; }
+  .lp__t{ position:absolute; top:-11px; right:8px; font-style:normal; font-size:11px; font-weight:800; line-height:16px; color:var(--ink); background:var(--sun); border:2px solid var(--ink); border-radius:999px; padding:0 7px; }
+  .lp__t:empty{ display:none; }
+  .lp__body{ display:flex; flex-direction:column; gap:4px; min-height:28px; }
+  .lp__empty{ display:block; border:2px dashed rgba(30,34,38,.35); border-radius:10px; font-size:12px; font-weight:700; padding:6px 8px; color:var(--mute); }
+  .lp__done{ align-self:flex-start; }
+  .lp--mini{ display:inline-flex; } .lp--mini .pr .tl{ width:28px; height:28px; } .lp--mini .pr .tl svg{ width:16px; height:16px; }
+  .selbar{ display:flex; flex-wrap:wrap; gap:6px; align-items:center; font-size:13px; font-weight:700; background:#FFF6D6; border:2px solid #F2C230; border-radius:12px; padding:6px 8px; }
+  .wrow{ display:flex; align-items:center; gap:8px; }
+  .nrow{ display:flex; flex-wrap:wrap; gap:8px; }
+  .tl.grp{ outline:4px solid #4FC3E8; outline-offset:2px; }
+  /* Part 1 "shorter": each program is a big tappable card */
+  .opts{ display:flex; flex-direction:column; gap:8px; }
+  .opt{ display:flex; flex-direction:column; align-items:flex-start; gap:4px; text-align:left; border:2.5px solid var(--ink); border-radius:14px; background:#fff; padding:6px 8px 8px; cursor:pointer; box-shadow:0 3px 0 var(--ink); font:inherit; color:var(--ink); transition:transform .18s cubic-bezier(.2,.7,.2,1); }
+  .opt__n{ font-size:12px; font-weight:800; letter-spacing:.06em; text-transform:uppercase; color:var(--mute); }
+  .opt__p{ display:flex; flex-direction:column; gap:4px; }
+  .opt__p > .pr{ display:flex; align-items:center; gap:6px; font-weight:700; font-size:13px; }
+  .opt__p > .pr .tl{ width:28px; height:28px; } .opt__p > .pr .tl small{ display:none; } .opt__p > .pr .tl svg{ width:16px; height:16px; }
+  /* long programs: each option on one compact row (cards without words, the loop's cards side by side) */
+  .opts--c .opt__p{ flex-direction:row; flex-wrap:wrap; align-items:center; }
+  .opts--c .opt__p .w{ display:none; }
+  .opts--c .lp--mini .lp__body{ flex-direction:row; }
+  .opts--c .opt{ padding:4px 8px 6px; }
+  .opt.good{ border-color:#2E9E6B; box-shadow:0 0 0 3px #2E9E6B; } .opt.wrong{ opacity:.5; }
+  @media (hover:hover){ .opt:not(:disabled):hover{ transform:translateY(-2px); } }
+  .padb{ width:44px; height:44px; display:grid; place-items:center; padding:0; border:var(--line); border-radius:12px; background:var(--blue); color:#fff; cursor:pointer; box-shadow:0 3px 0 var(--ink); font:inherit; font-weight:800; font-size:20px; }
+  .padb:active:not(:disabled){ transform:translateY(2px); box-shadow:0 1px 0 var(--ink); }
+  .padb:disabled{ opacity:.4; cursor:default; }
+  .padb--s{ width:32px; height:32px; font-size:20px; line-height:1; border-radius:10px; }
+  .wnum{ display:flex; align-items:center; gap:4px; min-width:84px; font-weight:800; font-size:15px; }
+  .wnum b{ font-family:"Lilita One", system-ui, sans-serif; font-size:26px; font-weight:400; }
+  .npad{ display:grid; grid-template-columns:repeat(5, 40px); gap:6px; justify-content:center; }
+  .npad .padb{ width:40px; height:40px; }
+  .npad .nshow{ grid-column:1 / -1; text-align:center; font-family:"Lilita One", system-ui, sans-serif; font-size:30px; line-height:40px; border:var(--line); border-radius:12px; background:#fff; }
+  .npad .btn-s{ grid-column:span 5; justify-self:center; }
+  .tally{ margin:0; font-weight:800; font-size:15px; text-align:center; }
+  .goalbox{ list-style:none; margin:0; padding:0; display:flex; flex-wrap:wrap; gap:6px; }
+  .goalbox li{ border:2px solid var(--ink); border-radius:999px; padding:2px 10px; font-weight:700; font-size:13px; background:#fff; }
+  .crow{ display:flex; gap:8px; align-items:center; margin-top:auto; padding-top:4px; }
+  .crow{ flex-wrap:wrap; row-gap:8px; }
+  .crow:has(.btn-save) .runb{ padding:7px 20px; }
+  .crow:has(.btn-save) .btn-s{ padding:5px 9px; }
+  .ed{ flex:none; }
+  .btn-s{ border:2.5px solid var(--ink); border-radius:999px; background:#fff; font:inherit; font-weight:800; font-size:13px; padding:5px 11px; cursor:pointer; box-shadow:0 3px 0 var(--ink); color:var(--ink); }
+  .btn-s:disabled{ opacity:.4; cursor:default; box-shadow:none; }
+  .btn-save:not(:disabled){ background:#2E9E6B; color:#fff; }
+  .runb{ margin-left:auto; border:var(--line); border-radius:999px; background:var(--blue); color:#fff; font:inherit; font-weight:800; font-size:17px; padding:7px 26px; cursor:pointer; box-shadow:0 4px 0 var(--ink); }
+  .runb:disabled{ opacity:.45; cursor:default; box-shadow:none; }
+  .runb:active:not(:disabled){ transform:translateY(3px); box-shadow:0 1px 0 var(--ink); }
+  .ph{ margin:0; font-size:13px; font-weight:700; color:var(--mute); }
+  /* a short piece of the lesson again, over the ride */
+  .reteach{ position:absolute; left:1%; top:14%; width:58%; bottom:2%; z-index:4; background:#FFFDF6; border:var(--line); border-radius:14px; padding:26px 14px 12px; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:10px; text-align:center; }
+  .reteach p{ margin:0; font-weight:800; font-size:16px; line-height:1.35; }
+  .rt-tag{ position:absolute; top:-12px; left:14px; background:var(--sun); border:2px solid var(--ink); border-radius:999px; font-size:11px; font-weight:800; letter-spacing:.08em; text-transform:uppercase; padding:1px 10px; }
+  .rt-body{ display:flex; flex-direction:column; align-items:center; gap:6px; }
+  .rt-arrow{ font-size:22px; font-weight:800; line-height:1; }
+  .rt-bulbs{ display:flex; gap:12px; } .rt-grp{ display:flex; gap:5px; padding:6px 8px 18px; border:3px solid #4FC3E8; border-radius:12px; position:relative; }
+  .rt-grp i{ width:24px; height:24px; border-radius:50%; border:2px solid var(--ink); }
+  .rt-grp b{ position:absolute; bottom:-2px; left:50%; transform:translateX(-50%); font-size:13px; }
+  .rt-wheel{ width:150px; height:150px; }
+  .rt-list{ list-style:none; margin:0; padding:0; display:flex; flex-direction:column; gap:6px; text-align:left; font-weight:800; font-size:15px; }
+  .rt-list b{ display:inline-grid; place-items:center; width:24px; height:24px; margin-right:6px; border-radius:50%; background:#E5534B; color:#fff; border:2px solid var(--ink); font-size:13px; }
+  .rt-wig .tl[data-c="wiggle"]{ outline:3px solid #2E9E6B; outline-offset:1px; }
+  /* Your Own Show: the ride picker and the saved shows as ticket stubs */
+  .rides{ position:absolute; left:2%; right:2%; top:16%; bottom:4%; display:flex; gap:14px; justify-content:center; align-items:center; }
+  .ridebtn{ flex:0 1 200px; display:flex; flex-direction:column; align-items:center; gap:6px; padding:10px; background:#FFFDF6; border:var(--line); border-radius:14px; cursor:pointer; box-shadow:0 4px 0 var(--ink); font:inherit; font-weight:800; font-size:17px; color:var(--ink); transition:transform .2s cubic-bezier(.2,.7,.2,1); }
+  @media (hover:hover){ .ridebtn:hover{ transform:translateY(-3px); } }
+  .ridebtn img{ width:100%; aspect-ratio:1; object-fit:contain; }
+  .myshows{ margin-top:12px; }
+  .myshows h3{ margin:0 0 6px; font-size:12px; font-weight:800; letter-spacing:.08em; text-transform:uppercase; color:var(--mute); }
+  .tickets{ display:flex; flex-wrap:wrap; gap:8px; }
+  .tkt{ position:relative; }
+  .tkt__b{ width:118px; height:58px; display:flex; align-items:center; gap:4px; padding:0 12px 0 10px; border:0; background:url(/assets/learning/loop-lane/ticket.webp) center / 136px 136px no-repeat; cursor:pointer; font:inherit; font-weight:800; font-size:14px; color:var(--ink); filter:drop-shadow(0 3px 0 var(--ink)); }
+  .tkt__pic{ width:40px; height:40px; object-fit:contain; }
+  .tkt__x{ position:absolute; top:-6px; right:-4px; width:22px; height:22px; border-radius:50%; border:2px solid var(--ink); background:#fff; font-weight:800; font-size:13px; line-height:1; padding:0; cursor:pointer; }
+  .award{ position:absolute; inset:4% 8%; background:#FFFDF6; border:var(--line); border-radius:16px; }
+  @media (prefers-reduced-motion:reduce){ .tl, .ridebtn{ transition:none; } }
+
+</style>
+</head>
+<body class="landing">
+<div id="ccsLoad" role="status" aria-live="polite" data-name="Loop Lane"><img class="ccsl-lg" src="/assets/brand/logo.webp" alt="Chike's Creative Space"><div class="ccsl-bar"><i></i></div><div class="ccsl-gn"><small>Loading</small><b></b></div></div>
+<script id="ccsLoadJs">(function(){ var el = document.getElementById("ccsLoad"); if (!el) return; var t0 = Date.now(), gone = false, hold = 1000, snd = null; var b = el.querySelector(".ccsl-gn b"); if (b) b.textContent = el.getAttribute("data-name") || "";
+  /* the logo sound (owner's pick 1A, 2026-11-17): played a bit faster; quiet when sound is off on the site or the browser blocks it */
+  var on = window.CCS_SOUND === "on"; if (!window.CCS_SOUND){ try { on = localStorage.getItem("ccs-sound") === "on"; } catch (e) { /* a sealed frame gets the site's setting as window.CCS_SOUND */ } }
+  if (on){ try { snd = new Audio("/assets/games/loader/logo-intro.mp3"); snd.volume = 0.7; snd.playbackRate = 1.5; var p = snd.play(); if (p && p.then) p.then(function(){ hold = 1600; }, function(){ snd = null; }); } catch (e) { snd = null; } }
+  function fade(){ var a = snd; if (!a) return; var t = setInterval(function(){ a.volume = Math.max(0, a.volume - 0.07); if (a.volume <= 0){ clearInterval(t); a.pause(); } }, 90); }
+  function hide(){ if (gone) return; gone = true; el.className = "ready"; setTimeout(function(){ el.className = "ready gone"; fade(); setTimeout(function(){ if (el.parentNode) el.parentNode.removeChild(el); }, 500); }, 320); }
+  function done(){ setTimeout(function(){ setTimeout(hide, Math.max(0, hold - (Date.now() - t0))); }, 60); }
+  if (document.readyState === "complete") done(); else window.addEventListener("load", done);
+  setTimeout(function(){ hide(); }, 9000); })();</script>
+<header class="top">
+  <a class="brand" href="/" aria-label="Chike's Creative Space home"><img src="/assets/brand/logo.webp" alt="" width="603" height="320"></a>
+  <button class="ttl" id="home" type="button" aria-label="Back to the lesson home">
+    <span class="ttl__back" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></span>
+    <span><span class="ttl__name">Loop Lane</span><span class="tags"><span class="tag">Technology</span></span></span>
+  </button>
+  <nav class="path" aria-label="Lesson parts"><ol id="parts">
+    <li class="stp"><button class="part" type="button"><span class="dot">1</span><span class="nm">Too Many Steps</span></button></li>
+    <li class="stp"><button class="part" type="button"><span class="dot">2</span><span class="nm">Loop It</span></button></li>
+    <li class="stp"><button class="part" type="button"><span class="dot">3</span><span class="nm">How Many Times?</span></button></li>
+    <li class="stp"><button class="part" type="button"><span class="dot">4</span><span class="nm">Fix the Loop</span></button></li>
+    <li class="stp"><button class="part" type="button"><span class="dot">5</span><span class="nm">Your Own Show</span></button></li>
+  </ol></nav>
+  <span class="sound" id="soundSlot"></span>
+  <button class="xclose" id="xclose" type="button" aria-label="Close the lesson" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg><span>Close</span></button>
+</header>
+
+<section class="land" id="landing" aria-labelledby="landTitle">
+  <div class="land__card">
+    <div class="lbanner"><img src="/assets/learning/banners/loop-lane.webp" alt="" decoding="async">
+      <div class="ht">
+        <p class="eyebrow">Technology</p>
+        <h1 id="landTitle"><span>Loop Lane</span></h1>
+        <p class="sum">Program Corey's toy carnival: find the steps he wrote again and again, pack them into a loop, count the times, fix the bug, then run your own show.</p>
+        <p class="facts">5 parts. Grades K to 5. A badge for each part.</p>
+      </div>
+    </div>
+    <div class="land__body">
+      <h2>Here's what you'll do</h2>
+      <div class="sketchpath">
+        <svg class="trail" viewBox="0 0 1000 120" preserveAspectRatio="none" aria-hidden="true"><path d="M90 58 H910" fill="none" stroke="#1273B0" stroke-width="2.5" stroke-dasharray="7 9" stroke-linecap="round" vector-effect="non-scaling-stroke"/></svg>
+        <div class="srow" id="stops"></div>
+      </div>
+      <div class="land__go"><button id="bStart" type="button">Start lesson</button></div>
+    </div>
+  </div>
+</section>
+
+<div class="wrap">
+  <div class="work">
+    <div class="chips" id="chips"></div>
+    <div class="board">
+      <div class="stage" id="stage"></div>
+    </div>
+    <div class="ledge" id="btns"></div>
+  </div>
+  <aside class="panel">
+    <div class="host">
+      <img class="host__pic" id="hostPic" src="/assets/characters/poses/web/corey-explain.webp" alt="Corey" width="203" height="480">
+      <div class="bubble" role="status" aria-live="polite"><b>Corey</b><span id="say">Hi! I'm Corey. Welcome to Loop Lane, my toy carnival.</span></div>
+    </div>
+    <div class="card" id="card"></div>
+    <p class="note">Finish each part to earn its badge.</p>
+  </aside>
+</div>
+<script src="/games/game-sound.js"></script>
+<script>
+"use strict";
+const NAME = "Corey";   /* one place for the host's on-screen name */
+const NS = "http://www.w3.org/2000/svg";
+const REDUCED = matchMedia("(prefers-reduced-motion: reduce)").matches;
+const $ = (id) => document.getElementById(id);
+const el = (tag, attrs, parent) => { const e = document.createElementNS(NS, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); if (parent) parent.appendChild(e); return e; };
+const rand = (a, b) => a + Math.random() * (b - a);
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const easeOut = (t) => 1 - Math.pow(1 - t, 3);
+const easeInOut = (t) => t < .5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
+let skip = false, run = 0;
+const fast = () => skip || REDUCED;
+const say = (t) => { $("say").textContent = t; speak(t); };
+
+/* BEGIN voice-pure (the lesson player's clip names: games/lesson-player.html) */
+const FRACTION = { 2: ["half", "halves"], 3: ["third", "thirds"], 4: ["fourth", "fourths"], 5: ["fifth", "fifths"], 6: ["sixth", "sixths"], 7: ["seventh", "sevenths"], 8: ["eighth", "eighths"], 9: ["ninth", "ninths"], 10: ["tenth", "tenths"], 12: ["twelfth", "twelfths"] };
+const SUPER = { "⁰": "0", "¹": "1", "²": "2", "³": "3", "⁴": "4", "⁵": "5", "⁶": "6", "⁷": "7", "⁸": "8", "⁹": "9" };
+function spoken(t){
+  return String(t)
+    .replace(/[⁰¹²³⁴⁵⁶⁷⁸⁹]+/g, (m) => " to the power of " + m.split("").map(c => SUPER[c]).join("") + " ")
+    .replace(/\b(\d+)\/(\d+)\b/g, (m, a, b) => FRACTION[b] ? a + " " + FRACTION[b][a === "1" ? 0 : 1] : a + " over " + b)
+    .replace(/×/g, " times ").replace(/÷/g, " divided by ")
+    .replace(/(\d) - (\d)/g, "$1 minus $2").replace(/ = /g, " equals ").replace(/ \? /g, " what number ")
+    .replace(/\s+/g, " ").trim();
+}
+/** The clip name for a line (FNV-1a, 32 bit, base 36, of the line as said). */
+function lineKey(text){ const t = spoken(text); let h = 0x811c9dc5; for (let i = 0; i < t.length; i++){ h ^= t.charCodeAt(i); h = Math.imul(h, 0x01000193) >>> 0; } return h.toString(36); }
+/* END voice-pure */
+/* Corey's voice: a new line stops the one before; no clip means silence (the words still show). Voices at 80% of the
+   volume panel's Game sounds level (owner, 2026-11-23). */
+const voice = typeof Audio === "function" ? new Audio() : null;
+function speak(t){
+  if (!voice) return;
+  try { voice.pause(); } catch (_e) {}
+  if (window.CCSSound && CCSSound.isOn && !CCSSound.isOn()) return;
+  try {
+    voice.src = "/assets/learning/voice/" + lineKey(t) + ".mp3";
+    voice.volume = Math.max(0, Math.min(1, 0.8 * (window.CCSSound && CCSSound.volume ? CCSSound.volume("sfx") : 1)));
+    const p = voice.play(); if (p && p.catch) p.catch(() => {});
+  } catch (_e) { /* no sound */ }
+}
+
+/* a tween that stops when a new run starts (another shape picked) */
+function tween(ms, fn){
+  const my = run;
+  return new Promise((res) => {
+    if (fast() || ms <= 0){ fn(1); return res(); }
+    const t0 = performance.now();
+    const f = (now) => { if (my !== run) return res(); const t = Math.min(1, (now - t0) / ms); fn(t); if (t < 1) requestAnimationFrame(f); else res(); };
+    requestAnimationFrame(f);
+  });
+}
+const wait = (ms) => new Promise((r) => setTimeout(r, fast() ? 0 : ms));
+const alive = (my) => my === run;
+/* ======================= Corey's Loop Lane ======================= */
+const pick = (a) => a[Math.floor(Math.random() * a.length)];
+const shuffle = (a) => { a = a.slice(); for (let i = a.length - 1; i > 0; i--){ const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+const INK = "#1E2226";
+const BANDS = ["K-1", "2-3", "4-5"];
+
+/* ---------- the step cards ----------
+   Three rides on Corey's bedroom-floor carnival: the light arch (bulb cards), the dino stage (moves) and the Ferris wheel
+   (load a rider, turn one car, plus the once-steps). Each card has a glyph drawn in code; bulb cards are their colour. */
+const CARDS = {
+  red: { word: "Red bulb", short: "Red", ride: "arch", color: "#E5534B" },
+  yellow: { word: "Yellow bulb", short: "Yellow", ride: "arch", color: "#F2C230", dark: true },
+  blue: { word: "Blue bulb", short: "Blue", ride: "arch", color: "#1273B0" },
+  green: { word: "Green bulb", short: "Green", ride: "arch", color: "#2E9E6B" },
+  purple: { word: "Purple bulb", short: "Purple", ride: "arch", color: "#8E5CC2" },
+  hop: { word: "Hop", short: "Hop", ride: "stage" },
+  spin: { word: "Spin", short: "Spin", ride: "stage" },
+  bow: { word: "Bow", short: "Bow", ride: "stage" },
+  wiggle: { word: "Wiggle", short: "Wiggle", ride: "stage" },
+  popper: { word: "Pop confetti", short: "Pop", ride: "stage" },
+  load: { word: "Load a rider", short: "Load", ride: "wheel" },
+  turn: { word: "Turn one car", short: "Turn", ride: "wheel" },
+  music: { word: "Music on", short: "Music", ride: "wheel" },
+  bell: { word: "Ring the bell", short: "Bell", ride: "wheel" }
+};
+const BULBS = ["red", "yellow", "blue", "green", "purple"];
+const RIDES = {
+  arch: { name: "Light arch", cards: ["red", "yellow", "blue", "green", "purple"], pic: "arch-lit" },
+  stage: { name: "Dino stage", cards: ["hop", "spin", "bow", "wiggle", "popper"], pic: "dino-dance" },
+  wheel: { name: "Ferris wheel", cards: ["load", "turn", "music", "bell"], pic: "wheel-full" }
+};
+
+/* ---------- programs ----------
+   A program is a list of cards and repeat blocks: ["music", { n: 4, body: ["load", "turn"] }, "bell"]. */
+const Lp = (n, body) => ({ n, body: body.slice() });
+const isLoop = (it) => typeof it !== "string";
+const clone = (prog) => prog.map((it) => isLoop(it) ? Lp(it.n, clone(it.body)) : it);
+function flat(prog){ const out = []; for (const it of prog){ if (!isLoop(it)) out.push(it); else for (let k = 0; k < it.n; k++) out.push(...flat(it.body)); } return out; }
+/** Cards in a program; a repeat block counts as one card. */
+function cardCount(prog){ let c = 0; for (const it of prog) c += isLoop(it) ? 1 + cardCount(it.body) : 1; return c; }
+const hasLoop = (prog) => prog.some(isLoop);
+const depth = (prog) => Math.max(0, ...prog.map((it) => isLoop(it) ? 1 + depth(it.body) : 0));
+/** The long way: [...pre, chunk x n, ...post]. */
+const longWay = (chunk, n, pre = [], post = []) => [...pre, ...Array.from({ length: n }, () => chunk).flat(), ...post];
+const sameList = (a, b) => a.length === b.length && a.every((x, i) => x === b[i]);
+/** Runs a program on a ride without drawing it. */
+function simulate(ride, prog, world = {}){
+  const steps = flat(prog), out = { steps: [], err: null };
+  if (ride === "arch"){
+    out.lit = [];
+    for (let i = 0; i < steps.length; i++){ if (out.lit.length >= world.n){ out.err = { kind: "over", at: i }; break; } out.lit.push(steps[i]); out.steps.push(steps[i]); }
+  } else if (ride === "stage"){
+    out.count = {};
+    for (const c of steps){ out.count[c] = (out.count[c] || 0) + 1; out.steps.push(c); }
+  } else {
+    const n = world.n; out.full = Array(n).fill(false); out.at = 0; out.music = 0; out.bell = 0; out.turns = 0;
+    for (let i = 0; i < steps.length; i++){
+      const c = steps[i];
+      if (c === "load"){ if (out.full[out.at]){ out.err = { kind: "full", at: i, car: out.at }; break; } out.full[out.at] = true; }
+      else if (c === "turn"){ out.at = (out.at + 1) % n; out.turns++; }
+      else if (c === "music") out.music++;
+      else if (c === "bell") out.bell++;
+      out.steps.push(c);
+    }
+  }
+  return out;
+}
+/** Does a program meet a goal? { ok, why }
+   arch goal { n, want }: exactly these bulbs; stage goal { want }: exactly these moves;
+   wheel goal { n, music, bell }: every car full, music once first, the bell once last. */
+function check(ride, prog, goal){
+  const r = simulate(ride, prog, goal);
+  if (ride === "arch"){
+    if (r.err) return { ok: false, why: "over", r };
+    for (let i = 0; i < Math.min(r.lit.length, goal.want.length); i++) if (r.lit[i] !== goal.want[i]) return { ok: false, why: "wrong", at: i, r };
+    if (r.lit.length < goal.want.length) return { ok: false, why: "dark", r };
+    return { ok: true, r };
+  }
+  if (ride === "stage"){
+    const s = r.steps, w = goal.want;
+    for (let i = 0; i < Math.min(s.length, w.length); i++) if (s[i] !== w[i]) return { ok: false, why: "moves", at: i, r };
+    if (s.length < w.length) return { ok: false, why: "fewer", r };
+    if (s.length > w.length) return { ok: false, why: "more", r };
+    return { ok: true, r };
+  }
+  if (r.err) return { ok: false, why: "full", r };
+  if (r.music > (goal.music ? 1 : 0)) return { ok: false, why: "music", r };
+  if (r.bell > (goal.bell ? 1 : 0)) return { ok: false, why: "bell", r };
+  if (r.full.some((f) => !f)) return { ok: false, why: "empty", r };
+  if (goal.music && (r.music !== 1 || r.steps[0] !== "music")) return { ok: false, why: "musicFirst", r };
+  if (goal.bell && (r.bell !== 1 || r.steps[r.steps.length - 1] !== "bell")) return { ok: false, why: "bellLast", r };
+  return { ok: true, r };
+}
+/* the shortest program for a long way: once-steps + a repeat block + the chunk */
+const bestCards = (it) => (it.pre || []).length + (it.post || []).length + 1 + it.chunk.length;
+
+/* ---------- the questions, five a round (scripts check every one has an answer) ---------- */
+/* Part 1, Too Many Steps: Corey wrote his shows the long way. Every question is about the program cards:
+   times = how many times one step is written; group = how many times a group of steps is written;
+   odd = tap the step(s) that are not part of the repeat; shorter = tap the shorter program that makes the same show. */
+const STEPS = {
+  "K-1": {
+    times: [{ type: "times", ride: "stage", chunk: ["hop"], reps: 5 }, { type: "times", ride: "stage", chunk: ["spin"], reps: 3 }, { type: "times", ride: "wheel", chunk: ["turn"], reps: 4, n: 4 }],
+    odd: [{ type: "odd", ride: "stage", pre: [], chunk: ["hop"], reps: 4, post: ["bow"] }, { type: "odd", ride: "stage", pre: ["popper"], chunk: ["wiggle"], reps: 3, post: [] }],
+    shorter: [{ type: "shorter", ride: "stage", pre: [], chunk: ["hop"], reps: 4, post: [] }, { type: "shorter", ride: "stage", pre: [], chunk: ["spin"], reps: 5, post: [] }],
+    order: ["times", "odd", "shorter", "times", "odd"]
+  },
+  "2-3": {
+    group: [{ type: "group", ride: "stage", pre: [], chunk: ["hop", "spin"], reps: 3, post: [] }, { type: "group", ride: "stage", pre: [], chunk: ["wiggle", "bow"], reps: 4, post: [] }, { type: "group", ride: "stage", pre: [], chunk: ["hop", "hop", "spin"], reps: 3, post: [] }],
+    odd: [{ type: "odd", ride: "stage", pre: ["popper"], chunk: ["hop", "spin"], reps: 3, post: [] }, { type: "odd", ride: "stage", pre: [], chunk: ["bow", "wiggle"], reps: 3, post: ["popper"] }],
+    shorter: [{ type: "shorter", ride: "stage", pre: [], chunk: ["hop", "spin"], reps: 3, post: [], decoy: "count" }, { type: "shorter", ride: "stage", pre: [], chunk: ["spin", "bow"], reps: 4, post: [], decoy: "count" }],
+    order: ["group", "odd", "shorter", "group", "shorter"]
+  },
+  "4-5": {
+    group: [{ type: "group", ride: "wheel", pre: ["music"], chunk: ["load", "turn"], reps: 5, post: ["bell"], n: 5 }, { type: "group", ride: "wheel", pre: ["music"], chunk: ["load", "turn"], reps: 4, post: [], n: 4 }, { type: "group", ride: "stage", pre: ["popper"], chunk: ["hop", "hop", "spin"], reps: 3, post: ["bow"] }],
+    odd: [{ type: "odd", ride: "wheel", pre: ["music"], chunk: ["load", "turn"], reps: 3, post: ["bell"], n: 3 }, { type: "odd", ride: "wheel", pre: [], chunk: ["load", "turn"], reps: 4, post: ["bell"], n: 4 }, { type: "odd", ride: "stage", pre: ["popper"], chunk: ["bow", "spin", "spin"], reps: 2, post: ["wiggle"] }],
+    shorter: [{ type: "shorter", ride: "wheel", pre: ["music"], chunk: ["load", "turn"], reps: 4, post: ["bell"], n: 4, decoy: "inside" }, { type: "shorter", ride: "stage", pre: ["popper"], chunk: ["hop", "spin"], reps: 3, post: [], decoy: "inside" }],
+    order: ["group", "odd", "shorter", "group", "odd"]
+  }
+};
+/** The programs a "shorter" question shows: the long way, the right loop, and (2-3, 4-5) a shorter loop that makes a different show. */
+function shorterOptions(q){
+  const pre = q.pre || [], post = q.post || [];
+  const opts = [{ id: "long", prog: longWay(q.chunk, q.reps, pre, post) }, { id: "right", prog: [...pre, Lp(q.reps, q.chunk), ...post] }];
+  if (q.decoy === "count") opts.push({ id: "bad", prog: [...pre, Lp(q.reps - 1, q.chunk), ...post] });
+  if (q.decoy === "inside") opts.push({ id: "bad", prog: [Lp(q.reps, [...pre, ...q.chunk]), ...post] });
+  return opts;
+}
+/** The cards that are not part of the repeat, by place in the long program. */
+const oddPlaces = (q) => { const pre = q.pre || [], post = q.post || [], len = pre.length + q.chunk.length * q.reps + post.length; return [...pre.map((_, i) => i), ...post.map((_, i) => len - post.length + i)]; };
+const LOOPIT = {
+  "K-1": [
+    { ride: "stage", chunk: ["hop"], reps: 3 }, { ride: "stage", chunk: ["wiggle"], reps: 5 }, { ride: "stage", chunk: ["bow"], reps: 2 },
+    { ride: "arch", chunk: ["red"], reps: 6 }, { ride: "arch", chunk: ["yellow"], reps: 4 }
+  ],
+  "2-3": [
+    { ride: "stage", chunk: ["hop", "spin"], reps: 3 }, { ride: "stage", chunk: ["wiggle", "hop"], reps: 4 }, { ride: "stage", chunk: ["spin", "bow"], reps: 2 },
+    { ride: "arch", chunk: ["red", "blue"], reps: 4 }, { ride: "arch", chunk: ["blue", "yellow"], reps: 3 }
+  ],
+  "4-5": [
+    { ride: "wheel", pre: ["music"], chunk: ["load", "turn"], reps: 4, post: ["bell"] },
+    { ride: "wheel", pre: [], chunk: ["load", "turn"], reps: 5, post: ["bell"] },
+    { ride: "stage", pre: [], chunk: ["hop", "spin", "spin"], reps: 3, post: ["bow"] },
+    { ride: "arch", pre: [], chunk: ["red", "yellow", "blue"], reps: 3, post: [] },
+    { ride: "wheel", pre: ["music"], chunk: ["load", "turn"], reps: 6, post: [] }
+  ]
+};
+const COUNT = {
+  "K-1": [
+    { type: "setcount", ride: "wheel", n: 3, chunk: ["load", "turn"] }, { type: "setcount", ride: "wheel", n: 5, chunk: ["load", "turn"] },
+    { type: "setcount", ride: "arch", n: 4, chunk: ["blue"] }, { type: "setcount", ride: "arch", n: 7, chunk: ["yellow"] },
+    { type: "setcount", ride: "wheel", n: 4, chunk: ["load", "turn"] }
+  ],
+  "2-3": [
+    { type: "setcount", ride: "arch", n: 12, chunk: ["red", "yellow", "blue"] }, { type: "setcount", ride: "arch", n: 10, chunk: ["red", "blue"] },
+    { type: "setcount", ride: "arch", n: 12, chunk: ["blue", "yellow", "red", "yellow"] }, { type: "setcount", ride: "stage", moves: 12, chunk: ["hop", "spin", "bow"] },
+    { type: "setcount", ride: "stage", moves: 10, chunk: ["wiggle", "hop"] }
+  ],
+  "4-5": [
+    { type: "predict", ask: "hop", ride: "stage", prog: [Lp(3, ["hop", "hop", "spin"])] },
+    { type: "predict", ask: "hop", ride: "stage", prog: [Lp(2, [Lp(4, ["hop"]), "spin"])] },
+    { type: "setcount", ride: "wheel", n: 8, chunk: ["load", "turn"] },
+    { type: "predict", ask: "moves", ride: "stage", prog: [Lp(5, ["bow", "wiggle", "wiggle"])] },
+    { type: "predict", ask: "steps", ride: "wheel", n: 4, prog: ["music", Lp(4, ["load", "turn"]), "bell"] }
+  ]
+};
+/* the number a predict question wants */
+function predictAnswer(q){
+  const s = flat(q.prog);
+  return q.ask === "hop" ? s.filter((c) => c === "hop").length : s.length;
+}
+/* the goal a set-the-number question checks */
+function countGoal(q){
+  if (q.ride === "wheel") return { n: q.n };
+  if (q.ride === "arch") return { n: q.n, want: longWay(q.chunk, q.n / q.chunk.length) };
+  return { want: longWay(q.chunk, q.moves / q.chunk.length) };
+}
+const FIX = {
+  "K-1": [
+    { ride: "wheel", world: { n: 5 }, prog: [Lp(4, ["load", "turn"])], tools: ["count"] },
+    { ride: "stage", want: longWay(["hop"], 4), prog: [Lp(3, ["hop"])], tools: ["count"] },
+    { ride: "arch", world: { n: 6 }, want: longWay(["blue"], 6), prog: [Lp(7, ["blue"])], tools: ["count"] },
+    { ride: "wheel", world: { n: 3 }, prog: [Lp(4, ["load", "turn"])], tools: ["count"] },
+    { ride: "stage", want: longWay(["spin"], 2), prog: [Lp(3, ["spin"])], tools: ["count"] }
+  ],
+  "2-3": [
+    { ride: "arch", world: { n: 6 }, want: longWay(["red", "yellow"], 3), prog: [Lp(3, ["red", "red"])], tools: ["count", "swap"] },
+    { ride: "wheel", world: { n: 4 }, prog: [Lp(3, ["load", "turn"])], tools: ["count", "swap"] },
+    { ride: "stage", want: longWay(["hop", "spin"], 3), prog: [Lp(3, ["hop", "bow"])], tools: ["count", "swap"] },
+    { ride: "arch", world: { n: 8 }, want: longWay(["yellow", "blue"], 4), prog: [Lp(5, ["yellow", "blue"])], tools: ["count", "swap"] },
+    { ride: "stage", want: longWay(["wiggle", "hop"], 2), prog: [Lp(2, ["wiggle", "wiggle"])], tools: ["count", "swap"] }
+  ],
+  "4-5": [
+    { ride: "wheel", world: { n: 8, music: true, bell: true }, prog: ["music", Lp(9, ["load", "turn"]), "bell"], tools: ["count", "swap", "move"] },
+    { ride: "wheel", world: { n: 6, music: true, bell: true }, prog: [Lp(6, ["music", "load", "turn"]), "bell"], tools: ["count", "swap", "move"] },
+    { ride: "wheel", world: { n: 5, music: true, bell: true }, prog: ["music", Lp(5, ["load", "turn", "bell"])], tools: ["count", "swap", "move"] },
+    { ride: "wheel", world: { n: 4, music: true, bell: true }, prog: ["music", Lp(4, ["load", "load"]), "bell"], tools: ["count", "swap", "move"] },
+    { ride: "stage", want: ["popper", ...longWay(["hop", "spin"], 3)], prog: [Lp(3, ["popper", "hop", "spin"])], tools: ["count", "swap", "move"] }
+  ]
+};
+const fixGoal = (q) => q.ride === "stage" ? { want: q.want } : q.ride === "arch" ? { n: q.world.n, want: q.want } : q.world;
+
+/* ---------- every line Corey says (scripts/loop-lane-lines.mjs records them in Kokoro's voice) ---------- */
+const LINE = {
+  part: [
+    "Welcome to Loop Lane, my toy carnival! I wrote my shows the long way. Let's find the steps I wrote again and again.",
+    "My program is so long! Let's pack the repeats into one repeat block.",
+    "How many times should a loop repeat? Let's count what needs doing.",
+    "Uh-oh, my show has a bug. Let's run it, watch, and fix the loop.",
+    "Now it's your carnival! Pick a ride, build a show with a loop, and run it."
+  ],
+  moves: (n) => `My dance needs ${n} moves. Set the repeat number, then tap Run.`,
+  badge: (name) => `You earned the ${name} badge!`,
+  why: {
+    over: "No more bulbs! The loop ran too many times.",
+    dark: "Some bulbs are still dark. The loop needs to run more times.",
+    wrong: "The colors don't match. Check the cards inside the loop.",
+    moves: "That's not the same dance. Check the cards inside the loop.",
+    fewer: "The dance is too short. The loop needs to run more times.",
+    more: "The dance is too long. The loop ran too many times.",
+    full: "A rider tried to sit in a car that was already full!",
+    empty: "Some cars are still empty. The loop needs to run more times.",
+    music: "The music started over every time! Music on should happen once, before the loop.",
+    bell: "The bell rang every time! Ring the bell should happen once, after the loop.",
+    musicFirst: "Turn the music on once, at the very start.",
+    bellLast: "Ring the bell once, at the very end.",
+    long: "It works! Now make it shorter. Put the part that repeats in a repeat block.",
+    noloop: "Use a repeat block for the part that repeats."
+  }
+};
+const QTEXT = {
+  times: "Corey wrote the same step over and over. How many times is it written? Tap the number.",
+  group: "Corey wrote the blue group of steps again and again. How many times is it written? Tap the number.",
+  odd: "One step is not part of the repeat. Tap it, then tap Check.",
+  oddAll: "Tap every step that is not part of the repeat. Then tap Check.",
+  shorterK: "Both programs make the same show. Tap the shorter one.",
+  shorter: "Tap the shorter program that makes the same show.",
+  loopK: "Make the same show with one repeat block. Pick a card, then set the number.",
+  loop2: "Make the same show with a repeat block. Put the part inside, then set the number.",
+  loop4: "Make the same show with as few cards as you can.",
+  countWheel: "Fill every car. Set the repeat number, then tap Run.",
+  countArch: "Light every bulb. Set the repeat number, then tap Run.",
+  countArch2: "Fill the arch exactly. Set the repeat number, then tap Run.",
+  predicthop: "How many hops will my dinosaur do? Type the number, then tap Check.",
+  predictmoves: "How many moves will my dinosaur do in all? Type the number, then tap Check.",
+  predictsteps: "How many steps will run in all? Count every card that runs.",
+  fixK: "My show has a bug. Fix the number, then tap Run.",
+  fix2: "My show has a bug. Change the number or swap a card, then tap Run.",
+  fix4: "My show has a bug. Change the number, swap a card, or move a card. Then tap Run."
+};
+const HINT = {
+  times: "Touch each card and count out loud.",
+  group: "Find the blue group. Then find the same steps again, and again. Count each one.",
+  odd: "Find the steps that come again and again. The step left over is not part of the repeat.",
+  long: "That one works, but it has the most cards. Find a shorter one.",
+  bad: "That one is shorter, but it makes a different show. Look again.",
+  predict: "Not quite. Unroll the loop and count each time."
+};
+const SAID = [
+  "Here is my dinosaur's show. Hop, hop, hop, hop, hop, hop.",
+  "I wrote Hop 6 times. That's too many steps for one little move!",
+  "When the same steps are written again and again, a loop can say them just once.",
+  "Repeat 6 times: hop. One loop instead of 6 cards.",
+  "Watch me first. Bow, bow, bow, then pop confetti.",
+  "I wrote Bow 3 times. Pop confetti is written once, so it is not part of the repeat.",
+  "Watch me first. Spin, wiggle. Spin, wiggle. Spin, wiggle.",
+  "Spin, wiggle is a group. I wrote it 3 times. That's 6 cards.",
+  "Repeat 3 times: spin, wiggle makes the same show with just 3 cards.",
+  "Watch me first. Pop confetti, then wiggle, hop, 3 times, then bow.",
+  "Wiggle, hop is the group I wrote again and again: 3 times. Pop confetti and bow are written once, so they are not part of the repeat.",
+  "With a loop, 8 cards become 5. Same show, less writing.",
+  "Here is my long program. Hop, spin, four times. That's 8 cards!",
+  "A repeat block says it once, then repeats it. Repeat 4 times: hop, spin.",
+  "Same show, fewer cards. That's a loop!",
+  "Watch me first. My purple dinosaur spins 4 times.",
+  "I put spin in the repeat block and set it to 4.",
+  "It spins 4 times. One card did it all!",
+  "Watch me first. My lights go yellow, green, 3 times.",
+  "Yellow and green go inside the repeat block, in order. Then I set it to 3.",
+  "Watch me first. Pop confetti once, then hop, hop, spin, 3 times.",
+  "Pop confetti happens once, so it stays outside. Hop, hop, spin goes inside. 10 cards became 5.",
+  "My Ferris wheel has 6 cars. Each car needs a rider.",
+  "Let me count the cars. 1, 2, 3, 4, 5, 6.",
+  "Load a rider, turn one car. I need that 6 times, so the repeat number is 6.",
+  "Every car is full! Counting gave me the number.",
+  "Watch me first. My arch has 8 bulbs. The part is green, purple: 2 bulbs.",
+  "4 groups of 2 make 8. So I repeat 4 times.",
+  "Watch me first. Repeat 4 times: bow, wiggle, wiggle. How many wiggles?",
+  "Two wiggles each time, 4 times. 2 times 4 is 8 wiggles.",
+  "A loop can go inside a loop. Repeat 2 times: spin 2 times, then bow.",
+  "The inside loop spins 2 times, and it runs 2 times. That's 4 spins and 2 bows.",
+  "A bug is a mistake in a program. Run it, watch for the moment the show goes wrong, then fix one thing.",
+  "Loop bugs hide in three places: the number, a card inside, or a card in the wrong place.",
+  "Watch me first. My wheel has 6 cars, but my loop says 5.",
+  "One car is empty! I need one more. I change 5 to 6.",
+  "Every car is full. Bug fixed!",
+  "Watch me first. My lights should go blue, green, but they go blue, blue.",
+  "The second card inside the loop is wrong. I swap it for green.",
+  "Blue, green, blue, green. Fixed!",
+  "Watch me first. Repeat 3 times: hop, pop confetti. The confetti pops 3 times!",
+  "Pop confetti should happen once, at the end. I move it out of the loop.",
+  "Here's another. 6 cars, but the loop runs 7 times.",
+  "One time too many! A rider lands in a full car. I change 7 to 6.",
+  "Your turn! Tap Now you try.",
+  "Watch what happens.", "Find the bug and fix it.", "Now tap Check.",
+  "That's it!", "Great job!", "You got it!", "Bug fixed!", "Every car is full!", "Same show, fewer cards!",
+  "Pick a ride for your show.", "Add cards, then tap Run.", "Tap Repeat to start a loop. Cards go inside until you tap Done.",
+  "Your show ran with no bugs! Tap Save to keep it.", "Saved! Find it in My shows.", "Your show needs a repeat block. Then you can save it.",
+  "Fix the bug, then run it again.", "Here's your show again.",
+  "Hi! I'm Corey. Welcome to Loop Lane, my toy carnival."
+];
+/** Every line the page can say, for the voice clips. */
+function allLines(){
+  const L = new Set([...LINE.part, ...SAID, ...Object.values(LINE.why), ...Object.values(QTEXT), ...Object.values(HINT)]);
+  for (const b of BANDS) for (const q of COUNT[b]) if (q.moves) L.add(LINE.moves(q.moves));
+  for (const p of PARTS) L.add(LINE.badge(p.bname));
+  return [...L];
+}
+
+/* the five parts and their badges */
+const PARTS = [
+  { id: "steps", name: "Too Many Steps", badge: "repeat-spotter", bname: "Step Saver", line: "Find the steps Corey wrote again and again.", color: "#1273B0",
+    note: "Corey wrote his shows the long way. Find the steps he wrote again and again: a loop could say them just once." },
+  { id: "loop", name: "Loop It", badge: "loop-maker", bname: "Loop Maker", line: "Pack the repeats into one repeat block.", color: "#2E9E6B",
+    note: "A repeat block says the part once and repeats it. Same show, fewer cards." },
+  { id: "count", name: "How Many Times?", badge: "loop-counter", bname: "Loop Counter", line: "Count what needs doing to set the number.", color: "#8E5CC2",
+    note: "The repeat number comes from counting what needs doing." },
+  { id: "fix", name: "Fix the Loop", badge: "loop-debugger", bname: "Loop Debugger", line: "Run it, watch, and fix the loop.", color: "#E5534B",
+    note: "Loop bugs hide in three places: the number, a card inside, or a card in the wrong place." },
+  { id: "show", name: "Your Own Show", badge: "show-runner", bname: "Show Runner", line: "Build a carnival show with loops and save it.", color: "#F2C230",
+    note: "Pick a ride, build a show with a repeat block and run it. Save 2 shows that run with no bugs." }
+];
+const ART = "/assets/learning/loop-lane/";
+const badgeSrc = (id) => `${ART}badge-${id}.webp`;
+/* what each grade band may build in Your Own Show */
+const SHOW_RULES = { "K-1": { maxCards: 6, nest: false, loops: 1 }, "2-3": { maxCards: 8, nest: false, loops: 3 }, "4-5": { maxCards: 12, nest: true, loops: 4 } };
+
+/* the questions for a part and band */
+const GEN = [
+  (band) => { const s = STEPS[band], pools = {}; for (const k of Object.keys(s)) if (k !== "order") pools[k] = shuffle(s[k]); const used = {}; return s.order.map((k) => { used[k] = (used[k] || 0) + 1; return { ...pools[k][(used[k] - 1) % pools[k].length] }; }); },
+  (band) => shuffle(LOOPIT[band]).map((q) => ({ type: "loopit", ...q })),
+  (band) => band === "4-5" ? COUNT[band].slice() : shuffle(COUNT[band]),
+  (band) => shuffle(FIX[band]).map((q) => ({ type: "fix", ...q, prog: clone(q.prog) }))
+];
+/* PAGE START (everything above runs without the page; scripts/loop-lane-lines.mjs reads it) */
+
+/* ======================= Loop Lane on the page ======================= */
+const stageEl = () => $("stage");
+const FLOOR = 372, RUG = 326;
+const hostPic = (p) => { const i = $("hostPic"); if (i) i.src = `/assets/characters/poses/web/corey-${p}.webp`; };
+const img = (parent, name, x, y, w, h = w) => el("image", { href: ART + name + ".webp", x, y, width: w, height: h }, parent);
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+
+/* ---------- the card glyphs (drawn, no text) ---------- */
+const BULB_G = '<path d="M9.5 18h5M10.5 21h3M12 3a6 6 0 0 0-3.6 10.8c.7.5 1.1 1.3 1.1 2.2h5c0-.9.4-1.7 1.1-2.2A6 6 0 0 0 12 3z"/>';
+const G = {
+  hop: '<path d="M12 17V5M7 10l5-5 5 5M5 21h14"/>',
+  spin: '<path d="M19 12a7 7 0 1 1-2.6-5.4M19 3.5V8h-4.5"/>',
+  bow: '<path d="M6 4c7 0 11 4 11 11M12.5 11.5L17 16l4.5-4.5"/>',
+  wiggle: '<path d="M3 13l3-5 3 9 3-9 3 9 3-9 3 5"/>',
+  popper: '<path d="M12 3v4M12 17v4M3 12h4M17 12h4M5.6 5.6l2.8 2.8M15.6 15.6l2.8 2.8M18.4 5.6l-2.8 2.8M8.4 15.6l-2.8 2.8"/>',
+  load: '<path d="M12 3v8M8.5 7.5L12 11l3.5-3.5M5 13v5a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-5"/>',
+  turn: '<path d="M4.5 12a7.5 7.5 0 0 1 13.2-4.9M18.5 3v4.5H14"/><circle cx="12" cy="13" r="2.2"/><path d="M19.5 12a7.5 7.5 0 0 1-13.2 4.9"/>',
+  music: '<path d="M9 18V6l10-2v12"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="16.5" cy="16" r="2.5"/>',
+  bell: '<path d="M6 16v-5a6 6 0 0 1 12 0v5l2 2H4z"/><path d="M10 20.5a2 2 0 0 0 4 0"/>',
+  repeat: '<path d="M17 2l4 4-4 4M3 11V9a3 3 0 0 1 3-3h15M7 22l-4-4 4-4M21 13v2a3 3 0 0 1-3 3H3"/>'
+};
+const glyph = (c) => `<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">${CARDS[c] && CARDS[c].ride === "arch" ? BULB_G : G[c]}</svg>`;
+/** A step card: a coloured tile with its glyph and short word. */
+function tile(c, o = {}){
+  const C = CARDS[c], tag = o.button ? "button" : "span";
+  return `<${tag}${o.button ? ' type="button"' : ""} class="tl${C.dark ? " dark" : ""}${o.cls ? " " + o.cls : ""}" style="background:${C.color || "#1273B0"}" data-c="${c}"${o.attrs || ""} aria-label="${esc(o.label || C.word)}">${glyph(c)}<small>${C.short}</small></${tag}>`;
+}
+
+/* ======================= the rides ======================= */
+const RIDERS = ["rider-bear", "rider-bunny", "rider-duck", "rider-frog"];
+function makeScene(ride, world = {}){
+  const svg = el("svg", { viewBox: "0 0 600 420", class: "scene" }, stageEl());
+  const S = { svg, back: el("g", {}, svg), mid: el("g", {}, svg), front: el("g", {}, svg), fx: el("g", {}, svg), ride, world };
+  SCENE[ride](S);
+  S.note = (text, x = 185, y = 70, color = "#E5534B") => {
+    const g = el("g", { class: "fadein" }, S.fx), w = text.length * 8.6 + 26;
+    el("rect", { x: x - w / 2, y: y - 17, width: w, height: 30, rx: 15, fill: "#fff", stroke: color, "stroke-width": 3 }, g);
+    el("text", { x, y: y + 4, "text-anchor": "middle", "font-size": 15, "font-weight": 800, fill: INK }, g).textContent = text;
+    return g;
+  };
+  return S;
+}
+const quadAt = (p0, p1, p2, t) => [(1 - t) * (1 - t) * p0[0] + 2 * (1 - t) * t * p1[0] + t * t * p2[0], (1 - t) * (1 - t) * p0[1] + 2 * (1 - t) * t * p1[1] + t * t * p2[1]];
+const SCENE = {
+  /* the light arch: Corey's painted brick arch; the bulb counters sit along its top and each card lights the next one */
+  arch(S){
+    /* arch.webp (360px) drawn 370 wide; its beam top, smoothed past the studs, is this curve, so each bulb rests on the beam */
+    const n = S.world.n || 8, A = [47, 180], C = [175, 84], B = [303, 178];
+    img(S.back, "arch", -10, 78, 370);
+    const r = Math.min(14, 250 / Math.max(n, 2) * .44), pos = [];
+    for (let i = 0; i < n; i++){ const [x, y] = quadAt(A, C, B, n === 1 ? .5 : .03 + .94 * i / (n - 1)); pos.push([x, y - r * .15]); }
+    const OFF = "#C9D8E6";   /* an unlit bulb: soft gray-blue */
+    const glow = el("g", {}, S.mid), bulbs = el("g", {}, S.mid), rings = el("g", {}, S.front);
+    const dots = pos.map(([x, y]) => el("circle", { cx: x, cy: y, r, fill: OFF, stroke: INK, "stroke-width": 2.5 }, bulbs));
+    const shines = pos.map(([x, y]) => el("circle", { cx: x - r * .35, cy: y - r * .35, r: r * .28, fill: "#fff", opacity: 0 }, bulbs));
+    const halos = pos.map(([x, y]) => el("circle", { cx: x, cy: y, r: r * 1.9, fill: "transparent" }, glow));
+    let idx = 0;
+    S.pos = pos; S.r = r;
+    S.light = (i, c) => { dots[i].setAttribute("fill", c ? CARDS[c].color : OFF); shines[i].setAttribute("opacity", c ? .75 : .45); halos[i].setAttribute("fill", c ? CARDS[c].color : "transparent"); halos[i].setAttribute("opacity", c ? .22 : 0); };
+    S.ring = (i, color = "#4FC3E8", dash = false) => el("circle", { cx: pos[i][0], cy: pos[i][1], r: r + 6, fill: "none", stroke: color, "stroke-width": 3.5, "stroke-dasharray": dash ? "5 4" : "none" }, rings);
+    S.clearRings = () => { rings.innerHTML = ""; };
+    S.reset = () => { idx = 0; for (let i = 0; i < n; i++) S.light(i, null); S.clearRings(); S.fx.innerHTML = ""; };
+    S.lightAll = (list) => list.forEach((c, i) => S.light(i, c));
+    S.step = async (c) => {
+      if (idx >= n){
+        const [x, y] = quadAt(A, C, B, 1.06);
+        const g = el("g", {}, S.fx); el("circle", { cx: Math.min(352, x + 10), cy: y + 12, r, fill: CARDS[c].color, stroke: "#E5534B", "stroke-width": 3, "stroke-dasharray": "4 3" }, g);
+        await tween(500, (t) => g.setAttribute("opacity", String(.4 + .6 * Math.abs(Math.sin(t * Math.PI * 2)))));
+        S.note("No more bulbs!", 185, 300); return false;
+      }
+      const i = idx++; S.light(i, c);
+      await tween(300, (t) => halos[i].setAttribute("opacity", String(.55 - .33 * easeOut(t))));
+      return true;
+    };
+    S.count = () => idx;
+  },
+  /* the dino stage: Corey's toy dinosaur does each move; a tally counts the moves */
+  stage(S){
+    img(S.back, "spotlight", 0, 190, 100);
+    img(S.back, "stage", 16, 146, 339);
+    const who = S.world.dino || "dino-green", FX = 185, FY = 275;
+    const dino = el("g", {}, S.mid); img(dino, who, 89, 109, 192);
+    const tally = el("g", {}, S.front), counts = {};
+    const paint = () => {
+      tally.innerHTML = ""; let x = 104;
+      for (const c of Object.keys(counts)){
+        const t = `${CARDS[c].short}: ${counts[c]}`, w = t.length * 8.4 + 20;
+        el("rect", { x, y: 390, width: w, height: 26, rx: 13, fill: "#fff", stroke: INK, "stroke-width": 2 }, tally);
+        el("text", { x: x + w / 2, y: 408, "text-anchor": "middle", "font-size": 14, "font-weight": 800, fill: INK }, tally).textContent = t;
+        x += w + 6;
+      }
+    };
+    const pose = (tf) => dino.setAttribute("transform", tf);
+    S.reset = () => { for (const k in counts) delete counts[k]; paint(); pose(""); S.fx.innerHTML = ""; };
+    S.counts = counts;
+    S.step = async (c) => {
+      counts[c] = (counts[c] || 0) + 1; paint();
+      if (c === "hop") await tween(560, (t) => pose(`translate(0 ${-58 * (t < .5 ? easeOut(t * 2) : 1 - easeInOut((t - .5) * 2))})`));
+      else if (c === "spin") await tween(620, (t) => { const s = Math.cos(easeInOut(t) * Math.PI * 2); pose(`translate(${FX} 0) scale(${Math.abs(s) < .08 ? .08 * Math.sign(s || 1) : s} 1) translate(${-FX} 0)`); });
+      else if (c === "bow") await tween(620, (t) => pose(`rotate(${22 * Math.sin(t * Math.PI)} ${FX} ${FY})`));
+      else if (c === "wiggle") await tween(620, (t) => pose(`rotate(${9 * Math.sin(t * Math.PI * 4) * (1 - t * .5)} ${FX} ${FY})`));
+      else if (c === "popper"){
+        const g = el("g", {}, S.fx); img(g, "popper", 268, 238, 76);
+        const bits = Array.from({ length: 16 }, (_, k) => el("rect", { x: 300, y: 250, width: 7, height: 4, rx: 1, fill: ["#E5534B", "#F2C230", "#1273B0", "#2E9E6B", "#4FC3E8"][k % 5] }, g));
+        const dir = bits.map((_, k) => [-.9 + 1.4 * (k / 15) + (Math.random() - .5) * .2, 60 + Math.random() * 70]);
+        await tween(800, (t) => { const e = easeOut(t); bits.forEach((b, k) => { const a = -Math.PI / 2 + dir[k][0]; b.setAttribute("transform", `translate(${Math.cos(a) * dir[k][1] * e} ${Math.sin(a) * dir[k][1] * e + 30 * t * t}) rotate(${k * 40 + t * 200} 300 250)`); b.setAttribute("opacity", String(1 - t * .6)); }); });
+        await tween(260, (t) => g.setAttribute("opacity", String(1 - t)));
+        g.remove();
+      }
+      pose(""); return true;
+    };
+  },
+  /* the Ferris wheel: Load a rider seats the next toy in the car at the bottom; Turn one car turns the wheel one car */
+  wheel(S){
+    /* the painted brick wheel (480px picture: hub at 235,222, rim at radius ~190) stands still; the cars ride around its rim */
+    const n = S.world.n || 6, WS = 318, k0 = WS / 480, cx = 174, cy = 220, R = 190 * k0, CAR = 50;
+    img(S.back, "wheel-ring", cx - 235 * k0, cy - 222 * k0, WS);
+    img(S.back, "music-box", 298, 338, 58);
+    const bell = el("g", {}, S.back); img(bell, "bell", 314, 64, 44);
+    const cars = Array.from({ length: n }, () => { const g = el("g", {}, S.mid); img(g, "wheel-car", -CAR / 2, -3, CAR); return { g, rider: null }; });
+    const marks = el("g", {}, S.front), queue = el("g", {}, S.front);
+    let pos = 0, at = 0, full = Array(n).fill(false), music = 0, bells = 0, loaded = 0;
+    const carXY = (k, p) => { const a = (k - p) * 2 * Math.PI / n; return [cx - R * Math.sin(a), cy + R * Math.cos(a)]; };
+    const place = (p) => { cars.forEach((c, k) => { const [x, y] = carXY(k, p); c.g.setAttribute("transform", `translate(${x} ${y})`); }); };
+    const nextRider = () => { queue.innerHTML = ""; img(queue, RIDERS[loaded % 4], 12, FLOOR - 46, 44); };
+    S.reset = () => {
+      pos = 0; at = 0; full = Array(n).fill(false); music = 0; bells = 0; loaded = 0;
+      cars.forEach((c) => { if (c.rider){ c.rider.remove(); c.rider = null; } });
+      marks.innerHTML = ""; S.fx.innerHTML = ""; place(0); nextRider();
+    };
+    S.state = () => ({ full: full.slice(), music, bells });
+    S.markEmpty = () => full.forEach((f, k) => { if (!f){ const [x, y] = carXY(k, pos); el("circle", { cx: x, cy: y + 22, r: 30, fill: "none", stroke: "#E5534B", "stroke-width": 3.5, "stroke-dasharray": "6 5" }, marks); } });
+    S.carRing = (k, color) => { const [x, y] = carXY(k, pos); return el("circle", { cx: x, cy: y + 22, r: 30, fill: "none", stroke: color, "stroke-width": 3.5 }, marks); };
+    S.step = async (c) => {
+      if (c === "turn"){ const p0 = pos; await tween(520, (t) => place(p0 + easeInOut(t))); pos = p0 + 1; place(pos); at = (at + 1) % n; return true; }
+      if (c === "load"){
+        const [x, y] = carXY(at, pos), rider = queue.firstChild; if (!rider) return true;
+        const x0 = 12, y0 = FLOOR - 46;
+        await tween(480, (t) => { const e = easeOut(t); rider.setAttribute("x", x0 + (x - 22 - x0) * e); rider.setAttribute("y", y0 + (y + 2 - y0) * e - 40 * Math.sin(t * Math.PI)); });
+        if (full[at]){
+          S.carRing(at, "#E5534B");
+          await tween(400, (t) => rider.setAttribute("x", String(x - 22 - 26 * easeOut(t))));
+          S.note("That car is full!", 172, 290); return false;
+        }
+        rider.remove(); const r = img(cars[at].g, RIDERS[loaded % 4], -15, 6, 30); cars[at].rider = r;
+        full[at] = true; loaded++; nextRider(); return true;
+      }
+      if (c === "music"){
+        music++;
+        const g = el("g", {}, S.fx), ns = [0, 1, 2].map(() => { const nd = el("g", {}, g); el("path", { d: "M0 0v-16l10-3v14", fill: "none", stroke: "#1273B0", "stroke-width": 3, "stroke-linecap": "round" }, nd); el("circle", { cx: -3, cy: 0, r: 4, fill: "#1273B0" }, nd); el("circle", { cx: 7, cy: -4, r: 4, fill: "#1273B0" }, nd); return nd; });
+        await tween(700, (t) => { ns.forEach((nd, i) => nd.setAttribute("transform", `translate(${306 + i * 16} ${334 - 44 * easeOut(t) - i * 8})`)); g.setAttribute("opacity", String(1 - t * .3)); });
+        if (music > 1) S.note("The music started over!", 172, 290);
+        return true;
+      }
+      if (c === "bell"){
+        bells++;
+        await tween(560, (t) => bell.setAttribute("transform", `rotate(${16 * Math.sin(t * Math.PI * 4) * (1 - t)} 336 68)`));
+        bell.removeAttribute("transform");
+        if (bells > 1) S.note("The bell rang again!", 172, 290);
+        return true;
+      }
+      return true;
+    };
+    S.reset();
+  }
+};
+
+/* ---------- running a program: the card that runs lights up in the program ---------- */
+function flatPaths(prog, base = [], loops = []){
+  const out = [];
+  prog.forEach((it, i) => {
+    const p = [...base, i];
+    if (!isLoop(it)) out.push({ card: it, path: p, loops });
+    else for (let k = 0; k < it.n; k++) out.push(...flatPaths(it.body, p, [...loops, { path: p, k: k + 1, n: it.n }]));
+  });
+  return out;
+}
+async function runProg(S, prog, my, ed){
+  const fp = flatPaths(prog), gap = fp.length > 14 ? 60 : 150;
+  S.reset(); if (ed) ed.busy(true);
+  for (let i = 0; i < fp.length; i++){
+    if (!alive(my)) return null;
+    if (ed) ed.light(fp[i]);
+    const ok = await S.step(fp[i].card, my);
+    if (!alive(my)) return null;
+    if (ok === false){ if (ed){ ed.light(null); ed.busy(false); } return { stopped: i }; }
+    await wait(gap);
+  }
+  if (ed){ ed.light(null); ed.busy(false); }
+  return {};
+}
+
+/* ======================= the program editor ======================= */
+const pathKey = (p) => p.join(".");
+function getAt(prog, path){ let list = prog; for (const k of path.slice(0, -1)) list = list[k].body; return { list, i: path[path.length - 1] }; }
+/** perms: add (palette adds cards), loop (Repeat button), nest, count (- and +), swap, move, remove, lockLoop (cards only go in the
+    first repeat block), maxBody, maxCards. */
+function editor(box, o){
+  const perms = o.perms || {};
+  let prog = clone(o.prog || []), cur = perms.lockLoop ? [0] : [], sel = null, hist = [], locked = false;
+  const root = document.createElement("div"); root.className = "ed"; box.appendChild(root);
+  /* the program and palette are drawn again on each change; the footer row (Undo, Clear, and the caller's Run) stays */
+  const main = document.createElement("div"); main.className = "ed__main"; root.appendChild(main);
+  const foot = document.createElement("div"); foot.className = "crow"; box.appendChild(foot);
+  if (perms.add) foot.innerHTML = '<button type="button" class="btn-s" data-act="undo">Undo</button><button type="button" class="btn-s" data-act="clear">Clear</button>';
+  const canPick = () => perms.swap || perms.move || perms.remove;
+  const container = (p) => p.length ? getAt(prog, p).list[getAt(prog, p).i].body : prog;
+  const save = () => { hist.push(clone(prog)); if (hist.length > 40) hist.shift(); };
+  const changed = () => { if (o.onChange) o.onChange(prog); render(); };
+  const rows = (list, base) => list.map((it, i) => {
+    const p = [...base, i], k = pathKey(p);
+    if (!isLoop(it)){
+      const on = sel && pathKey(sel) === k;
+      return `<div class="pr${on ? " sel" : ""}" data-p="${k}">${tile(it, { button: canPick(), attrs: ` data-pick="${k}"` })}<span class="w">${CARDS[it].word}</span></div>`;
+    }
+    const act = perms.add && pathKey(cur) === k && !perms.lockLoop;
+    return `<div class="lp${act ? " act" : ""}" data-p="${k}"><div class="lp__h" data-loop="${k}"><span>Repeat</span>`
+      + (perms.count ? `<button type="button" class="padb padb--s" data-minus="${k}" aria-label="One time fewer">−</button>` : "")
+      + `<b class="lp__n" aria-live="polite">${it.n}</b>`
+      + (perms.count ? `<button type="button" class="padb padb--s" data-plus="${k}" aria-label="One time more">+</button>` : "")
+      + `<span>times</span></div><i class="lp__t" aria-live="polite"></i><div class="lp__body">${rows(it.body, p).join("") || '<span class="lp__empty">Cards go here</span>'}</div>`
+      + (act ? `<button type="button" class="btn-s lp__done" data-done="${k}">Done with repeat</button>` : "") + "</div>";
+  });
+  function render(){
+    let h = `<div class="pg" aria-label="The program">${rows(prog, []).join("") || '<span class="lp__empty">Tap cards to build your program</span>'}</div>`;
+    if (sel){
+      const { list, i } = getAt(prog, sel), inLoop = sel.length > 1, nearLoop = isLoop(list[i + 1] || "") || isLoop(list[i - 1] || "");
+      h += `<div class="selbar">${perms.swap ? "<span>Tap a card below to swap it in.</span>" : ""}`
+        + (perms.move && inLoop ? '<button type="button" class="btn-s" data-act="out">Move out of the repeat</button>' : "")
+        + (perms.move && !inLoop && nearLoop ? '<button type="button" class="btn-s" data-act="in">Move into the repeat</button>' : "")
+        + (perms.remove ? '<button type="button" class="btn-s" data-act="del">Take it out</button>' : "") + "</div>";
+    }
+    if (perms.add || perms.swap){
+      h += `<div class="pal" aria-label="Cards">${(o.palette || []).map((c) => tile(c, { button: true, attrs: ` data-add="${c}"` })).join("")}`
+        + (perms.loop ? `<button type="button" class="tl tl--rep" data-addloop="1" aria-label="Repeat block">${glyph("repeat")}<small>Repeat</small></button>` : "") + "</div>";
+    }
+    main.innerHTML = h;
+    main.querySelectorAll("button").forEach((b) => { b.disabled = locked; });
+    foot.querySelectorAll("[data-act]").forEach((b) => { b.disabled = locked; });
+    const u = foot.querySelector('[data-act="undo"]'); if (u && !locked) u.disabled = !hist.length;
+    const cl = foot.querySelector('[data-act="clear"]'); if (cl && !locked) cl.disabled = !cardCount(prog) || (perms.lockLoop && !prog[0].body.length);
+    if (perms.add){
+      const room = cardCount(prog) < (perms.maxCards || 99);
+      const body = perms.lockLoop ? prog[0].body.length < (perms.maxBody || 9) : true;
+      root.querySelectorAll("[data-add]").forEach((b) => { if (!locked && !sel) b.disabled = !(room && body); });
+      const rep = root.querySelector("[data-addloop]");
+      if (rep && !locked){ const loops = JSON.stringify(prog).split('"n"').length - 1; rep.disabled = !room || loops >= (perms.loops || 9) || (!perms.nest && cur.length > 0); }
+    }
+  }
+  const onClick = (e) => {
+    const b = e.target.closest("button, .lp__h"); if (!b || locked) return;
+    const d = b.dataset;
+    if (d.add){
+      if (sel && perms.swap){ save(); const { list, i } = getAt(prog, sel); list[i] = d.add; sel = null; return changed(); }
+      if (!perms.add) return;
+      save(); container(cur).push(d.add); return changed();
+    }
+    if (d.addloop){ save(); const c = container(cur); c.push(Lp(2, [])); cur = [...cur, c.length - 1]; sel = null; return changed(); }
+    if (d.done){ cur = cur.slice(0, -1); return render(); }
+    if (d.minus || d.plus){ const p = (d.minus || d.plus).split(".").map(Number), { list, i } = getAt(prog, p); save(); list[i].n = Math.max(1, Math.min(12, list[i].n + (d.plus ? 1 : -1))); return changed(); }
+    if (d.pick){ const p = d.pick.split(".").map(Number); sel = sel && pathKey(sel) === d.pick ? null : p; return render(); }
+    if (d.loop && perms.add && !perms.lockLoop && !e.target.closest("button")){ cur = d.loop.split(".").map(Number); return render(); }
+    if (d.act === "undo"){ if (hist.length){ prog = hist.pop(); sel = null; fixCur(); changed(); } return; }
+    if (d.act === "clear"){ save(); prog = perms.lockLoop ? [Lp(prog[0].n, [])] : []; cur = perms.lockLoop ? [0] : []; sel = null; return changed(); }
+    if (d.act === "del" && sel){ save(); const { list, i } = getAt(prog, sel); list.splice(i, 1); sel = null; fixCur(); return changed(); }
+    if (d.act === "out" && sel){
+      save(); const { list, i } = getAt(prog, sel), lp = getAt(prog, sel.slice(0, -1)), card = list.splice(i, 1)[0];
+      lp.list.splice(i === 0 ? lp.i : lp.i + 1, 0, card); sel = null; fixCur(); return changed();
+    }
+    if (d.act === "in" && sel){
+      save(); const { list, i } = getAt(prog, sel), card = list[i];
+      if (isLoop(list[i + 1] || "")){ list[i + 1].body.unshift(card); list.splice(i, 1); } else if (isLoop(list[i - 1] || "")){ list[i - 1].body.push(card); list.splice(i, 1); }
+      sel = null; fixCur(); return changed();
+    }
+  };
+  main.addEventListener("click", onClick); foot.addEventListener("click", (e) => { if (e.target.closest("[data-act]")) onClick(e); });
+  function fixCur(){
+    if (perms.lockLoop){ cur = [0]; return; }
+    try { let ok = true; if (cur.length){ const { list, i } = getAt(prog, cur); ok = isLoop(list[i] || ""); } if (!ok) cur = []; } catch (_e) { cur = []; }
+  }
+  render();
+  return {
+    root, foot, get: () => clone(prog),
+    set(p){ prog = clone(p); sel = null; hist = []; cur = perms.lockLoop ? [0] : []; render(); },
+    busy(on){ locked = on; sel = on ? null : sel; render(); },
+    light(f){
+      root.querySelectorAll(".tl.on").forEach((t) => t.classList.remove("on"));
+      root.querySelectorAll(".lp__t").forEach((t) => { t.textContent = ""; });
+      if (!f) return;
+      const r = root.querySelector(`.pr[data-p="${pathKey(f.path)}"] .tl`); if (r) r.classList.add("on");
+      for (const L of f.loops){ const t = root.querySelector(`.lp[data-p="${pathKey(L.path)}"] > .lp__t`); if (t) t.textContent = `time ${L.k} of ${L.n}`; }
+    }
+  };
+}
+/** A strip of step cards in a row (read only, or tappable to pick some). */
+function strip(box, cards, o = {}){
+  const d = document.createElement("div"); d.className = "strip" + (o.cls ? " " + o.cls : "");
+  d.innerHTML = cards.map((c, i) => tile(c, { button: !!o.pick, attrs: ` data-i="${i}"` })).join("");
+  box.appendChild(d);
+  const sel = new Set();
+  if (o.pick) d.addEventListener("click", (e) => {
+    const b = e.target.closest("button.tl"); if (!b || b.disabled) return;
+    const i = +b.dataset.i; if (sel.has(i)) sel.delete(i); else sel.add(i);
+    b.classList.toggle("sel", sel.has(i)); b.setAttribute("aria-pressed", String(sel.has(i)));
+    if (o.onPick) o.onPick([...sel]);
+  });
+  return {
+    d, sel: () => [...sel],
+    clear(){ sel.clear(); d.querySelectorAll(".tl").forEach((t) => { t.classList.remove("sel"); t.removeAttribute("aria-pressed"); }); if (o.onPick) o.onPick([]); },
+    mark(is, cls){ is.forEach((i) => { const t = d.querySelector(`[data-i="${i}"]`); if (t) t.classList.add(cls); }); },
+    unmark(cls){ d.querySelectorAll("." + cls).forEach((t) => t.classList.remove(cls)); },
+    lock(){ d.querySelectorAll("button").forEach((b) => b.disabled = true); },
+    light(i){ d.querySelectorAll(".tl.on").forEach((t) => t.classList.remove("on")); const t = d.querySelector(`[data-i="${i}"]`); if (t) t.classList.add("on"); }
+  };
+}
+async function playStrip(S, cards, st, my, ms){
+  S.reset();
+  for (let i = 0; i < cards.length; i++){ if (!alive(my)) return false; st.light(i); await S.step(cards[i], my); await wait(ms ?? 120); }
+  st.light(-1); return alive(my);
+}
+
+/* the white control card on the right of the stage */
+function ctl(html){ const d = document.createElement("div"); d.className = "ctl"; d.innerHTML = html; stageEl().appendChild(d); return d; }
+function base(text){
+  const s = stageEl(); s.innerHTML = `<div class="qtext">${text}</div>`;
+  if (R && R.qs) s.insertAdjacentHTML("beforeend", progDots(R.marks, R.i));
+  return s;
+}
+const progDots = (marks, i) => `<div class="prog" aria-label="Question ${i + 1} of 5">${[0, 1, 2, 3, 4].map((k) => `<i class="${k === i ? "now" : marks[k] || ""}"></i>`).join("")}</div>`;
+const worldFor = (q) => q.ride === "wheel" ? { n: q.n || (q.world && q.world.n) || q.reps } : q.ride === "arch" ? { n: q.n || (q.world && q.world.n) || (q.reps * q.chunk.length + (q.post || []).length + (q.pre || []).length) } : {};
+
+/* ======================= a round: the lesson, then five questions ======================= */
+let band = "K-1", R = null, curPart = -1;
+const taught = new Set();
+const LEVEL = { "K-1": "k1", "2-3": "g23", "4-5": "g45" };
+function report(a){
+  const msg = { ccsAnswer: Object.assign({ game: "lesson-loop-lane", subject: "technology", hints: 0 }, a, { qid: a.qid.slice(0, 40), level: LEVEL[a.level] || "k1" }) };
+  if (window.parent !== window) window.parent.postMessage(msg, location.origin);
+}
+function qText(q){
+  if (q.type === "loopit") return QTEXT[band === "K-1" ? "loopK" : band === "2-3" ? "loop2" : "loop4"];
+  if (q.type === "setcount") return q.ride === "wheel" ? QTEXT.countWheel : q.ride === "arch" ? QTEXT[band === "K-1" ? "countArch" : "countArch2"] : LINE.moves(q.moves);
+  if (q.type === "predict") return QTEXT["predict" + q.ask];
+  if (q.type === "fix") return QTEXT[band === "K-1" ? "fixK" : band === "2-3" ? "fix2" : "fix4"];
+  if (q.type === "odd") return QTEXT[oddPlaces(q).length > 1 ? "oddAll" : "odd"];
+  if (q.type === "shorter") return QTEXT[band === "K-1" ? "shorterK" : "shorter"];
+  return QTEXT[q.type];
+}
+function mountPart(p){
+  run++; R = null; hostPic("explain"); closeReteach();
+  if (p === 4) return mountShow();
+  chips(BANDS.map((b) => ({ id: b, name: "Grades " + b })), band, (b) => { band = b.id; mountPart(p); });
+  if (taught.has(p + ":" + band)) newRound(p); else teach(p);
+}
+function newRound(p){ R = { p, qs: GEN[p](band), i: 0, marks: [], score: 0, tries: 0 }; renderQ(); }
+function renderQ(){
+  const my = ++run; skip = false; hostPic("point"); closeReteach();
+  const q = R.qs[R.i]; q.tries = 0; q.done = false;
+  const P = PARTS[R.p];
+  showCard(P.name, P.color, [], P.note); goalLine(R.p, `Question ${R.i + 1} of 5`);
+  buttons([["Watch Corey again", () => teach(R.p), false]]);
+  const text = qText(q);
+  base(text); say(text);
+  RENDER[q.type](q, my);
+}
+function answer(ok, given){
+  const q = R.qs[R.i];
+  if (q.done) return;
+  if (!ok){ q.tries++; R.tries++; return; }
+  q.done = true; R.tries++;
+  const first = !q.tries; R.marks[R.i] = first ? "ok" : "retry"; if (first) R.score++;
+  report({ qid: `ll-${PARTS[R.p].id}-${q.type}-${R.i}`, level: band, correct: first, question: qText(q), answer: "right", given: String(given ?? ""), tries: q.tries, skill: q.type });
+  const dots = stageEl().querySelector(".prog"); if (dots) dots.outerHTML = progDots(R.marks, R.i);
+  hostPic("cheer");
+  say(q.type === "fix" ? "Bug fixed!" : q.type === "loopit" ? "Same show, fewer cards!" : first ? pick(["That's it!", "Great job!"]) : "You got it!");
+  const my = run;
+  setTimeout(() => { if (!alive(my)) return; R.i++; if (R.i < R.qs.length) renderQ(); else endRound(); }, 2000);
+}
+function endRound(){
+  run++; closeReteach();
+  const P = PARTS[R.p], p = R.p, next = BANDS[BANDS.indexOf(band) + 1];
+  celebrate(P.badge, `${R.score} of 5 right on the first try`);
+  say(LINE.badge(P.bname)); hostPic("cheer");
+  showCard(P.bname, "#F2C230", [], "Badge earned. Practice again any time.");
+  const list = [["Practice again", () => newRound(p)]];
+  if (R.score >= 4 && next) list.push([`Try grades ${next}`, () => { band = next; mountPart(p); }]);
+  buttons(list);
+}
+/* a miss: a hint, then a short piece of the lesson comes back over the ride */
+function missed(p, hint, my){
+  hostPic("explain");
+  if (hint) say(hint);
+  setTimeout(() => { if (alive(my)) reteach(p, my); }, hint ? 2600 : 0);
+}
+
+/* ---------- Part 1: too many steps (every question is about the program cards) ---------- */
+const checkRow = (c, label = "Check", ed = null) => {
+  const b = document.createElement("button"); b.type = "button"; b.className = "runb"; b.dataset.k = "check"; b.textContent = label;
+  if (ed) ed.foot.appendChild(b); else { const r = document.createElement("div"); r.className = "crow"; r.appendChild(b); c.appendChild(r); }
+  return b;
+};
+const longOf = (q) => longWay(q.chunk, q.reps, q.pre || [], q.post || []);
+/** Big number buttons; pick(n) gets the tapped number. */
+function numRow(c, from, to, pick){
+  c.insertAdjacentHTML("beforeend", `<div class="nrow">${Array.from({ length: to - from + 1 }, (_, k) => `<button type="button" class="padb" data-n="${from + k}">${from + k}</button>`).join("")}</div>`);
+  const bs = [...c.querySelectorAll("[data-n]")];
+  bs.forEach((b) => b.addEventListener("click", () => pick(+b.dataset.n, b, bs)));
+  return bs;
+}
+/* times / group: count how many times the same step (or the blue group) is written */
+function countWrittenQuestion(q, my){
+  const cards = longOf(q), pre = (q.pre || []).length, len = q.chunk.length, S = makeScene(q.ride, worldFor(q));
+  const c = ctl(`<h3>Corey's program: ${cards.length} cards</h3>`);
+  const st = strip(c, cards, { cls: len > 1 || cards.length > 9 ? "strip--mini" : "" });
+  if (q.type === "group") st.mark(q.chunk.map((_, j) => pre + j), "grp");
+  c.insertAdjacentHTML("beforeend", "<h3>How many times is it written?</h3>");
+  numRow(c, 2, 7, async (n, b, bs) => {
+    closeReteach();
+    if (n === q.reps){
+      bs.forEach((x) => x.disabled = true); b.classList.add("good");
+      for (let k = 0; k < q.reps; k++) st.mark(q.chunk.map((_, j) => pre + k * len + j), "good");
+      answer(true, n); playStrip(S, cards, st, my, 40); return;
+    }
+    answer(false, n); b.disabled = true; b.classList.add("wrong");
+    missed(0, HINT[q.type], my);
+  });
+}
+/* odd: tap the step(s) that are not part of the repeat */
+function oddQuestion(q, my){
+  const cards = longOf(q), want = oddPlaces(q), S = makeScene(q.ride, worldFor(q));
+  const c = ctl(`<h3>Corey's program: ${cards.length} cards</h3>`);
+  const st = strip(c, cards, { pick: true, cls: cards.length > 9 ? "strip--mini" : "", onPick: (sel) => { chk.disabled = !sel.length; } });
+  const chk = checkRow(c); chk.disabled = true;
+  chk.addEventListener("click", () => {
+    const s = st.sel().sort((x, y) => x - y); closeReteach();
+    if (sameList(s, want)){ st.unmark("sel"); st.mark(s, "once"); st.lock(); chk.disabled = true; answer(true, s.join(",")); playStrip(S, cards, st, my, 40); return; }
+    answer(false, s.join(",")); st.clear(); missed(0, HINT.odd, my);
+  });
+}
+/* shorter: the long way, the right loop and (2-3, 4-5) a short loop that makes a different show */
+const progHTML = (prog) => prog.map((it) => isLoop(it) ? miniLoop(it.n, it.body) : `<span class="pr">${tile(it)}<span class="w">${CARDS[it].word}</span></span>`).join("");
+const longHTML = (cards) => miniTiles(cards);
+function shorterQuestion(q, my){
+  const opts = shuffle(shorterOptions(q)), S = makeScene(q.ride, worldFor(q));
+  const c = ctl(`<h3>Tap a program</h3>`);
+  c.insertAdjacentHTML("beforeend", `<div class="opts${longOf(q).length > 8 ? " opts--c" : ""}">${opts.map((o, i) => `<button type="button" class="opt" data-o="${i}"><span class="opt__n">${cardCount(o.prog)} cards</span>${o.id === "long" ? longHTML(o.prog) : `<span class="opt__p">${progHTML(o.prog)}</span>`}</button>`).join("")}</div>`);
+  const bs = [...c.querySelectorAll(".opt")];
+  bs.forEach((b) => b.addEventListener("click", async () => {
+    const o = opts[+b.dataset.o]; closeReteach();
+    if (o.id === "right"){ bs.forEach((x) => x.disabled = true); b.classList.add("good"); answer(true, o.id); runProg(S, o.prog, my); return; }
+    answer(false, o.id); b.disabled = true; b.classList.add("wrong");
+    missed(0, HINT[o.id], my);
+  }));
+}
+/* ---------- Part 2: loop it ---------- */
+function loopitQuestion(q, my){
+  const want = longWay(q.chunk, q.reps, q.pre, q.post), S = makeScene(q.ride, worldFor(q));
+  const ride = RIDES[q.ride], used = [...new Set(want)], extra = ride.cards.filter((c) => !used.includes(c) && (q.ride !== "stage" || c !== "popper" || band === "4-5"));
+  const palette = shuffle([...used, ...(extra.length ? [pick(extra)] : [])]);
+  const c = ctl(`<h3>The long way: ${want.length} cards</h3>`); const st = strip(c, want, { cls: "strip--mini" });
+  c.insertAdjacentHTML("beforeend", `<h3>Your program <span class="cc"></span></h3>`);
+  const cc = c.querySelector(".cc");
+  const perms = band === "4-5" ? { add: true, loop: true, count: true, remove: true } : { add: true, count: true, lockLoop: true, maxBody: band === "K-1" ? 1 : 3 };
+  const ed = editor(c, { prog: band === "4-5" ? [] : [Lp(1, [])], palette, perms, onChange: (p) => paint(p) });
+  const runb = checkRow(c, "Run", ed);
+  const paint = (p) => { cc.textContent = `${cardCount(p)} card${cardCount(p) === 1 ? "" : "s"}`; runb.disabled = !flat(p).length; };
+  paint(ed.get());
+  runb.addEventListener("click", async () => {
+    const p = ed.get(); runb.disabled = true; closeReteach();
+    if (!await runProg(S, p, my, ed)) return;
+    const okList = sameList(flat(p), want);
+    if (okList && hasLoop(p) && (band !== "4-5" || cardCount(p) <= bestCards(q))){ answer(true, JSON.stringify(p)); return; }
+    answer(false, JSON.stringify(p));
+    const goal = q.ride === "stage" ? { want } : q.ride === "arch" ? { n: S.world.n, want } : { n: S.world.n, music: want.includes("music"), bell: want.includes("bell") };
+    const why = !okList ? (check(q.ride, p, goal).why || "moves") : !hasLoop(p) ? "noloop" : "long";
+    missed(1, LINE.why[why] || LINE.why.moves, my);
+    await wait(400); if (alive(my)) runb.disabled = false;
+  });
+  (async () => { await wait(2600); if (!alive(my)) return; ed.busy(true); await playStrip(S, want, st, my, 60); if (!alive(my)) return; await wait(500); S.reset(); ed.busy(false); paint(ed.get()); })();
+}
+
+/* ---------- Part 3: how many times? ---------- */
+function setcountQuestion(q, my){
+  const S = makeScene(q.ride, worldFor(q)), goal = countGoal(q);
+  const head = q.ride === "wheel" ? "Count the cars" : q.ride === "arch" ? "Count the bulbs" : `Moves needed: ${q.moves}`;
+  const c = ctl(`<h3>${head}</h3><h3>Corey's program</h3>`);
+  const ed = editor(c, { prog: [Lp(1, q.chunk)], perms: { count: true } });
+  const runb = checkRow(c, "Run", ed);
+  runb.addEventListener("click", async () => {
+    const p = ed.get(); runb.disabled = true; closeReteach();
+    if (!await runProg(S, p, my, ed)) return;
+    const r = check(q.ride, p, goal);
+    if (r.ok){ answer(true, p[0].n); return; }
+    if (r.why === "empty") S.markEmpty();
+    answer(false, p[0].n); missed(2, LINE.why[r.why], my);
+    await wait(400); if (alive(my)) runb.disabled = false;
+  });
+}
+function predictQuestion(q, my){
+  const S = makeScene(q.ride, worldFor(q)), want = predictAnswer(q);
+  const c = ctl(`<h3>Corey's program</h3>`);
+  const ed = editor(c, { prog: q.prog, perms: {} });
+  c.insertAdjacentHTML("beforeend", `<div class="npad"><span class="nshow" aria-live="polite">&nbsp;</span>${[1, 2, 3, 4, 5, 6, 7, 8, 9, 0].map((d) => `<button type="button" class="padb" data-d="${d}">${d}</button>`).join("")}<button type="button" class="btn-s" data-d="x">Clear</button></div><p class="tally" aria-live="polite"></p>`);
+  const show = c.querySelector(".nshow"), tally = c.querySelector(".tally"); let v = "";
+  const chk = checkRow(c); chk.disabled = true;
+  c.querySelectorAll("[data-d]").forEach((b) => b.addEventListener("click", () => { v = b.dataset.d === "x" ? "" : (v + b.dataset.d).slice(-2).replace(/^0(?=\d)/, ""); show.innerHTML = v || "&nbsp;"; chk.disabled = !v; }));
+  chk.addEventListener("click", async () => {
+    const n = +v; c.querySelectorAll("button").forEach((b) => b.disabled = true); closeReteach();
+    if (n !== want){ answer(false, n); v = ""; show.innerHTML = "&nbsp;"; missed(2, HINT.predict, my); await wait(400); if (alive(my)) c.querySelectorAll("[data-d]").forEach((b) => b.disabled = false); return; }
+    let k = 0, hops = 0; const step0 = S.step;
+    S.step = async (card, m) => { k++; if (card === "hop") hops++; tally.textContent = q.ask === "hop" ? `Hops: ${hops}` : `Steps run: ${k}`; return step0(card, m); };
+    await runProg(S, q.prog, my, ed); if (!alive(my)) return;
+    answer(true, n);
+  });
+}
+
+/* ---------- Part 4: fix the loop ---------- */
+function fixQuestion(q, my){
+  const goal = fixGoal(q), S = makeScene(q.ride, q.ride === "stage" ? {} : q.world);
+  const used = RIDES[q.ride].cards.filter((x) => q.ride !== "stage" || x !== "popper" || flat(q.prog).includes("popper") || (q.want || []).includes("popper"));
+  const tools = q.tools, perms = { count: tools.includes("count"), swap: tools.includes("swap"), move: tools.includes("move") };
+  let head = "";
+  if (q.want){ head = `<h3>Corey wants</h3>`; }
+  else head = `<h3>Corey wants</h3><ul class="goalbox"><li>Every car full</li>${q.world.music ? "<li>Music on once, first</li>" : ""}${q.world.bell ? "<li>Bell once, last</li>" : ""}</ul>`;
+  const c = ctl(head);
+  if (q.want) strip(c, q.want, { cls: "strip--mini" });
+  c.insertAdjacentHTML("beforeend", `<h3>Corey's program</h3>`);
+  const ed = editor(c, { prog: q.prog, palette: perms.swap ? used : [], perms });
+  const runb = checkRow(c, "Run", ed); runb.disabled = true; ed.busy(true);
+  const showBug = (r) => { if (r && r.why === "empty") S.markEmpty(); };
+  (async () => {
+    await wait(2800); if (!alive(my)) return;
+    say("Watch what happens."); await wait(1000); if (!alive(my)) return;
+    if (!await runProg(S, q.prog, my, ed)) return;
+    const r = check(q.ride, q.prog, goal); showBug(r);
+    hostPic("explain"); say(LINE.why[r.why]);
+    await wait(3400); if (!alive(my)) return;
+    say("Find the bug and fix it."); hostPic("point"); ed.busy(false); runb.disabled = false;
+  })();
+  runb.addEventListener("click", async () => {
+    const p = ed.get(); runb.disabled = true; closeReteach();
+    if (!await runProg(S, p, my, ed)) return;
+    const r = check(q.ride, p, goal);
+    if (r.ok){ answer(true, JSON.stringify(p)); return; }
+    showBug(r); answer(false, JSON.stringify(p)); missed(3, LINE.why[r.why], my);
+    await wait(400); if (alive(my)) runb.disabled = false;
+  });
+}
+const RENDER = { times: countWrittenQuestion, group: countWrittenQuestion, odd: oddQuestion, shorter: shorterQuestion, loopit: loopitQuestion, setcount: setcountQuestion, predict: predictQuestion, fix: fixQuestion };
+
+/* ======================= a short piece of the lesson, again ======================= */
+function closeReteach(){ const r = $("stage") && $("stage").querySelector(".reteach"); if (r) r.remove(); }
+const miniTiles = (cards, cls = "") => `<span class="strip strip--mini ${cls}">${cards.map((c) => tile(c)).join("")}</span>`;
+const miniLoop = (n, body) => `<span class="lp lp--mini"><span class="lp__h"><span class="lp__g">${glyph("repeat")}</span>Repeat <b class="lp__n">${n}</b> times</span><span class="lp__body">${body.map((c) => `<span class="pr">${tile(c)}<span class="w">${CARDS[c].word}</span></span>`).join("")}</span></span>`;
+const RETEACH = [
+  () => ({ line: "When the same steps are written again and again, a loop can say them just once.",
+    html: `${miniTiles(longWay(["hop"], 6))}<span class="rt-arrow" aria-hidden="true">↓</span>${miniLoop(6, ["hop"])}` }),
+  () => ({ line: "A repeat block says it once, then repeats it. Repeat 4 times: hop, spin.",
+    html: `${miniTiles(longWay(["hop", "spin"], 4))}<span class="rt-arrow" aria-hidden="true">↓</span>${miniLoop(4, ["hop", "spin"])}` }),
+  () => band === "4-5" ? { line: "Two wiggles each time, 4 times. 2 times 4 is 8 wiggles.",
+    html: `${miniLoop(4, ["bow", "wiggle", "wiggle"])}<span class="rt-arrow" aria-hidden="true">↓</span>${miniTiles(longWay(["bow", "wiggle", "wiggle"], 4), "rt-wig")}` }
+    : band === "2-3" ? { line: "4 groups of 2 make 8. So I repeat 4 times.",
+    html: `<div class="rt-bulbs">${[0, 1, 2, 3].map((k) => `<span class="rt-grp"><i style="background:#2E9E6B"></i><i style="background:#8E5CC2"></i><b>${k + 1}</b></span>`).join("")}</div>` }
+    : { line: "Load a rider, turn one car. I need that 6 times, so the repeat number is 6.",
+    html: `<svg class="rt-wheel" viewBox="0 0 200 200" aria-hidden="true"><circle cx="100" cy="100" r="70" fill="none" stroke="#1273B0" stroke-width="9"/>${[0, 1, 2, 3, 4, 5].map((k) => { const a = k * Math.PI / 3; const x = 100 - 70 * Math.sin(a), y = 100 + 70 * Math.cos(a); return `<circle cx="${x}" cy="${y}" r="17" fill="#4FC3E8" stroke="${INK}" stroke-width="2.5"/><text x="${x}" y="${y + 6}" text-anchor="middle" font-size="17" font-weight="800">${k + 1}</text>`; }).join("")}</svg>${miniLoop(6, ["load", "turn"])}` },
+  () => ({ line: "Loop bugs hide in three places: the number, a card inside, or a card in the wrong place.",
+    html: `<ul class="rt-list"><li><b>1</b> The number is wrong</li><li><b>2</b> A card inside is wrong</li><li><b>3</b> A card is in the wrong place</li></ul>` })
+];
+function reteach(p, my){
+  closeReteach();
+  const r = RETEACH[p](), d = document.createElement("div");
+  d.className = "reteach fadein"; d.setAttribute("role", "note");
+  d.innerHTML = `<span class="rt-tag">From the lesson</span><div class="rt-body">${r.html}</div><p>${r.line}</p><button type="button" class="btn-s">Got it</button>`;
+  stageEl().appendChild(d); say(r.line);
+  d.querySelector("button").addEventListener("click", closeReteach);
+  setTimeout(() => { if (alive(my) && d.isConnected) d.remove(); }, 7000);
+}
+
+/* ======================= the lessons: Corey shows it first ======================= */
+function teach(p){
+  const my = ++run; skip = false; R = null; hostPic("explain"); closeReteach();
+  const P = PARTS[p];
+  showCard(P.name, P.color, [], P.note);
+  goalLine(p, "5 questions after the lesson");
+  buttons([["Now you try", () => { taught.add(p + ":" + band); newRound(p); }, true, "go"], ["Show me again", () => teach(p)], ["Skip", () => { skip = true; }, false, "skip", true]]);
+  setBtn("go", false);
+  base("Watch me first");
+  const line = async (t, ms) => { if (!alive(my)) return false; say(t); await wait(ms); return alive(my); };
+  const done = () => { if (!alive(my)) return; say("Your turn! Tap Now you try."); hostPic("point"); setBtn("go", true); setBtn("skip", false); };
+  TEACH[p](my, line).then((ok) => { if (ok !== false) done(); });
+}
+const clearStage = () => { stageEl().querySelectorAll("svg.scene, .ctl").forEach((x) => x.remove()); };
+const TEACH = [
+  /* Part 1: Corey wrote his show the long way; the same step is written again and again, and a loop says it once */
+  async (my, line) => {
+    const long = longWay(["hop"], 6);
+    let S = makeScene("stage"); let c = ctl(`<h3>Corey's program: 6 cards</h3>`); let st = strip(c, long);
+    if (!await line(LINE.part[0], 5200)) return false;
+    say("Here is my dinosaur's show. Hop, hop, hop, hop, hop, hop.");
+    if (!await playStrip(S, long, st, my, 260)) return false;
+    st.mark(long.map((_, i) => i), "good");
+    if (!await line("I wrote Hop 6 times. That's too many steps for one little move!", 3800)) return false;
+    if (!await line("When the same steps are written again and again, a loop can say them just once.", 4400)) return false;
+    c.insertAdjacentHTML("beforeend", "<h3>With a loop: 2 cards</h3>"); editor(c, { prog: [Lp(6, ["hop"])], perms: {} });
+    if (!await line("Repeat 6 times: hop. One loop instead of 6 cards.", 3600)) return false;
+    clearStage();
+    if (band === "K-1"){
+      const ex = ["bow", "bow", "bow", "popper"]; S = makeScene("stage"); c = ctl(`<h3>Corey's program: 4 cards</h3>`); st = strip(c, ex);
+      say("Watch me first. Bow, bow, bow, then pop confetti.");
+      if (!await playStrip(S, ex, st, my, 300)) return false;
+      st.mark([0, 1, 2], "good"); st.mark([3], "once");
+      if (!await line("I wrote Bow 3 times. Pop confetti is written once, so it is not part of the repeat.", 5000)) return false;
+    } else if (band === "2-3"){
+      const ex = longWay(["spin", "wiggle"], 3); S = makeScene("stage", { dino: "dino-orange" }); c = ctl(`<h3>Corey's program: 6 cards</h3>`); st = strip(c, ex);
+      say("Watch me first. Spin, wiggle. Spin, wiggle. Spin, wiggle.");
+      if (!await playStrip(S, ex, st, my, 200)) return false;
+      for (let k = 0; k < 3; k++){ st.mark([2 * k, 2 * k + 1], "good"); await wait(500); if (!alive(my)) return false; }
+      if (!await line("Spin, wiggle is a group. I wrote it 3 times. That's 6 cards.", 3800)) return false;
+      c.insertAdjacentHTML("beforeend", "<h3>With a loop: 3 cards</h3>"); editor(c, { prog: [Lp(3, ["spin", "wiggle"])], perms: {} });
+      if (!await line("Repeat 3 times: spin, wiggle makes the same show with just 3 cards.", 4000)) return false;
+    } else {
+      const ex = longWay(["wiggle", "hop"], 3, ["popper"], ["bow"]); S = makeScene("stage", { dino: "dino-purple" }); c = ctl(`<h3>Corey's program: 8 cards</h3>`); st = strip(c, ex, { cls: "strip--mini" });
+      say("Watch me first. Pop confetti, then wiggle, hop, 3 times, then bow.");
+      if (!await playStrip(S, ex, st, my, 150)) return false;
+      st.mark([0, 7], "once"); for (let k = 0; k < 3; k++) st.mark([1 + 2 * k, 2 + 2 * k], "good");
+      if (!await line("Wiggle, hop is the group I wrote again and again: 3 times. Pop confetti and bow are written once, so they are not part of the repeat.", 7000)) return false;
+      c.insertAdjacentHTML("beforeend", "<h3>With a loop: 5 cards</h3>"); editor(c, { prog: ["popper", Lp(3, ["wiggle", "hop"]), "bow"], perms: {} });
+      if (!await line("With a loop, 8 cards become 5. Same show, less writing.", 3600)) return false;
+    }
+  },
+  async (my, line) => {
+    const long = longWay(["hop", "spin"], 4);
+    let S = makeScene("stage"); let c = ctl(`<h3>The long way: 8 cards</h3>`); let st = strip(c, long, { cls: "strip--mini" });
+    if (!await line(LINE.part[1], 3600)) return false;
+    say("Here is my long program. Hop, spin, four times. That's 8 cards!");
+    if (!await playStrip(S, long, st, my, 80)) return false;
+    await wait(800);
+    c.insertAdjacentHTML("beforeend", "<h3>With a repeat block: 3 cards</h3>");
+    let ed = editor(c, { prog: [Lp(4, ["hop", "spin"])] });
+    if (!await line("A repeat block says it once, then repeats it. Repeat 4 times: hop, spin.", 4400)) return false;
+    if (!await runProg(S, ed.get(), my, ed)) return false;
+    if (!await line("Same show, fewer cards. That's a loop!", 2800)) return false;
+    clearStage();
+    if (band === "K-1"){
+      S = makeScene("stage", { dino: "dino-purple" }); c = ctl("<h3>Corey's program</h3>"); ed = editor(c, { prog: [Lp(1, [])] });
+      if (!await line("Watch me first. My purple dinosaur spins 4 times.", 3000)) return false;
+      say("I put spin in the repeat block and set it to 4.");
+      await wait(1200); ed.set([Lp(1, ["spin"])]); await wait(900); ed.set([Lp(4, ["spin"])]); await wait(1600); if (!alive(my)) return false;
+      if (!await runProg(S, ed.get(), my, ed)) return false;
+      if (!await line("It spins 4 times. One card did it all!", 2800)) return false;
+    } else if (band === "2-3"){
+      S = makeScene("arch", { n: 6 }); c = ctl("<h3>Corey's program</h3>"); ed = editor(c, { prog: [Lp(1, [])] });
+      if (!await line("Watch me first. My lights go yellow, green, 3 times.", 3000)) return false;
+      say("Yellow and green go inside the repeat block, in order. Then I set it to 3.");
+      await wait(1400); ed.set([Lp(1, ["yellow"])]); await wait(700); ed.set([Lp(1, ["yellow", "green"])]); await wait(900); ed.set([Lp(3, ["yellow", "green"])]); await wait(1800); if (!alive(my)) return false;
+      if (!await runProg(S, ed.get(), my, ed)) return false;
+      await wait(900);
+    } else {
+      S = makeScene("stage", { dino: "dino-purple" }); c = ctl("<h3>Corey's program: 5 cards</h3>"); ed = editor(c, { prog: ["popper", Lp(3, ["hop", "hop", "spin"])] });
+      if (!await line("Watch me first. Pop confetti once, then hop, hop, spin, 3 times.", 3800)) return false;
+      if (!await runProg(S, ed.get(), my, ed)) return false;
+      if (!await line("Pop confetti happens once, so it stays outside. Hop, hop, spin goes inside. 10 cards became 5.", 5600)) return false;
+    }
+  },
+  async (my, line) => {
+    let S = makeScene("wheel", { n: 6 }); let c = ctl("<h3>Corey's program</h3>"); let ed = editor(c, { prog: [Lp(1, ["load", "turn"])] });
+    if (!await line(LINE.part[2], 3600)) return false;
+    if (!await line("My Ferris wheel has 6 cars. Each car needs a rider.", 3200)) return false;
+    say("Let me count the cars. 1, 2, 3, 4, 5, 6.");
+    await wait(1300);
+    for (let k = 0; k < 6; k++){ const r = S.carRing((6 - k) % 6, "#4FC3E8"); r.dataset.k = k; await wait(520); if (!alive(my)) return false; }
+    await wait(500);
+    ed.set([Lp(6, ["load", "turn"])]);
+    if (!await line("Load a rider, turn one car. I need that 6 times, so the repeat number is 6.", 4800)) return false;
+    if (!await runProg(S, ed.get(), my, ed)) return false;
+    hostPic("cheer");
+    if (!await line("Every car is full! Counting gave me the number.", 3000)) return false;
+    hostPic("explain");
+    if (band === "K-1") return;
+    clearStage();
+    if (band === "2-3"){
+      S = makeScene("arch", { n: 8 }); c = ctl("<h3>Count the bulbs</h3><h3>Corey's program</h3>"); ed = editor(c, { prog: [Lp(1, ["green", "purple"])] });
+      if (!await line("Watch me first. My arch has 8 bulbs. The part is green, purple: 2 bulbs.", 4400)) return false;
+      ed.set([Lp(4, ["green", "purple"])]);
+      if (!await line("4 groups of 2 make 8. So I repeat 4 times.", 3000)) return false;
+      if (!await runProg(S, ed.get(), my, ed)) return false;
+      await wait(800);
+    } else {
+      S = makeScene("stage", { dino: "dino-purple" }); c = ctl("<h3>Corey's program</h3>"); ed = editor(c, { prog: [Lp(4, ["bow", "wiggle", "wiggle"])] });
+      if (!await line("Watch me first. Repeat 4 times: bow, wiggle, wiggle. How many wiggles?", 4200)) return false;
+      st0(c, longWay(["bow", "wiggle", "wiggle"], 4));
+      if (!await line("Two wiggles each time, 4 times. 2 times 4 is 8 wiggles.", 4200)) return false;
+      clearStage();
+      S = makeScene("stage", { dino: "dino-purple" }); c = ctl("<h3>Corey's program</h3>"); ed = editor(c, { prog: [Lp(2, [Lp(2, ["spin"]), "bow"])] });
+      if (!await line("A loop can go inside a loop. Repeat 2 times: spin 2 times, then bow.", 4400)) return false;
+      if (!await runProg(S, ed.get(), my, ed)) return false;
+      if (!await line("The inside loop spins 2 times, and it runs 2 times. That's 4 spins and 2 bows.", 5000)) return false;
+    }
+  },
+  async (my, line) => {
+    const card = ctl(`<h3>Loop bugs hide in</h3><ul class="rt-list"><li><b>1</b> The number</li><li><b>2</b> A card inside</li><li><b>3</b> A card in the wrong place</li></ul>`);
+    img(el("svg", { viewBox: "0 0 600 420", class: "scene" }, stageEl()), "ladybug", 90, 120, 190);
+    if (!await line(LINE.part[3], 3800)) return false;
+    if (!await line("A bug is a mistake in a program. Run it, watch for the moment the show goes wrong, then fix one thing.", 5600)) return false;
+    if (!await line("Loop bugs hide in three places: the number, a card inside, or a card in the wrong place.", 5200)) return false;
+    card.remove(); clearStage();
+    let S, c, ed;
+    if (band === "K-1"){
+      S = makeScene("wheel", { n: 6 }); c = ctl("<h3>Corey's program</h3>"); ed = editor(c, { prog: [Lp(5, ["load", "turn"])] });
+      if (!await line("Watch me first. My wheel has 6 cars, but my loop says 5.", 3600)) return false;
+      if (!await runProg(S, ed.get(), my, ed)) return false;
+      S.markEmpty();
+      if (!await line("One car is empty! I need one more. I change 5 to 6.", 3600)) return false;
+      ed.set([Lp(6, ["load", "turn"])]); await wait(800);
+      if (!await runProg(S, ed.get(), my, ed)) return false;
+      hostPic("cheer");
+      if (!await line("Every car is full. Bug fixed!", 2400)) return false;
+    } else if (band === "2-3"){
+      S = makeScene("arch", { n: 6 }); c = ctl("<h3>Corey wants</h3>"); strip(c, longWay(["blue", "green"], 3), { cls: "strip--mini" }); c.insertAdjacentHTML("beforeend", "<h3>Corey's program</h3>"); ed = editor(c, { prog: [Lp(3, ["blue", "blue"])] });
+      if (!await runProg(S, ed.get(), my, ed)) return false;
+      if (!await line("Watch me first. My lights should go blue, green, but they go blue, blue.", 4000)) return false;
+      const t = ed.root.querySelectorAll(".lp__body .tl")[1]; if (t) t.classList.add("ring");
+      if (!await line("The second card inside the loop is wrong. I swap it for green.", 3600)) return false;
+      ed.set([Lp(3, ["blue", "green"])]); await wait(600);
+      if (!await runProg(S, ed.get(), my, ed)) return false;
+      hostPic("cheer");
+      if (!await line("Blue, green, blue, green. Fixed!", 2600)) return false;
+    } else {
+      S = makeScene("stage", { dino: "dino-purple" }); c = ctl("<h3>Corey's program</h3>"); ed = editor(c, { prog: [Lp(3, ["hop", "popper"])] });
+      if (!await runProg(S, ed.get(), my, ed)) return false;
+      if (!await line("Watch me first. Repeat 3 times: hop, pop confetti. The confetti pops 3 times!", 4400)) return false;
+      if (!await line("Pop confetti should happen once, at the end. I move it out of the loop.", 4000)) return false;
+      ed.set([Lp(3, ["hop"]), "popper"]); await wait(700);
+      if (!await runProg(S, ed.get(), my, ed)) return false;
+      clearStage();
+      S = makeScene("wheel", { n: 6 }); c = ctl("<h3>Corey's program</h3>"); ed = editor(c, { prog: [Lp(7, ["load", "turn"])] });
+      if (!await line("Here's another. 6 cars, but the loop runs 7 times.", 3200)) return false;
+      if (!await runProg(S, ed.get(), my, ed)) return false;
+      if (!await line("One time too many! A rider lands in a full car. I change 7 to 6.", 4400)) return false;
+      ed.set([Lp(6, ["load", "turn"])]); await wait(600);
+      if (!await runProg(S, ed.get(), my, ed)) return false;
+      hostPic("cheer");
+      if (!await line("Every car is full. Bug fixed!", 2400)) return false;
+    }
+  }
+];
+/* the long way of a loop, under it (the unrolling in the 4-5 lesson) */
+function st0(c, cards){ c.insertAdjacentHTML("beforeend", "<h3>Unrolled</h3>"); const s = strip(c, cards, { cls: "strip--mini" }); s.mark(cards.map((x, i) => x === "wiggle" ? i : -1).filter((i) => i >= 0), "good"); }
+
+/* ======================= Part 5: your own show ======================= */
+const SHOW_KEY = "ccs-loop-lane-shows";
+/* only cards and repeat blocks this page knows come back from storage */
+const goodProg = (p, d = 0) => Array.isArray(p) && d < 4 && p.every((it) => typeof it === "string" ? Object.prototype.hasOwnProperty.call(CARDS, it) : it && Number.isInteger(it.n) && it.n >= 1 && it.n <= 12 && goodProg(it.body, d + 1));
+const loadShows = () => { try { const a = JSON.parse(localStorage.getItem(SHOW_KEY) || "[]"); return Array.isArray(a) ? a.filter((s) => s && Object.prototype.hasOwnProperty.call(RIDES, s.ride) && goodProg(s.prog)) : []; } catch (_e) { return []; } };
+const keepShows = (a) => { try { localStorage.setItem(SHOW_KEY, JSON.stringify(a.slice(-12))); } catch (_e) { /* private mode */ } };
+const SHOW_WORLD = { arch: { n: 12 }, stage: {}, wheel: { n: 8 } };
+function mountShow(ride, prog){
+  const my = ++run; skip = false; R = null; closeReteach();
+  $("chips").innerHTML = "";
+  const P = PARTS[4], shows = loadShows();
+  showCard(P.name, P.color, [], P.note); goalLine(4, `${Math.min(shows.length, 2)} of 2 shows saved`); paintTickets();
+  if (!ride){
+    buttons([]);
+    base("Pick a ride for your show");
+    const d = document.createElement("div"); d.className = "rides";
+    d.innerHTML = Object.keys(RIDES).map((k) => `<button type="button" class="ridebtn" data-r="${k}"><img src="${ART}${RIDES[k].pic}.webp" alt=""><span>${RIDES[k].name}</span></button>`).join("");
+    stageEl().appendChild(d);
+    d.querySelectorAll(".ridebtn").forEach((b) => b.addEventListener("click", () => mountShow(b.dataset.r)));
+    say(shows.length ? "Pick a ride for your show." : LINE.part[4]);
+    return;
+  }
+  buttons([["Pick another ride", () => mountShow()]]);
+  base(RIDES[ride].name);
+  const rules = SHOW_RULES[band], S = makeScene(ride, SHOW_WORLD[ride]);
+  const c = ctl(`<h3>Your show <span class="cc"></span></h3>`), cc = c.querySelector(".cc");
+  let clean = false;
+  const ed = editor(c, { prog: prog || [], palette: RIDES[ride].cards, perms: { add: true, loop: true, nest: rules.nest, loops: rules.loops, count: true, swap: true, move: true, remove: true, maxCards: rules.maxCards },
+    onChange: (p) => { clean = false; paint(p); } });
+  ed.foot.insertAdjacentHTML("beforeend", '<button type="button" class="btn-s btn-save" data-k="save">Save</button><button type="button" class="runb" data-k="run">Run</button>');
+  const runb = c.querySelector('[data-k="run"]'), saveb = c.querySelector('[data-k="save"]');
+  const paint = (p) => { cc.textContent = `${cardCount(p)} of ${rules.maxCards} cards`; runb.disabled = !flat(p).length; saveb.disabled = !clean; };
+  paint(ed.get());
+  runb.addEventListener("click", async () => {
+    const p = ed.get(); runb.disabled = true; saveb.disabled = true;
+    const r = await runProg(S, p, my, ed); if (!r) return;
+    if (r.stopped !== undefined){ hostPic("explain"); say("Fix the bug, then run it again."); clean = false; }
+    else if (!hasLoop(p)){ hostPic("explain"); say("Your show needs a repeat block. Then you can save it."); clean = false; }
+    else { hostPic("cheer"); say("Your show ran with no bugs! Tap Save to keep it."); clean = true; }
+    paint(p);
+  });
+  saveb.addEventListener("click", async () => {
+    if (!clean) return;
+    const all = loadShows(); all.push({ ride, prog: ed.get(), t: Date.now() }); keepShows(all);
+    clean = false; paint(ed.get()); paintTickets(); say("Saved! Find it in My shows.");
+    const g = $("card").querySelector(".goal"); if (g) g.remove(); goalLine(4, `${Math.min(all.length, 2)} of 2 shows saved`); paintTickets();
+    if (all.length >= 2 && !earned.has(P.badge)){
+      await wait(1600); if (!alive(my)) return; run++;
+      celebrate(P.badge, "2 shows saved, each with a loop"); say(LINE.badge(P.bname)); hostPic("cheer");
+      buttons([["Make another show", () => mountShow(), true]]);
+    }
+  });
+  if (prog){ say("Here's your show again."); (async () => { await wait(1200); if (!alive(my)) return; runb.disabled = true; await runProg(S, ed.get(), my, ed); if (alive(my)) paint(ed.get()); })(); }
+  else say(band === "K-1" ? "Add cards, then tap Run." : "Tap Repeat to start a loop. Cards go inside until you tap Done.");
+}
+/* My shows: ticket stubs in the side card */
+function paintTickets(){
+  const card = $("card"); let box = card.querySelector(".myshows");
+  if (curPart !== 4){ if (box) box.remove(); return; }
+  const shows = loadShows();
+  if (!box){ box = document.createElement("div"); box.className = "myshows"; card.appendChild(box); }
+  box.innerHTML = `<h3>My shows</h3>` + (shows.length ? `<div class="tickets">${shows.map((s, i) => `<span class="tkt"><button type="button" class="tkt__b" data-i="${i}" aria-label="Show ${i + 1}: ${RIDES[s.ride].name}"><img class="tkt__pic" src="${ART}${RIDES[s.ride].pic}.webp" alt=""><b>Show ${i + 1}</b></button><button type="button" class="tkt__x" data-x="${i}" aria-label="Remove show ${i + 1}">×</button></span>`).join("")}</div>` : '<p class="ph">Shows you save land here.</p>');
+  box.querySelectorAll(".tkt__b").forEach((b) => b.addEventListener("click", () => { const s = loadShows()[+b.dataset.i]; if (s) mountShow(s.ride, s.prog); }));
+  box.querySelectorAll(".tkt__x").forEach((b) => b.addEventListener("click", () => {
+    if (!window.confirm("Remove this show from My shows?")) return;
+    const a = loadShows(); a.splice(+b.dataset.x, 1); keepShows(a); paintTickets();
+  }));
+}
+
+/* ======================= badges and the page around the parts ======================= */
+const BADGE_KEY = "ccs-loop-lane-badges";
+const earned = new Set((() => { try { return JSON.parse(localStorage.getItem(BADGE_KEY) || "[]"); } catch (_e) { return []; } })().filter((id) => PARTS.some((p) => p.badge === id)));
+const keepBadges = () => { try { localStorage.setItem(BADGE_KEY, JSON.stringify([...earned])); } catch (_e) { /* private mode */ } };
+function goalLine(p, text){
+  const P = PARTS[p], on = earned.has(P.badge);
+  const old = $("card").querySelector(".myshows");
+  const html = `<p class="goal${on ? " on" : ""}"><img src="${badgeSrc(P.badge)}" alt="" width="34" height="34"><span><b>${P.bname}</b> ${on ? "badge earned" : text}</span></p>`;
+  if (old) old.insertAdjacentHTML("beforebegin", html); else $("card").insertAdjacentHTML("beforeend", html);
+}
+function celebrate(id, score){
+  earned.add(id); keepBadges(); paintPath(); closeReteach();
+  const P = PARTS.find((x) => x.badge === id);
+  stageEl().innerHTML = `<div class="award">
+    <img class="award__badge" src="${badgeSrc(id)}" alt="" width="200" height="200">
+    <p class="award__kicker">You earned a badge</p>
+    <h2 class="award__name">${P.bname}</h2>
+    <p class="award__score">${score}</p>
+    <div class="shelf" role="list" aria-label="Loop Lane badges">${PARTS.map((x) => `<figure role="listitem" class="${earned.has(x.badge) ? "on" : ""}"><img src="${badgeSrc(x.badge)}" alt="" width="52" height="52"><figcaption>${x.bname}${earned.has(x.badge) ? "" : '<span class="sr"> (not earned yet)</span>'}</figcaption></figure>`).join("")}</div>
+  </div>`;
+}
+function chips(list, current, choose){
+  const box = $("chips"); box.innerHTML = "";
+  list.forEach((s) => {
+    const b = document.createElement("button"); b.type = "button"; b.className = "chip"; b.setAttribute("aria-pressed", String(s.id === current));
+    b.textContent = s.name;
+    b.addEventListener("click", () => choose(s));
+    box.appendChild(b);
+  });
+}
+function showCard(title, color, facts, note){
+  $("card").innerHTML = `<h2><span class="swatch" style="background:${color}"></span>${title}</h2>` + (facts.length ? `<ul class="facts">${facts.map(([k, v]) => `<li><span>${k}</span><b>${v}</b></li>`).join("")}</ul>` : "") + (note ? `<p>${note}</p>` : "");
+}
+function buttons(list){
+  const box = $("btns"); box.innerHTML = "";
+  list.forEach(([label, fn, blue, id, quiet]) => { const b = document.createElement("button"); b.type = "button"; b.className = "btn" + (blue ? " btn--blue" : "") + (quiet ? " btn--quiet" : ""); b.textContent = label; if (id) b.dataset.id = id; b.addEventListener("click", fn); box.appendChild(b); });
+  addNext();
+}
+function addNext(){
+  const box = $("btns"); box.querySelectorAll(".nexthint, .btn--next").forEach((x) => x.remove());
+  if (curPart < 0 || curPart >= PARTS.length - 1) return;
+  const got = earned.has(PARTS[curPart].badge);
+  if (!got && box.querySelector(".btn--blue")) return;
+  if (got) box.querySelectorAll(".btn--blue").forEach((x) => x.classList.remove("btn--blue"));
+  else { const h = document.createElement("span"); h.className = "nexthint"; h.textContent = "Finish this part to earn its badge"; box.appendChild(h); }
+  const n = document.createElement("button"); n.type = "button"; n.className = "btn btn--next" + (got ? " btn--blue" : ""); n.disabled = !got;
+  n.textContent = "Next: " + PARTS[curPart + 1].name; n.addEventListener("click", () => openPart(curPart + 1)); box.appendChild(n);
+}
+const CHECK = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
+function paintPath(){
+  document.querySelectorAll("#parts .stp").forEach((li, i) => {
+    const got = earned.has(PARTS[i].badge); li.classList.toggle("done", got && i !== curPart); li.classList.toggle("now", i === curPart);
+    li.querySelector(".dot").innerHTML = got && i !== curPart ? CHECK : String(i + 1);
+    const b = li.querySelector(".part"); if (i === curPart) b.setAttribute("aria-current", "step"); else b.removeAttribute("aria-current");
+  });
+}
+const setBtn = (id, on) => { const b = $("btns").querySelector(`[data-id="${id}"]`); if (b) b.disabled = !on; };
+document.querySelectorAll(".part").forEach((p, i) => p.addEventListener("click", () => { curPart = i; paintPath(); mountPart(i); }));
+$("home").addEventListener("click", () => {
+  run++; curPart = -1; try { if (voice) voice.pause(); } catch (_e) {}
+  document.body.classList.add("landing"); $("landing").hidden = false; paintStops(); window.scrollTo(0, 0);
+});
+if (window.CCSSound) $("soundSlot").appendChild(CCSSound.button({ compact: true, background: "#FFFFFF" }));
+function openPart(i){ document.body.classList.remove("landing"); $("landing").hidden = true; window.scrollTo(0, 0); document.querySelectorAll(".part")[i].click(); }
+function paintStops(){
+  $("stops").innerHTML = PARTS.map((P, i) => `<button class="sstop" type="button" data-i="${i}" aria-label="Part ${i + 1}: ${P.name}. ${P.line}">`
+    + `<span class="sart"><img src="${badgeSrc(P.badge)}" alt="" decoding="async"><span class="snum">${i + 1}</span></span>`
+    + `<span class="sname">${P.name}</span><span class="sline">${P.line}</span>${earned.has(P.badge) ? '<span class="sgot">Badge earned</span>' : ""}</button>`).join("");
+  $("stops").querySelectorAll(".sstop").forEach((b) => b.addEventListener("click", () => openPart(+b.dataset.i)));
+  const firstOpen = PARTS.findIndex((P) => !earned.has(P.badge));
+  $("bStart").textContent = firstOpen < 0 ? "Practice again" : earned.size ? "Keep going" : "Start lesson";
+  $("bStart").dataset.i = String(Math.max(0, firstOpen));
+}
+/* the child's grade picks the starting band */
+(() => { try { const raw = window.CCS_GRADE ?? new URLSearchParams(location.search).get("grade"); const n = Number(raw); if (raw !== null && raw !== undefined && Number.isInteger(n) && n >= 0) band = n <= 1 ? "K-1" : n <= 3 ? "2-3" : "4-5"; } catch (_e) { /* K-1 */ } })();
+paintStops();
+$("bStart").addEventListener("click", () => openPart(+$("bStart").dataset.i || 0));
+if (!REDUCED) $("landing").classList.add("in");
+
+</script>
+<script>
+/* inside the site's lesson frame: Close asks the page to close it (the site's own bar is hidden for lessons) */
+(function(){ let framed = false; try { framed = window.parent !== window && window.parent.location.origin === location.origin; } catch (_e) { framed = false; }
+  const x = document.getElementById("xclose"); if (!x || !framed) return;
+  x.hidden = false; x.onclick = () => { try { window.parent.postMessage({ ccsStudio: "close" }, location.origin); } catch (_e) {} };
+})();
+</script>
+</body>
+</html>

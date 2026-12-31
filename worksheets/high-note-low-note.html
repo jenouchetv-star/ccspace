@@ -1,0 +1,185 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>High Note, Low Note worksheet | Chike's Creative Space</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Lilita+One&family=Patrick+Hand&family=Plus+Jakarta+Sans:wght@500;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/worksheets/kit.css">
+<!-- High Note, Low Note worksheets, K to 5th (2026-12-30): the offline version of games/high-note-low-note.html and its five
+     parts (High or Low, Up, Down or Same, Steps and Leaps, Melody Maps, Write Your Own Tune). Kids sing, draw dot maps, write
+     arrows, mark steps and leaps, and (4th and 5th) write notes on a staff. Bird, whale, kite, leaf, sailboat, stairs, frog,
+     bells, piccolo, tuba and marimba are the Higgsfield line art in /assets/worksheets/art/hl-*.png. Every task is sing,
+     draw, write or compose: no multiple choice. -->
+<style>
+  .ans{ margin:4px 0 0; font-family:"Patrick Hand",cursive; font-size:20px; text-align:center; line-height:1.5; }
+  .row{ display:flex; gap:12px; align-items:center; }
+  .row > .grow{ flex:1; }
+  .card svg.mp, .tbl svg.mp{ display:block; margin:0 auto; }
+  svg.mp{ height:auto; }
+  .key{ display:flex; gap:16px; justify-content:center; align-items:flex-end; }
+  .key > div{ display:flex; flex-direction:column; align-items:center; font-weight:800; font-size:14px; }
+</style>
+</head>
+<body>
+<script type="module">
+import { mount, INK, svg, wl, cards, table } from "/worksheets/kit.js";
+
+const ART = "/assets/worksheets/art/hl-";
+const DASH = 'fill="none" stroke="' + INK + '" stroke-width="2" stroke-dasharray="5 5"';
+const DOT = 'fill="#fff" stroke="' + INK + '" stroke-width="2.5"';
+
+/* a line-art picture from the Higgsfield sheet */
+const art = (name, h) => svg("0 0 120 96", '<image href="' + ART + name + '.png" x="3" y="2" width="114" height="92" preserveAspectRatio="xMidYMid meet"/>', ' style="height:' + (h || 70) + 'px;flex:none"');
+/* an arrow for a move: up, down, same; "" = an empty box to write the arrow in */
+function arrow(d, x, y){
+  if (!d) return '<rect x="' + (x - 13) + '" y="' + (y - 13) + '" width="26" height="26" rx="5" ' + DASH + "/>";
+  const p = d === "up" ? "M0 10 V-9 M-6 -3 L0 -10 L6 -3" : d === "down" ? "M0 -10 V9 M-6 3 L0 10 L6 3" : "M-10 0 H9 M3 -6 L10 0 L3 6";
+  return '<path transform="translate(' + x + " " + y + ')" d="' + p + '" fill="none" stroke="' + INK + '" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>';
+}
+/* a dot map: notes are heights 0 to 7 (null = an empty column to draw a dot in). o.arrows: arrows between dots ("" = a box);
+   o.marks: a word under each move (S/L, "" = a line to write on); o.grid: faint rows; o.w: width in px */
+function dotmap(notes, o = {}){
+  const n = notes.length, CW = 48, W = n * CW + 10, R = 6, top = o.arrows ? 30 : 8, H = top + 8 * 13 + (o.marks ? 30 : 10);
+  const x = (i) => 5 + CW * (i + .5), y = (b) => top + (7 - b) * 13 + 6;
+  let s = "";
+  if (o.grid !== false) for (let b = 0; b < 8; b++) s += '<line x1="4" x2="' + (W - 4) + '" y1="' + y(b) + '" y2="' + y(b) + '" stroke="' + INK + '" stroke-opacity=".18" stroke-width="1"/>';
+  for (let i = 1; i < n; i++) if (notes[i] !== null && notes[i - 1] !== null && o.line !== false) s += '<line x1="' + x(i - 1) + '" y1="' + y(notes[i - 1]) + '" x2="' + x(i) + '" y2="' + y(notes[i]) + '" stroke="' + INK + '" stroke-width="2.5"/>';
+  notes.forEach((b, i) => { s += b === null ? '<line x1="' + x(i) + '" x2="' + x(i) + '" y1="' + top + '" y2="' + (top + 8 * 13) + '" ' + DASH + "/>" : '<circle cx="' + x(i) + '" cy="' + y(b) + '" r="' + (R + 2) + '" ' + DOT + "/>"; });
+  if (o.arrows) o.arrows.forEach((d, i) => { s += arrow(d, (x(i) + x(i + 1)) / 2, 15); });
+  if (o.marks) o.marks.forEach((m, i) => { const cx = (x(i) + x(i + 1)) / 2, yy = top + 8 * 13 + 22; s += m ? '<text x="' + cx + '" y="' + yy + '" text-anchor="middle" font-family="Plus Jakarta Sans,sans-serif" font-weight="800" font-size="15" fill="' + INK + '">' + m + "</text>" : '<line x1="' + (cx - 12) + '" x2="' + (cx + 12) + '" y1="' + yy + '" y2="' + yy + '" stroke="' + INK + '" stroke-width="1.5"/>'; });
+  return svg("0 0 " + W + " " + H, s, ' class="mp" style="width:' + (o.w || W) + 'px"');
+}
+/* a five-line staff: positions 0 (bottom line) to 8 (top line); null = a dashed place to write a note; o.labels under notes */
+function staff(pos, o = {}){
+  const n = pos.length, SP = 7, CW = o.cw || 46, W = n * CW + 30, yb = 70, H = yb + 26 + (o.labels ? 22 : 0);
+  const y = (p) => yb - p * SP, x = (i) => 22 + CW * (i + .5);
+  let s = "";
+  for (let p = 0; p <= 8; p += 2) s += '<line x1="4" x2="' + (W - 4) + '" y1="' + y(p) + '" y2="' + y(p) + '" stroke="' + INK + '" stroke-width="1.6"/>';
+  pos.forEach((p, i) => {
+    if (p === null){ s += '<rect x="' + (x(i) - 13) + '" y="' + (y(9) - 4) + '" width="26" height="' + (y(-2) - y(9) + 8) + '" rx="6" ' + DASH + "/>"; return; }
+    if (p <= -2) s += '<line x1="' + (x(i) - 14) + '" x2="' + (x(i) + 14) + '" y1="' + y(-2) + '" y2="' + y(-2) + '" stroke="' + INK + '" stroke-width="1.6"/>';
+    s += '<ellipse cx="' + x(i) + '" cy="' + y(p) + '" rx="8" ry="6" fill="' + INK + '" transform="rotate(-18 ' + x(i) + " " + y(p) + ')"/>';
+  });
+  if (o.labels) o.labels.forEach((t, i) => { const yy = yb + 40; s += t ? '<text x="' + x(i) + '" y="' + yy + '" text-anchor="middle" font-family="Plus Jakarta Sans,sans-serif" font-weight="800" font-size="14" fill="' + INK + '">' + t + "</text>" : '<line x1="' + (x(i) - 12) + '" x2="' + (x(i) + 12) + '" y1="' + yy + '" y2="' + yy + '" stroke="' + INK + '" stroke-width="1.5"/>'; });
+  return svg("0 0 " + W + " " + H, s, ' class="mp" style="width:' + Math.round((o.scale || 1) * W) + 'px"');
+}
+/* marimba bars, long (low) to short (high); k: which bars to draw, lit: bars to shade, lab: letters under bars */
+function bars(k, o = {}){
+  const W = k.length * 34 + 10, H = 112;
+  let s = "";
+  k.forEach((b, i) => {
+    const h = 92 - b * 7, x = 8 + i * 34, y = 52 - h / 2;
+    s += '<rect x="' + x + '" y="' + y + '" width="26" height="' + h + '" rx="4" fill="' + ((o.lit || []).includes(i) ? "#C9CDD1" : "#fff") + '" stroke="' + INK + '" stroke-width="2"/>';
+    if (o.lab) s += '<text x="' + (x + 13) + '" y="' + (H - 4) + '" text-anchor="middle" font-family="Plus Jakarta Sans,sans-serif" font-weight="800" font-size="14" fill="' + INK + '">' + o.lab[i] + "</text>";
+  });
+  return svg("0 0 " + W + " " + H, s, ' class="mp" style="width:' + Math.round((o.scale || 1) * W) + 'px"');
+}
+/* a dotted grid to draw a tune on: cols x 8 */
+const drawGrid = (cols) => dotmap(Array(cols).fill(null), { w: cols * 62 });
+const box = (inner) => '<div class="card">' + inner + "</div>";
+const ans = (html) => '<p class="ans">' + html + "</p>";
+const teachRow = (html, pic) => '<div class="row"><div class="grow">' + html + '</div><div style="flex:0 0 auto">' + pic + "</div></div>";
+const lines = (n, w) => '<div class="lines hw">' + Array(n).fill("<p>" + wl(w || 560) + "</p>").join("") + "</div>";
+const KEY = '<div class="key"><div>' + art("bird", 46) + "high</div><div>" + art("whale", 46) + "low</div><div>" + art("kite", 46) + "up</div><div>" + art("leaf", 46) + "down</div><div>" + art("sailboat", 46) + "same</div></div>";
+const SL = '<div class="key"><div>' + art("stairs", 50) + "step: the very next bar</div><div>" + art("frog", 50) + "leap: jumps over bars</div></div>";
+const own = (k, title, text, checks, cols) => k.own(title, text, checks, '<div class="canvas" style="display:flex;align-items:center;justify-content:center">' + drawGrid(cols) + "</div>");
+
+const SHEETS = [
+  /* K: high and low, up and down, sing the stairs */
+  (k) => k.page(1, k.top("Stacey's Kite Song") + k.nameLine
+      + k.teach("High and low", teachRow("<p>A <b>high</b> note sounds up in the sky, like a bird. A <b>low</b> note sounds down deep, like a whale. Small things sing high. Big things sing low.</p>", '<div class="row" style="gap:4px">' + art("bird", 64) + art("whale", 64) + "</div>"))
+      + k.sec(1, "High or low?", "Does it sing high or low? Draw a line from each one to the bird or the whale.",
+        '<div class="row" style="justify-content:space-around"><div class="row" style="flex-direction:column;gap:6px">' + art("piccolo", 64) + art("bell-big", 72) + "</div>"
+        + '<div class="row" style="flex-direction:column;gap:30px">' + art("bird", 80) + art("whale", 80) + "</div>"
+        + '<div class="row" style="flex-direction:column;gap:6px">' + art("tuba", 64) + art("bell-small", 42) + "</div></div>")
+      + k.sec(2, "Up, down or same", "Trace each line with your finger. Draw a kite if it goes up, a leaf if it goes down, a boat if it stays the same.",
+        cards(3, box(dotmap([1, 3, 5]) + ans("Draw:")) + box(dotmap([5, 3, 1]) + ans("Draw:")) + box(dotmap([3, 3, 3]) + ans("Draw:")))))
+    + k.page(2, k.nameLine
+      + k.sec(3, "Sing the stairs", "Sing \"la\" one stair at a time, going up. Then sing back down. Color a stair each time you sing a note.",
+        '<div class="row" style="justify-content:center">' + art("stairs", 150) + "</div>")
+      + own(k, "Draw your own kite song", "Draw one dot in each column. High dots are high notes. Then sing your song!",
+        ["I drew 4 dots", "My song goes up or down", "I sang it to a grown-up"], 4)
+      + k.grown('Sing high like a bird and low like a whale. Ask: "Is my voice going up or going down?"')),
+
+  /* 1st: which is higher, arrows, step or leap */
+  (k) => k.page(1, k.top("Up and Down with the Kite") + k.nameLine
+      + k.teach("Up, down or same", teachRow("<p>A tune can go <b>up</b> like a kite, <b>down</b> like a falling leaf, or stay the <b>same</b> like a boat on calm water. On a marimba, short bars sing high and long bars sing low.</p>", KEY))
+      + k.sec(1, "Which one is higher?", "Draw a star on the one that sings higher.",
+        cards(3, box('<div class="row" style="justify-content:center;align-items:flex-end">' + art("bell-big", 66) + art("bell-small", 38) + "</div>") + box('<div class="row" style="justify-content:center;align-items:flex-end">' + art("tuba", 66) + art("piccolo", 44) + "</div>") + box(bars([0, 7], { scale: 1.1 }))))
+      + k.sec(2, "Write the arrows", "Look at the dots. Write an arrow in each box: up, down or same.",
+        cards(3, box(dotmap([1, 4, 6], { arrows: ["", ""] })) + box(dotmap([6, 6, 2], { arrows: ["", ""] })) + box(dotmap([2, 5, 1], { arrows: ["", ""] })))))
+    + k.page(2, k.nameLine
+      + k.sec(3, "Step or leap?", "The two gray bars are played. Next door is a step. Jumping over bars is a leap. Write S or L.",
+        SL + cards(3, box(bars([0, 1, 2, 3, 4, 5, 6, 7], { lit: [2, 3] }) + ans("S or L: " + wl(40))) + box(bars([0, 1, 2, 3, 4, 5, 6, 7], { lit: [1, 5] }) + ans("S or L: " + wl(40))) + box(bars([0, 1, 2, 3, 4, 5, 6, 7], { lit: [5, 6] }) + ans("S or L: " + wl(40)))))
+      + own(k, "Write your own kite song", "Draw one dot in each column. Make your song go up like a kite, then come down.",
+        ["My song goes up", "My song comes down", "I sang or played it"], 5)
+      + k.grown('Play two notes on any instrument or sing them. Ask: "Was the second note higher or lower? A step or a leap?"')),
+
+  /* 2nd: arrows, steps and leaps, smooth the bedtime song */
+  (k) => k.page(1, k.top("Stacey's Bedtime Song") + k.nameLine
+      + k.teach("Steps and leaps", teachRow("<p>A <b>step</b> goes to the very next note. A <b>leap</b> jumps over notes. Steps sound smooth and calm, so Stacey's bedtime song uses steps. Leaps sound bright and bouncy.</p>", SL))
+      + k.sec(1, "Write the arrows", "Write an arrow in each box: up, down or same.",
+        cards(2, box(dotmap([2, 3, 3, 1], { arrows: ["", "", ""] })) + box(dotmap([6, 4, 5, 5], { arrows: ["", "", ""] }))))
+      + k.sec(2, "Step or leap?", "Under each move, write S for a step or L for a leap.",
+        cards(2, box(dotmap([4, 3, 0, 1], { marks: ["", "", ""] })) + box(dotmap([1, 2, 5, 4], { marks: ["", "", ""] })))))
+    + k.page(2, k.nameLine
+      + k.sec(3, "Smooth out the bedtime song", "This bedtime song has a leap. In the dashed column, draw a new dot so every move is a step.",
+        cards(2, box(dotmap([5, 4, 0, 2]) + ans("Before")) + box(dotmap([5, 4, null, 2]) + ans("After: all steps"))))
+      + own(k, "Write a bedtime song", "Draw one dot in each column using only steps, so it sounds calm. Sing it softly.",
+        ["Every move is a step", "My song ends low", "I sang it to someone"], 6)
+      + k.grown('Hum a lullaby together. Ask: "Does it move in steps or leaps? How does that make it feel?"')),
+
+  /* 3rd: line the bars up, draw from arrows, count steps and leaps */
+  (k) => k.page(1, k.top("Stacey's Wake-Up Song") + k.nameLine
+      + k.teach("Line them up", teachRow("<p>Long bars sing <b>low</b> and short bars sing <b>high</b>. Stacey's wake-up song uses <b>leaps</b> to sound bright, like a rooster in the morning. Her bedtime song uses <b>steps</b>.</p>", SL))
+      + k.sec(1, "Lowest to highest", "Write the letters of the bars in order, from the lowest note to the highest.",
+        cards(1, box('<div class="row" style="justify-content:center">' + bars([5, 1, 7, 3], { lab: ["A", "B", "C", "D"], scale: 1.4 }) + "</div>" + ans("Lowest " + [1, 2, 3, 4].map(() => wl(40)).join(" &nbsp; ") + " Highest"))))
+      + k.sec(2, "Draw the map", "The first dot is drawn. Follow the arrows and draw the rest of the dots.",
+        cards(2, box(dotmap([2, null, null, null], { arrows: ["up", "up", "down"], w: 250 })) + box(dotmap([6, null, null, null], { arrows: ["down", "same", "up"], w: 250 })))))
+    + k.page(2, k.nameLine
+      + k.sec(3, "Count the steps and leaps", "Count the steps and the leaps in each song.",
+        table(["Song", "Steps", "Leaps", "Bedtime or wake-up?"], [[dotmap([3, 2, 1, 0], { w: 150 }), "", "", ""], [dotmap([0, 4, 2, 7], { w: 150 }), "", "", ""], [dotmap([4, 5, 4, 1], { w: 150 }), "", "", ""]]))
+      + own(k, "Write a wake-up song", "Draw a dot in each column. Use at least 2 leaps and some steps. Sing it like a morning song!",
+        ["I used at least 2 leaps", "I used some steps", "I sang or played it"], 6)
+      + k.grown('Sing your child\'s wake-up song together. Ask: "Where are the leaps? Where are the steps?"')),
+
+  /* 4th: the staff, higher and lower, write the next note, staff to marimba */
+  (k) => k.page(1, k.top("Writing It Down for the Concert") + k.nameLine
+      + k.teach("Reading a staff", teachRow("<p>Musicians write notes on a <b>staff</b>: five lines with spaces between. A note higher on the staff is a <b>higher</b> note. From a line to the very next space is a <b>step</b>. Skip a line or a space and it is a <b>leap</b>.</p>", staff([0, 1, 3], { labels: ["start", "step", "leap"] })))
+      + k.sec(1, "Up or down, step or leap", "Write an arrow for the move, then S for a step or L for a leap.",
+        table(["Notes", "Up, down or same?", "Step or leap?"], [[staff([2, 3], { scale: .8 }), "", ""], [staff([6, 2], { scale: .8 }), "", ""], [staff([1, 5], { scale: .8 }), "", ""]]))
+      + k.sec(2, "Write the next note", "Draw the second note in the dashed box.",
+        cards(3, box(staff([2, null]) + ans("One step up")) + box(staff([6, null]) + ans("A leap down")) + box(staff([3, null]) + ans("One step down")))))
+    + k.page(2, k.nameLine
+      + k.sec(3, "From the staff to the marimba", "The bottom line is bar 3. Each step up the staff is the next bar. Write the bar number under each note.",
+        '<div class="row" style="justify-content:center">' + art("marimba", 70) + "</div>" + cards(2, box(staff([0, 1, 3, 2], { labels: ["3", "", "", ""] })) + box(staff([4, 3, 1, 5], { labels: ["", "", "", ""] }))))
+      + k.own("Write your concert tune", "Write 6 notes on the staff. Start and end on the same note. Play it on any instrument or sing it.",
+        ["I started and ended on the same note", "I used steps and leaps", "I played or sang it"],
+        '<div class="canvas" style="display:flex;align-items:center;justify-content:center">' + staff([null, null, null, null, null, null], { cw: 70, scale: 1.4 }) + "</div>")
+      + k.grown('Find a song your child knows. Ask: "Where does the tune go up? Where does it leap?"')),
+
+  /* 5th: the turn, map to staff, compare two tunes */
+  (k) => k.page(1, k.top("Stacey's Concert Tune") + k.nameLine
+      + k.teach("A tune's shape", teachRow("<p>Every tune has a shape. It climbs, falls and <b>turns around</b> at its highest or lowest note. On a staff, line to the very next space is a <b>step</b>; skipping a line or space is a <b>leap</b>.</p>", dotmap([1, 3, 5, 3, 2], { w: 170 })))
+      + k.sec(1, "Find the turn", "Circle the note where each tune turns around. Write whether it turns at the top or the bottom.",
+        cards(2, box(staff([1, 3, 6, 4, 2]) + ans("Turns at the " + wl(70))) + box(staff([7, 5, 2, 3, 6]) + ans("Turns at the " + wl(70)))))
+      + k.sec(2, "Copy the map onto the staff", "Each dot map row is one step on the staff. The first note is written. Write the rest.",
+        cards(2, box(dotmap([2, 3, 5, 4], { w: 180 })) + box(staff([0, null, null, null])))))
+    + k.page(2, k.nameLine
+      + k.sec(3, "Compare two tunes", "Count the steps and leaps. Which tune sounds smoother? Why?",
+        table(["Tune", "Steps", "Leaps", "Highest note: line or space?"], [[staff([2, 3, 4, 3, 2], { scale: .8 }), "", "", ""], [staff([0, 4, 1, 6, 3], { scale: .8 }), "", "", ""]])
+        + lines(2))
+      + k.own("Write a tune for a concert", "Write 8 notes on the staff. Turn around once, use at least one leap, and start and end on the same note. Perform it!",
+        ["It turns around once", "It has at least one leap", "It starts and ends on the same note"],
+        '<div class="canvas" style="display:flex;align-items:center;justify-content:center">' + staff([null, null, null, null, null, null, null, null], { cw: 56, scale: 1.35 }) + "</div>")
+      + k.grown('Ask your child to perform their tune. Ask: "Where is the turn? Which part is the smoothest?"'))
+];
+
+mount({ slug: "high-note-low-note", title: "High Note, Low Note", subject: "music", friend: "stacey", sheets: SHEETS });
+</script>
+</body>
+</html>
