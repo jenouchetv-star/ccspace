@@ -52,13 +52,18 @@ describe("voice lines", () => {
       const l = all.find((x) => x.key === errandClip(e));
       expect(l && l.text).toBe(e.say);
     }
-    for (const r of data.races) expect(all.find((x) => x.key === raceClip(r)).text).toBe(r.say);
+    for (const r of data.races) expect(keys).not.toContain(raceClip(r));   /* the voice is only the GPS and the errands (owner 2026-12-31) */
     for (const lm of town.landmarks) expect(keys).toContain(arriveClip(lm.id));
     for (const k of Object.keys(LINES)) expect(keys).toContain(k);
   });
   it("only the GPS steps and races with the line speak turns", () => {
     expect(voiceWords("line")).toBe("gps"); expect(voiceWords("turns")).toBe("gps"); expect(voiceWords("compass")).toBe("compass");
     for (const h of ["map", "landmarks", "overpass", "none"]) expect(voiceWords(h)).toBe(null);
+  });
+  it("races say nothing but GPS turns (owner 2026-12-31)", () => {
+    for (const k of ["go", "last-gate", "race-win", "race-done"]) expect(Object.keys(LINES)).not.toContain(k);
+    const main = readFileSync(new URL("../games/ribbon-road/js/main.js", import.meta.url), "utf8");
+    expect(main).not.toMatch(/voice\.say\(\[(raceClip|"go"|"last-gate"|ev\.place)/);
   });
   it("every line is recorded", () => {
     const missing = all.filter((l) => !existsSync(new URL("../assets/games/ribbon-road/voice/" + l.key + ".mp3", import.meta.url)));

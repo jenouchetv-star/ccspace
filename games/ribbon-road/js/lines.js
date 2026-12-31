@@ -13,16 +13,12 @@ export const LINES = {
   "wrong-back": "That road is not on the way. Turn around when it is safe.",
   "uturn": "Turn around when it is safe.",
   "errand-done": "Errand done!",
-  "go": "Go!",
-  "last-gate": "Last gate! Now the finish.",
-  "race-win": "You won the race!",
-  "race-done": "Race done!",
 };
 
 /** The clip keys for a direction step (one clip). words: "gps" or "compass". */
 export const clipsFor = (step, words) => [slug(sayTurn(step, words))];
 export const errandClip = (errand) => "errand-" + errand.id;
-export const raceClip = (race) => "race-" + race.id;
+export const raceClip = (race) => "race-" + race.id;   /* no longer recorded: races are silent but for GPS turns (owner 2026-12-31) */
 export const arriveClip = (landmarkId) => "arrive-" + landmarkId;
 const arriveText = (name) => "Here is the " + name + ".";
 
@@ -44,7 +40,6 @@ export function allLines(town, errands, races, graph) {
     }
   }
   for (const e of errands) add(errandClip(e), e.say);
-  for (const r of races || []) add(raceClip(r), r.say);
   for (const lm of town.landmarks) add(arriveClip(lm.id), arriveText(lm.name));
   for (const st of town.stations || []) add(arriveClip(st.id), arriveText(st.name));
   for (const [k, t] of Object.entries(LINES)) add(k, t);

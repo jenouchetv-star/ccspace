@@ -12,7 +12,7 @@ import { drawSpeedo, drawGps, drawCompass, drawTank, drawPositions, markerLabel,
 import { startErrand, tick, useHint, starsFor, recordStars, totalStars, nextErrand, planFuelStop, unlocked } from "./errands.js";
 import { startRace, raceTick, standings, placeText, racePath } from "./race.js";
 import { makeTraffic, trafficTick, softBump } from "./traffic.js";
-import { clipsFor, errandClip, raceClip, arriveClip } from "./lines.js";
+import { clipsFor, errandClip, arriveClip } from "./lines.js";
 import { makeGoalOrb } from "./orb.js";
 import { makePeople } from "./people.js";
 import { HALF } from "./scene.js";
@@ -172,10 +172,10 @@ function fuelTick(dt, metersDriven) {
   if (!lowWarned && isLow(tank)) goFuel();
 }
 const input = makeInput();
-/* the voice: the errand, each turn as it comes up (in the GPS and compass steps), arrivals; silent when sound is off */
+/* the voice: only the GPS turns and the errands (what to do, each stop reached, done); races say nothing else (owner 2026-12-31); silent when sound is off */
 const voice = makeVoice("/assets/games/ribbon-road/voice/");
 const engine = makeEngine("/assets/games/ribbon-road/sound/engine.mp3");   /* Engine C, no city sound (owner, 2026-12-23) */
-let spokenTurn = null, uturnAt = -99, saidGo = false, introWait = 0;
+let spokenTurn = null, uturnAt = -99;
 
 /* town traffic (errands) and rivals (races): models made the first time they are needed */
 /* new look: counted when the cars are first made, from the tier the start check picked (a slow computer gets 4) */
@@ -491,7 +491,7 @@ function startRaceRun(r) {
   world.setTime("day"); $("turnBar").classList.remove("on");
   setFullMap(false);
   raceUi(true); drawRaceCard(); input.clear(); chase(0, true);
-  spokenTurn = null; saidGo = false; introWait = 0; voice.say([raceClip(r)], true);
+  spokenTurn = null; voice.stop();   /* races are silent except the GPS turns (owner 2026-12-31) */
 }
 function drawRaceCard() {
   const n = RACES.indexOf(race) + 1;
@@ -517,10 +517,7 @@ function finishRace(place) {
   mode = "done"; input.clear(); show("doneOver", true); $("bNext").focus();
 }
 function raceFrame(dt) {
-  /* the count starts when the race's spoken intro ends (at most 12 seconds) */
-  if (raceRun.countdown >= 3 && voice.busy && (introWait += dt) < 12) { $("count").classList.remove("on"); raceRun.rivals.forEach((rv, i) => rivalCars[i].place(rv, dt, false)); drawPositions($("raceList"), standings(raceRun, car)); return; }
   const evs = raceTick(raceRun, car, dt);
-  if (raceRun.countdown <= 0 && !saidGo) { saidGo = true; voice.say(["go"], true); }
   softBump(car, raceRun.rivals);
   raceRun.rivals.forEach((rv, i) => rivalCars[i].place(rv, dt, false, world.time === "night"));
   const cnt = $("count");
@@ -528,8 +525,8 @@ function raceFrame(dt) {
   else if (goTimer > 0) { goTimer -= dt; if (cnt.textContent !== "Go!") cnt.textContent = "Go!"; cnt.classList.toggle("on", goTimer > 0); }
   for (const ev of evs) {
     if (ev.type === "checkpoint") { dest = gateDest(ev.n); routeAge = 1; placeGate(); drawRaceCard(); spokenTurn = null;
-      if (ev.n === raceRun.checkpoints.length - 1) voice.say(["last-gate"], true); toast((ev.n === raceRun.checkpoints.length - 1 ? "Last gate! Now the finish." : "Gate " + ev.n + " of " + (raceRun.checkpoints.length - 1) + "."));}
-    else if (ev.type === "finish") { gate.hide(); voice.say([ev.place === 1 ? "race-win" : "race-done"], true); finishRace(ev.place); return; }
+      toast((ev.n === raceRun.checkpoints.length - 1 ? "Last gate! Now the finish." : "Gate " + ev.n + " of " + (raceRun.checkpoints.length - 1) + "."));}
+    else if (ev.type === "finish") { gate.hide(); finishRace(ev.place); return; }
   }
   drawPositions($("raceList"), standings(raceRun, car));
 }
