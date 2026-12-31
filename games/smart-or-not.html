@@ -1,0 +1,1743 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style id="ccsLoadCss">
+  /* the Chike's Creative Space loading screen (draft: docs/mockups/game-loader-draft.html) */
+  #ccsLoad{position:fixed;inset:0;z-index:2147483000;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:22px;padding:24px;box-sizing:border-box;margin:0;
+    background:radial-gradient(ellipse at 50% 42%,#1f3f86 0,#0f1d45 52%,#081028 100%);font-family:system-ui,-apple-system,"Segoe UI",sans-serif;
+    transition:opacity .45s cubic-bezier(.2,.7,.2,1),visibility 0s linear .45s}
+  #ccsLoad.gone{opacity:0;visibility:hidden;pointer-events:none}
+  #ccsLoad .ccsl-lg{display:block;width:min(320px,70vw);height:auto;opacity:0;transform:translateY(10px) scale(.96);animation:ccsLoadIn .7s cubic-bezier(.2,.7,.2,1) .05s forwards;filter:drop-shadow(0 8px 18px rgba(0,0,0,.45))}
+  #ccsLoad .ccsl-bar{width:min(240px,56vw);height:10px;border-radius:999px;background:rgba(255,255,255,.14);overflow:hidden;box-shadow:inset 0 0 0 2px rgba(0,0,0,.25)}
+  #ccsLoad .ccsl-bar i{display:block;height:100%;width:0;border-radius:999px;background:#ffd23f;animation:ccsLoadFill 2.4s cubic-bezier(.2,.7,.2,1) .2s forwards}
+  #ccsLoad.ready .ccsl-bar i{animation:none;width:100%;transition:width .3s cubic-bezier(.2,.7,.2,1)}
+  #ccsLoad .ccsl-gn{font-weight:800;font-size:16px;letter-spacing:.02em;line-height:1.3;color:#fff;text-align:center;opacity:0;animation:ccsLoadIn .6s cubic-bezier(.2,.7,.2,1) .25s forwards}
+  #ccsLoad .ccsl-gn small{display:block;font-weight:600;font-size:12px;letter-spacing:.12em;text-transform:uppercase;color:#9fb6e8;margin-bottom:4px}
+  @keyframes ccsLoadIn{to{opacity:1;transform:none}}
+  @keyframes ccsLoadFill{0%{width:0}100%{width:86%}}
+  @media (prefers-reduced-motion: reduce){ #ccsLoad .ccsl-lg,#ccsLoad .ccsl-gn{animation:none;opacity:1;transform:none} #ccsLoad .ccsl-bar i{animation:none;width:60%} #ccsLoad{transition:none} }
+  /* inside the site the lesson's header is the only bar (the site's is hidden), so it carries Close; it stays at the top
+     while the page scrolls (owner 2026-12-19: "keep the lesson header fixed") */
+  .top{ position:sticky !important; top:0; z-index:30; }
+  .xclose{ flex:none; display:inline-flex; align-items:center; gap:6px; height:38px; padding:0 14px 0 10px; border:2px solid var(--ink); border-radius:999px; background:#fff; color:var(--ink);
+    font:800 14px/1 "Plus Jakarta Sans", system-ui, sans-serif; cursor:pointer; box-shadow:2px 2px 0 var(--ink); }
+  .xclose svg{ width:18px; height:18px; fill:none; stroke:currentColor; stroke-width:2.6; stroke-linecap:round; }
+  @media (hover:hover){ .xclose:hover{ transform:translate(-1px,-1px); box-shadow:3px 3px 0 var(--ink); } }
+  @media (max-width:680px){ .xclose{ padding:0 10px; } .xclose span{ display:none; } }
+</style>
+<title>Smart or Not? | Chike's Creative Space</title>
+<!-- Smart or Not? (owner, 2026-12-30: complete the lessons), a K-5 Technology lesson in five parts on the
+     Shapes with Kiyah shell: Can It or Can't It?, Train It, Oops Sorta!, Check It Keep It Safe, Your Own Sorter. Chike trains Sorta, his
+     sorting machine, with labeled examples; Sorta sorts a new thing by its closest example (the model below), so a lopsided
+     training set really makes the matching mistake. Each part opens with Chike's "Watch me first" lesson, then five
+     questions; a miss replays a piece of the lesson. Part 5 is make-your-own, saved in My sorters on this device and never
+     scored. Every line Chike says is a Kokoro clip in /assets/learning/voice (scripts/smart-or-not-lines.mjs lists them).
+     Answers post { ccsAnswer } as "lesson-smart-or-not". -->
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Lilita+One&family=Plus+Jakarta+Sans:wght@400;600;700;800&display=swap" rel="stylesheet">
+<style>
+  :root{ --ink:#1E2226; --mute:#616A70; --paper:#FAF4E6; --blue:#1273B0; --sun:#F2C230; --line:3px solid var(--ink); }
+  *{ box-sizing:border-box; }
+  [hidden]{ display:none !important; }
+  /* the lesson screen matches the lesson (owner 2026-12-19: "all of the ui has the same aesthetics ... use similar UI and
+     format as the lesson"): the dotted blue-to-cream page, the logo bar with the dot stepper, the host and the lesson card on the
+     left, the work on the right with the light blue button ledge under it, and the site's buttons */
+  body{ margin:0; min-height:100vh; color:var(--ink); font:16px/1.5 "Plus Jakarta Sans", system-ui, sans-serif;
+    background:radial-gradient(circle at center, rgba(30,52,62,.09) 1px, transparent 1.2px), linear-gradient(152deg, #CFE4EC 0%, #F0E7D2 60%, #FFF6E2 100%); background-size:7px 7px, 100% 100%; background-attachment:fixed; }
+  button{ font-family:inherit; color:inherit; }
+
+  .top{ display:flex; align-items:center; gap:10px 20px; padding:8px 22px 8px 18px; flex-wrap:wrap; background:rgba(255,251,243,.94); border-bottom:var(--line); position:relative; z-index:2; }
+  .brand{ display:block; flex:none; }
+  .brand img{ height:46px; width:auto; display:block; }
+  .ttl{ display:flex; align-items:center; gap:10px; padding:0 0 0 16px; border:0; border-left:2px solid rgba(30,34,38,.18); background:none; cursor:pointer; text-align:left; }
+  .ttl__back{ width:34px; height:34px; border-radius:50%; border:2px solid var(--ink); background:#fff; display:grid; place-items:center; box-shadow:2px 2px 0 var(--ink); transition:transform .2s cubic-bezier(.2,.7,.2,1), box-shadow .2s cubic-bezier(.2,.7,.2,1); }
+  .ttl__back svg{ width:18px; height:18px; fill:none; stroke:currentColor; stroke-width:2.4; stroke-linecap:round; stroke-linejoin:round; }
+  .ttl:hover .ttl__back{ transform:translate(-1px,-1px); box-shadow:3px 3px 0 var(--ink); }
+  body.landing .ttl{ cursor:default; pointer-events:none; }
+  body.landing .ttl__back{ display:none; }
+  .ttl__name{ display:block; font-family:"Lilita One", system-ui, sans-serif; font-weight:400; font-size:25px; line-height:1; }
+  .tags{ display:flex; gap:6px; margin-top:4px; }
+  .tag{ font-size:11px; font-weight:800; letter-spacing:.06em; text-transform:uppercase; border:2px solid var(--ink); border-radius:999px; padding:0 9px; line-height:17px; background:var(--blue); color:#fff; }
+  .path{ margin-left:auto; display:flex; flex-direction:column; align-items:center; }
+  body.landing .path{ visibility:hidden; }
+  .path ol{ display:flex; list-style:none; margin:0; padding:0; }
+  .stp{ position:relative; width:128px; display:flex; justify-content:center; }
+  .stp + .stp::before{ content:""; position:absolute; top:16px; left:calc(-50% + 22px); width:calc(100% - 44px); height:4px; border-radius:2px;
+    background:repeating-linear-gradient(90deg, rgba(30,34,38,.32) 0 6px, transparent 6px 11px); }
+  .stp.done + .stp::before{ background:#3A7A37; }
+  .part{ display:flex; flex-direction:column; align-items:center; gap:4px; background:none; border:0; padding:0; cursor:pointer; }
+  .part .dot{ width:36px; height:36px; border-radius:50%; border:2.5px solid var(--ink); background:#fff; display:grid; place-items:center; font:400 17px/1 "Lilita One", system-ui, sans-serif;
+    box-shadow:2px 2px 0 var(--ink); transition:transform .2s cubic-bezier(.2,.7,.2,1), box-shadow .2s cubic-bezier(.2,.7,.2,1); }
+  .part .dot svg{ width:17px; height:17px; fill:none; stroke:#fff; stroke-width:3.6; stroke-linecap:round; stroke-linejoin:round; }
+  .part:hover .dot{ transform:translate(-1px,-1px); box-shadow:3px 3px 0 var(--ink); }
+  .part .nm{ font-size:12px; font-weight:800; color:var(--mute); white-space:nowrap; line-height:1.1; border:2px solid transparent; border-radius:999px; padding:1px 8px; }
+  .stp.done .dot{ background:#3A7A37; }
+  .stp.now .dot{ background:var(--sun); color:var(--ink); }
+  .stp.now .nm{ color:var(--ink); background:var(--sun); border-color:var(--ink); }
+  .sound{ display:flex; padding-left:16px; border-left:2px solid rgba(30,34,38,.18); }
+  @media (max-width:1199px){ .path{ order:5; margin-left:0; width:100%; } .stp{ width:96px; } .sound{ margin-left:auto; } }
+  /* the progress stepper sits in the middle of the top bar, centered on the page, in every lesson (owner 2026-12-19: "center all progress steppers in all of the lessons"); the lesson name stays on the left, sound and score on the right */
+  @media (min-width:1200px){
+    .top{ min-height:84px; }
+    .path{ position:absolute; left:410px; right:410px; top:50%; transform:translateY(-50%); margin:0; }
+    .path ol{ justify-content:center; width:100%; }
+    .stp{ flex:0 1 128px; width:auto; min-width:0; }
+    .part .nm{ max-width:100%; white-space:normal; text-align:center; }
+    .sound{ margin-left:auto; }
+  }
+
+  /* the landing page (owner, 2026-12-19: "a landing page for every lesson"): a painted banner with the title
+     on its label, then the lesson's path on a page of graph paper, one stop per part with the badge it earns, then
+     Start lesson. Same build as the lesson player's landing pages; this one's theme is Chike's light blue workbench. */
+  body.landing .wrap{ display:none; }
+  .land{ max-width:1200px; margin:0 auto; padding:18px 22px 30px; }
+  .land__card{ background:#fff; border:var(--line); border-radius:14px; overflow:hidden; }
+  .lbanner{ position:relative; display:flex; align-items:flex-end; padding:16px 20px; min-height:clamp(220px, min(30vw, 100vh - 470px), 360px); border-bottom:var(--line); overflow:hidden; background:#CFE4EC; }
+  .lbanner img{ position:absolute; inset:0; width:100%; height:100%; object-fit:cover; object-position:50% 40%; display:block; }
+  .lbanner .ht{ position:relative; z-index:1; max-width:min(540px, 64%); background:#fff; border:var(--line); border-radius:14px; padding:12px 18px 14px; }
+  .eyebrow{ display:inline-block; margin:0; font-weight:800; font-size:12px; letter-spacing:.12em; text-transform:uppercase; color:#fff; background:var(--blue); border-radius:999px; padding:3px 12px; }
+  .lbanner h1{ font-family:"Lilita One", system-ui, sans-serif; font-weight:400; font-size:clamp(30px, 4.6vw, 44px); line-height:1.05; margin:6px 0 4px; }
+  .lbanner h1 span{ background:linear-gradient(transparent 60%, var(--sun) 60%); padding:0 6px 0 2px; }
+  .lbanner .sum{ margin:0 0 2px; color:#3E464C; font-size:16px; }
+  .lbanner .facts{ margin:0; font-size:13px; font-weight:700; color:var(--mute); }
+  .land__body{ padding:14px 22px 20px; text-align:center; }
+  .land__body h2{ font-size:16px; font-weight:800; margin:2px 0 10px; text-align:center; }
+  /* the path: graph paper with a pencil line from stop to stop */
+  .sketchpath{ position:relative; border:var(--line); border-radius:14px; overflow:hidden; padding:16px 14px 14px;
+    background:linear-gradient(rgba(18,115,176,.10) 1px, transparent 1px) 0 0 / 24px 24px,
+      linear-gradient(90deg, rgba(18,115,176,.10) 1px, transparent 1px) 0 0 / 24px 24px, #FFFDF6; }
+  .sketchpath svg.trail{ position:absolute; left:0; top:0; width:100%; height:120px; pointer-events:none; }
+  .srow{ position:relative; display:flex; gap:8px; justify-content:center; align-items:flex-start; }
+  .sstop{ flex:1 1 0; min-width:0; display:flex; flex-direction:column; align-items:center; background:none; border:0; padding:4px 4px 8px; cursor:pointer; border-radius:14px; font:inherit; color:inherit; }
+  .sstop:hover .sart img, .sstop:focus-visible .sart img{ transform:translateY(-3px); }
+  .sstop:focus-visible{ outline:3px solid var(--blue); outline-offset:2px; }
+  .sart{ position:relative; width:104px; height:104px; }
+  .sart img{ position:absolute; inset:0; width:100%; height:100%; object-fit:contain; transition:transform .25s cubic-bezier(.2,.7,.2,1); }
+  .snum{ position:absolute; left:-4px; top:-4px; z-index:1; width:28px; height:28px; border-radius:50%; background:var(--blue); color:#fff; border:2px solid var(--ink);
+    font-family:"Lilita One", system-ui, sans-serif; font-size:15px; line-height:24px; text-align:center; }
+  .sname{ font-family:"Lilita One", system-ui, sans-serif; font-size:20px; line-height:1.1; margin:6px 0 4px; }
+  .sline{ margin:0; font-size:13px; line-height:1.35; color:#3E464C; max-width:200px; background:rgba(255,253,246,.9); border-radius:8px; padding:0 4px; }
+  .sgot{ display:inline-block; margin-top:6px; font-size:11px; font-weight:800; letter-spacing:.06em; text-transform:uppercase; color:#fff; background:#2E9E6B; border-radius:999px; padding:2px 10px; }
+  .land__go{ display:flex; justify-content:center; margin-top:16px; }
+  /* Start lesson / Practice again use the site's button (index.html .btn--lg .btn--cyan, like Play now): Plus Jakarta Sans 800, hard ink shadow that lifts on hover and presses in (owner 2026-12-19); fully rounded like Play now (owner 2026-12-19) */
+  #bStart{ display:inline-flex; align-items:center; justify-content:center; gap:10px; min-height:58px; padding:0 36px; border:var(--line); border-radius:999px; background:#1273B0; color:#FFF6EE; cursor:pointer;
+    font-family:"Plus Jakarta Sans", system-ui, sans-serif; font-weight:800; font-size:19px; letter-spacing:.005em; box-shadow:4px 4px 0 var(--ink);
+    transition:transform .14s cubic-bezier(.2,.9,.3,1), box-shadow .14s cubic-bezier(.2,.9,.3,1), background .14s; }
+  @media (hover:hover){ #bStart:hover{ transform:translate(-2px,-2px); box-shadow:6px 6px 0 var(--ink); background:#0F659C; } }
+  #bStart:active{ transform:translate(3px,3px); box-shadow:1px 1px 0 var(--ink); transition-duration:.07s; }
+  #bStart:focus-visible{ outline:3px solid var(--sun); outline-offset:3px; }
+  .land.in .sstop{ animation:sIn .5s cubic-bezier(.2,.7,.2,1) both; }
+  .land.in .sstop:nth-child(2){ animation-delay:.06s } .land.in .sstop:nth-child(3){ animation-delay:.12s }
+  .land.in .sstop:nth-child(4){ animation-delay:.18s } .land.in .sstop:nth-child(5){ animation-delay:.24s }
+  @keyframes sIn{ from{ opacity:0; transform:translateY(6px); } to{ opacity:1; transform:none; } }
+  /* laptops: a smaller path so Start lesson stays above the fold (owner: "the CTA is hidden on laptop") */
+  @media (max-height:900px) and (min-width:761px){
+    .land{ padding-top:12px; } .sart{ width:82px; height:82px; } .sname{ font-size:18px; margin-top:4px; }
+    .land__body{ padding:10px 20px 14px; } .land__go{ margin-top:12px; } #bStart{ min-height:54px; font-size:18px; }
+    .lbanner .ht{ padding:10px 16px 12px; } .lbanner .sum{ font-size:15px; }
+  }
+  @media (max-width:760px){
+    .land{ padding:12px 12px 24px; }
+    .lbanner{ display:block; min-height:0; padding:0; background:none; border-bottom:0; }
+    .lbanner img{ position:static; height:190px; border-bottom:var(--line); }
+    .lbanner .ht{ max-width:none; margin:-40px 12px 0; }
+    .srow{ flex-wrap:wrap; gap:12px 8px; } .sstop{ flex:0 0 calc(50% - 8px); } .sstop:last-child{ flex-basis:100%; }
+    .sketchpath svg.trail{ display:none; }
+  }
+  @media (prefers-reduced-motion: reduce){ .land.in .sstop{ animation:none; } .sart img{ transition:none; } }
+
+  /* right side: the host, the shape card, the buttons */
+  .panel{ display:flex; flex-direction:column; gap:16px; padding-top:4px; }
+  /* the host talks in a speech bubble (soft, rounded, a tail pointing at her), so it never reads as another card */
+  .host{ display:grid; grid-template-columns:96px 1fr; gap:14px; align-items:end; }
+  .host__pic{ width:96px; height:auto; display:block; }
+  .bubble{ position:relative; align-self:center; background:#fff; border:2px solid var(--ink); border-radius:26px 26px 26px 8px;
+    padding:12px 16px 13px; font-weight:600; font-size:17px; line-height:1.4; min-height:58px; }
+  .bubble::before, .bubble::after{ content:""; position:absolute; left:-15px; bottom:14px; width:0; height:0; border-style:solid; }
+  .bubble::before{ border-width:9px 16px 9px 0; border-color:transparent var(--ink) transparent transparent; }
+  .bubble::after{ left:-11px; bottom:16px; border-width:7px 13px 7px 0; border-color:transparent #fff transparent transparent; }
+  .bubble b{ position:absolute; top:-12px; left:14px; font-size:11px; font-weight:800; letter-spacing:.08em; text-transform:uppercase; color:#fff; background:var(--blue); border:2px solid var(--ink); border-radius:999px; padding:1px 9px; line-height:16px; }
+  .bubble{ padding-top:16px; }
+  /* the lesson card: an index card taped down, like Color Kitchen's */
+  .card{ position:relative; margin-top:6px; padding:16px 18px 14px 34px; border:2.5px solid var(--ink); border-radius:6px; transform:rotate(.6deg);
+    background:linear-gradient(90deg, transparent 23px, rgba(217,71,63,.45) 23px 25px, transparent 25px), linear-gradient(#FFFBF3 0 50px, transparent 50px), repeating-linear-gradient(#FFFBF3 0 25px, #CFE0EA 25px 26px); }
+  .card::before{ content:""; position:absolute; top:-13px; left:50%; width:96px; height:24px; margin-left:-48px; background:rgba(242,194,48,.8); transform:rotate(-3deg);
+    clip-path:polygon(3% 0, 97% 4%, 100% 30%, 96% 55%, 100% 80%, 97% 100%, 2% 96%, 0 70%, 4% 45%, 0 20%); }
+  .card h2{ margin:0 0 10px; font-family:"Lilita One", system-ui, sans-serif; font-weight:400; font-size:26px; line-height:28px; display:flex; align-items:center; gap:10px; }
+  .swatch{ width:20px; height:20px; border-radius:6px; border:2px solid var(--ink); flex:none; }
+  .facts{ margin:0; padding:0; list-style:none; display:grid; grid-template-columns:repeat(auto-fit, minmax(96px, 1fr)); gap:8px; }
+  .facts li{ display:flex; flex-direction:column-reverse; align-items:flex-start; gap:0; background:#fff; border:2px solid var(--ink); border-radius:10px; padding:6px 12px 7px; }
+  .facts li span{ font-size:13px; font-weight:700; color:var(--mute); }
+  .facts li b{ font-size:26px; line-height:1.1; font-weight:800; }
+  .card p{ margin:12px 0 0; font-size:15px; line-height:1.5; color:#3A4148; }
+  /* the button ledge: the CCS light blue strip under the sketchbook, so the buttons and their hover lift show up */
+  .ledge{ display:flex; align-items:center; gap:12px; flex-wrap:wrap; min-height:72px; margin:30px 0 0; padding:12px 16px; border:var(--line); border-radius:14px; background:#E6F0F2; position:relative; z-index:5; }
+  /* the site's button: thick ink outline, hard ink shadow, lifts toward the shadow on hover, presses into it */
+  .btn{ display:inline-flex; align-items:center; gap:8px; border:3px solid var(--ink); border-radius:999px; background:#fff; font:inherit; font-weight:800; font-size:15px; padding:9px 16px; min-height:46px; cursor:pointer; color:var(--ink); white-space:nowrap;
+    box-shadow:4px 4px 0 var(--ink); transition:transform .16s cubic-bezier(.2,.7,.2,1), box-shadow .16s cubic-bezier(.2,.7,.2,1), background .16s; }
+  @media (hover:hover){ .btn:hover:not(:disabled){ transform:translate(-2px,-2px); box-shadow:6px 6px 0 var(--ink); } }
+  .btn:active:not(:disabled){ transform:translate(3px,3px); box-shadow:1px 1px 0 var(--ink); transition-duration:.07s; }
+  .btn:focus-visible{ outline:3px solid var(--blue); outline-offset:3px; }
+  .btn--blue{ order:9; margin-left:auto; background:var(--blue); color:#fff; font-size:17px; padding:11px 24px; min-height:52px; }
+  .btn--quiet{ border-color:transparent; background:transparent; box-shadow:none; text-decoration:underline; text-underline-offset:3px; padding:9px 6px; }
+  @media (hover:hover){ .btn--quiet:hover:not(:disabled){ box-shadow:none; transform:none; } }
+  .btn:disabled{ opacity:.45; cursor:default; }
+  .nexthint{ order:8; margin-left:auto; font-size:14px; font-weight:700; color:#3E464C; }
+  .nexthint + .btn--blue, .nexthint ~ .btn--next{ margin-left:0; }
+  .btn--next{ order:10; }
+  .goal{ display:flex; align-items:center; gap:10px; margin:12px 0 0; font-size:14px; font-weight:600; line-height:1.3; }
+  .goal img{ width:34px; height:34px; flex:none; filter:grayscale(1); opacity:.55; }
+  .goal.on img{ filter:none; opacity:1; }
+  .goal b{ display:block; font-weight:800; }
+  .note{ font-size:12px; line-height:1.5; color:var(--mute); margin:0; }
+  /* the badge screen */
+  .award{ position:absolute; inset:0; display:flex; flex-direction:column; align-items:center; justify-content:center; text-align:center; padding:8px 20px; }
+  .award__badge{ width:min(40%, 200px); height:auto; animation:awardIn .7s cubic-bezier(.2,.7,.2,1) both; }
+  .award__kicker{ margin:6px 0 0; font-size:14px; font-weight:800; color:var(--mute); }
+  .award__name{ margin:0; font-size:30px; line-height:1.15; font-weight:800; }
+  .award__score{ margin:2px 0 12px; font-size:16px; color:#3A4148; }
+  .shelf{ display:flex; gap:10px; justify-content:center; flex-wrap:wrap; }
+  .shelf figure{ margin:0; width:84px; display:flex; flex-direction:column; align-items:center; gap:2px; }
+  .shelf img{ width:52px; height:52px; filter:grayscale(1); opacity:.35; }
+  .shelf .on img{ filter:none; opacity:1; }
+  .shelf figcaption{ font-size:11px; line-height:1.25; font-weight:700; color:var(--mute); }
+  .shelf .on figcaption{ color:var(--ink); }
+  .sr{ position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0 0 0 0); }
+  @keyframes awardIn{ from{ opacity:0; transform:scale(.86); } to{ opacity:1; transform:none; } }
+  /* Part 3: the question, the five progress dots, the answer buttons */
+  .qtext{ position:absolute; left:0; right:0; top:2px; text-align:center; font-weight:800; font-size:24px; z-index:2; pointer-events:none; padding:0 110px; line-height:1.25; }
+  .prog{ position:absolute; right:6px; top:8px; display:flex; gap:6px; z-index:3; }
+  .prog i{ width:14px; height:14px; border-radius:50%; border:2.5px solid var(--ink); background:#fff; }
+  .prog i.now{ background:#FFE9A8; } .prog i.ok{ background:#2E9E6B; } .prog i.retry{ background:#F2C230; }
+  .answers{ position:absolute; left:0; right:0; bottom:6px; display:flex; justify-content:center; flex-wrap:wrap; gap:10px; z-index:3; }
+  .ans{ min-width:70px; min-height:62px; padding:4px 16px; border:var(--line); border-radius:12px; background:#fff; font:inherit; font-weight:800; font-size:28px; color:var(--ink); cursor:pointer; }
+  .ans--word{ font-size:19px; }
+  .ans:hover:not(:disabled){ box-shadow:0 4px 0 rgba(30,34,38,.2); }
+  .ans.right, .tile.right{ background:#2E9E6B; color:#fff; }
+  .ans.wrong, .tile.wrong{ background:#F1ECE4; color:#8A9096; border-color:#B8BDC2; cursor:default; }
+  .fadein{ animation:fadein .6s cubic-bezier(.2,.7,.2,1) both; }
+  @keyframes fadein{ from{ opacity:0; } to{ opacity:1; } }
+
+  .wrap{ max-width:1320px; margin:0 auto; padding:18px 22px 30px; display:grid; grid-template-columns:330px minmax(0,1fr); gap:24px; align-items:start; }
+  .wrap > .panel{ order:-1; }
+  .work{ min-width:0; width:100%; max-width:calc((100vh - 330px) * 1.43 + 60px); justify-self:center; }
+  @media (max-width:980px){ .wrap{ grid-template-columns:1fr; } }
+  /* the landing path on Chike's blueprint-blue paper */
+  .sketchpath{ background:linear-gradient(rgba(18,115,176,.14) 1px, transparent 1px) 0 0 / 24px 24px, linear-gradient(90deg, rgba(18,115,176,.14) 1px, transparent 1px) 0 0 / 24px 24px, #EEF6FC; }
+  .lbanner img{ object-position:50% 40%; }
+  .chips{ display:flex; flex-wrap:wrap; gap:8px; margin:0 0 10px; min-height:0; }
+  .chip{ border:2px solid var(--ink); border-radius:999px; background:#fff; padding:5px 13px; font:inherit; font-weight:800; font-size:14px; cursor:pointer; color:var(--ink); }
+  .chip[aria-pressed="true"]{ background:var(--ink); color:#fff; }
+  /* Chike's workbench: a light blue board with a faint grid (owner: boards are light, never dark) */
+  .board{ position:relative; border:var(--line); border-radius:18px; padding:12px;
+    background:linear-gradient(rgba(18,115,176,.10) 1px, transparent 1px) 0 0 / 22px 22px, linear-gradient(90deg, rgba(18,115,176,.10) 1px, transparent 1px) 0 0 / 22px 22px, #EAF4FB; }
+  .board{ background:url(/assets/learning/smart-or-not/backdrop.webp) left top / cover no-repeat, #EAF4FB; }
+  .stage{ position:relative; width:100%; aspect-ratio:600/420; user-select:none; -webkit-user-select:none; }
+  .stage > svg{ position:absolute; inset:0; width:100%; height:100%; display:block; }
+  .stage .tap{ cursor:pointer; outline:none; }
+  .stage .tap:focus-visible{ stroke:#F2C230; stroke-width:4; }
+  .board .qtext{ color:var(--ink); font-size:23px; top:6px; padding:0 120px 0 20px; text-align:left; }
+  .board .prog i{ border-color:var(--ink); }
+  .blab{ font-weight:800; font-size:14px; fill:var(--ink); }
+  .scrtext{ font-family:"Lilita One", system-ui, sans-serif; font-size:15px; fill:#fff; }
+  .scrsmall{ font-weight:800; font-size:10px; fill:#CFE6F5; }
+  .qmark{ font-family:"Lilita One", system-ui, sans-serif; font-size:22px; fill:var(--ink); }
+  .smalllab{ font-weight:800; font-size:12px; fill:var(--mute); }
+  .cnum{ font-weight:800; font-size:14px; fill:var(--ink); }
+  .rnum{ font-weight:800; font-size:11px; fill:var(--ink); }
+  .cnt{ font-family:"Lilita One", system-ui, sans-serif; font-size:24px; fill:#fff; stroke:var(--ink); stroke-width:5px; paint-order:stroke; }
+  .fadein{ animation:fade .45s cubic-bezier(.2,.7,.2,1) both; } @keyframes fade{ from{ opacity:0; transform:translateY(8px); } to{ opacity:1; transform:none; } }
+  /* the control card on the right of the bench */
+  .ctl{ position:absolute; left:61%; right:1%; top:13%; max-height:85%; background:#FFFDF6; border:var(--line); border-radius:14px; padding:9px 11px; display:flex; flex-direction:column; gap:6px; overflow:auto; }
+  .ctl > *{ flex:none; }
+  .ctl h3{ margin:2px 0 0; font-size:12px; font-weight:800; letter-spacing:.08em; text-transform:uppercase; color:var(--mute); }
+  .tray{ border:2.5px solid #1273B0; border-radius:12px; background:#EEF6FC; padding:14px 6px 6px; position:relative; min-height:58px; cursor:pointer; }
+  .tray--y{ border-color:#C99A06; background:#FFF8DD; }
+  .tlab{ position:absolute; top:-11px; left:10px; background:#1273B0; color:#fff; border:2px solid var(--ink); border-radius:999px; font-size:12px; font-weight:800; line-height:16px; padding:0 9px; }
+  .tray--y .tlab{ background:var(--sun); color:var(--ink); }
+  .tin, .poolrow{ display:flex; flex-wrap:wrap; gap:5px; align-items:center; min-height:44px; }
+  .th{ width:46px; height:46px; padding:2px; border:2px solid var(--ink); border-radius:10px; background:#fff; cursor:pointer; box-shadow:0 3px 0 var(--ink); transition:transform .2s cubic-bezier(.2,.7,.2,1); }
+  .th img{ width:100%; height:100%; object-fit:contain; display:block; pointer-events:none; }
+  .th.sel{ outline:4px solid var(--sun); outline-offset:1px; transform:translateY(-3px); }
+  .th.bad{ outline:4px solid #E5534B; outline-offset:1px; }
+  .th:disabled{ cursor:default; box-shadow:none; }
+  @media (hover:hover){ .th:not(:disabled):hover{ transform:translateY(-2px); } }
+  .ph{ font-size:13px; font-weight:700; color:var(--mute); }
+  .tally{ margin:0; font-weight:700; font-size:13px; color:var(--mute); }
+  .crow{ display:flex; gap:8px; align-items:center; margin-top:auto; }
+  .btn-s{ border:2.5px solid var(--ink); border-radius:999px; background:#fff; font:inherit; font-weight:800; font-size:14px; padding:6px 12px; cursor:pointer; box-shadow:0 3px 0 var(--ink); color:var(--ink); }
+  .btn-s:disabled{ opacity:.4; cursor:default; }
+  .btn-s.btn-add{ background:var(--blue); color:#fff; }
+  .runb{ margin-left:auto; border:var(--line); border-radius:999px; background:var(--blue); color:#fff; font:inherit; font-weight:800; font-size:17px; padding:7px 24px; cursor:pointer; box-shadow:0 4px 0 var(--ink); }
+  .runb:disabled{ opacity:.45; cursor:default; }
+  .runb:active:not(:disabled){ transform:translateY(3px); box-shadow:0 1px 0 var(--ink); }
+  .ask{ margin:2px 0 0; font-weight:800; font-size:16px; line-height:1.3; } .ask--c{ text-align:center; font-size:20px; }
+  .opt{ display:flex; align-items:center; justify-content:center; gap:8px; padding:8px 14px; border:var(--line); border-radius:999px; background:#fff; cursor:pointer; font:inherit; font-weight:800; font-size:16px; color:var(--ink); box-shadow:0 3px 0 var(--ink); }
+  @media (hover:hover){ .opt:not(:disabled):hover{ transform:translateY(-2px); } }
+  .opt:disabled{ cursor:default; } .opt.right{ background:#DDF3E8; border-color:#2E9E6B; } .opt.wrong{ opacity:.45; box-shadow:none; }
+  .chiprow{ display:flex; flex-wrap:wrap; gap:6px; } .chiprow--c{ justify-content:center; }
+  .chip--big{ font-size:15px; padding:7px 15px; box-shadow:0 3px 0 var(--ink); }
+  .chip.right{ background:#DDF3E8; border-color:#2E9E6B; } .chip.wrong{ opacity:.45; box-shadow:none; } .chip:disabled{ cursor:default; }
+  .fixgrid1{ display:flex; flex-direction:column; gap:6px; }
+  .fixb{ display:flex; flex-direction:column; align-items:center; gap:2px; padding:6px; border:var(--line); border-radius:12px; background:#fff; font:inherit; font-weight:800; font-size:13px; color:var(--ink); cursor:pointer; box-shadow:0 3px 0 var(--ink); }
+  .fixb--row{ flex-direction:row; text-align:left; padding:3px 8px; font-size:12px; line-height:1.2; } .fixgrid1 .fixb--row img{ width:32px; height:32px; }
+  .fixgrid1{ gap:4px; } .fixgrid1 .ask{ font-size:14px; }
+  .ctl .tray{ min-height:0; } .ctl .tin .th{ width:40px; height:40px; } .ctl .tin{ min-height:40px; }
+  @media (hover:hover){ .fixb:not(:disabled):hover{ transform:translateY(-2px); } }
+  .fixb img, .fixb svg{ width:54px; height:54px; object-fit:contain; flex:none; }
+  .fixb.right{ background:#DDF3E8; border-color:#2E9E6B; } .fixb.wrong{ opacity:.45; box-shadow:none; } .fixb:disabled{ cursor:default; }
+  .toolrow{ display:grid; grid-template-columns:repeat(3, 1fr); gap:6px; } .toolrow--4{ grid-template-columns:1fr 1fr; }
+  .gupic{ object-position:50% 0; object-fit:cover !important; }
+  .wrow{ display:flex; align-items:center; gap:6px; } .wrow--c{ justify-content:center; flex-wrap:wrap; }
+  .padb{ width:40px; height:40px; display:grid; place-items:center; padding:0; border:var(--line); border-radius:999px; background:var(--blue); color:#fff; cursor:pointer; box-shadow:0 3px 0 var(--ink); font-size:24px; font-weight:800; line-height:1; }
+  .wnum{ display:flex; align-items:center; gap:3px; font-weight:800; font-size:15px; }
+  .wnum b{ font-family:"Lilita One", system-ui, sans-serif; font-size:28px; font-weight:400; }
+  .look{ margin:0 auto; width:110px; height:110px; } .look img{ width:100%; height:100%; object-fit:contain; }
+  /* Part 1 and the privacy cards: a big card and two bins to drop it in */
+  .p1{ position:absolute; left:2%; right:2%; top:14%; bottom:3%; display:flex; flex-direction:column; align-items:center; justify-content:space-around; gap:8px; }
+  .bigcard{ margin:0; width:min(52%, 330px); background:#fff; border:var(--line); border-radius:16px; padding:10px 14px; display:flex; flex-direction:column; align-items:center; gap:4px; transition:transform .7s cubic-bezier(.2,.7,.2,1), opacity .7s; }
+  .bigcard img{ width:120px; height:120px; object-fit:contain; }
+  .bigcard figcaption{ font-family:"Lilita One", system-ui, sans-serif; font-size:24px; text-align:center; line-height:1.15; }
+  .bigcard .asks{ font-weight:800; font-size:13px; color:var(--mute); }
+  .bigcard.into{ opacity:.0; } .bigcard.into--l{ transform:translate(-30%, 60%) scale(.4); } .bigcard.into--r{ transform:translate(30%, 60%) scale(.4); }
+  .binrow{ display:flex; gap:22px; justify-content:center; }
+  .binb{ display:flex; flex-direction:column; align-items:center; gap:2px; width:190px; padding:4px 8px 8px; border:var(--line); border-radius:16px; background:#fff; font:inherit; font-weight:800; font-size:17px; color:var(--ink); cursor:pointer; box-shadow:0 4px 0 var(--ink); }
+  .binb img{ width:110px; height:96px; object-fit:contain; }
+  @media (hover:hover){ .binb:not(:disabled):hover{ transform:translateY(-3px); } }
+  .binb.right{ background:#DDF3E8; border-color:#2E9E6B; } .binb:disabled{ cursor:default; } .binb:disabled:not(.right){ opacity:.5; box-shadow:none; }
+  .verdict{ background:#DDF3E8; border:2px solid #2E9E6B; border-radius:999px; padding:2px 12px; font-weight:800; font-size:14px; }
+  #btns .btn{ white-space:nowrap; } #btns .nexthint{ flex:1 1 0; min-width:0; text-align:right; }
+  .p1 [hidden]{ display:none; }
+  .whyrow{ display:flex; flex-wrap:wrap; gap:8px; justify-content:center; }
+  .no{ animation:shake .4s cubic-bezier(.2,.7,.2,1); }
+  @keyframes shake{ 0%,100%{ transform:none; } 25%{ transform:translateX(-6px); } 75%{ transform:translateX(6px); } }
+  /* the lesson trays: computers can / only people can; share / private */
+  .lt{ position:absolute; left:3%; right:3%; top:16%; max-height:79%; display:grid; grid-template-columns:1fr 1fr; gap:16px; align-content:start; }
+  .ltray{ min-height:150px; }
+  .ltray{ border:3px solid #1273B0; border-radius:16px; background:#fff; padding:10px; display:flex; flex-direction:column; align-items:center; gap:8px; }
+  .ltray--y{ border-color:#C99A06; }
+  .ltray b{ font-family:"Lilita One", system-ui, sans-serif; font-weight:400; font-size:24px; display:flex; align-items:center; gap:6px; }
+  .ltray .lock{ width:34px; height:34px; }
+  .lpics{ display:flex; flex-wrap:wrap; gap:10px; justify-content:center; }
+  .lp{ margin:0; width:96px; height:96px; } .lp img{ width:100%; height:100%; object-fit:contain; }
+  /* the field guide check */
+  .guide{ position:absolute; left:33%; right:41%; top:40%; bottom:4%; display:grid; grid-template-columns:1fr 1fr; gap:6px; background:#FFFDF6; border:var(--line); border-radius:14px; padding:6px; }
+  .guide .gbook{ grid-column:1 / -1; width:70px; height:50px; object-fit:contain; justify-self:center; }
+  .guide figure{ margin:0; display:flex; flex-direction:column; align-items:center; } .guide figure img{ width:64px; height:64px; object-fit:contain; }
+  .guide figcaption{ font-weight:800; font-size:12px; text-align:center; }
+  /* a miss: a piece of the lesson again */
+  .reteach{ position:absolute; left:8%; right:8%; top:14%; z-index:5; background:#FFFDF6; border:3px solid var(--sun); border-radius:18px; padding:12px 16px; display:flex; flex-direction:column; align-items:center; gap:6px; animation:fade .4s cubic-bezier(.2,.7,.2,1) both; }
+  .rt-k{ margin:0; font-weight:800; font-size:12px; letter-spacing:.08em; text-transform:uppercase; color:var(--mute); }
+  .rt-pics{ display:flex; gap:12px; justify-content:center; }
+  .rt-pics figure{ margin:0; width:96px; display:flex; flex-direction:column; align-items:center; background:#FFF4CC; border-radius:14px; padding:4px; }
+  .rt-pics img{ width:88px; height:88px; object-fit:contain; } .rt-pics figcaption{ font-weight:800; font-size:12px; }
+  .rt-t{ margin:0; font-weight:800; font-size:17px; text-align:center; line-height:1.3; }
+  /* Part 5: pick a set, check answers, My sorters */
+  .setrow{ display:flex; gap:14px; justify-content:center; flex-wrap:wrap; }
+  .card3{ flex:0 1 160px; aspect-ratio:1; padding:8px; background:#fff; border:var(--line); border-radius:14px; cursor:pointer; box-shadow:0 4px 0 var(--ink); display:flex; flex-direction:column; align-items:center; font:inherit; color:var(--ink); }
+  .card3 img{ width:100%; flex:1; min-height:0; object-fit:contain; }
+  .clab{ font-weight:800; font-size:17px; }
+  @media (hover:hover){ .card3:hover{ transform:translateY(-3px); } }
+  .chk{ font-weight:800; font-size:15px; display:flex; gap:6px; align-items:center; }
+  .marks{ display:grid; grid-template-columns:1fr 1fr; gap:3px 8px; }
+  .mrow{ display:flex; align-items:center; gap:6px; font-weight:800; font-size:13px; }
+  .mrow img{ width:28px; height:28px; object-fit:contain; } .mrow span{ flex:1; min-width:0; font-size:12px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .mk{ width:27px; height:27px; border:2px solid var(--ink); border-radius:999px; background:#fff; font-size:16px; font-weight:800; cursor:pointer; box-shadow:0 2px 0 var(--ink); padding:0; color:var(--ink); }
+  .mk[data-v="1"][aria-pressed="true"]{ background:#DDF3E8; border-color:#2E9E6B; } .mk[data-v="0"][aria-pressed="true"]{ background:#FDE3E1; border-color:#E5534B; }
+  .cdots{ display:flex; gap:6px; }
+  .cdot{ width:24px; height:24px; border-radius:50%; border:2.5px solid var(--ink); cursor:pointer; box-shadow:0 2px 0 var(--ink); }
+  .cdot[aria-pressed="true"]{ outline:3px solid var(--ink); outline-offset:2px; }
+  .sorters{ position:absolute; left:2%; right:2%; top:14%; bottom:3%; overflow:auto; display:grid; grid-template-columns:repeat(auto-fill, minmax(170px, 1fr)); gap:10px; align-content:start; }
+  .scard{ margin:0; background:#fff; border:4px solid; border-radius:14px; overflow:hidden; display:flex; flex-direction:column; }
+  .shead{ display:flex; justify-content:center; padding:4px; } .shead img{ width:70px; height:70px; }
+  .sbins{ display:grid; grid-template-columns:1fr 1fr; gap:4px; padding:4px 6px; }
+  .sbins div{ display:flex; flex-direction:column; align-items:center; } .sbins b{ font-size:12px; } .sbins span{ display:flex; } .sbins img{ width:28px; height:28px; object-fit:contain; }
+  .scard figcaption{ text-align:center; font-weight:800; font-size:13px; }
+  .sbtn{ display:flex; gap:6px; justify-content:center; padding:6px; }
+  .nb-empty{ grid-column:1 / -1; font-weight:800; font-size:18px; }
+  .award{ position:absolute; inset:4% 8%; background:#FFFDF6; border:var(--line); border-radius:16px; }
+  @media (prefers-reduced-motion:reduce){ .no, .fadein, .reteach{ animation:none; } .bigcard, .th{ transition:none; } }
+
+  .nb-empty{ display:flex; flex-direction:column; align-items:center; justify-content:center; gap:10px; min-height:300px; text-align:center; font-weight:800; }
+  .nb-empty img{ width:240px; height:auto; }
+
+  /* answer pills: big and easy to tap (owner 2026-12-30) */
+  .chiprow--c{ flex-wrap:wrap; justify-content:center; gap:10px; }
+  .opt.opt--yn{ min-height:56px; min-width:140px; padding:10px 18px; font-size:18px; font-weight:800; background:#fff; border:3px solid var(--ink); box-shadow:none; }
+  .opt.opt--yn:hover:not(:disabled){ box-shadow:0 4px 0 var(--ink); transform:translateY(-1px); }
+
+</style>
+</head>
+<body class="landing">
+<div id="ccsLoad" role="status" aria-live="polite" data-name="Smart or Not?"><img class="ccsl-lg" src="/assets/brand/logo.webp" alt="Chike's Creative Space"><div class="ccsl-bar"><i></i></div><div class="ccsl-gn"><small>Loading</small><b></b></div></div>
+<script id="ccsLoadJs">(function(){ var el = document.getElementById("ccsLoad"); if (!el) return; var t0 = Date.now(), gone = false, hold = 1000, snd = null; var b = el.querySelector(".ccsl-gn b"); if (b) b.textContent = el.getAttribute("data-name") || "";
+  /* the logo sound (owner's pick 1A, 2026-11-17): played a bit faster; quiet when sound is off on the site or the browser blocks it */
+  var on = window.CCS_SOUND === "on"; if (!window.CCS_SOUND){ try { on = localStorage.getItem("ccs-sound") === "on"; } catch (e) { /* a sealed frame gets the site's setting as window.CCS_SOUND */ } }
+  if (on){ try { snd = new Audio("/assets/games/loader/logo-intro.mp3"); snd.volume = 0.7; snd.playbackRate = 1.5; var p = snd.play(); if (p && p.then) p.then(function(){ hold = 1600; }, function(){ snd = null; }); } catch (e) { snd = null; } }
+  function fade(){ var a = snd; if (!a) return; var t = setInterval(function(){ a.volume = Math.max(0, a.volume - 0.07); if (a.volume <= 0){ clearInterval(t); a.pause(); } }, 90); }
+  function hide(){ if (gone) return; gone = true; el.className = "ready"; setTimeout(function(){ el.className = "ready gone"; fade(); setTimeout(function(){ if (el.parentNode) el.parentNode.removeChild(el); }, 500); }, 320); }
+  function done(){ setTimeout(function(){ setTimeout(hide, Math.max(0, hold - (Date.now() - t0))); }, 60); }
+  if (document.readyState === "complete") done(); else window.addEventListener("load", done);
+  setTimeout(function(){ hide(); }, 9000); })();</script>
+<header class="top">
+  <a class="brand" href="/" aria-label="Chike's Creative Space home"><img src="/assets/brand/logo.webp" alt="" width="603" height="320"></a>
+  <button class="ttl" id="home" type="button" aria-label="Back to the lesson home">
+    <span class="ttl__back" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></span>
+    <span><span class="ttl__name">Smart or Not?</span><span class="tags"><span class="tag">Technology</span></span></span>
+  </button>
+  <nav class="path" aria-label="Lesson parts"><ol id="parts">
+    <li class="stp"><button class="part" type="button"><span class="dot">1</span><span class="nm">Can It or Can't It?</span></button></li>
+    <li class="stp"><button class="part" type="button"><span class="dot">2</span><span class="nm">Train It</span></button></li>
+    <li class="stp"><button class="part" type="button"><span class="dot">3</span><span class="nm">Oops, Sorta!</span></button></li>
+    <li class="stp"><button class="part" type="button"><span class="dot">4</span><span class="nm">Check It, Keep It Safe</span></button></li>
+    <li class="stp"><button class="part" type="button"><span class="dot">5</span><span class="nm">Your Own Sorter</span></button></li>
+  </ol></nav>
+  <span class="sound" id="soundSlot"></span>
+  <button class="xclose" id="xclose" type="button" aria-label="Close the lesson" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg><span>Close</span></button>
+</header>
+
+<section class="land" id="landing" aria-labelledby="landTitle">
+  <div class="land__card">
+    <div class="lbanner"><img src="/assets/learning/banners/smart-or-not.webp" alt="" decoding="async">
+      <div class="ht">
+        <p class="eyebrow">Technology</p>
+        <h1 id="landTitle"><span>Smart or Not?</span></h1>
+        <p class="sum">Train Chike's sorting machine, catch its mistakes, check its answers and keep your info private.</p>
+        <p class="facts">5 parts. Grades K to 5. A badge for each part.</p>
+      </div>
+    </div>
+    <div class="land__body">
+      <h2>Here's what you'll do</h2>
+      <div class="sketchpath">
+        <svg class="trail" viewBox="0 0 1000 120" preserveAspectRatio="none" aria-hidden="true"><path d="M90 58 H910" fill="none" stroke="#1273B0" stroke-width="2.5" stroke-dasharray="7 9" stroke-linecap="round" vector-effect="non-scaling-stroke"/></svg>
+        <div class="srow" id="stops"></div>
+      </div>
+      <div class="land__go"><button id="bStart" type="button">Start lesson</button></div>
+    </div>
+  </div>
+</section>
+
+<div class="wrap">
+  <div class="work">
+    <div class="chips" id="chips"></div>
+    <div class="board">
+      <div class="stage" id="stage"></div>
+    </div>
+    <div class="ledge" id="btns"></div>
+  </div>
+  <aside class="panel">
+    <div class="host">
+      <img class="host__pic" id="hostPic" src="/assets/characters/poses/web/chike-explain.webp" alt="Chike" width="242" height="480">
+      <div class="bubble" role="status" aria-live="polite"><b>Chike</b><span id="say">Hi! I'm Chike. Let's find out what computers can really do.</span></div>
+    </div>
+    <div class="card" id="card"></div>
+    <p class="note">Finish each part to earn its badge.</p>
+  </aside>
+</div>
+<script src="/games/game-sound.js"></script>
+<script>
+"use strict";
+const NAME = "Chike";   /* one place for the host's on-screen name */
+const NS = "http://www.w3.org/2000/svg";
+const REDUCED = matchMedia("(prefers-reduced-motion: reduce)").matches;
+const $ = (id) => document.getElementById(id);
+const el = (tag, attrs, parent) => { const e = document.createElementNS(NS, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); if (parent) parent.appendChild(e); return e; };
+const rand = (a, b) => a + Math.random() * (b - a);
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const easeOut = (t) => 1 - Math.pow(1 - t, 3);
+const easeInOut = (t) => t < .5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
+let skip = false, run = 0;
+const fast = () => skip || REDUCED;
+const say = (t) => { $("say").textContent = t; speak(t); };
+
+/* BEGIN voice-pure (the lesson player's clip names: games/lesson-player.html) */
+const FRACTION = { 2: ["half", "halves"], 3: ["third", "thirds"], 4: ["fourth", "fourths"], 5: ["fifth", "fifths"], 6: ["sixth", "sixths"], 7: ["seventh", "sevenths"], 8: ["eighth", "eighths"], 9: ["ninth", "ninths"], 10: ["tenth", "tenths"], 12: ["twelfth", "twelfths"] };
+const SUPER = { "⁰": "0", "¹": "1", "²": "2", "³": "3", "⁴": "4", "⁵": "5", "⁶": "6", "⁷": "7", "⁸": "8", "⁹": "9" };
+function spoken(t){
+  return String(t)
+    .replace(/[⁰¹²³⁴⁵⁶⁷⁸⁹]+/g, (m) => " to the power of " + m.split("").map(c => SUPER[c]).join("") + " ")
+    .replace(/\b(\d+)\/(\d+)\b/g, (m, a, b) => FRACTION[b] ? a + " " + FRACTION[b][a === "1" ? 0 : 1] : a + " over " + b)
+    .replace(/×/g, " times ").replace(/÷/g, " divided by ")
+    .replace(/(\d) - (\d)/g, "$1 minus $2").replace(/ = /g, " equals ").replace(/ \? /g, " what number ")
+    .replace(/\s+/g, " ").trim();
+}
+/** The clip name for a line (FNV-1a, 32 bit, base 36, of the line as said). */
+function lineKey(text){ const t = spoken(text); let h = 0x811c9dc5; for (let i = 0; i < t.length; i++){ h ^= t.charCodeAt(i); h = Math.imul(h, 0x01000193) >>> 0; } return h.toString(36); }
+/* END voice-pure */
+/* Chike's voice: a new line stops the one before; no clip means silence (the words still show). Voices at 80% of the
+   volume panel's Game sounds level (owner, 2026-11-23). */
+const voice = typeof Audio === "function" ? new Audio() : null;
+function speak(t){
+  if (!voice) return;
+  try { voice.pause(); } catch (_e) {}
+  if (window.CCSSound && CCSSound.isOn && !CCSSound.isOn()) return;
+  try {
+    voice.src = "/assets/learning/voice/" + lineKey(t) + ".mp3";
+    voice.volume = Math.max(0, Math.min(1, 0.8 * (window.CCSSound && CCSSound.volume ? CCSSound.volume("sfx") : 1)));
+    const p = voice.play(); if (p && p.catch) p.catch(() => {});
+  } catch (_e) { /* no sound */ }
+}
+
+/* a tween that stops when a new run starts (another shape picked) */
+function tween(ms, fn){
+  const my = run;
+  return new Promise((res) => {
+    if (fast() || ms <= 0){ fn(1); return res(); }
+    const t0 = performance.now();
+    const f = (now) => { if (my !== run) return res(); const t = Math.min(1, (now - t0) / ms); fn(t); if (t < 1) requestAnimationFrame(f); else res(); };
+    requestAnimationFrame(f);
+  });
+}
+const wait = (ms) => new Promise((r) => setTimeout(r, fast() ? 0 : ms));
+const alive = (my) => my === run;
+/* ======================= Chike's sorting machine, Sorta ======================= */
+const pick = (a) => a[Math.floor(Math.random() * a.length)];
+const shuffle = (a) => { a = a.slice(); for (let i = a.length - 1; i > 0; i--){ const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+const rint = (a, b) => a + Math.floor(Math.random() * (b - a + 1));
+const INK = "#1E2226";
+const BANDS = ["K-1", "2-3", "4-5"];
+const ART = "/assets/learning/smart-or-not/";
+
+/* ---------- the things Sorta can sort ----------
+   Sorta only sees what a camera sees: color, shape, size and so on (the features below). It never knows what a thing
+   really is. Each item also carries the truth (`is`) so the lesson can check Sorta's answers. Leaves come in three colors
+   (fall colors painted from the green leaves by sn_cut.py) and two sizes (a smaller drawing). */
+const IT = {};
+const add = (set, id, name, pic, f, is, o = {}) => { IT[id] = { id, set, name, pic, f, is, ...o }; };
+/* the parts bin (K-1): wheel or not */
+add("parts", "wheel-blue", "blue wheel", "wheel-blue", { round: 1, hub: 1, coil: 0, color: "blue", size: 0 }, "yes");
+add("parts", "wheel-yellow", "yellow wheel", "wheel-yellow", { round: 1, hub: 1, coil: 0, color: "yellow", size: 0 }, "yes");
+add("parts", "wheel-big", "big wheel", "wheel-big", { round: 1, hub: 1, coil: 0, color: "cyan", size: 1 }, "yes");
+add("parts", "spring-small", "small spring", "spring-small", { round: 0, hub: 0, coil: 1, color: "silver", size: 0 }, "no");
+add("parts", "spring-long", "long spring", "spring-long", { round: 0, hub: 0, coil: 1, color: "silver", size: 1 }, "no");
+add("parts", "button", "red button", "button", { round: 1, hub: 0, coil: 0, color: "red", size: 0 }, "no");
+add("parts", "battery", "battery", "battery", { round: 0, hub: 0, coil: 0, color: "blue", size: 0 }, "no");
+add("parts", "bulb", "light bulb", "bulb", { round: 1, hub: 0, coil: 0, color: "silver", size: 0 }, "no");
+add("parts", "magnet", "magnet", "magnet", { round: 0, hub: 0, coil: 0, color: "red", size: 0 }, "no");
+/* the snack table (2-3): fruit or vegetable */
+add("snacks", "apple-red", "red apple", "apple-red", { color: "red", shape: "round", skin: "smooth" }, "yes");
+add("snacks", "apple-green", "green apple", "apple-green", { color: "green", shape: "round", skin: "smooth" }, "yes");
+add("snacks", "banana", "banana", "banana", { color: "yellow", shape: "long", skin: "smooth" }, "yes");
+add("snacks", "orange", "orange", "orange", { color: "orange", shape: "round", skin: "bumpy" }, "yes");
+add("snacks", "grapes", "grapes", "grapes", { color: "purple", shape: "bunch", skin: "smooth" }, "yes");
+add("snacks", "strawberry", "strawberry", "strawberry", { color: "red", shape: "cone", skin: "bumpy" }, "yes");
+add("snacks", "carrot", "carrot", "carrot", { color: "orange", shape: "cone", skin: "smooth" }, "no");
+add("snacks", "broccoli", "broccoli", "broccoli", { color: "green", shape: "tree", skin: "bumpy" }, "no");
+add("snacks", "corn", "corn", "corn", { color: "yellow", shape: "long", skin: "bumpy" }, "no");
+add("snacks", "cucumber", "cucumber", "cucumber", { color: "green", shape: "long", skin: "bumpy" }, "no");
+add("snacks", "pepper-red", "red pepper", "pepper-red", { color: "red", shape: "block", skin: "smooth" }, "no");
+add("snacks", "peas", "pea pod", "peas", { color: "green", shape: "pod", skin: "smooth" }, "no");
+/* the backyard (4-5): maple, oak or neither */
+for (const [kind, color, size] of [["maple", "green", 1], ["maple", "green", 0], ["maple", "red", 1], ["maple", "red", 0], ["maple", "yellow", 1], ["maple", "yellow", 0],
+  ["oak", "green", 1], ["oak", "green", 0], ["oak", "red", 1], ["oak", "red", 0], ["oak", "yellow", 1], ["oak", "yellow", 0]]){
+  const pic = kind === "maple" ? `leaf-maple-${color}` : color === "green" ? "leaf-oak" : `leaf-oak-${color}`;
+  add("leaves", `${kind}-${color}-${size ? "big" : "small"}`, `${size ? "big" : "small"} ${color} ${kind} leaf`, pic, { color, size, edge: kind === "maple" ? "pointed" : "rounded" }, kind,
+    { small: !size });
+}
+add("leaves", "ginkgo", "ginkgo leaf", "leaf-ginkgo", { color: "yellow", size: 0, edge: "fan" }, "other", { small: true });
+add("leaves", "oval", "oval leaf", "leaf-oval", { color: "green", size: 0, edge: "smooth" }, "other", { small: true });
+add("leaves", "fern", "fern", "fern", { color: "green", size: 1, edge: "frond" }, "other");
+add("leaves", "pine", "pine sprig", "pine", { color: "green", size: 0, edge: "needle" }, "other", { small: true });
+add("leaves", "three", "three-leaf plant", "leaf-three", { color: "green", size: 0, edge: "three" }, "other", { small: true });
+
+/* what Sorta pays attention to: a bigger weight means a difference there counts for more */
+const SETS = {
+  parts: { name: "Parts", pic: "wheel-blue", yes: "Wheels", no: "Not wheels", w: { round: 2, hub: 1.2, coil: 2, color: 1.5, size: .8 } },
+  snacks: { name: "Snacks", pic: "apple-red", yes: "Fruit", no: "Vegetable", w: { color: 1.5, shape: 1.2, skin: 1 } },
+  leaves: { name: "Leaves", pic: "leaf-maple-red", yes: "Maple", no: "Oak", w: { color: 1.5, size: .5, edge: 1.2 } }
+};
+const BAND_SET = { "K-1": "parts", "2-3": "snacks", "4-5": "leaves" };
+/* the truth for a bin: in the leaves, "yes" means maple and "no" means oak */
+const truth = (id) => { const it = IT[id]; return it.set === "leaves" ? (it.is === "maple" ? "yes" : it.is === "oak" ? "no" : "check") : it.is; };
+function dist(a, b, w){ let d = 0; for (const k in w){ const x = IT[a].f[k], y = IT[b].f[k]; d += typeof x === "number" ? Math.abs(x - y) * w[k] : x === y ? 0 : w[k]; } return d; }
+/** Sorta sorts one item: the label of its closest example. { bin, near, sure } (sure 50..99; bin "check" when unsure and allowed). */
+function sortOne(train, id, o = {}){
+  const w = (o.w || SETS[IT[id].set].w);
+  let best = { yes: Infinity, no: Infinity }, near = { yes: null, no: null };
+  for (const lab of ["yes", "no"]) for (const e of train[lab] || []){ const d = dist(id, e, w); if (d < best[lab]){ best[lab] = d; near[lab] = e; } }
+  if (best.yes === Infinity && best.no === Infinity) return { bin: "check", near: null, sure: 50 };
+  const bin = best.yes <= best.no ? "yes" : "no", other = bin === "yes" ? "no" : "yes";
+  const ds = best[bin], dot = best[other];
+  const sure = dot === Infinity ? 99 : Math.min(99, Math.round(50 + 49 * (dot - ds) / Math.max(.001, dot + ds)));
+  if (o.check && sure < 65) return { bin: "check", near: near[bin], sure };
+  return { bin, near: near[bin], sure };
+}
+const sortAll = (train, ids, o) => ids.map((id) => ({ id, ...sortOne(train, id, o) }));
+/** every item in the row lands where it truly belongs */
+const allRight = (train, ids, o) => sortAll(train, ids, o).every((r) => r.bin === truth(r.id));
+const T = (yes, no) => ({ yes: yes.slice(), no: no.slice() });
+const applyFix = (train, fx) => { const t = T(train.yes, train.no); if (fx.remove){ t.yes = t.yes.filter((x) => x !== fx.remove); t.no = t.no.filter((x) => x !== fx.remove); } if (fx.add) t[fx.to].push(fx.add); return t; };
+
+/* ---------- Part 1: can a computer do it? ---------- */
+const CARDS = {
+  "K-1": [
+    { pic: "calculator", text: "Count wheels super fast", can: true },
+    { pic: "stopwatch", text: "Sort all day and never get tired", can: true },
+    { pic: "clipboard", text: "Follow my steps exactly", can: true },
+    { pic: "heart", text: "Feel happy or sad", can: false },
+    { pic: "strawberry", text: "Taste a strawberry", can: false }
+  ],
+  "2-3": [
+    { pic: "stopwatch", text: "Sort 100 snacks in one minute", can: true },
+    { pic: "clipboard", text: "Follow its instructions, even wrong ones", can: true },
+    { pic: "sorta", text: "Feel happy when its screen shows a smile", can: false },
+    { pic: "banana", text: "Know that a banana tastes sweet", can: false },
+    { pic: "heart", text: "Understand why kids love snacks", can: false }
+  ],
+  "4-5": [
+    { pic: "magnifier", text: "Sorta is 99% sure, so it must be right.", can: false, why: "check" },
+    { pic: "field-guide", text: "Sorta learned maples from examples, not from rules I typed.", can: true, why: "pattern" },
+    { pic: "clipboard", text: "Sorta sorts the same leaf the same way every time.", can: true, why: "steps" },
+    { pic: "heart", text: "Sorta feels bored after 1,000 leaves.", can: false, why: "feel" },
+    { pic: "leaf-three", text: "Sorta knows which leaves are safe to touch.", can: false, why: "check" }
+  ]
+};
+const REASONS = { steps: "It follows instructions", pattern: "It finds patterns in examples", feel: "It can't feel", check: "It can't know without checking" };
+const CAN_BIN = { "K-1": ["Sorta can", "Sorta can't"], "2-3": ["Sorta can", "Sorta can't"], "4-5": ["True", "Not true"] };
+
+/* ---------- Part 2: train it (each one is checked by the lesson's tests: a good training set exists) ---------- */
+const TRAIN = {
+  "K-1": [
+    { pool: ["wheel-big", "wheel-blue", "spring-small", "magnet"], test: ["wheel-yellow", "battery"] },
+    { pool: ["wheel-yellow", "wheel-big", "battery", "button"], test: ["wheel-blue", "spring-small"] },
+    { pool: ["wheel-yellow", "wheel-blue", "spring-long", "magnet", "bulb"], test: ["wheel-big", "button"] },
+    { pool: ["wheel-big", "wheel-yellow", "spring-small", "spring-long", "button"], test: ["wheel-blue", "bulb"] },
+    { pool: ["wheel-big", "wheel-yellow", "magnet", "bulb", "spring-small"], test: ["wheel-blue", "battery"] }
+  ],
+  "2-3": [
+    { pool: ["orange", "banana", "apple-red", "apple-green", "carrot", "broccoli", "pepper-red", "peas"], test: ["strawberry", "grapes", "cucumber"] },
+    { pool: ["strawberry", "orange", "apple-red", "banana", "broccoli", "carrot", "corn", "pepper-red"], test: ["peas", "grapes", "apple-green"] },
+    { pool: ["banana", "strawberry", "orange", "apple-red", "pepper-red", "cucumber", "corn", "carrot"], test: ["peas", "broccoli", "grapes"] },
+    { pool: ["apple-red", "banana", "orange", "grapes", "broccoli", "corn", "pepper-red", "carrot"], test: ["strawberry", "apple-green", "peas"] },
+    { pool: ["apple-green", "grapes", "apple-red", "banana", "pepper-red", "corn", "broccoli", "peas"], test: ["cucumber", "orange", "strawberry"] }
+  ],
+  "4-5": [
+    { pool: ["maple-yellow-small", "maple-yellow-big", "maple-green-big", "maple-red-big", "oak-green-small", "oak-green-big", "oak-red-big", "oak-yellow-big"], test: ["maple-red-small", "maple-green-small", "oak-red-small", "oak-yellow-small"] },
+    { pool: ["maple-red-big", "maple-green-big", "maple-yellow-big", "maple-green-small", "oak-green-small", "oak-yellow-big", "oak-red-big", "oak-red-small"], test: ["maple-yellow-small", "maple-red-small", "oak-green-big", "oak-yellow-small"] },
+    { pool: ["maple-green-big", "maple-green-small", "maple-red-small", "maple-yellow-small", "oak-green-big", "oak-green-small", "oak-yellow-small", "oak-red-small"], test: ["maple-yellow-big", "maple-red-big", "oak-yellow-big", "oak-red-big"] },
+    { pool: ["maple-yellow-small", "maple-green-small", "maple-red-small", "maple-green-big", "oak-yellow-small", "oak-green-big", "oak-yellow-big", "oak-red-small"], test: ["maple-yellow-big", "maple-red-big", "oak-green-small", "oak-red-big"] },
+    { pool: ["maple-green-big", "maple-red-small", "maple-yellow-small", "maple-red-big", "oak-red-small", "oak-green-big", "oak-yellow-big", "oak-yellow-small"], test: ["maple-green-small", "maple-yellow-big", "oak-red-big", "oak-green-small"] }
+  ]
+};
+const MIN_EX = { "K-1": 0, "2-3": 3, "4-5": 2 };   /* K-1 places every card; 2-3 at least 3 a bin; 4-5 at least 2 a bin */
+/** Is a training set good enough for the item? (labels true, enough examples, every test item sorts right) */
+function trainResult(band, item, train){
+  const wrong = [...train.yes.filter((x) => truth(x) !== "yes"), ...train.no.filter((x) => truth(x) !== "no")];
+  if (wrong.length) return { ok: false, why: "label", id: wrong[0] };
+  if (band === "K-1" && train.yes.length + train.no.length < item.pool.length) return { ok: false, why: "all" };
+  if (train.yes.length < Math.max(1, MIN_EX[band]) || train.no.length < Math.max(1, MIN_EX[band])) return { ok: false, why: "few" };
+  const res = sortAll(train, item.test), bad = res.find((r) => r.bin !== truth(r.id));
+  if (bad) return { ok: false, why: "test", id: bad.id, near: bad.near, res };
+  return { ok: true, res };
+}
+
+/* ---------- Part 3: Sorta made a mistake (tests check: exactly one item lands wrong, and the right fix fixes it) ---------- */
+const OOPS = {
+  "K-1": [
+    { train: T(["wheel-blue", "wheel-big"], ["spring-small", "battery"]), row: ["button", "magnet", "wheel-yellow", "spring-long"], fixes: [{ add: "bulb", to: "no" }, { add: "spring-small", to: "no" }, { add: "battery", to: "no" }], learned: "round" },
+    { train: T(["wheel-big", "wheel-blue"], ["magnet", "spring-small"]), row: ["battery", "wheel-yellow", "spring-long", "bulb"], fixes: [{ add: "button", to: "no" }, { add: "wheel-blue", to: "yes" }, { add: "spring-small", to: "no" }], learned: "round" },
+    { train: T(["wheel-yellow", "wheel-blue"], ["bulb", "spring-small"]), row: ["button", "spring-long", "battery", "wheel-big"], fixes: [{ add: "magnet", to: "no" }, { add: "wheel-yellow", to: "yes" }, { add: "wheel-blue", to: "yes" }], learned: "color" },
+    { train: T(["wheel-blue", "wheel-big"], ["magnet", "battery"]), row: ["wheel-yellow", "spring-long", "spring-small", "bulb"], fixes: [{ add: "button", to: "no" }, { add: "battery", to: "no" }, { add: "wheel-big", to: "yes" }], learned: "round" },
+    { train: T(["wheel-big", "wheel-blue"], ["bulb", "spring-small"]), row: ["battery", "wheel-yellow", "spring-long", "button"], fixes: [{ add: "magnet", to: "no" }, { add: "bulb", to: "no" }, { add: "wheel-blue", to: "yes" }], learned: "color" }
+  ],
+  "2-3": [
+    { train: T(["orange", "grapes", "strawberry"], ["pepper-red", "cucumber"]), row: ["corn", "apple-green", "broccoli", "peas"], fixes: [{ add: "apple-red", to: "yes" }, { add: "banana", to: "yes" }, { add: "carrot", to: "no" }], learned: "color" },
+    { train: T(["apple-red", "orange", "corn"], ["carrot", "peas"]), row: ["cucumber", "strawberry", "broccoli", "banana"], fixes: [{ remove: "corn" }, { add: "carrot", to: "no" }, { add: "grapes", to: "yes" }], learned: "label" },
+    { train: T(["banana", "apple-green", "apple-red"], ["corn", "pepper-red"]), row: ["orange", "broccoli", "grapes", "strawberry"], fixes: [{ add: "cucumber", to: "no" }, { add: "pepper-red", to: "no" }, { add: "corn", to: "no" }], learned: "color" },
+    { train: T(["orange", "banana"], ["corn", "cucumber", "apple-green"]), row: ["peas", "grapes", "strawberry", "apple-red"], fixes: [{ remove: "apple-green" }, { add: "banana", to: "yes" }, { add: "orange", to: "yes" }], learned: "label" },
+    { train: T(["banana", "strawberry"], ["cucumber", "pepper-red"]), row: ["broccoli", "grapes", "apple-green", "peas"], fixes: [{ add: "apple-red", to: "yes" }, { add: "corn", to: "no" }, { add: "carrot", to: "no" }], learned: "color" }
+  ],
+  "4-5": [
+    { train: T(["maple-red-small", "maple-yellow-big", "maple-red-big"], ["oak-red-big", "oak-yellow-big", "oak-green-small"]), row: ["oak-green-big", "oak-yellow-small", "maple-yellow-small", "maple-green-small"], fixes: [{ add: "maple-green-big", to: "yes" }, { add: "maple-yellow-big", to: "yes" }, { add: "oak-green-small", to: "no" }], learned: "color" },
+    { train: T(["maple-yellow-small", "maple-red-big", "maple-green-small"], ["oak-yellow-small", "oak-green-small"]), row: ["maple-yellow-big", "oak-yellow-big", "oak-red-big", "maple-red-small"], fixes: [{ add: "oak-red-small", to: "no" }, { add: "maple-green-big", to: "yes" }, { add: "oak-green-big", to: "no" }], learned: "color" },
+    { train: T(["maple-red-small", "maple-green-small", "maple-green-big", "oak-yellow-small"], ["oak-red-small", "oak-red-big", "oak-green-big"]), row: ["oak-yellow-big", "oak-green-small", "maple-red-big", "maple-yellow-big"], fixes: [{ remove: "oak-yellow-small" }, { add: "maple-green-small", to: "yes" }, { add: "maple-yellow-small", to: "yes" }], learned: "label" },
+    { train: T(["maple-yellow-small", "maple-green-small"], ["oak-yellow-small", "oak-green-big", "oak-red-small"]), row: ["maple-yellow-big", "oak-red-big", "maple-green-big", "maple-red-big"], fixes: [{ add: "maple-red-small", to: "yes" }, { add: "oak-red-small", to: "no" }, { add: "oak-yellow-big", to: "no" }], learned: "color" },
+    { train: T(["maple-yellow-big", "maple-red-big"], ["oak-red-big", "oak-red-small"]), row: ["maple-green-big", "maple-yellow-small", "oak-yellow-big", "maple-red-small"], fixes: [{ add: "oak-yellow-small", to: "no" }, { add: "maple-green-small", to: "yes" }, { add: "oak-red-big", to: "no" }], learned: "color" }
+  ]
+};
+const LEARNED = { color: "Color", shape: "Shape", size: "Size", label: "A wrong label", round: "Round" };
+const fixWorks = (q, fx) => allRight(applyFix(q.train, fx), q.row);
+const oopsWrong = (q) => sortAll(q.train, q.row).filter((r) => r.bin !== truth(r.id));
+
+/* ---------- Part 4: check it, keep it safe ---------- */
+const CHECKS = {
+  "K-1": [
+    { kind: "count", item: "spring-small", n: 4, claim: 5 },
+    { kind: "count", item: "battery", n: 3, claim: 3 },
+    { kind: "count", item: "wheel-yellow", n: 5, claim: 4 },
+    { kind: "count", item: "bulb", n: 2, claim: 2 },
+    { kind: "look", item: "magnet", claim: "yes" },
+    { kind: "look", item: "wheel-big", claim: "no" },
+    { kind: "look", item: "spring-long", claim: "yes" }
+  ],
+  "2-3": [
+    { kind: "measure", tool: "ruler", item: "banana", truth: 7, claim: 12, unit: "inches" },
+    { kind: "measure", tool: "ruler", item: "cucumber", truth: 8, claim: 8, unit: "inches" },
+    { kind: "measure", tool: "scale", item: "grapes", truth: 1, claim: 10, unit: "pounds" },
+    { kind: "measure", tool: "scale", item: "pepper-red", truth: 1, claim: 1, unit: "pounds" },
+    { kind: "measure", tool: "window", item: "window-rain", truth: "rainy", claim: "sunny" }
+  ],
+  "4-5": [
+    { kind: "guide", item: "oak-green-big", claim: "Maple", sure: 98, truth: "Oak" },
+    { kind: "guide", item: "ginkgo", claim: "Oak", sure: 90, truth: "Neither one" },
+    { kind: "guide", item: "maple-red-big", claim: "Maple", sure: 95, truth: "Maple" },
+    { kind: "ruler", item: "maple-green-big", claim: 9, truth: 5 },
+    { kind: "safety", item: "three", claim: "This plant is safe to touch." }
+  ]
+};
+const TOOLS = { ruler: "Ruler", scale: "Scale", window: "Look outside" };
+const CHECK_WAYS = { guide: "Field guide", ruler: "Ruler", magnifier: "Look closer", grownup: "Ask a grown-up" };
+const SAFE = {
+  "K-1": [{ text: "Your favorite color", pic: "heart", ok: true }, { text: "Your home address", pic: "house", ok: false }, { text: "Your password", pic: "padlock", ok: false }, { text: "Your favorite animal", pic: "heart", ok: true }],
+  "2-3": [{ text: "The name of your school", pic: "house", ok: false }, { text: "A made-up name for your booth", pic: "sorta", ok: true }, { text: "Your phone number", pic: "padlock", ok: false }, { text: "Your favorite snack", pic: "strawberry", ok: true }],
+  "4-5": [{ text: "Share your location to find leaves near your house", pic: "house", ok: false }, { text: "Upload a photo of yourself", pic: "camera", ok: false }, { text: "Describe the leaf's shape", pic: "leaf-oak", ok: true }, { text: "Type your full name", pic: "padlock", ok: false }]
+};
+const SAFE_BIN = ["OK to share", "Keep it private"];
+
+/* ---------- Part 5: your own sorter ---------- */
+const RULES = {
+  parts: [["Wheels", "Not wheels"], ["Round", "Not round"], ["Silver", "Colorful"]],
+  snacks: [["Fruit", "Vegetable"], ["Red", "Not red"], ["Long", "Not long"]],
+  leaves: [["Maple", "Oak"], ["Green", "Fall colors"], ["Big", "Small"]]
+};
+const MAKE_SET_ITEMS = {
+  parts: ["wheel-blue", "wheel-yellow", "wheel-big", "spring-small", "spring-long", "button", "battery", "bulb", "magnet"],
+  snacks: ["apple-red", "apple-green", "banana", "orange", "grapes", "strawberry", "carrot", "broccoli", "corn", "cucumber", "pepper-red", "peas"],
+  leaves: ["maple-green-big", "maple-red-small", "maple-yellow-big", "oak-green-big", "oak-red-small", "oak-yellow-big", "maple-red-big", "oak-green-small", "ginkgo", "fern"]
+};
+const MAX_EX = { "K-1": 6, "2-3": 8, "4-5": 10 };
+const SORTER_COLORS = ["#1273B0", "#2BB3C8", "#2E9E6B", "#F2C230", "#8E5CC2"];
+
+/* ---------- each band's story: Chike's project for that band, one line per part ---------- */
+const STORY = {
+  "K-1": [
+    "My parts bin is a jumble! I built Sorta to find the wheels for my next gadget.",
+    "Sorta doesn't know what a wheel is. I have to show it examples.",
+    "I tested Sorta on my parts bin. Uh-oh, something landed in the wrong bin!",
+    "Sorta's screen tells me how many it found. But is it right?",
+    "Now you can invent a sorter, just like me!"
+  ],
+  "2-3": [
+    "For the Inventors Fair, I set Sorta up at my snack table. It sorts fruit and vegetables.",
+    "Sorta learns from the snacks I show it. Good examples make a smart sorter.",
+    "At the fair, Sorta put a snack in the wrong bin. Let's find out why.",
+    "Sorta tells people facts at my booth. I want to check them first.",
+    "Your turn to invent a sorter for the fair!"
+  ],
+  "4-5": [
+    "I gave Sorta a camera on a tripod. Now it spots maple and oak leaves in my backyard.",
+    "To train a leaf spotter, I need examples that show every kind of maple and oak.",
+    "Sorta was 97% sure about a leaf, and it was still wrong! What did it learn?",
+    "Sorta's screen sounds very sure. Sounding sure isn't the same as being right.",
+    "Design and train your own sorter. Then check how well it does!"
+  ]
+};
+
+/* ---------- every line Chike says (scripts/smart-or-not-lines.mjs records them in Kokoro's voice) ---------- */
+const bins = (setId) => [SETS[setId].yes, SETS[setId].no];
+const binName = (setId, b) => b === "check" ? "Not sure: check" : SETS[setId][b];
+const LINE = {
+  part: [
+    "A computer is fast, and it follows instructions exactly. But it doesn't know or feel things like you do.",
+    "Training means showing a machine lots of examples with the right label. It finds what they have in common.",
+    "Sorta learns the pattern it sees, not the one I meant. When it's wrong, I ask: what did it really learn?",
+    "A computer can sound sure and still be wrong. So I check its answer in the real world.",
+    "Pick something to sort, show Sorta examples, then test it. Save your sorter when you like it!"
+  ],
+  screen: (t) => `Sorta's screen says: ${t}`,
+  count: (n, it) => `${n} ${plural(it, n)}`,
+  badge: (name) => `You earned the ${name} badge!`,
+  landed: (setId, id, b) => `Sorta put the ${IT[id].name} in ${binName(setId, b)}.`,
+  looked: (id, near) => `It looked a lot like the ${IT[near].name}. That's the example it matched.`,
+  label: (setId, id) => `Look again. The ${IT[id].name} goes in ${binName(setId, truth(id))}.`,
+  measured: (n, unit) => `It's really ${units(n, unit)}.`
+};
+/* "1 inch", "2 inches", "1 pound": a number always meets its unit in the right form */
+const units = (n, unit) => `${n} ${n === 1 ? ({ inches: "inch", pounds: "pound" })[unit] || unit : unit}`;
+/* what Sorta's screen claims: "The banana is 12 inches long." / "The grapes weigh 10 pounds." */
+const claimOf = (k) => k.tool === "window" ? "It's sunny. Carry your snacks outside!" : k.tool === "scale" ? `The ${IT[k.item].name} ${/s$/.test(IT[k.item].name) ? "weigh" : "weighs"} ${units(k.claim, k.unit)}.` : `The ${IT[k.item].name} is ${units(k.claim, k.unit)} long.`;
+const plural = (it, n) => { const s = IT[it].name; return n === 1 ? s : s === "battery" ? "batteries" : s + "s"; };
+const SAID = [
+  "Hi! I'm Chike. Let's find out what computers can really do.",
+  "Watch me first.", "Your turn! Tap Now you try.",
+  /* Part 1 */
+  "Remember lots of pictures? Computers can do that.", "Feel proud of its work? No. Computers don't have feelings.",
+  "Computers can do this one.", "Only people can do this one.", "Computers don't feel. Feelings are for people.",
+  "Can Sorta do this?", "Is this true about Sorta?", "Why? Pick the reason.",
+  "Computers are fast, and they follow instructions. That's what they're good at.",
+  "A calculator adds 9 plus 8 in a flash. But it doesn't know what the answer means.",
+  "A smile on a screen is just a picture. It's not a feeling.",
+  "Sorta says Great job! It doesn't feel proud. It shows a message it was given.",
+  "Sorta never gets tired of sorting. It just follows its instructions.",
+  /* Part 2 */
+  "These are wheels. These are not wheels. I put each one in the right tray.",
+  "Now I press Train.", "Now a new part it has never seen.", "It went in the right bin! Sorta found the pattern.",
+  "Put each part in the right tray, then press Train.", "Pick good examples for each tray, then press Train.",
+  "Train Sorta so it gets every test leaf right. Use as few examples as you can.",
+  "Pick a card, then pick its tray.",
+  "I use different kinds, not all the same color.",
+  "Every tray needs examples. Add more!", "Put every part in a tray first.",
+  "Sorta needs more examples. Different kinds help!",
+  "Only red fruit in my tray. Now the green apple goes to Vegetable. Oops!",
+  "With different kinds, Sorta learns what really matters. The strawberry goes in Fruit!",
+  "Only green maples. The red maple goes to Oak. So I add a red maple.",
+  "It got all the test items right!",
+  /* Part 3 */
+  "Sorta put the red button in Wheels. It learned round, not wheel!",
+  "I add the button to Not wheels. Then I train it again.",
+  "Now it sorts right.", "Then I train it again.",
+  "Tap the one in the wrong bin.", "Which fix will help?", "What did Sorta really learn?",
+  "Not that one. Look at each bin again.", "That fix didn't help. Try another.",
+  "No green vegetables in my tray. So the broccoli went to Fruit, next to the green apple.",
+  "I add a cucumber to Vegetable. Now green things aren't all fruit to Sorta.",
+  "All my maples were red and all my oaks were green. Sorta learned color, not shape!",
+  "Sorta was 51% sure about the fern. That belongs in Not sure: check.",
+  "Look at what the examples in each tray have in common.",
+  /* Part 4 */
+  "Sorta's screen says 5 wheels. I count them. 1, 2, 3, 4. Only 4! Good thing I checked.",
+  "Some things are private: your full name, address, school, phone number, password, birthday and photos of you.",
+  "Never type them into a machine, an app or a game. If something asks, stop and get a grown-up.",
+  "Is Sorta right? Check it.", "Count them.", "Look closely.", "Which tool will check it?", "How can we check?",
+  "Fix the number.", "Which bin does it really go in?", "What is it really?",
+  "Sorta was right this time! Checking is still smart.", "Sorta was wrong. Good thing you checked!",
+  "Is it OK to share, or keep it private?",
+  "That one's private. Keep it to yourself and get a grown-up.", "That's fine to share. It doesn't tell anyone who you are or where you live.",
+  "Count again, slowly.", "Use the tool that measures that.", "Look at the picture in the field guide.",
+  "A machine can't know if something is safe. Don't touch it. Ask a grown-up.",
+  "Sorta says the carrot is 10 inches. I lay the ruler next to it. 6 inches! I fix it.",
+  "Sorta says Maple, 90% sure. The field guide shows a ginkgo is a fan shape. Sorta was wrong.",
+  "Send us your address for a prize? Stop, and get a grown-up.",
+  "The field guide shows rounded lobes for oak and pointed lobes for maple.",
+  /* Part 5 */
+  "What do you want to sort?", "Pick your two bins.", "Put examples in each tray, then press Train.",
+  "Now Sorta tests the rest. Was it right? Tap the check or the X.",
+  "Saved in My sorters!", "Pick a color for your sorter card.",
+  "Two clear bins, the right labels, lots of different examples. Then test and check.",
+  "Each tray needs 2 examples or more.",
+  "Great job!", "That's it!", "You got it!"
+];
+/** Every line the page can say, for the voice clips. */
+function allLines(){
+  const L = new Set([...LINE.part, ...SAID]);
+  for (const b of BANDS){
+    STORY[b].forEach((t) => L.add(t));
+    for (const c of CARDS[b]) L.add(c.text);
+    for (const s of SAFE[b]) L.add(s.text);
+  }
+  for (const r of Object.values(REASONS)) L.add(r);
+  /* the screen claims and the fixes */
+  for (const c of CHECKS["K-1"]){
+    if (c.kind === "count"){ for (let n = 1; n <= 8; n++) L.add(LINE.screen(LINE.count(n, c.item))); }
+    else { L.add(LINE.screen(`This is in ${SETS.parts[c.claim]}.`)); }
+  }
+  for (const c of CHECKS["2-3"]){
+    if (c.tool === "window") L.add(LINE.screen("It's sunny. Carry your snacks outside!"));
+    else { L.add(LINE.screen(claimOf(c))); L.add(LINE.measured(c.truth, c.unit)); }
+  }
+  for (const c of CHECKS["4-5"]){
+    if (c.kind === "guide") L.add(LINE.screen(`${c.claim}, ${c.sure}% sure.`));
+    if (c.kind === "ruler"){ L.add(LINE.screen(`This leaf is ${units(c.claim, "inches")} long.`)); L.add(LINE.measured(c.truth, "inches")); }
+    if (c.kind === "safety") L.add(LINE.screen(c.claim));
+  }
+  /* what landed where, and which example it matched (every item, every bin) */
+  for (const id in IT){
+    const s = IT[id].set;
+    for (const b of ["yes", "no", "check"]) L.add(LINE.landed(s, id, b));
+    for (const n in IT) if (IT[n].set === s && n !== id) L.add(LINE.looked(id, n));
+    if (truth(id) !== "check") L.add(LINE.label(s, id));
+  }
+  for (const p of PARTS) L.add(LINE.badge(p.bname));
+  return [...L];
+}
+
+/* the five parts and their badges */
+const PARTS = [
+  { id: "can", name: "Can It or Can't It?", badge: "computer-detective", bname: "Computer Detective", line: "Find out what a computer can really do.", color: "#1273B0",
+    note: "Computers follow instructions and find patterns. They don't know, feel or understand like people do." },
+  { id: "train", name: "Train It", badge: "sorter-trainer", bname: "Sorter Trainer", line: "Teach Sorta with good examples.", color: "#2E9E6B",
+    note: "Training means showing examples with the right label. Lots of different kinds make a smart sorter." },
+  { id: "oops", name: "Oops, Sorta!", badge: "mistake-spotter", bname: "Mistake Spotter", line: "Catch the mistake and find out why.", color: "#8E5CC2",
+    note: "Sorta learns the pattern it sees. When it's wrong, ask what it really learned, then fix the examples." },
+  { id: "check", name: "Check It, Keep It Safe", badge: "fact-checker", bname: "Fact Checker", line: "Check the answer, guard your info.", color: "#2BB3C8",
+    note: "Check a machine's answer in the real world. Never share private things; get a grown-up." },
+  { id: "make", name: "Your Own Sorter", badge: "sorter-inventor", bname: "Sorter Inventor", line: "Invent and train a sorter, then save it.", color: "#F2C230",
+    note: "Pick what to sort, train Sorta, test it and check it. Save a sorter with 2 examples a tray and 3 tests to earn the badge." }
+];
+const badgeSrc = (id) => `${ART}badge-${id}.webp`;
+
+/* ---------- the questions for each part, five a round ---------- */
+function checkRound(band){
+  const c = CHECKS[band];
+  let three;
+  if (band === "K-1"){ const counts = shuffle(c.filter((x) => x.kind === "count")); three = [counts.find((x) => x.n !== x.claim), counts.find((x) => x.n === x.claim), pick(c.filter((x) => x.kind === "look"))]; }
+  else if (band === "2-3"){ const m = c.filter((x) => x.tool !== "window"); three = [pick(m.filter((x) => x.truth !== x.claim)), pick(m.filter((x) => x.truth === x.claim)), c.find((x) => x.tool === "window")]; }
+  else { three = [pick(c.filter((x) => x.kind === "guide")), c.find((x) => x.kind === "ruler"), c.find((x) => x.kind === "safety")]; }
+  const safe = shuffle(SAFE[band]);
+  return [...shuffle(three).map((x) => ({ type: "check", c: x })), { type: "safe", s: safe.find((x) => !x.ok) }, { type: "safe", s: safe.find((x) => x.ok) }];
+}
+const GEN = [
+  (band) => shuffle(CARDS[band]).map((c) => ({ type: "can", c })),
+  (band) => shuffle(TRAIN[band]).map((t) => ({ type: "train", t })),
+  (band) => shuffle(OOPS[band]).map((o) => ({ type: "oops", o })),
+  checkRound
+];
+const QTEXT = { can: "Can Sorta do this?", can45: "Is this true about Sorta?", train: "Train Sorta", oops: "Tap the one in the wrong bin.", check: "Is Sorta right? Check it.", safe: "Is it OK to share, or keep it private?" };
+/* PAGE START (everything above runs without the page; scripts/smart-or-not-lines.mjs reads it) */
+
+/* ======================= Sorta on the page ======================= */
+const stageEl = () => $("stage");
+const hostPic = (p) => { const i = $("hostPic"); if (i) i.src = `/assets/characters/poses/web/chike-${p}.webp`; };
+/* a picture: an item (with its color turn and size) or any other painted art by name */
+const src = (name) => ART + (IT[name] ? IT[name].pic : name) + ".webp";
+const hueOf = () => "";
+const imgTag = (name, cls = "") => `<img class="${cls}" src="${src(name)}" alt="" draggable="false"${hueOf(name) ? ` style="filter:${hueOf(name)}"` : ""}>`;
+const nameOf = (name) => IT[name] ? IT[name].name : name.replace(/-/g, " ");
+function sprite(parent, name, x, y, s){
+  const k = IT[name] && IT[name].small ? .72 : 1, w = s * k;
+  const a = { href: src(name), x: x + (s - w) / 2, y: y + (s - w) / 2, width: w, height: w };
+  if (hueOf(name)) a.style = "filter:" + hueOf(name);
+  return el("image", a, parent);
+}
+const tap = (node, fn, label) => {
+  node.setAttribute("class", (node.getAttribute("class") || "") + " tap"); node.setAttribute("tabindex", "0"); node.setAttribute("role", "button"); if (label) node.setAttribute("aria-label", label);
+  node.addEventListener("click", fn); node.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " "){ e.preventDefault(); fn(); } });
+};
+
+/* ---------- the machine scene: Sorta, its screen, two bins ---------- */
+/* Sorta stands on the workbench behind the bins (the bins hide its feet); the bins stand on the bench top */
+const SORTA = { x: 34, y: 60, s: 240 };
+const BIN = { yes: 14, no: 186, check: 358 }, BIN_Y = 246, BIN_S = 172;
+const LENS = [SORTA.x + .3 * SORTA.s, SORTA.y + .5 * SORTA.s], FUNNEL = [SORTA.x + .47 * SORTA.s, SORTA.y + .07 * SORTA.s], CHUTE = [SORTA.x + .25 * SORTA.s, SORTA.y + .8 * SORTA.s];
+function wrapText(g, text, x, y, maxCh, lh, attrs){
+  const words = String(text).split(" "), lines = [""];
+  for (const w of words){ const cur = lines[lines.length - 1]; if ((cur + " " + w).trim().length > maxCh && cur) lines.push(w); else lines[lines.length - 1] = (cur + " " + w).trim(); }
+  const t = el("text", { x, y, ...attrs }, g);
+  lines.forEach((ln, i) => { const s = el("tspan", { x, dy: i ? lh : 0 }, t); s.textContent = ln; });
+  return lines.length;
+}
+function buildScene(o = {}){
+  const svg = el("svg", { viewBox: "0 0 600 420", class: "bench" }, stageEl());
+  const S = { svg, setId: o.setId, labels: o.labels || (o.setId ? bins(o.setId) : ["", ""]), slots: { yes: [], no: [], check: [] } };
+  S.readout = (t, sure) => readoutOf(S, t, sure);
+  S.binName = (b) => b === "check" ? "Not sure: check" : S.labels[b === "yes" ? 0 : 1];
+  /* with no bins in front, Sorta steps down so its feet stand on the bench top */
+  S.back = el("g", o.bins === false ? { transform: "translate(0 72)" } : {}, svg);
+  if (o.machine !== false){
+    el("path", { d: `M${SORTA.x + .64 * SORTA.s} ${SORTA.y + .5 * SORTA.s} C 268 ${SORTA.y + 110}, 262 146, 272 132`, fill: "none", stroke: INK, "stroke-width": 3, "stroke-linecap": "round" }, S.back);
+    el("image", { href: ART + "sorta.webp", x: SORTA.x, y: SORTA.y, width: SORTA.s, height: SORTA.s }, S.back);
+    S.lens = el("circle", { cx: LENS[0], cy: LENS[1], r: 24, fill: "#2BB3C8", opacity: 0 }, S.back);
+    S.scr = el("g", { transform: "translate(0 36)" }, S.back);
+    S.readout(o.screen || "Ready");
+  }
+  S.binsG = el("g", {}, svg); S.items = el("g", {}, svg); S.front = el("g", {}, svg);
+  if (o.bins !== false){
+    for (const b of (o.check ? ["yes", "no", "check"] : ["yes", "no"])){
+      const bx = o.check ? { yes: 6, no: 128, check: 250 }[b] : BIN[b], bs = o.check ? 120 : BIN_S;
+      S.slots[b].x = bx; S.slots[b].s = bs;
+      const im = el("image", { href: ART + (b === "no" ? "bin-yellow" : "bin-blue") + ".webp", x: bx, y: BIN_Y + (BIN_S - bs), width: bs, height: bs }, S.binsG);
+      if (b === "check") im.setAttribute("style", "filter:grayscale(1) brightness(1.08)");
+      const label = S.binName(b), w = Math.min(bs + 4, label.length * 8.6 + 26), cx = bx + bs / 2;
+      el("rect", { x: cx - w / 2, y: 392, width: w, height: 24, rx: 12, fill: "#FFFDF6", stroke: INK, "stroke-width": 2 }, S.binsG);
+      const t = el("text", { x: cx, y: 409, "text-anchor": "middle", class: "blab" }, S.binsG); t.textContent = label;
+    }
+  }
+  return S;
+}
+/* the readout on the right of Sorta */
+function readoutOf(S, text, sure){
+  S.scr.innerHTML = "";
+  el("rect", { x: 270, y: 34, width: 92, height: 106, rx: 12, fill: "#24303A", stroke: INK, "stroke-width": 3 }, S.scr);
+  el("rect", { x: 276, y: 40, width: 80, height: 94, rx: 8, fill: "#2F4654" }, S.scr);
+  wrapText(S.scr, text, 316, 62, 11, 16, { "text-anchor": "middle", class: "scrtext" });
+  if (sure !== undefined){
+    el("rect", { x: 282, y: 114, width: 68, height: 10, rx: 5, fill: "#16222B" }, S.scr);
+    el("rect", { x: 282, y: 114, width: 68 * sure / 100, height: 10, rx: 5, fill: sure >= 75 ? "#2E9E6B" : sure >= 60 ? "#F2C230" : "#E5534B" }, S.scr);
+    const t = el("text", { x: 316, y: 108, "text-anchor": "middle", class: "scrsmall" }, S.scr); t.textContent = band === "4-5" ? `sure: ${sure}%` : sure >= 75 ? "sure: a lot" : "sure: a little";
+  }
+}
+/* where the k-th item sits in a bin */
+function slotXY(S, b, k){
+  /* big enough to read: up to 2 a row, 66 across; a fuller bin packs 3 a row, 50 across, a second row behind */
+  const bx = S.slots[b].x, bs = S.slots[b].s, many = !!S.slots[b].many, n = bs > 150 ? (many ? 3 : 2) : 2;
+  const size = bs > 150 ? (many ? 50 : 66) : 46, col = k % n, row = Math.floor(k / n) % 2;
+  const span = bs * .8, x0 = bx + bs * .1;
+  return { x: x0 + col * (span / n) + (span / n - size) / 2 + (row ? size * .35 : 0), y: BIN_Y + (BIN_S - bs) + bs * .26 - size * .55 - row * size * .45, s: size };
+}
+/** One item through Sorta: in at the funnel, the lens scans, out of the chute into its bin. Returns the sprite. */
+async function dropThrough(S, id, b, sure, my){
+  const it = sprite(S.items, id, FUNNEL[0] - 32, -70, 64);
+  await tween(450, (t) => it.setAttribute("transform", `translate(0 ${100 * easeOut(Math.max(0, t))})`)); if (!alive(my)) return null;
+  it.style.opacity = "0";
+  await tween(420, (t) => S.lens.setAttribute("opacity", String(.55 * Math.sin(Math.max(0, t) * Math.PI))));
+  S.readout(S.binName(b), sure);
+  const k = S.slots[b].length, p = slotXY(S, b, k); S.slots[b].push(id);
+  it.remove();
+  const out = sprite(S.items, id, CHUTE[0] - p.s / 2, CHUTE[1] - p.s / 2, p.s);
+  await tween(520, (t) => { const e = easeOut(Math.max(0, t)); out.setAttribute("transform", `translate(${(p.x - CHUTE[0] + p.s / 2) * e} ${(p.y - CHUTE[1] + p.s / 2) * e})`); });
+  return out;
+}
+/** Put an item straight in a bin (no animation). */
+function placeIn(S, id, b){ const k = S.slots[b].length, p = slotXY(S, b, k); S.slots[b].push(id); return sprite(S.items, id, p.x, p.y, p.s); }
+async function trainBar(S, my, ms = 1300){
+  S.scr.innerHTML = "";
+  readoutOf(S, "Training", undefined);
+  const bar = el("rect", { x: 282, y: 104, width: 0, height: 12, rx: 6, fill: "#2BB3C8" }, S.scr);
+  el("rect", { x: 282, y: 104, width: 68, height: 12, rx: 6, fill: "none", stroke: "#fff", "stroke-width": 1.5 }, S.scr);
+  await tween(ms, (t) => bar.setAttribute("width", String(68 * easeOut(Math.max(0, t)))));
+  return alive(my);
+}
+/* a ring around a sprite */
+const ring = (S, x, y, s, color = "#E5534B") => el("rect", { x: x - 5, y: y - 5, width: s + 10, height: s + 10, rx: 12, fill: "none", stroke: color, "stroke-width": 4 }, S.front);
+
+/* ---------- the training trays (on the white card at the right) ---------- */
+function ctl(html){ const d = document.createElement("div"); d.className = "ctl"; d.innerHTML = html; stageEl().appendChild(d); return d; }
+const thumb = (id, extra = "") => `<button type="button" class="th${extra}" data-id="${id}" aria-label="${nameOf(id)}">${imgTag(id)}</button>`;
+/** Trays you fill: tap a card, then a tray (or tap a card in a tray to send it back). */
+function trays(setId, pool, o = {}){
+  const L = o.labels || bins(setId);
+  const c = ctl(`${o.top || ""}<div class="tray" data-b="yes"><span class="tlab">${L[0]}</span><div class="tin"></div></div>
+    <div class="tray tray--y" data-b="no"><span class="tlab">${L[1]}</span><div class="tin"></div></div>
+    <h3>${o.poolTitle || "Examples"}</h3><div class="poolrow"></div>
+    <p class="tally" aria-live="polite"></p>
+    <div class="crow">${o.extra || ""}<button type="button" class="runb" data-k="go">${o.go || "Train"}</button></div>`);
+  const st = { yes: (o.start && o.start.yes.slice()) || [], no: (o.start && o.start.no.slice()) || [], sel: null, locked: false };
+  const paint = () => {
+    for (const b of ["yes", "no"]) c.querySelector(`.tray[data-b="${b}"] .tin`).innerHTML = st[b].map((id) => thumb(id)).join("") || `<span class="ph">${o.readOnly ? "" : "Tap a card, then this tray"}</span>`;
+    const left = pool.filter((id) => !st.yes.includes(id) && !st.no.includes(id)), pr = c.querySelector(".poolrow"), tl = c.querySelector(".tally"), go = c.querySelector('[data-k="go"]');
+    if (pr) pr.innerHTML = left.map((id) => thumb(id, id === st.sel ? " sel" : "")).join("") || `<span class="ph">All placed</span>`;
+    if (tl) tl.textContent = o.tally ? o.tally(st) : "";
+    c.querySelectorAll(".th").forEach((b) => b.disabled = st.locked || o.readOnly);
+    if (go) go.disabled = st.locked || (o.canGo ? !o.canGo(st) : false);
+    wire();
+  };
+  const wire = () => {
+    c.querySelectorAll(".poolrow .th").forEach((b) => b.addEventListener("click", () => { st.sel = st.sel === b.dataset.id ? null : b.dataset.id; paint(); }));
+    c.querySelectorAll(".tin .th").forEach((b) => b.addEventListener("click", () => { const id = b.dataset.id; st.yes = st.yes.filter((x) => x !== id); st.no = st.no.filter((x) => x !== id); paint(); }));
+  };
+  c.querySelectorAll(".tray").forEach((t) => t.addEventListener("click", (e) => {
+    if (st.locked || o.readOnly || !st.sel || e.target.closest(".th")) return;
+    const b = t.dataset.b, max = o.max || 99;
+    if (st.yes.length + st.no.length >= max){ say("Each tray needs 2 examples or more."); return; }
+    st[b].push(st.sel); st.sel = null; paint();
+  }));
+  c.querySelector('[data-k="go"]').addEventListener("click", () => { if (o.onGo) o.onGo(st); });
+  paint();
+  return { c, st, paint, lock(v){ st.locked = v; paint(); }, glow(id){ const b = c.querySelector(`.tin .th[data-id="${id}"]`); if (b){ b.classList.add("bad"); } } };
+}
+function base(text){
+  const s = stageEl(); s.innerHTML = `<div class="qtext">${text}</div>`;
+  if (R && R.qs) s.insertAdjacentHTML("beforeend", progDots(R.marks, R.i));
+  return s;
+}
+const progDots = (marks, i) => `<div class="prog" aria-label="Question ${i + 1} of 5">${[0, 1, 2, 3, 4].map((k) => `<i class="${k === i ? "now" : marks[k] || ""}"></i>`).join("")}</div>`;
+
+/* ---------- a miss replays a piece of the lesson: its picture, highlighted, and Chike's line ---------- */
+function reteach(pics, text, ms = 3600){
+  const s = stageEl(); s.querySelectorAll(".reteach").forEach((x) => x.remove());
+  const d = document.createElement("div"); d.className = "reteach"; d.setAttribute("role", "note");
+  d.innerHTML = `<p class="rt-k">Let's look again</p><div class="rt-pics">${pics.map((p) => typeof p === "string" ? `<figure>${imgTag(p)}</figure>` : `<figure class="${p.cls || ""}">${imgTag(p.id)}${p.cap ? `<figcaption>${p.cap}</figcaption>` : ""}</figure>`).join("")}</div><p class="rt-t">${text}</p><button type="button" class="btn-s">Got it</button>`;
+  s.appendChild(d); hostPic("explain"); say(text);
+  const my = run;
+  return new Promise((res) => {
+    const done = () => { d.remove(); res(); };
+    d.querySelector("button").addEventListener("click", done);
+    setTimeout(() => { if (d.isConnected && alive(my)) done(); else res(); }, fast() ? 0 : ms + 2600);
+  });
+}
+async function miss(given, pics, text){ answer(false, given); await reteach(pics, text); hostPic("point"); }
+
+/* ======================= a round: the lesson, then five questions ======================= */
+let band = "K-1", R = null, curPart = -1;
+const taught = new Set();
+const LEVEL = { "K-1": "k1", "2-3": "g23", "4-5": "g45" };
+function report(a){
+  const msg = { ccsAnswer: Object.assign({ game: "lesson-smart-or-not", subject: "technology", hints: 0 }, a, { qid: a.qid.slice(0, 40), level: LEVEL[a.level] || "k1" }) };
+  if (window.parent !== window) window.parent.postMessage(msg, location.origin);
+}
+function mountPart(p){
+  run++; R = null; hostPic("explain");
+  if (p === 4) return mountBuild();
+  chips(BANDS.map((b) => ({ id: b, name: "Grades " + b })), band, (b) => { band = b.id; mountPart(p); });
+  if (taught.has(p + ":" + band)) newRound(p); else teach(p);
+}
+function newRound(p){ R = { p, qs: GEN[p](band), i: 0, marks: [], score: 0, tries: 0 }; renderQ(); }
+const qText = (q) => q.type === "can" && band === "4-5" ? QTEXT.can45 : QTEXT[q.type];
+function renderQ(){
+  const my = ++run; skip = false; hostPic("point");
+  const q = R.qs[R.i]; q.tries = 0; q.done = false;
+  const P = PARTS[R.p];
+  showCard(P.name, P.color, [], P.note); goalLine(R.p, `Question ${R.i + 1} of 5`);
+  buttons([["Watch Chike again", () => teach(R.p), false]]);
+  const text = qText(q);
+  base(q.type === "train" ? "Train Sorta" : text);
+  say(q.type === "train" ? TRAIN_ASK[band] : text);
+  RENDER[q.type](q, my);
+}
+const TRAIN_ASK = { "K-1": "Put each part in the right tray, then press Train.", "2-3": "Pick good examples for each tray, then press Train.", "4-5": "Train Sorta so it gets every test leaf right. Use as few examples as you can." };
+function answer(ok, given){
+  const q = R && R.qs[R.i];
+  if (!q || q.done) return;
+  if (!ok){ q.tries++; R.tries++; return; }
+  q.done = true; R.tries++;
+  const first = !q.tries; R.marks[R.i] = first ? "ok" : "retry"; if (first) R.score++;
+  report({ qid: `sn-${PARTS[R.p].id}-${q.type}-${R.i}`, level: band, correct: first, question: qText(q), answer: "right", given: String(given ?? ""), tries: q.tries, skill: q.type });
+  const dots = stageEl().querySelector(".prog"); if (dots) dots.outerHTML = progDots(R.marks, R.i);
+  hostPic("cheer");
+  say(first ? pick(["That's it!", "Great job!"]) : "You got it!");
+  const my = run;
+  setTimeout(() => { if (!alive(my)) return; R.i++; if (R.i < R.qs.length) renderQ(); else endRound(); }, 2100);
+}
+function endRound(){
+  run++;
+  const P = PARTS[R.p], p = R.p, next = BANDS[BANDS.indexOf(band) + 1];
+  celebrate(P.badge, `${R.score} of 5 right on the first try`);
+  say(LINE.badge(P.bname)); hostPic("cheer");
+  showCard(P.bname, "#F2C230", [], "Badge earned. Practice again any time.");
+  const list = [["Practice again", () => newRound(p)]];
+  if (R.score >= 4 && next) list.push([`Try grades ${next}`, () => { band = next; mountPart(p); }]);
+  buttons(list);
+}
+
+/* ---------- Part 1: can it or can't it? ---------- */
+function canQuestion(q, my){
+  const c = q.c, labs = CAN_BIN[band];
+  const box = document.createElement("div"); box.className = "p1"; stageEl().appendChild(box);
+  box.innerHTML = `<figure class="bigcard">${imgTag(c.pic)}<figcaption>${c.text}</figcaption></figure>
+    <div class="binrow"><button type="button" class="binb" data-v="1"><img src="${ART}bin-blue.webp" alt=""><span>${labs[0]}</span></button>
+    <button type="button" class="binb" data-v="0"><img src="${ART}bin-yellow.webp" alt=""><span>${labs[1]}</span></button></div><div class="whyrow" hidden></div>`;
+  say(c.text);
+  const card = box.querySelector(".bigcard");
+  box.querySelectorAll(".binb").forEach((b) => b.addEventListener("click", async () => {
+    if (q.done || b.disabled) return;
+    const ok = (b.dataset.v === "1") === c.can;
+    if (!ok){
+      b.classList.add("no"); b.disabled = true;
+      if (c.can) await miss(labs[1], ["calculator", "stopwatch", "clipboard"], "Computers are fast, and they follow instructions. That's what they're good at.");
+      else if (c.pic === "sorta") await miss(labs[0], ["sorta", "heart"], "A smile on a screen is just a picture. It's not a feeling.");
+      else if (band === "4-5" && c.why === "check") await miss(labs[0], ["magnifier", "field-guide"], "A computer can sound sure and still be wrong. So I check its answer in the real world.");
+      else await miss(labs[0], ["heart", "strawberry"], "Computers don't feel. Feelings are for people.");
+      if (alive(my)) b.disabled = false; return;
+    }
+    box.querySelectorAll(".binb").forEach((x) => x.disabled = true); b.classList.add("right");
+    if (band !== "4-5"){ card.classList.add("into", b.dataset.v === "1" ? "into--l" : "into--r"); say(c.can ? "Computers can do this one." : "Only people can do this one."); await wait(1500); if (alive(my)) answer(true, labs[+!c.can]); return; }
+    /* 4-5: and why? */
+    say("Why? Pick the reason.");
+    box.querySelector(".binrow").hidden = true; card.insertAdjacentHTML("beforeend", `<span class="verdict">${labs[+!c.can]}</span>`);
+    const why = box.querySelector(".whyrow"); why.hidden = false;
+    why.innerHTML = shuffle(Object.keys(REASONS)).map((k) => `<button type="button" class="chip chip--big" data-k="${k}">${REASONS[k]}</button>`).join("");
+    why.querySelectorAll(".chip").forEach((ch) => ch.addEventListener("click", async () => {
+      if (q.done) return;
+      if (ch.dataset.k === c.why){ ch.classList.add("right"); why.querySelectorAll(".chip").forEach((x) => x.disabled = true); say(REASONS[c.why]); await wait(1400); if (alive(my)) answer(true, c.why); return; }
+      ch.classList.add("wrong"); ch.disabled = true;
+      const RT = { steps: [["clipboard"], "Sorta never gets tired of sorting. It just follows its instructions."], pattern: [["field-guide", "leaf-maple-green", "leaf-maple-red"], "Training means showing a machine lots of examples with the right label. It finds what they have in common."],
+        feel: [["heart"], "Computers don't feel. Feelings are for people."], check: [["magnifier"], "A computer can sound sure and still be wrong. So I check its answer in the real world."] };
+      await miss(ch.dataset.k, ...RT[c.why]);
+    }));
+  }));
+}
+
+/* ---------- Part 2: train it ---------- */
+function trainQuestion(q, my){
+  const t = q.t, setId = BAND_SET[band];
+  const S = buildScene({ setId, screen: "Ready to learn" });
+  /* the test items wait face down under a cloth until Sorta is trained */
+  const testRow = el("g", {}, S.front);
+  t.test.forEach((id, k) => { el("rect", { x: 284 + (k % 2) * 40 - (t.test.length > 2 ? 0 : 0), y: 156 + Math.floor(k / 2) * 40, width: 34, height: 34, rx: 8, fill: "#FFFDF6", stroke: INK, "stroke-width": 2 }, testRow); const tt = el("text", { x: 301 + (k % 2) * 40, y: 180 + Math.floor(k / 2) * 40, "text-anchor": "middle", class: "qmark" }, testRow); tt.textContent = "?"; });
+  const ttl = el("text", { x: 318, y: 150, "text-anchor": "middle", class: "smalllab" }, testRow); ttl.textContent = "Test";
+  const tr = trays(setId, t.pool, {
+    poolTitle: band === "K-1" ? "Parts" : "Examples to pick from",
+    tally: (st) => band === "4-5" ? `Examples used: ${st.yes.length + st.no.length}` : band === "2-3" ? `${bins(setId)[0]}: ${st.yes.length}. ${bins(setId)[1]}: ${st.no.length}. At least 3 each.` : "",
+    canGo: (st) => st.yes.length + st.no.length > 0,
+    onGo: async (st) => {
+      tr.lock(true);
+      const r = trainResult(band, t, st);
+      if (r.why === "label"){ tr.glow(r.id); await miss(r.id, [r.id], LINE.label(setId, r.id)); if (!alive(my)) return; st.yes = st.yes.filter((x) => x !== r.id); st.no = st.no.filter((x) => x !== r.id); tr.lock(false); return; }
+      if (r.why === "all"){ await miss("not all", t.pool.slice(0, 3), "Put every part in a tray first."); if (alive(my)) tr.lock(false); return; }
+      if (r.why === "few"){ await miss("few", band === "2-3" ? ["apple-red", "banana", "grapes"] : ["leaf-maple-green", "leaf-maple-red", "leaf-oak"], "Sorta needs more examples. Different kinds help!"); if (alive(my)) tr.lock(false); return; }
+      if (!await trainBar(S, my)) return;
+      testRow.remove();
+      const res = sortAll(st, t.test);
+      for (const x of res){ await dropThrough(S, x.id, x.bin, x.sure, my); if (!alive(my)) return; await wait(250); }
+      if (r.ok){ S.readout("All right!", 99); say("It got all the test items right!"); await wait(1500); if (alive(my)) answer(true, `${st.yes.length + st.no.length} examples`); return; }
+      const k = S.slots[r.res.find((x) => x.id === r.id).bin].indexOf(r.id), p = slotXY(S, r.res.find((x) => x.id === r.id).bin, k); ring(S, p.x, p.y, p.s);
+      await wait(800); if (!alive(my)) return;
+      answer(false, r.id); say(LINE.landed(setId, r.id, r.res.find((x) => x.id === r.id).bin)); await wait(2600); if (!alive(my)) return;
+      await reteach([{ id: r.id, cap: "Test" }, { id: r.near, cap: "It matched" }], LINE.looked(r.id, r.near));
+      if (!alive(my)) return;
+      say("Sorta needs more examples. Different kinds help!");
+      /* back to the trays: the machine is empty again */
+      stageEl().querySelectorAll("svg.bench").forEach((x) => x.remove());
+      const S2 = buildScene({ setId, screen: "Ready to learn" }); stageEl().insertBefore(S2.svg, tr.c); Object.assign(S, S2);
+      tr.lock(false);
+    }
+  });
+}
+
+/* ---------- Part 3: oops, Sorta! ---------- */
+function fixLabel(fx, setId){ return fx.remove ? `Take out the ${IT[fx.remove].name}` : `Add the ${IT[fx.add].name} to ${binName(setId, fx.to)}`; }
+async function oopsQuestion(q, my){
+  const o = q.o, setId = BAND_SET[band];
+  const S = buildScene({ setId, screen: "Trained" });
+  const tr = trays(setId, [], { start: o.train, readOnly: true, poolTitle: "", go: "Sort", top: `<h3>Sorta's training</h3>` });
+  tr.c.querySelector(".poolrow").remove(); tr.c.querySelector(".crow").remove(); tr.c.querySelectorAll("h3")[1].remove();
+  const fixBox = document.createElement("div"); fixBox.className = "fixgrid1"; tr.c.appendChild(fixBox);
+  await wait(900); if (!alive(my)) return;
+  const res = sortAll(o.train, o.row);
+  const spr = {};
+  for (const x of res){ spr[x.id] = await dropThrough(S, x.id, x.bin, x.sure, my); if (!alive(my)) return; await wait(200); }
+  const wrong = res.find((x) => x.bin !== truth(x.id));
+  say("Tap the one in the wrong bin."); hostPic("point");
+  let found = false;
+  res.forEach((x) => {
+    const sp = spr[x.id], bb = sp.getBBox ? null : null;
+    const k = S.slots[x.bin].indexOf(x.id), p = slotXY(S, x.bin, k);
+    const hit = el("rect", { x: p.x - 4, y: p.y - 4, width: p.s + 8, height: p.s + 8, rx: 10, fill: "transparent" }, S.front);
+    tap(hit, async () => {
+      if (found || q.done) return;
+      if (x.id !== wrong.id){ await miss(x.id, [x.id], `Not that one. Look at each bin again.`); return; }
+      found = true; S.front.querySelectorAll(".tap").forEach((h) => h.remove()); ring(S, p.x, p.y, p.s);
+      say(LINE.landed(setId, x.id, x.bin)); await wait(2400); if (!alive(my)) return;
+      if (band === "4-5") await learnedStep(); else fixStep();
+    }, nameOf(x.id));
+  });
+  const learnedStep = async () => {
+    say("What did Sorta really learn?");
+    fixBox.innerHTML = `<p class="ask">What did Sorta really learn?</p><div class="chiprow">${["color", "shape", "size", "label"].map((k) => `<button type="button" class="chip" data-k="${k}">${LEARNED[k]}</button>`).join("")}</div>`;
+    fixBox.querySelectorAll(".chip").forEach((ch) => ch.addEventListener("click", async () => {
+      if (ch.dataset.k === o.learned){ ch.classList.add("right"); fixBox.querySelectorAll(".chip").forEach((x) => x.disabled = true); await wait(900); if (alive(my)) fixStep(); return; }
+      ch.classList.add("wrong"); ch.disabled = true;
+      await miss(ch.dataset.k, [wrong.id, wrong.near], "Look at what the examples in each tray have in common.");
+    }));
+  };
+  const fixStep = () => {
+    say("Which fix will help?");
+    fixBox.innerHTML = `<p class="ask">Which fix will help?</p>` + shuffle(o.fixes).map((fx, i) => `<button type="button" class="fixb fixb--row" data-i="${o.fixes.indexOf(fx)}">${imgTag(fx.remove || fx.add)}<span>${fixLabel(fx, setId)}</span></button>`).join("");
+    fixBox.querySelectorAll(".fixb").forEach((b) => b.addEventListener("click", async () => {
+      if (q.done) return;
+      fixBox.querySelectorAll(".fixb").forEach((x) => x.disabled = true);
+      const fx = o.fixes[+b.dataset.i], t2 = applyFix(o.train, fx);
+      tr.st.yes = t2.yes; tr.st.no = t2.no; tr.paint();
+      /* train again and sort the row again */
+      S.items.innerHTML = ""; S.front.innerHTML = ""; S.slots.yes.length = 0; S.slots.no.length = 0;
+      if (!await trainBar(S, my, 1000)) return;
+      const r2 = sortAll(t2, o.row);
+      for (const x of r2){ await dropThrough(S, x.id, x.bin, x.sure, my); if (!alive(my)) return; }
+      if (r2.every((x) => x.bin === truth(x.id))){ b.classList.add("right"); say("Now it sorts right."); await wait(1400); if (alive(my)) answer(true, fixLabel(fx, setId)); return; }
+      b.classList.add("wrong");
+      const OOPS_RT = {
+        "K-1": [["button", "wheel-blue"], "Sorta put the red button in Wheels. It learned round, not wheel!"],
+        "2-3": [["broccoli", "apple-green"], "No green vegetables in my tray. So the broccoli went to Fruit, next to the green apple."],
+        "4-5": [["leaf-maple-red", "leaf-oak"], "All my maples were red and all my oaks were green. Sorta learned color, not shape!"]
+      };
+      await miss(fixLabel(fx, setId), ...(o.learned === "label" ? [[wrong.near], "That fix didn't help. Try another."] : OOPS_RT[band]));
+      if (!alive(my)) return;
+      tr.st.yes = o.train.yes.slice(); tr.st.no = o.train.no.slice(); tr.paint();
+      fixBox.querySelectorAll(".fixb:not(.wrong)").forEach((x) => x.disabled = false);
+    }));
+  };
+}
+
+/* ---------- Part 4: check it, keep it safe ---------- */
+function pad(c, start, o = {}){
+  const box = document.createElement("div"); box.className = "wrow wrow--c"; c.appendChild(box);
+  let v = start;
+  box.innerHTML = `<button type="button" class="padb padb--s" data-k="m" aria-label="One less">−</button><span class="wnum" aria-live="polite"><b></b>${o.unit ? `&nbsp;${o.unit}` : ""}</span><button type="button" class="padb padb--s" data-k="p" aria-label="One more">+</button><button type="button" class="btn-s btn-add" data-k="ok">Done</button>`;
+  const paint = () => { box.querySelector("b").textContent = v; };
+  box.querySelector('[data-k="m"]').addEventListener("click", () => { v = Math.max(o.min ?? 0, v - 1); paint(); });
+  box.querySelector('[data-k="p"]').addEventListener("click", () => { v = Math.min(o.max ?? 12, v + 1); paint(); });
+  box.querySelector('[data-k="ok"]').addEventListener("click", () => o.done(v));
+  paint(); return box;
+}
+const RULER_PX = 26;   /* one inch on the bench */
+function drawRuler(S, x, y, inches){
+  const g = el("g", {}, S.front);
+  el("rect", { x, y, width: inches * RULER_PX + 16, height: 30, rx: 4, fill: "#F2C230", stroke: INK, "stroke-width": 2 }, g);
+  for (let i = 0; i <= inches; i++){
+    el("line", { x1: x + 8 + i * RULER_PX, y1: y, x2: x + 8 + i * RULER_PX, y2: y + (i % 1 ? 8 : 12), stroke: INK, "stroke-width": 2 }, g);
+    const t = el("text", { x: x + 8 + i * RULER_PX, y: y + 26, "text-anchor": "middle", class: "rnum" }, g); t.textContent = i;
+  }
+  return g;
+}
+function rightOrNot(c, onPick){
+  const row = document.createElement("div"); row.className = "chiprow chiprow--c"; c.appendChild(row);
+  row.innerHTML = `<button type="button" class="opt opt--yn" data-v="1">Right</button><button type="button" class="opt opt--yn" data-v="0">Not right</button>`;
+  row.querySelectorAll(".opt").forEach((b) => b.addEventListener("click", () => onPick(b.dataset.v === "1", b, row)));
+  return row;
+}
+async function checkQuestion(q, my){
+  const k = q.c;
+  if (band === "K-1") return k.kind === "count" ? countCheck(k, my, q) : lookCheck(k, my, q);
+  if (band === "2-3") return measureCheck(k, my, q);
+  return guideCheck(k, my, q);
+}
+async function countCheck(k, my, q){
+  const S = buildScene({ setId: "parts", screen: LINE.count(k.claim, k.item), check: false });
+  const bin = IT[k.item].is;   /* they're in their own right bin */
+  const sps = []; for (let i = 0; i < k.n; i++){ const p = slotXY(S, bin, i); sps.push({ p, s: placeIn(S, k.item, bin) }); }
+  const c = ctl(`<h3>Check it</h3><p class="ask">Count them.</p>`);
+  say(LINE.screen(LINE.count(k.claim, k.item)));
+  const numbers = async () => { for (let i = 0; i < sps.length; i++){ const { p } = sps[i]; el("circle", { cx: p.x + p.s - 6, cy: p.y + 6, r: 11, fill: "#F2C230", stroke: INK, "stroke-width": 2 }, S.front); const t = el("text", { x: p.x + p.s - 6, y: p.y + 11, "text-anchor": "middle", class: "cnum" }, S.front); t.textContent = i + 1; await wait(450); } };
+  rightOrNot(c, async (yes, b, row) => {
+    if (q.done) return;
+    const ok = yes === (k.n === k.claim);
+    if (!ok){ b.classList.add("wrong"); answer(false, yes ? "right" : "not right"); say("Count again, slowly."); await numbers(); return; }
+    row.querySelectorAll(".opt").forEach((x) => x.disabled = true); b.classList.add("right");
+    if (yes){ say("Sorta was right this time! Checking is still smart."); await wait(1800); if (alive(my)) answer(true, "right"); return; }
+    say("Fix the number.");
+    pad(c, k.claim, { min: 0, max: 8, done: async (v) => {
+      if (v === k.n){ S.readout(LINE.count(v, k.item)); say("Sorta was wrong. Good thing you checked!"); await wait(1800); if (alive(my)) answer(true, String(v)); return; }
+      answer(false, String(v)); say("Count again, slowly."); await numbers();
+    } });
+  });
+}
+async function lookCheck(k, my, q){
+  const S = buildScene({ setId: "parts", screen: `This is in ${SETS.parts[k.claim]}.` });
+  placeIn(S, k.item, k.claim);
+  const c = ctl(`<h3>Check it</h3><p class="ask">Look closely.</p><figure class="look">${imgTag(k.item)}</figure>`);
+  say(LINE.screen(`This is in ${SETS.parts[k.claim]}.`));
+  rightOrNot(c, async (yes, b, row) => {
+    if (q.done) return;
+    const ok = yes === (truth(k.item) === k.claim);
+    if (!ok){ b.classList.add("wrong"); await miss(yes ? "right" : "not right", [k.item, truth(k.item) === "yes" ? "wheel-blue" : "spring-small"], LINE.label("parts", k.item)); return; }
+    row.querySelectorAll(".opt").forEach((x) => x.disabled = true); b.classList.add("right");
+    if (yes){ say("Sorta was right this time! Checking is still smart."); await wait(1800); if (alive(my)) answer(true, "right"); return; }
+    say("Which bin does it really go in?");
+    const r2 = document.createElement("div"); r2.className = "chiprow chiprow--c"; c.appendChild(r2);
+    r2.innerHTML = ["yes", "no"].map((bn) => `<button type="button" class="opt opt--yn" data-b="${bn}">${SETS.parts[bn]}</button>`).join("");
+    r2.querySelectorAll(".opt").forEach((x) => x.addEventListener("click", async () => {
+      if (x.dataset.b === truth(k.item)){ x.classList.add("right"); S.items.innerHTML = ""; S.slots.yes.length = S.slots.no.length = 0; placeIn(S, k.item, x.dataset.b); S.readout(`This is in ${SETS.parts[x.dataset.b]}.`); say("Sorta was wrong. Good thing you checked!"); await wait(1800); if (alive(my)) answer(true, x.dataset.b); return; }
+      x.classList.add("wrong"); await miss(x.dataset.b, [k.item], LINE.label("parts", k.item));
+    }));
+  });
+}
+const claimText = claimOf;
+async function measureCheck(k, my, q){
+  const S = buildScene({ setId: "snacks", screen: claimText(k), bins: false });
+  const stageY = 236;
+  const item = k.tool === "window" ? null : sprite(S.items, k.item, 40, stageY, 140);
+  const c = ctl(`<h3>Check it</h3><p class="ask">Which tool will check it?</p><div class="toolrow">${Object.keys(TOOLS).map((t) => `<button type="button" class="fixb" data-t="${t}">${t === "ruler" ? RULER_ICON : `<img src="${ART}${t === "scale" ? "scale" : "window-rain"}.webp" alt="">`}<span>${TOOLS[t]}</span></button>`).join("")}</div>`);
+  say(LINE.screen(claimText(k)));
+  c.querySelectorAll(".fixb").forEach((b) => b.addEventListener("click", async () => {
+    if (q.done) return;
+    if (b.dataset.t !== k.tool){ b.classList.add("wrong"); b.disabled = true; await miss(b.dataset.t, [k.tool === "scale" ? "scale" : k.tool === "window" ? "window-rain" : k.item], "Use the tool that measures that."); return; }
+    c.querySelectorAll(".fixb").forEach((x) => x.disabled = true); b.classList.add("right");
+    /* show the reading */
+    if (k.tool === "ruler"){ item.remove(); const w = k.truth * RULER_PX; const im = sprite(S.items, k.item, 30 + 8, stageY - 10 - w * .5 + 60, w); im.setAttribute("preserveAspectRatio", "none"); drawRuler(S, 30, 360, Math.max(k.truth + 2, 9)); }
+    else if (k.tool === "scale"){ item.remove(); el("image", { href: ART + "scale.webp", x: 30, y: 230, width: 180, height: 180 }, S.items); sprite(S.items, k.item, 82, 190, 76);
+      const t = el("text", { x: 120, y: 226, "text-anchor": "middle", class: "cnt" }, S.front); t.textContent = units(k.truth, "pounds"); }
+    else { el("image", { href: ART + "window-rain.webp", x: 40, y: 200, width: 210, height: 210 }, S.items); }
+    say(k.tool === "window" ? "Look closely." : "Is Sorta right? Check it.");
+    rightOrNot(c, async (yes, bb, row) => {
+      const ok = yes === (k.truth === k.claim);
+      if (!ok){ bb.classList.add("wrong"); await miss(yes ? "right" : "not right", [k.tool === "window" ? "window-rain" : k.item], k.tool === "window" ? "Look closely." : LINE.measured(k.truth, k.unit)); return; }
+      row.querySelectorAll(".opt").forEach((x) => x.disabled = true); bb.classList.add("right");
+      if (yes){ say("Sorta was right this time! Checking is still smart."); await wait(1800); if (alive(my)) answer(true, "right"); return; }
+      if (k.tool === "window"){ S.readout("It's rainy."); say("Sorta was wrong. Good thing you checked!"); await wait(1800); if (alive(my)) answer(true, "rainy"); return; }
+      say("Fix the number.");
+      pad(c, k.claim, { min: 0, max: 12, unit: k.unit, done: async (v) => {
+        if (v === k.truth){ say(LINE.measured(k.truth, k.unit)); await wait(2000); if (alive(my)) answer(true, String(v)); return; }
+        await miss(String(v), [k.item], LINE.measured(k.truth, k.unit));
+      } });
+    });
+  }));
+}
+const RULER_ICON = `<svg viewBox="0 0 64 64" aria-hidden="true" class="rulerico"><rect x="4" y="22" width="56" height="20" rx="3" fill="#F2C230" stroke="#1E2226" stroke-width="3"/><path d="M12 22v8M20 22v5M28 22v8M36 22v5M44 22v8M52 22v5" stroke="#1E2226" stroke-width="3"/></svg>`;
+async function guideCheck(k, my, q){
+  const claim = k.kind === "guide" ? `${k.claim}, ${k.sure}% sure.` : k.kind === "ruler" ? `This leaf is ${units(k.claim, "inches")} long.` : k.claim;
+  const S = buildScene({ setId: "leaves", screen: claim, bins: false });
+  const item = sprite(S.items, k.item, 40, 226, 150);
+  const want = k.kind === "guide" ? "guide" : k.kind === "ruler" ? "ruler" : "grownup";
+  const c = ctl(`<h3>Check it</h3><p class="ask">How can we check?</p><div class="toolrow toolrow--4">${Object.keys(CHECK_WAYS).map((w) => `<button type="button" class="fixb" data-w="${w}">${w === "ruler" ? RULER_ICON : w === "grownup" ? `<img src="${ART}house.webp" alt="">` : `<img src="${ART}${w === "guide" ? "field-guide" : "magnifier"}.webp" alt="">`}<span>${CHECK_WAYS[w]}</span></button>`).join("")}</div>`);
+  say(LINE.screen(claim));
+  c.querySelectorAll(".fixb").forEach((b) => b.addEventListener("click", async () => {
+    if (q.done) return;
+    const w = b.dataset.w;
+    if (w !== want && !(w === "magnifier" && want === "guide")){
+      b.classList.add("wrong"); b.disabled = true;
+      await miss(w, want === "grownup" ? ["leaf-three"] : want === "ruler" ? [k.item] : ["field-guide"], want === "grownup" ? "A machine can't know if something is safe. Don't touch it. Ask a grown-up." : want === "ruler" ? "Use the tool that measures that." : "Look at the picture in the field guide.");
+      return;
+    }
+    if (w === "magnifier"){ b.disabled = true; say("Look at the picture in the field guide."); return; }
+    c.querySelectorAll(".fixb").forEach((x) => x.disabled = true); b.classList.add("right");
+    if (want === "grownup"){ say("A machine can't know if something is safe. Don't touch it. Ask a grown-up."); await wait(4200); if (alive(my)) answer(true, "grown-up"); return; }
+    if (want === "ruler"){
+      item.remove(); const wpx = k.truth * RULER_PX; sprite(S.items, k.item, 38, 360 - wpx - 6, wpx); drawRuler(S, 30, 360, 10);
+      rightOrNot(c, async (yes, bb, row) => {
+        if (yes){ bb.classList.add("wrong"); await miss("right", [k.item], LINE.measured(k.truth, "inches")); return; }
+        row.querySelectorAll(".opt").forEach((x) => x.disabled = true); bb.classList.add("right"); say("Fix the number.");
+        pad(c, k.claim, { min: 0, max: 12, unit: "inches", done: async (v) => { if (v === k.truth){ say(LINE.measured(k.truth, "inches")); await wait(2000); if (alive(my)) answer(true, String(v)); return; } await miss(String(v), [k.item], LINE.measured(k.truth, "inches")); } });
+      });
+      return;
+    }
+    /* the field guide: maple has pointed lobes, oak has rounded lobes */
+    const gd = document.createElement("div"); gd.className = "guide"; gd.innerHTML = `<img src="${ART}field-guide.webp" alt="" class="gbook"><figure>${imgTag("leaf-maple-green")}<figcaption>Maple: pointed</figcaption></figure><figure>${imgTag("leaf-oak")}<figcaption>Oak: rounded</figcaption></figure>`;
+    stageEl().appendChild(gd);
+    say("The field guide shows rounded lobes for oak and pointed lobes for maple.");
+    await wait(1200); if (!alive(my)) return;
+    rightOrNot(c, async (yes, bb, row) => {
+      const ok = yes === (k.claim === k.truth);
+      if (!ok){ bb.classList.add("wrong"); await miss(yes ? "right" : "not right", ["leaf-maple-green", "leaf-oak", k.item], "The field guide shows rounded lobes for oak and pointed lobes for maple."); return; }
+      row.querySelectorAll(".opt").forEach((x) => x.disabled = true); bb.classList.add("right");
+      if (yes){ say("Sorta was right this time! Checking is still smart."); await wait(1800); if (alive(my)) answer(true, "right"); return; }
+      say("What is it really?");
+      const r2 = document.createElement("div"); r2.className = "chiprow chiprow--c"; c.appendChild(r2);
+      r2.innerHTML = ["Maple", "Oak", "Neither one"].map((n) => `<button type="button" class="opt opt--yn" data-n="${n}">${n}</button>`).join("");
+      r2.querySelectorAll(".opt").forEach((x) => x.addEventListener("click", async () => {
+        if (x.dataset.n === k.truth){ x.classList.add("right"); S.readout(k.truth); say("Sorta was wrong. Good thing you checked!"); await wait(1800); if (alive(my)) answer(true, k.truth); return; }
+        x.classList.add("wrong"); await miss(x.dataset.n, ["leaf-maple-green", "leaf-oak", k.item], "The field guide shows rounded lobes for oak and pointed lobes for maple.");
+      }));
+    });
+  }));
+}
+function safeQuestion(q, my){
+  const s = q.s;
+  const box = document.createElement("div"); box.className = "p1"; stageEl().appendChild(box);
+  box.innerHTML = `<figure class="bigcard bigcard--screen"><span class="asks">Sorta's sign-up screen asks for</span>${imgTag(s.pic)}<figcaption>${s.text}</figcaption></figure>
+    <div class="binrow"><button type="button" class="binb" data-v="1"><img src="${ART}bin-blue.webp" alt=""><span>${SAFE_BIN[0]}</span></button>
+    <button type="button" class="binb" data-v="0"><img src="${ART}padlock.webp" alt=""><span>${SAFE_BIN[1]}</span></button></div>`;
+  say(s.text);
+  box.querySelectorAll(".binb").forEach((b) => b.addEventListener("click", async () => {
+    if (q.done || b.disabled) return;
+    const ok = (b.dataset.v === "1") === s.ok;
+    if (!ok){ b.classList.add("no"); b.disabled = true;
+      await miss(SAFE_BIN[+b.dataset.v === 1 ? 0 : 1], s.ok ? [s.pic] : ["padlock", "house"], s.ok ? "That's fine to share. It doesn't tell anyone who you are or where you live." : "Some things are private: your full name, address, school, phone number, password, birthday and photos of you.");
+      if (alive(my)) b.disabled = false; return; }
+    box.querySelectorAll(".binb").forEach((x) => x.disabled = true); b.classList.add("right");
+    box.querySelector(".bigcard").classList.add("into", s.ok ? "into--l" : "into--r");
+    say(s.ok ? "That's fine to share. It doesn't tell anyone who you are or where you live." : "That one's private. Keep it to yourself and get a grown-up.");
+    await wait(2600); if (alive(my)) answer(true, SAFE_BIN[s.ok ? 0 : 1]);
+  }));
+}
+const RENDER = { can: canQuestion, train: trainQuestion, oops: oopsQuestion, check: checkQuestion, safe: safeQuestion };
+
+/* ======================= the lessons: Chike shows it first ======================= */
+function teach(p){
+  const my = ++run; skip = false; R = null; hostPic("explain");
+  const P = PARTS[p];
+  showCard(P.name, P.color, [], P.note);
+  goalLine(p, "5 questions after the lesson");
+  buttons([["Now you try", () => { taught.add(p + ":" + band); newRound(p); }, true, "go"], ["Show me again", () => teach(p)], ["Skip", () => { skip = true; }, false, "skip", true]]);
+  setBtn("go", false);
+  base("Watch me first");
+  const line = async (t, ms) => { if (!alive(my)) return false; say(t); await wait(ms); return alive(my); };
+  const done = () => { if (!alive(my)) return; say("Your turn! Tap Now you try."); hostPic("point"); setBtn("go", true); setBtn("skip", false); };
+  TEACH[p](my, line).then((ok) => { if (ok !== false) done(); });
+}
+/* a lesson card in the stage: pictures sliding into two labeled trays */
+function lessonTrays(labA, labB, picsA, picsB){
+  const box = document.createElement("div"); box.className = "lt"; stageEl().appendChild(box);
+  box.innerHTML = `<div class="ltray"><b>${labA}</b><div class="lpics"></div></div><div class="ltray ltray--y"><b>${labB}</b><div class="lpics"></div></div>`;
+  const put = async (side, name) => { const d = box.querySelectorAll(".lpics")[side]; d.insertAdjacentHTML("beforeend", `<figure class="lp fadein">${imgTag(name)}</figure>`); await wait(500); };
+  return { box, put };
+}
+const TEACH = [
+  async (my, line) => {
+    if (!await line(STORY[band][0], 4200)) return false;
+    const lt = lessonTrays("Computers can", "Only people can");
+    say(LINE.part[0]);
+    for (const n of ["clipboard", "stopwatch", "calculator"]) await lt.put(0, n);
+    for (const n of ["heart", "strawberry", "window-rain"]) await lt.put(1, n);
+    await wait(2400); if (!alive(my)) return false;
+    if (!await line("Watch me first.", 1200)) return false;
+    if (band === "K-1"){
+      lt.box.remove(); const bx = document.createElement("div"); bx.className = "p1"; stageEl().appendChild(bx);
+      bx.innerHTML = `<figure class="bigcard">${imgTag("field-guide")}<figcaption>Remember lots of pictures</figcaption></figure>`;
+      if (!await line("Remember lots of pictures? Computers can do that.", 3400)) return false;
+      bx.innerHTML = `<figure class="bigcard">${imgTag("badge-sorter-inventor")}<figcaption>Feel proud of its work</figcaption></figure>`;
+      if (!await line("Feel proud of its work? No. Computers don't have feelings.", 3800)) return false;
+    } else if (band === "2-3"){
+      lt.box.remove(); const bx = document.createElement("div"); bx.className = "p1"; stageEl().appendChild(bx);
+      bx.innerHTML = `<figure class="bigcard">${imgTag("calculator")}<figcaption>9 + 8 = 17</figcaption></figure>`;
+      if (!await line("A calculator adds 9 plus 8 in a flash. But it doesn't know what the answer means.", 5200)) return false;
+      bx.innerHTML = `<figure class="bigcard">${imgTag("sorta")}<figcaption>A smile on the screen</figcaption></figure>`;
+      if (!await line("A smile on a screen is just a picture. It's not a feeling.", 3800)) return false;
+    } else {
+      lt.box.remove(); const bx = document.createElement("div"); bx.className = "p1"; stageEl().appendChild(bx);
+      bx.innerHTML = `<figure class="bigcard">${imgTag("badge-sorter-inventor")}<figcaption>Sorta says Great job!</figcaption></figure><div class="whyrow"><span class="chip chip--big right">${REASONS.feel}</span></div>`;
+      if (!await line("Sorta says Great job! It doesn't feel proud. It shows a message it was given.", 5000)) return false;
+      bx.innerHTML = `<figure class="bigcard">${imgTag("stopwatch")}<figcaption>Sorta never gets tired of sorting</figcaption></figure><div class="whyrow"><span class="chip chip--big right">${REASONS.steps}</span></div>`;
+      if (!await line("Sorta never gets tired of sorting. It just follows its instructions.", 4200)) return false;
+    }
+  },
+  async (my, line) => {
+    const setId = BAND_SET[band];
+    if (!await line(STORY[band][1], 4200)) return false;
+    const S = buildScene({ setId, screen: "Ready to learn" });
+    const ex = { "K-1": T(["wheel-blue", "wheel-yellow"], ["spring-small", "spring-long", "battery"]), "2-3": T(["apple-red", "apple-green", "banana", "grapes"], ["carrot", "broccoli", "peas", "corn"]), "4-5": T(["maple-green-big", "maple-green-small"], ["oak-green-big", "oak-red-big"]) }[band];
+    const tr = trays(setId, [], { start: band === "2-3" ? T(["apple-red", "strawberry"], ["broccoli", "peas", "carrot"]) : ex, readOnly: true, go: "Train" });
+    tr.c.querySelector(".poolrow").remove(); tr.c.querySelectorAll("h3").forEach((h) => h.remove());
+    if (!await line(LINE.part[1], 5200)) return false;
+    if (!await line("Watch me first.", 1100)) return false;
+    if (band === "K-1"){
+      if (!await line("These are wheels. These are not wheels. I put each one in the right tray.", 4400)) return false;
+      if (!await line("Now I press Train.", 1200)) return false; if (!await trainBar(S, my)) return false;
+      if (!await line("Now a new part it has never seen.", 2000)) return false;
+      const r = sortOne(ex, "wheel-big"); await dropThrough(S, "wheel-big", r.bin, r.sure, my); if (!alive(my)) return false;
+      hostPic("cheer"); if (!await line("It went in the right bin! Sorta found the pattern.", 3200)) return false;
+    } else if (band === "2-3"){
+      const red = T(["apple-red", "strawberry"], ["broccoli", "peas", "carrot"]);
+      if (!await trainBar(S, my)) return false;
+      const r = sortOne(red, "apple-green"); await dropThrough(S, "apple-green", r.bin, r.sure, my); if (!alive(my)) return false;
+      if (!await line("Only red fruit in my tray. Now the green apple goes to Vegetable. Oops!", 4400)) return false;
+      if (!await line("I use different kinds, not all the same color.", 2800)) return false;
+      tr.st.yes = ex.yes; tr.st.no = ex.no; tr.paint();
+      S.items.innerHTML = ""; S.slots.yes.length = S.slots.no.length = 0;
+      if (!await trainBar(S, my)) return false;
+      const r2 = sortOne(ex, "strawberry"); await dropThrough(S, "strawberry", r2.bin, r2.sure, my); if (!alive(my)) return false;
+      hostPic("cheer"); if (!await line("With different kinds, Sorta learns what really matters. The strawberry goes in Fruit!", 4800)) return false;
+    } else {
+      if (!await trainBar(S, my)) return false;
+      const r = sortOne(ex, "maple-red-big"); await dropThrough(S, "maple-red-big", r.bin, r.sure, my); if (!alive(my)) return false;
+      if (!await line("Only green maples. The red maple goes to Oak. So I add a red maple.", 4600)) return false;
+      const ex2 = applyFix(ex, { add: "maple-red-small", to: "yes" }); tr.st.yes = ex2.yes; tr.paint();
+      S.items.innerHTML = ""; S.slots.yes.length = S.slots.no.length = 0;
+      if (!await trainBar(S, my)) return false;
+      const r2 = sortOne(ex2, "maple-red-big"); await dropThrough(S, "maple-red-big", r2.bin, r2.sure, my); if (!alive(my)) return false;
+      hostPic("cheer"); if (!await line("It went in the right bin! Sorta found the pattern.", 3200)) return false;
+    }
+  },
+  async (my, line) => {
+    const setId = BAND_SET[band];
+    if (!await line(STORY[band][2], 4400)) return false;
+    const ex = { "K-1": T(["wheel-blue", "wheel-yellow"], ["spring-small", "spring-long", "battery"]), "2-3": T(["apple-red", "apple-green", "banana"], ["carrot", "corn", "pepper-red"]), "4-5": T(["maple-red-big", "maple-red-small"], ["oak-green-big", "oak-green-small"]) }[band];
+    const test = { "K-1": "button", "2-3": "broccoli", "4-5": "maple-green-big" }[band];
+    const fix = { "K-1": { add: "button", to: "no" }, "2-3": { add: "cucumber", to: "no" }, "4-5": { add: "maple-green-small", to: "yes" } }[band];
+    const S = buildScene({ setId, screen: "Trained" });
+    const tr = trays(setId, [], { start: ex, readOnly: true }); tr.c.querySelector(".poolrow").remove(); tr.c.querySelector(".crow").remove(); tr.c.querySelectorAll("h3").forEach((h) => h.remove());
+    if (!await line(LINE.part[2], 5600)) return false;
+    if (!await line("Watch me first.", 1100)) return false;
+    const r = sortOne(ex, test); const sp = await dropThrough(S, test, r.bin, r.sure, my); if (!alive(my)) return false;
+    const p = slotXY(S, r.bin, 0); ring(S, p.x, p.y, p.s);
+    const say1 = { "K-1": "Sorta put the red button in Wheels. It learned round, not wheel!", "2-3": "No green vegetables in my tray. So the broccoli went to Fruit, next to the green apple.", "4-5": "All my maples were red and all my oaks were green. Sorta learned color, not shape!" }[band];
+    if (!await line(say1, 4800)) return false;
+    const say2 = { "K-1": "I add the button to Not wheels. Then I train it again.", "2-3": "I add a cucumber to Vegetable. Now green things aren't all fruit to Sorta.", "4-5": "Then I train it again." }[band];
+    const t2 = applyFix(ex, fix); tr.st.yes = t2.yes; tr.st.no = t2.no; tr.paint();
+    if (!await line(say2, 4000)) return false;
+    S.items.innerHTML = ""; S.front.innerHTML = ""; S.slots.yes.length = S.slots.no.length = 0;
+    if (!await trainBar(S, my, 1000)) return false;
+    const r2 = sortOne(t2, test); await dropThrough(S, test, r2.bin, r2.sure, my); if (!alive(my)) return false;
+    hostPic("cheer"); if (!await line("Now it sorts right.", 2000)) return false;
+    if (band === "4-5"){
+      stageEl().querySelectorAll("svg.bench, .ctl").forEach((x) => x.remove());
+      const ex3 = T(["maple-green-big", "maple-red-small"], ["oak-green-small", "oak-red-big"]);
+      const S3 = buildScene({ setId, screen: "Trained", check: true });
+      const r3 = sortOne(ex3, "fern", { check: true }); await dropThrough(S3, "fern", r3.bin, r3.sure, my); if (!alive(my)) return false;
+      if (!await line("Sorta was 51% sure about the fern. That belongs in Not sure: check.", 4600)) return false;
+    }
+  },
+  async (my, line) => {
+    if (!await line(STORY[band][3], 4400)) return false;
+    const S = buildScene({ setId: "parts", screen: "5 wheels" });
+    const sps = []; for (let i = 0; i < 4; i++){ const pp = slotXY(S, "yes", i); placeIn(S, ["wheel-blue", "wheel-yellow", "wheel-big", "wheel-blue"][i], "yes"); sps.push(pp); }
+    if (!await line(LINE.part[3], 4800)) return false;
+    if (!await line("Watch me first.", 1100)) return false;
+    say("Sorta's screen says 5 wheels. I count them. 1, 2, 3, 4. Only 4! Good thing I checked.");
+    for (let i = 0; i < 4; i++){ const pp = sps[i]; await wait(900); if (!alive(my)) return false; el("circle", { cx: pp.x + pp.s - 6, cy: pp.y + 6, r: 11, fill: "#F2C230", stroke: INK, "stroke-width": 2 }, S.front); const t = el("text", { x: pp.x + pp.s - 6, y: pp.y + 11, "text-anchor": "middle", class: "cnum" }, S.front); t.textContent = i + 1; }
+    if (!await line("Sorta's screen says 5 wheels. I count them. 1, 2, 3, 4. Only 4! Good thing I checked.", 2400)) return false;
+    S.readout("4 wheels");
+    if (band === "2-3"){
+      stageEl().querySelector("svg.bench").remove();
+      const S2 = buildScene({ setId: "snacks", screen: "The carrot is 10 inches long.", bins: false });
+      sprite(S2.items, "carrot", 38, 360 - 6 * RULER_PX - 6, 6 * RULER_PX); drawRuler(S2, 30, 360, 10);
+      if (!await line("Sorta says the carrot is 10 inches. I lay the ruler next to it. 6 inches! I fix it.", 5600)) return false;
+      S2.readout("The carrot is 6 inches long.");
+    }
+    if (band === "4-5"){
+      stageEl().querySelector("svg.bench").remove();
+      const S2 = buildScene({ setId: "leaves", screen: "Maple, 90% sure.", bins: false });
+      sprite(S2.items, "ginkgo", 40, 226, 150);
+      const gd = document.createElement("div"); gd.className = "guide"; gd.innerHTML = `<img src="${ART}field-guide.webp" alt="" class="gbook"><figure>${imgTag("leaf-maple-green")}<figcaption>Maple: pointed</figcaption></figure><figure>${imgTag("leaf-ginkgo")}<figcaption>Ginkgo: fan</figcaption></figure>`;
+      stageEl().appendChild(gd);
+      if (!await line("Sorta says Maple, 90% sure. The field guide shows a ginkgo is a fan shape. Sorta was wrong.", 5600)) return false;
+      gd.remove();
+    }
+    /* keep it private */
+    stageEl().querySelectorAll("svg.bench, .guide").forEach((x) => x.remove());
+    const lt = lessonTrays("OK to share", "Keep it private");
+    lt.box.querySelector(".ltray--y b").insertAdjacentHTML("afterbegin", `<img src="${ART}padlock.webp" alt="" class="lock">`);
+    if (!await line("Some things are private: your full name, address, school, phone number, password, birthday and photos of you.", 6400)) return false;
+    await lt.put(1, "house"); await lt.put(1, "camera"); await lt.put(0, "heart"); if (!alive(my)) return false;
+    if (!await line("Never type them into a machine, an app or a game. If something asks, stop and get a grown-up.", 5200)) return false;
+    if (band === "4-5" && !await line("Send us your address for a prize? Stop, and get a grown-up.", 3600)) return false;
+  }
+];
+
+/* ======================= Part 5: your own sorter, saved in My sorters ======================= */
+const SORTER_KEY = "ccs-smart-or-not-sorters";
+const okSorter = (x) => x && SETS[x.set] && Number.isInteger(x.rule) && RULES[x.set][x.rule] && Array.isArray(x.yes) && Array.isArray(x.no)
+  && [...x.yes, ...x.no].every((id) => IT[id] && IT[id].set === x.set) && x.yes.length + x.no.length <= 10 && SORTER_COLORS.includes(x.color)
+  && Number.isInteger(x.right) && Number.isInteger(x.tested) && x.right >= 0 && x.right <= x.tested && x.tested <= 12;
+const sorters = (() => { try { const a = JSON.parse(localStorage.getItem(SORTER_KEY) || "[]"); return Array.isArray(a) ? a.filter(okSorter).map((x) => ({ set: x.set, rule: x.rule, yes: x.yes.slice(), no: x.no.slice(), color: x.color, right: x.right, tested: x.tested, check: !!x.check })).slice(-12) : []; } catch (_e) { return []; } })();
+const keepSorters = () => { try { localStorage.setItem(SORTER_KEY, JSON.stringify(sorters.slice(-12))); } catch (_e) { /* private mode */ } };
+let make = null;   /* the sorter being made: { set, rule, yes, no, check } */
+function mountBuild(){
+  const my = ++run; skip = false; R = null;
+  $("chips").innerHTML = "";
+  const P = PARTS[4];
+  showCard(P.name, P.color, [], P.note); goalLine(4, sorters.some(goodSorter) ? "1 sorter saved" : "Save 1 sorter to earn it");
+  buttons([["My sorters", () => showSorters()], ["Start over", () => { make = null; mountBuild(); }]]);
+  if (!make) return pickSet(my);
+  buildSorter(my);
+}
+const goodSorter = (x) => x.yes.length >= 2 && x.no.length >= 2 && x.tested >= 3;
+function pickSet(my){
+  base("What do you want to sort?"); say(teachMake ? LINE.part[4] : "What do you want to sort?");
+  teachMake = false;
+  const box = document.createElement("div"); box.className = "p1"; stageEl().appendChild(box);
+  box.innerHTML = `<div class="setrow">${Object.keys(SETS).map((s) => `<button type="button" class="card3 setb" data-s="${s}"><img src="${ART}${SETS[s].pic}.webp" alt=""><span class="clab">${SETS[s].name}</span></button>`).join("")}</div>`;
+  box.querySelectorAll(".setb").forEach((b) => b.addEventListener("click", () => {
+    const s = b.dataset.s;
+    box.innerHTML = `<p class="ask ask--c">Pick your two bins.</p><div class="setrow">${RULES[s].slice(0, band === "K-1" ? 2 : 3).map((r, i) => `<button type="button" class="chip chip--big" data-i="${i}">${r[0]} or ${r[1]}</button>`).join("")}</div>${band === "4-5" ? `<label class="chk"><input type="checkbox" id="chkBin"> Add a Not sure: check bin</label>` : ""}`;
+    say("Pick your two bins.");
+    box.querySelectorAll(".chip").forEach((ch) => ch.addEventListener("click", () => {
+      make = { set: s, rule: +ch.dataset.i, yes: [], no: [], check: !!(box.querySelector("#chkBin") && box.querySelector("#chkBin").checked) };
+      buildSorter(run);
+    }));
+  }));
+}
+let teachMake = true;
+function buildSorter(my){
+  base("Train your sorter");
+  const labels = RULES[make.set][make.rule], items = MAKE_SET_ITEMS[make.set];
+  const S = buildScene({ setId: make.set, labels, screen: "Ready to learn", check: make.check });
+  say("Put examples in each tray, then press Train.");
+  const tr = trays(make.set, items, { labels, start: make, max: MAX_EX[band], poolTitle: "Examples",
+    tally: (st) => `${st.yes.length + st.no.length} of ${MAX_EX[band]} examples. The rest are the test.`,
+    canGo: (st) => st.yes.length >= 1 && st.no.length >= 1,
+    onGo: async (st) => {
+      make.yes = st.yes.slice(); make.no = st.no.slice();
+      tr.lock(true);
+      if (!await trainBar(S, my)) return;
+      const test = items.filter((id) => !st.yes.includes(id) && !st.no.includes(id));
+      say("Now Sorta tests the rest. Was it right? Tap the check or the X.");
+      const res = sortAll(st, test, { check: make.check });
+      for (const b of ["yes", "no", "check"]) S.slots[b].many = test.length > 4;
+      for (const x of res){ await dropThrough(S, x.id, x.bin, x.sure, my); if (!alive(my)) return; }
+      /* the child checks each answer */
+      const c = tr.c; c.innerHTML = `<h3>Check Sorta's answers</h3><div class="marks"></div><p class="tally" aria-live="polite"></p><div class="crow"><div class="cdots" role="group" aria-label="Card color">${SORTER_COLORS.map((col, i) => `<button type="button" class="cdot" style="background:${col}" data-c="${col}" aria-pressed="${i === 0}" aria-label="Color ${i + 1}"></button>`).join("")}</div><button type="button" class="btn-s" data-k="again">Redo</button><button type="button" class="runb" data-k="save">Save</button></div>`;
+      const marks = {}; let color = SORTER_COLORS[0];
+      const mk = c.querySelector(".marks");
+      mk.innerHTML = res.map((x) => `<div class="mrow" data-id="${x.id}">${imgTag(x.id)}<span>${x.bin === "check" ? "Not sure" : labels[x.bin === "yes" ? 0 : 1]}</span><button type="button" class="mk" data-v="1" aria-label="Right">✓</button><button type="button" class="mk" data-v="0" aria-label="Wrong">✗</button></div>`).join("");
+      const tally = () => { const n = Object.keys(marks).length, r = Object.values(marks).filter(Boolean).length; c.querySelector(".tally").textContent = n ? (band === "4-5" ? `Sorta got ${r} of ${n} right.` : `${r} right, ${n - r} wrong.`) : "Tap the check or the X for each one."; };
+      mk.querySelectorAll(".mk").forEach((b) => b.addEventListener("click", () => { const row = b.closest(".mrow"); marks[row.dataset.id] = b.dataset.v === "1"; row.querySelectorAll(".mk").forEach((x) => x.setAttribute("aria-pressed", String(x === b))); tally(); }));
+      c.querySelectorAll(".cdot").forEach((b) => b.addEventListener("click", () => { color = b.dataset.c; c.querySelectorAll(".cdot").forEach((x) => x.setAttribute("aria-pressed", String(x === b))); }));
+      c.querySelector('[data-k="again"]').addEventListener("click", () => mountBuild());
+      c.querySelector('[data-k="save"]').addEventListener("click", async () => {
+        const x = { set: make.set, rule: make.rule, yes: make.yes.slice(), no: make.no.slice(), color, right: Object.values(marks).filter(Boolean).length, tested: test.length, check: make.check };
+        sorters.push(x); keepSorters(); c.querySelector('[data-k="save"]').disabled = true; hostPic("cheer");
+        say("Saved in My sorters!");
+        const P = PARTS[4];
+        if (goodSorter(x) && !earned.has(P.badge)){ await wait(1600); if (!alive(my)) return; run++; celebrate(P.badge, "Your first sorter is saved"); say(LINE.badge(P.bname)); buttons([["Make another", () => { make = null; mountBuild(); }, true], ["My sorters", () => showSorters()]]); return; }
+        if (!goodSorter(x)){ await wait(1500); if (alive(my)) say("Each tray needs 2 examples or more."); }
+      });
+      tally();
+    }
+  });
+}
+function showSorters(){
+  const my = ++run; base("My sorters"); hostPic("point");
+  const nb = document.createElement("div"); nb.className = "sorters"; stageEl().appendChild(nb);
+  const paint = () => {
+    if (!sorters.length){ nb.innerHTML = `<div class="nb-empty"><img src="${ART}sorta.webp" alt=""><p>No sorters yet. Pick something to sort, train Sorta, then tap Save.</p></div>`; return; }
+    nb.innerHTML = sorters.slice().reverse().map((x, i) => { const L = RULES[x.set][x.rule]; return `<figure class="scard" style="border-color:${x.color}">
+      <div class="shead" style="background:${x.color}"><img src="${ART}sorta.webp" alt=""></div>
+      <div class="sbins"><div><b>${L[0]}</b><span>${x.yes.slice(0, 3).map((id) => imgTag(id)).join("")}</span></div><div><b>${L[1]}</b><span>${x.no.slice(0, 3).map((id) => imgTag(id)).join("")}</span></div></div>
+      <figcaption>Marked right: ${x.right} of ${x.tested}</figcaption>
+      <div class="sbtn"><button type="button" class="btn-s" data-run="${sorters.length - 1 - i}">Run it</button><button type="button" class="btn-s" data-del="${sorters.length - 1 - i}">Delete</button></div></figure>`; }).join("");
+    nb.querySelectorAll("[data-run]").forEach((b) => b.addEventListener("click", () => { const x = sorters[+b.dataset.run]; make = { set: x.set, rule: x.rule, yes: x.yes.slice(), no: x.no.slice(), check: x.check }; mountBuild(); }));
+    nb.querySelectorAll("[data-del]").forEach((b) => b.addEventListener("click", () => { if (!confirm("Delete this sorter?")) return; sorters.splice(+b.dataset.del, 1); keepSorters(); paint(); }));
+  };
+  paint();
+  buttons([["Make a sorter", () => mountBuild(), true]]);
+}
+
+/* ======================= badges and the page around the parts ======================= */
+const BADGE_KEY = "ccs-smart-or-not-badges";
+const earned = new Set((() => { try { return JSON.parse(localStorage.getItem(BADGE_KEY) || "[]"); } catch (_e) { return []; } })().filter((id) => PARTS.some((p) => p.badge === id)));
+const keepBadges = () => { try { localStorage.setItem(BADGE_KEY, JSON.stringify([...earned])); } catch (_e) { /* private mode */ } };
+function goalLine(p, text){
+  const P = PARTS[p], on = earned.has(P.badge);
+  $("card").insertAdjacentHTML("beforeend", `<p class="goal${on ? " on" : ""}"><img src="${badgeSrc(P.badge)}" alt="" width="34" height="34"><span><b>${P.bname}</b> ${on ? "badge earned" : text}</span></p>`);
+}
+function celebrate(id, score){
+  earned.add(id); keepBadges(); paintPath();
+  const P = PARTS.find((x) => x.badge === id);
+  stageEl().innerHTML = `<div class="award">
+    <img class="award__badge" src="${badgeSrc(id)}" alt="" width="200" height="200">
+    <p class="award__kicker">You earned a badge</p>
+    <h2 class="award__name">${P.bname}</h2>
+    <p class="award__score">${score}</p>
+    <div class="shelf" role="list" aria-label="Smart or Not? badges">${PARTS.map((x) => `<figure role="listitem" class="${earned.has(x.badge) ? "on" : ""}"><img src="${badgeSrc(x.badge)}" alt="" width="52" height="52"><figcaption>${x.bname}${earned.has(x.badge) ? "" : '<span class="sr"> (not earned yet)</span>'}</figcaption></figure>`).join("")}</div>
+  </div>`;
+}
+function chips(list, current, choose){
+  const box = $("chips"); box.innerHTML = "";
+  list.forEach((s) => {
+    const b = document.createElement("button"); b.type = "button"; b.className = "chip"; b.setAttribute("aria-pressed", String(s.id === current));
+    b.textContent = s.name;
+    b.addEventListener("click", () => choose(s));
+    box.appendChild(b);
+  });
+}
+function showCard(title, color, facts, note){
+  $("card").innerHTML = `<h2><span class="swatch" style="background:${color}"></span>${title}</h2>` + (facts.length ? `<ul class="facts">${facts.map(([k, v]) => `<li><span>${k}</span><b>${v}</b></li>`).join("")}</ul>` : "") + (note ? `<p>${note}</p>` : "");
+}
+function buttons(list){
+  const box = $("btns"); box.innerHTML = "";
+  list.forEach(([label, fn, blue, id, quiet]) => { const b = document.createElement("button"); b.type = "button"; b.className = "btn" + (blue ? " btn--blue" : "") + (quiet ? " btn--quiet" : ""); b.textContent = label; if (id) b.dataset.id = id; b.addEventListener("click", fn); box.appendChild(b); });
+  addNext();
+}
+function addNext(){
+  const box = $("btns"); box.querySelectorAll(".nexthint, .btn--next").forEach((x) => x.remove());
+  if (curPart < 0 || curPart >= PARTS.length - 1) return;
+  const got = earned.has(PARTS[curPart].badge);
+  if (!got && box.querySelector(".btn--blue")) return;
+  if (got) box.querySelectorAll(".btn--blue").forEach((x) => x.classList.remove("btn--blue"));
+  else { const h = document.createElement("span"); h.className = "nexthint"; h.textContent = "Finish this part to earn its badge"; box.appendChild(h); }
+  const n = document.createElement("button"); n.type = "button"; n.className = "btn btn--next" + (got ? " btn--blue" : ""); n.disabled = !got;
+  n.textContent = "Next: " + PARTS[curPart + 1].name; n.addEventListener("click", () => openPart(curPart + 1)); box.appendChild(n);
+}
+const CHECK = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
+function paintPath(){
+  document.querySelectorAll("#parts .stp").forEach((li, i) => {
+    const got = earned.has(PARTS[i].badge); li.classList.toggle("done", got && i !== curPart); li.classList.toggle("now", i === curPart);
+    li.querySelector(".dot").innerHTML = got && i !== curPart ? CHECK : String(i + 1);
+    const b = li.querySelector(".part"); if (i === curPart) b.setAttribute("aria-current", "step"); else b.removeAttribute("aria-current");
+  });
+}
+const setBtn = (id, on) => { const b = $("btns").querySelector(`[data-id="${id}"]`); if (b) b.disabled = !on; };
+document.querySelectorAll(".part").forEach((p, i) => p.addEventListener("click", () => { curPart = i; paintPath(); mountPart(i); }));
+$("home").addEventListener("click", () => {
+  run++; curPart = -1; try { if (voice) voice.pause(); } catch (_e) {}
+  document.body.classList.add("landing"); $("landing").hidden = false; paintStops(); window.scrollTo(0, 0);
+});
+if (window.CCSSound) $("soundSlot").appendChild(CCSSound.button({ compact: true, background: "#FFFFFF" }));
+function openPart(i){ document.body.classList.remove("landing"); $("landing").hidden = true; window.scrollTo(0, 0); document.querySelectorAll(".part")[i].click(); }
+function paintStops(){
+  $("stops").innerHTML = PARTS.map((P, i) => `<button class="sstop" type="button" data-i="${i}" aria-label="Part ${i + 1}: ${P.name}. ${P.line}">`
+    + `<span class="sart"><img src="${badgeSrc(P.badge)}" alt="" decoding="async"><span class="snum">${i + 1}</span></span>`
+    + `<span class="sname">${P.name}</span><span class="sline">${P.line}</span>${earned.has(P.badge) ? '<span class="sgot">Badge earned</span>' : ""}</button>`).join("");
+  $("stops").querySelectorAll(".sstop").forEach((b) => b.addEventListener("click", () => openPart(+b.dataset.i)));
+  const firstOpen = PARTS.findIndex((P) => !earned.has(P.badge));
+  $("bStart").textContent = firstOpen < 0 ? "Practice again" : earned.size ? "Keep going" : "Start lesson";
+  $("bStart").dataset.i = String(Math.max(0, firstOpen));
+}
+/* the child's grade picks the starting band */
+(() => { try { const raw = window.CCS_GRADE ?? new URLSearchParams(location.search).get("grade"); const n = Number(raw); if (raw !== null && raw !== undefined && Number.isInteger(n) && n >= 0) band = n <= 1 ? "K-1" : n <= 3 ? "2-3" : "4-5"; } catch (_e) { /* K-1 */ } })();
+paintStops();
+$("bStart").addEventListener("click", () => openPart(+$("bStart").dataset.i || 0));
+if (!REDUCED) $("landing").classList.add("in");
+
+</script>
+<script>
+/* inside the site's lesson frame: Close asks the page to close it (the site's own bar is hidden for lessons) */
+(function(){ let framed = false; try { framed = window.parent !== window && window.parent.location.origin === location.origin; } catch (_e) { framed = false; }
+  const x = document.getElementById("xclose"); if (!x || !framed) return;
+  x.hidden = false; x.onclick = () => { try { window.parent.postMessage({ ccsStudio: "close" }, location.origin); } catch (_e) {} };
+})();
+</script>
+</body>
+</html>
