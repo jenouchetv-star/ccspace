@@ -16124,20 +16124,44 @@ window.addEventListener("message", (ev) => {
    game says it's ready for the next. The pictures stay in memory: nothing is recorded, saved or sent anywhere.
    The camera turns off when the game says stop, or as soon as its frame leaves the page. Only a sealed frame on
    this page (sandboxed, without access to the site's storage) can ask. */
-const CamRelay = { stream: null, video: null, win: null, frame: null, timer: 0, waiting: false };
+/* Where the pictures go (compliance review 2026-12-31). A sealed frame's origin is opaque ("null"), and a browser
+   can't address a message to an opaque origin, so postMessage has to say "*". What keeps the pictures in the game
+   is the frame itself: they go only to the window of the one frame that asked, and only while it still holds the
+   page it asked from. Every frame's loads are counted (load does not bubble, so it is caught on the way down); a load
+   after the one the game asked from means the frame now holds something else (its own link, a redirect, a new
+   srcdoc), and the camera stops before another picture is made. A game that asks before its own first load has
+   finished is allowed that one. Each picture also checks the frame's srcdoc and src are the ones it started with. */
+const FRAME_LOADS = new WeakMap();
+document.addEventListener("load", (ev) => {
+  const f = ev.target;
+  if (f && f.tagName === "IFRAME"){
+    FRAME_LOADS.set(f, (FRAME_LOADS.get(f) || 0) + 1);
+    if (f === CamRelay.frame && !camRelaySameFrame()) camRelayStop();
+  }
+}, true);
+/** The most loads a frame may have had and still hold the page that asked, counted when it asked. */
+function camRelayLoadLimit(frame){ const n = FRAME_LOADS.get(frame) || 0; return n === 0 ? 1 : n; }
+const CamRelay = { stream: null, video: null, win: null, frame: null, timer: 0, waiting: false, doc: "", src: "", loads: 0 };
 function camRelayStop(){
   if (CamRelay.timer) clearInterval(CamRelay.timer);
   /* a game that's still on the page (say, the small example once the full-screen player takes over) hears that its camera is off */
   if (CamRelay.win && CamRelay.frame && CamRelay.frame.isConnected){ try { CamRelay.win.postMessage({ ccsCamera: "stopped" }, "*"); } catch(_e){ /* gone */ } }
   if (CamRelay.stream) CamRelay.stream.getTracks().forEach(t => t.stop());
-  Object.assign(CamRelay, { stream: null, video: null, win: null, frame: null, timer: 0, waiting: false });
+  Object.assign(CamRelay, { stream: null, video: null, win: null, frame: null, timer: 0, waiting: false, doc: "", src: "", loads: 0 });
+}
+/** The frame still holds the page that asked for the camera. */
+function camRelaySameFrame(){
+  const f = CamRelay.frame;
+  return !!f && f.isConnected && f.contentWindow === CamRelay.win && (FRAME_LOADS.get(f) || 0) <= CamRelay.loads
+    && (f.getAttribute("srcdoc") || "") === CamRelay.doc && (f.getAttribute("src") || "") === CamRelay.src;
 }
 function camRelaySend(){
   const v = CamRelay.video, win = CamRelay.win;
-  if (!CamRelay.frame || !CamRelay.frame.isConnected || CamRelay.frame.contentWindow !== win){ camRelayStop(); return; }
+  if (!camRelaySameFrame()){ camRelayStop(); return; }
   if (CamRelay.waiting || !v || v.readyState < 2 || !window.createImageBitmap) return;
   CamRelay.waiting = true;
   createImageBitmap(v).then(bmp => {
+    if (!camRelaySameFrame()){ bmp.close(); camRelayStop(); return; }   /* the frame moved on while the picture was made */
     try { win.postMessage({ ccsCameraFrame: bmp }, "*", [bmp]); }
     catch(_e){ CamRelay.waiting = false; }
   }, () => { CamRelay.waiting = false; });
@@ -16166,21 +16190,27 @@ function camRelayConfirm(name){
 async function camRelayStart(frame){
   camRelayStop();
   const win = frame.contentWindow;
+  const doc = frame.getAttribute("srcdoc") || "", src = frame.getAttribute("src") || "", loads = camRelayLoadLimit(frame);
+  /* still the page that asked: not moved on, not replaced */
+  const same = () => frame.isConnected && frame.contentWindow === win && (FRAME_LOADS.get(frame) || 0) <= loads
+    && (frame.getAttribute("srcdoc") || "") === doc && (frame.getAttribute("src") || "") === src;
   /* tell the game straight away that the page is asking, so it waits for the answer instead of giving up */
   try { win.postMessage({ ccsCamera: "asking" }, "*"); } catch(_e){ return; }
   const name = String(frame.getAttribute("title") || "This game").replace(/^Example:\s*/, "");
-  if (!(await camRelayConfirm(name))){
+  const allowed = await camRelayConfirm(name);
+  if (!same()) return;                                  /* the frame moved on while the page was asking */
+  if (!allowed){
     try { win.postMessage({ ccsCamera: "error", name: "NotAllowedError" }, "*"); } catch(_e){ /* gone */ }
     return;
   }
-  if (!frame.isConnected) return;
   try {
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) throw Object.assign(new Error("No camera"), { name: "NotFoundError" });
     const stream = await navigator.mediaDevices.getUserMedia({ video: { width: { ideal: 640 }, height: { ideal: 480 }, facingMode: "user" }, audio: false });
     const video = document.createElement("video");
     video.muted = true; video.playsInline = true; video.setAttribute("playsinline", ""); video.srcObject = stream;
     await video.play();
-    Object.assign(CamRelay, { stream: stream, video: video, win: win, frame: frame });
+    if (!same()){ stream.getTracks().forEach(t => t.stop()); return; }
+    Object.assign(CamRelay, { stream: stream, video: video, win: win, frame: frame, doc: doc, src: src, loads: loads });
     win.postMessage({ ccsCamera: "started", w: video.videoWidth || 640, h: video.videoHeight || 480 }, "*");
     CamRelay.timer = setInterval(camRelaySend, 33);
   } catch(e){
@@ -34863,7 +34893,8 @@ const PRIVACY_SECTIONS = [
          "Scrambled IP addresses used to stop floods: cleared within a week.",
          "A child's profile, progress, answers, pictures and songs: kept until the grown-up removes that child in the Family Portal, or asks us to delete the account. Removing a child deletes everything kept about that child straight away, including their pictures and songs.",
          "Leaving the mailing list deletes the account's Art Space pictures and ends sign-in. It does not yet delete the children's profiles, progress or Sound Space songs. To have those deleted, remove each child in the Family Portal before leaving, or write to us and we will delete them.",
-         "Messages you send us and business card requests: kept until you ask us to delete them."]
+         "Messages you send us and business card requests: kept until you ask us to delete them.",
+         "The email address, IP address and message of someone blocked for sending abuse: deleted after 12 months."]
       ]},
       { h:"Children's privacy", p:[
         "This site is written for children, and family accounts are made by a grown-up. The join form asks the grown-up to confirm they are a parent, guardian or educator aged 18 or over, and the account only starts once they confirm from the email we send.",

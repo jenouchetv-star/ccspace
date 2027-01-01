@@ -98,17 +98,18 @@ describe("Hands-Free Reader look", () => {
 
 describe("the camera in a sealed frame", () => {
   it("has the lesson page turn the camera on and pass pictures in, one at a time", () => {
-    expect(index).toContain("const CamRelay = { stream: null, video: null, win: null, frame: null, timer: 0, waiting: false };");
+    expect(index).toContain('const CamRelay = { stream: null, video: null, win: null, frame: null, timer: 0, waiting: false, doc: "", src: "", loads: 0 };');
     expect(index).toContain('win.postMessage({ ccsCameraFrame: bmp }, "*", [bmp]);');
     expect(index).toContain('if (!frame || /allow-same-origin/.test(frame.getAttribute("sandbox") || "")) return;');
-    expect(index).toContain("if (!CamRelay.frame || !CamRelay.frame.isConnected || CamRelay.frame.contentWindow !== win){ camRelayStop(); return; }");
+    expect(index).toContain("if (!camRelaySameFrame()){ camRelayStop(); return; }");
     expect(page).toContain('window.parent.postMessage({ ccsCamera:"start" }, "*");');
     expect(page).toContain('Promise.resolve(hands.send({ image:c })).catch(function(){}).then(next);');
   });
 
   it("asks on the page every time, so a game can never turn the camera on by itself", () => {
     expect(index).toContain("function camRelayConfirm(name){");
-    expect(index).toContain("if (!(await camRelayConfirm(name))){");
+    expect(index).toContain("const allowed = await camRelayConfirm(name);");
+    expect(index).toContain("if (!allowed){");
     expect(index).toContain("use your camera?</h3>");
   });
 
