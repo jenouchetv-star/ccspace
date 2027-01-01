@@ -18,7 +18,8 @@
 // Privacy: only ever stores the error's own message/stack and the ROUTE
 // PATTERN (e.g. "admin", "activity-detail") - never the resolved path,
 // never route params (an id, an admin's typed search query), never
-// anything else about the request. See buildDetail() below.
+// anything else about the request. The sender's IP address is used only for
+// the rate limit below, and is kept there as a hash, never in the report.
 //
 // Deploy: npx supabase functions deploy report-client-error
 // No new secrets: reuses SUPABASE_URL/SUPABASE_SERVICE_ROLE_KEY, already
@@ -28,7 +29,7 @@ import { createClient } from "jsr:@supabase/supabase-js@2";
 
 const CORS_HEADERS = {
   "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Headers": "content-type",
+  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
   "Access-Control-Allow-Methods": "POST, OPTIONS",
 };
 
@@ -56,6 +57,12 @@ const KNOWN_ROUTE_PATTERNS = new Set([
   "about","grown-ups","donate","privacy","terms","shop","product-detail","unsubscribe","admin",
 ]);
 
+/** SHA-256 of the address and a secret salt, as hex. */
+export async function ipHash(ip: string, salt: string): Promise<string> {
+  const d = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(ip + "|" + salt));
+  return [...new Uint8Array(d)].map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+
 function truncate(s: string, max: number): string {
   return s.length > max ? s.slice(0, max) + "…" : s;
 }
@@ -73,6 +80,21 @@ Deno.serve(async (req) => {
     body = await req.json();
   } catch {
     return json({ error: "Invalid request body" }, 400);
+  }
+
+  // At most 10 reports an hour from one connection and 100 an hour in all, so the Issues list can't be flooded.
+  // The address never leaves this function: it is hashed here with a secret salt (the same way the portal does) before
+  // rate_take sees it, so the stored hash can't be turned back into an address by trying every IP (compliance review
+  // 2026-12-31).
+  const rawIp = (req.headers.get("cf-connecting-ip") || (req.headers.get("x-forwarded-for") || "").split(",")[0] || "unknown").trim();
+  const salt = Deno.env.get("PORTAL_LINK_SECRET") || SERVICE_ROLE_KEY;
+  const ip = await ipHash(rawIp, salt);
+  const take = async (bucket: string, key: string, max: number) => {
+    const { data } = await adminClient.rpc("rate_take", { p_bucket: bucket, p_key: key, p_max: max, p_window_seconds: 3600 });
+    return data !== false;
+  };
+  if (!(await take("error_ip", ip, 10)) || !(await take("error_all", "all", 100))) {
+    return json({ ok: true, limited: true });
   }
 
   const message = truncate(String(body.message ?? "").trim(), 300);
