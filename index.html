@@ -11185,6 +11185,20 @@ const Router = {
   }
 };
 
+/** Where a Sign in or Create account page may send someone afterwards: a Family Portal, Studio or progress page only. */
+function authSafeNext(next){
+  const v = String(next || "");
+  return /^\/(newsletter|family|studio|progress)(\/[a-z0-9][a-z0-9-]{0,80})?$/i.test(v) ? v : "";
+}
+/** The address of the Sign in or Create account page, carrying where to go back to and its name. */
+function authHref(mode, next, name, what){
+  const q = [], n = authSafeNext(next);
+  if (n) q.push("next=" + encodeURIComponent(n));
+  if (name) q.push("for=" + encodeURIComponent(String(name)));
+  if (what) q.push("what=" + encodeURIComponent(String(what)));
+  return "#/" + (mode === "signin" ? "signin" : "join") + (q.length ? "?" + q.join("&") : "");
+}
+
 function parseHash(){
   return parseRoute(Router.current());
 }
@@ -11206,6 +11220,8 @@ function parseRoute(address){
   if (!seg.length) return { name:"home", params:{}, query:query };
   /* /family is the Family Portal’s address; /newsletter still opens it (draft L7, owner 2026-11-29) */
   if (seg[0] === "family") seg[0] = "newsletter";
+  /* the Sign in and Create account pages (owner, 2027-01-01) */
+  if (seg[0] === "signin" || seg[0] === "join") return { name:"auth", params:{ mode: seg[0] }, query:query };
   if (seg[0] === "admin") return { name:"admin", params:{ section: seg[1] || "dashboard", id: seg[2] || "", sub: seg[3] || "" }, query:query };
   if (seg[0] === "about" || seg[0] === "grown-ups") return { name:seg[0], params:{ sub: seg[1] || "" }, query:query };
   if (seg[0] === "play"){
@@ -35456,6 +35472,11 @@ if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => Moti
 /* ============================================================
    30. RENDER
    ============================================================ */
+/** The Sign in or Create account page (filled in below). */
+function viewAuth(mode){
+  return "";
+}
+
 function renderRoute(route){
   const n = route.name;
   const p = route.params || {};
@@ -35492,6 +35513,7 @@ function renderRoute(route){
     case "newsletter":        return viewNewsletter();
     case "newsletter-detail": return viewNewsletterEntry(p.id);
     case "progress":          return viewProgress();
+    case "auth":              return viewAuth(p.mode);
     case "admin":             return viewAdmin(p.section === "dashboard" || !p.section ? "dashboard" : p.section, p.id, p.sub);
     default:                  return notFound("page");
   }
@@ -35530,7 +35552,7 @@ function render(){
      links) is redundant on any #/admin route. */
   const ownHeader = AppState.route.name === "admin";
   /* the business card pages (/bizcards/<slug>) stand alone: no site header, tab bars, footer or bottom bar */
-  const bare = AppState.route.name === "card";
+  const bare = AppState.route.name === "card" || AppState.route.name === "auth";
   document.body.classList.toggle("has-bottom-nav", !isAdmin && !bare);
   bizLayerSync();   /* the card's own layer (outside #app): put up on /bizcards/<slug>, taken down anywhere else */
   /* on a phone, a still copy of the page being left, for the app-style slide (see MOTION) */
@@ -35611,7 +35633,7 @@ function updateRobotsMeta(){
   const meta = document.querySelector('meta[name="robots"]');
   if (!meta) return;
   const path = (location.hash.replace(/^#/, "") || location.pathname).toLowerCase();
-  meta.setAttribute("content", /^\/(admin|newsletter|family|card|bizcards|preview)(\/|$|\?)/.test(path) ? "noindex, nofollow" : "index, follow");
+  meta.setAttribute("content", /^\/(admin|newsletter|family|card|bizcards|preview|signin|join)(\/|$|\?)/.test(path) ? "noindex, nofollow" : "index, follow");
 }
 
 /** Collapses whatever address got somebody here - a query string, an old
@@ -35709,6 +35731,7 @@ function routeTitle(){
     const pe = portalCurrentEntry();
     return pe ? pe.title : "Family Portal";
   }
+  if (r.name === "auth") return r.params.mode === "signin" ? "Sign in" : "Create a free family account";
   if (r.name === "play") return "Games - " + (r.params.sub === "offline" ? "Offline" : "Online");
   if (r.name === "learn" && learnVisible()) return "Lessons";
   if (r.name === "learn-subject" && learnVisible()){ const s = learnSubject(r.params.sub); return "Lessons" + (s ? " - " + s.label : ""); }
