@@ -120,11 +120,12 @@ create table if not exists profiles (
   updated_at timestamptz not null default now()
 );
 alter table profiles enable row level security;
--- Any authenticated user may read the roster (needed for the Admins
--- screen's list view) - nobody unauthenticated can read it at all, and
--- writes never go through a generic policy, only the guarded RPCs below.
+-- A signed-in user reads only their own row; active admins read the roster (the Admins screen's list view).
+-- Nobody unauthenticated can read it, and writes only go through the guarded RPCs below. (Security review
+-- 2026-12-31: the old "authenticated read ... using (true)" let any signed-in account read every PIN hash.)
 drop policy if exists "authenticated read" on profiles;
-create policy "authenticated read" on profiles for select to authenticated using (true);
+drop policy if exists "own row or admin read" on profiles;
+create policy "own row or admin read" on profiles for select to authenticated using ((id = auth.uid()) or is_active_admin());
 
 -- Admin two-factor enforcement is DATA, not code: one row says "from this
 -- moment on, an admin session must have passed a second factor (aal2)".
@@ -764,8 +765,9 @@ declare
   tables text[] := array['subscribers','support_tickets'];
 begin
   foreach t in array tables loop
-    execute format('revoke select, update, delete on %I from anon;', t);
-    execute format('grant insert on %I to anon;', t);
+    -- no direct anonymous writes: sign-ups go through the portal function and messages through submit-ticket,
+    -- both with Turnstile and rate limits (security review 2026-12-31)
+    execute format('revoke all on %I from anon;', t);
     execute format('grant select, insert, update, delete on %I to authenticated;', t);
     execute format('drop policy if exists "anon full access" on %I;', t);
     execute format('drop policy if exists "anon and authenticated full access" on %I;', t);
@@ -774,7 +776,6 @@ begin
     execute format('drop policy if exists "admin insert" on %I;', t);
     execute format('drop policy if exists "admin update" on %I;', t);
     execute format('drop policy if exists "admin delete" on %I;', t);
-    execute format('create policy "public insert" on %I for insert to anon with check (true);', t);
     execute format('create policy "admin read" on %I for select to authenticated using (is_active_admin());', t);
     execute format('create policy "admin insert" on %I for insert to authenticated with check (is_active_admin());', t);
     execute format('create policy "admin update" on %I for update to authenticated using (is_active_admin()) with check (is_active_admin());', t);
@@ -960,7 +961,8 @@ begin
   );
 end;
 $$;
-grant execute on function public.unsubscribe_newsletter(text) to anon, authenticated;
+-- only the signed unsubscribe link (portal function, service role) may call this (security review 2026-12-31)
+revoke execute on function public.unsubscribe_newsletter(text) from public, anon, authenticated;
 
 -- ---------------------------------------------------------------------
 -- newsletters table - saved/reusable newsletters (draft, scheduled, sent,
