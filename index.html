@@ -11215,6 +11215,13 @@ const Router = {
     }
   },
 
+  /** Navigate without a new history entry (a redirect), so Back doesn't land on the page that redirected. */
+  swap(target){
+    const url = this.href(target);
+    if (this.mode === "path"){ history.replaceState({}, "", url); render(); }
+    else location.replace(location.pathname + location.search + url);
+  },
+
   /** The full address of a route, for sharing. */
   absolute(target){
     return location.origin + (this.mode === "path" ? this.href(target) : location.pathname + this.href(target));
@@ -16126,8 +16133,8 @@ window.addEventListener("message", (ev) => {
   leaveLessonStep();   /* a lesson's own Close: step back over the history entry its opening added */
   /* signed in or out inside the app: the top bar (Join, or the Subscriber's Portal) is drawn again */
   if (ART_SIGNIN_CHANGED){ ART_SIGNIN_CHANGED = false; rerender(); }
-  /* "New here? Join free" in the app's Sign in window: the site's own Join box */
-  if (d.ccsStudio === "join"){ ART_JOIN_FROM_STUDIO = Date.now(); ACTIONS["open-mailing-list"](null); return; }
+  /* "New here? Join free" in the app's Sign in window: the site's Create account page */
+  if (d.ccsStudio === "join"){ ART_JOIN_FROM_STUDIO = Date.now(); navigate(authHref("join", "/studio")); return; }
   /* closing the app from its own address goes back to the studio dashboard */
   if (/^\/(create\/)?studio\/[a-z]+/.test(location.pathname)){ STUDIO_APP_OPENED = ""; navigate("#/studio"); }
 });
@@ -16152,13 +16159,10 @@ window.addEventListener("message", (ev) => {
     else location.href = url;   /* a blocked new tab: open it here instead */
     return;
   }
-  /* not signed in: the Join box opens on top of the lesson, which stays open underneath (owner, 2026-12-20: "It should
-     not make the user navigate away from the page they are on") */
-  const stageEl = $(".gamestage");
-  if (stageEl && stageEl.parentElement === $("#modal-root")) document.body.appendChild(stageEl);   /* the box replaces #modal-root's contents */
-  ACTIONS["open-mailing-list"](null);
-  const scrim = document.querySelector("#modal-root > .scrim");
-  if (scrim) scrim.classList.add("scrim--over-stage");
+  /* not signed in: the Create account page. (Until 2027-01-01 a Join box opened over the lesson, owner 2026-12-20; the
+     pop-ups went away with the Sign in and Create account pages.) */
+  closeGameStage();
+  navigate(authHref("join"));
 });
 /* "You may also like:" at the end of a book (owner, 2026-11-30: "these buttons doesn't seem to work"): the book runs in
    a sandboxed frame that may not change the page, so its cards ask the page to open a book, an episode or a game. Only
@@ -18856,69 +18860,8 @@ function portalGateHTML(){
       + '</div>';
   }
 
-  /* the email is on its way: type the 6-digit code from it (a new subscriber joins with it, a subscriber signs in with it) */
-  if (g.step === "code"){
-    const sentMsg = portalGateMessage(g.joining ? "consent_sent" : "sent", g.email);
-    const problem = msg.tone === "assertive";
-    return '<div class="pgate__dialog" role="dialog" aria-modal="true" aria-labelledby="pg-title">'
-      + pic + head
-      + '<h2 id="pg-title" tabindex="-1">' + E(sentMsg.title) + '</h2>'
-      + '<p class="pgate__text">' + E(sentMsg.text) + '</p>'
-      + (problem ? '<div class="pgate__msg pgate__msg--bad" id="pg-msg">' + ic("triangle-alert") + '<div><b>' + E(msg.title) + '</b><span>' + E(msg.text) + '</span></div></div>' : '<div id="pg-msg"></div>')
-      + '<div class="pgate__panel">'
-      + '<form class="pgate__form" data-act="portal-code" novalidate>'
-      + '<label class="pgate__label" for="pg-code">Your 6-digit code</label>'
-      + '<input class="pgate__input" id="pg-code" name="code" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="7" placeholder="123456" required data-autofocus'
-      + ' style="font-size:1.6rem;font-weight:800;letter-spacing:.3em;text-align:center"' + (problem ? ' aria-invalid="true" aria-describedby="pg-msg"' : "") + '>'
-      + '<button class="btn btn--cyan pgate__go" type="submit"' + (g.busy ? " disabled" : "") + '>'
-      + (g.busy ? '<span class="pgate__dots" aria-hidden="true"></span> Checking…' : ic("lock-open") + (g.joining ? " Verify and join" : " Verify and sign in"))
-      + '</button></form>'
-      + '<p class="pgate__text pgate__text--small">Nothing yet? Check your spam folder. The email also has a button you can tap instead.</p>'
-      + '<div class="pgate__row">'
-      + '<button type="button" class="btn btn--sm btn--paper" data-act="portal-resend"' + (g.busy ? " disabled" : "") + '>' + ic("refresh-cw") + ' Send a new code</button>'
-      + '<button type="button" class="btn btn--sm btn--paper" data-act="portal-reset">Use a different email</button>'
-      + '</div>'
-      /* AF3: the page says the same thing whether or not the email has an account, so someone without one is shown the
-         way to make one instead of being told "no account" */
-      + (g.joining ? "" : '<p class="pgate__text pgate__text--small">No code after a few minutes? That email may not have a family account yet. '
-          + '<button type="button" class="linkbtn" data-act="portal-want-join">Create a free family account</button></p>')
-      + '</div>' + back + '</div>';
-  }
-
-  const consent = g.step === "consent";
-  const isProblem = msg.tone === "assertive";
-  const note = msg.title
-    ? '<div class="pgate__msg' + (isProblem ? " pgate__msg--bad" : "") + '" id="pg-msg">'
-      + ic(isProblem ? "triangle-alert" : "info") + '<div><b>' + E(msg.title) + '</b><span>' + E(msg.text) + '</span></div></div>'
-    : '<div id="pg-msg"></div>';
-
-  return '<div class="pgate__dialog" role="dialog" aria-modal="true" aria-labelledby="pg-title" aria-describedby="pg-desc">'
-    + pic + head
-    + '<h2 id="pg-title">Create a free family account</h2>'
-    + '<p id="pg-desc" class="pgate__text">Members get first looks at new games, ebooks, stories, videos and photos, plus creative tips and kid-friendly AI lessons. It’s free, and you can leave any time.</p>'
-    + (consent ? "" : '<p class="pgate__text"><b>Already have an account?</b> Enter your email to sign in. '
-        + '<b>New here?</b> <button type="button" class="linkbtn" data-act="portal-want-join">Create a free family account</button></p>')
-    + note
-    + (g.state === "error" ? '<button type="button" class="btn btn--paper" data-act="portal-retry" style="align-self:flex-start">' + ic("refresh-cw") + ' Try again</button>' : "")
-    + '<div class="pgate__panel">'
-    + '<form class="pgate__form" data-act="portal-submit" novalidate>'
-    + '<label class="pgate__label" for="pg-email">Email address</label>'
-    + '<input class="pgate__input" id="pg-email" name="email" type="email" inputmode="email" autocomplete="email" autocapitalize="off" spellcheck="false"'
-    + ' placeholder="you@example.com" required value="' + E(g.email) + '" data-autofocus' + (isProblem && g.state === "invalid_email" ? ' aria-invalid="true" aria-describedby="pg-msg"' : "") + '>'
-    + (consent
-        ? '<label class="pgate__check"><input type="checkbox" name="consent"' + (g.consent ? " checked" : "") + '> <span>Yes, create my free family account. I\u2019m a parent, guardian or educator aged 18 or over.</span></label>'
-          + '<label class="pgate__check"><input type="checkbox" name="newsletter"' + (g.newsletter ? " checked" : "") + '> <span>Also email me the newsletter. Optional, and you can stop any time.</span></label>'
-        : "")
-    + '<button class="btn btn--cyan pgate__go" type="submit"' + (g.busy ? " disabled" : "") + '>'
-    + (g.busy ? '<span class="pgate__dots" aria-hidden="true"></span> Working…' : (consent ? ic("mail-plus") + " Join and send my code" : ic("arrow-right") + " Continue"))
-    + '</button>'
-    + '</form>'
-    + '<p class="pgate__text pgate__text--small">' + (consent
-        ? 'We’ll email a 6-digit code to confirm it’s you. Your account starts once you type it in.'
-        : 'We’ll email you a 6-digit code. No password needed.') + '</p>'
-    + '</div>'
-    + back
-    + '</div>';
+  /* everything else (the email, join and code steps) is the Sign in page now: portalSync sends the visitor there */
+  return "";
 }
 
 /** Draws, updates or removes the gate to match the state. */
@@ -18932,6 +18875,21 @@ function portalSync(){
     if (live) live.remove();
     if (app) app.inert = false;
     document.body.classList.remove("portal-locked");
+    return;
+  }
+  /* only the emailed link's screens (checking, "One last tap") stay here; signing in is the Sign in page (owner, 2027-01-01) */
+  const g = PortalState.gate;
+  if (g.state !== "loading" && g.state !== "verifying" && g.step !== "confirm"){
+    if (root) root.remove();
+    /* still finding out (no answer yet about a saved sign-in): wait, drawing nothing over the page */
+    if (PortalState.phase !== "locked"){ if (app) app.inert = false; document.body.classList.remove("portal-locked"); return; }
+    if (app) app.inert = false;
+    document.body.classList.remove("portal-locked");
+    /* a problem with an emailed link (run out, already used) is said before the page changes */
+    const m = g.state && g.state !== "idle" ? portalGateMessage(g.state, g.email) : null;
+    if (m && m.title) toast(m.title + (m.text ? " " + m.text : ""), m.tone === "assertive" ? "bad" : "");
+    const path = String(Router.current()).split("?")[0];
+    setTimeout(() => Router.swap(authHref("signin", "/" + path)), 0);
     return;
   }
   const first = !root;
@@ -35521,6 +35479,8 @@ function authSetStep(mode, step, email){
 function viewAuth(mode){
   const q = (AppState.route && AppState.route.query) || {};
   const next = authSafeNext(q.next), name = String(q["for"] || "").slice(0, 80), what = String(q.what || "");
+  /* already signed in on this device (an old bookmark, the back button): straight on to where they were going */
+  if (portalIsSubscriber()){ setTimeout(() => Router.swap("#" + (next || "/family")), 0); return ""; }
   if (AuthPage.mode !== mode) Object.assign(AuthPage, { mode: mode, step: "email", email: "" });
   const join = mode === "join", code = AuthPage.step === "code";
   const hidden = (k, v) => '<input type="hidden" name="' + k + '" value="' + E(v) + '">';
@@ -36709,7 +36669,7 @@ const ACTIONS = {
   "ws-download": (el) => {
     const l = LESSONS.find(x => x.id === el.getAttribute("data-lesson")), g = Number(el.getAttribute("data-grade"));
     if (!l || typeof l.worksheet !== "string" || !/^worksheets\/[a-z0-9-]+\.html$/.test(l.worksheet) || !Number.isInteger(g) || g < 0 || g > 5) return;
-    if (!portalHasAccess()){ ACTIONS["open-mailing-list"](null); return; }
+    if (!portalHasAccess()){ navigate(authHref("join")); return; }
     const url = "/" + l.worksheet + "?grade=" + g;
     const win = window.open(url, "_blank");
     if (win){ try { win.opener = null; } catch(_e){ /* already on its own */ } }
@@ -38214,7 +38174,7 @@ const ACTIONS = {
     const s = STUDIO_APPS.find(x => x.id === el.getAttribute("data-id"));
     const name = s ? slotText("create", s.id + "Title") : "it";
     if (portalIsSubscriber()){ toast("You have a family account, so we’ll email you when " + name + " opens."); return; }
-    ACTIONS["open-mailing-list"](null);
+    navigate(authHref("join", "/studio"));
   },
   "studio-stage": (el) => {
     const s = STUDIO_APPS.find(x => x.id === el.getAttribute("data-id"));
@@ -38236,8 +38196,8 @@ const ACTIONS = {
   "lock-grownup": () => {
     const S = LockState, next = "/newsletter/" + encodeURIComponent(S.slug);
     if (portalIsAdmin()){ closeModal(); navigate("#" + next); return; }
-    openModal(mailingListModal(next, S.game, false, S.what), null, "modal--narrow");
-    rootAssetPaths($("#modal-root"));
+    closeModal();
+    navigate(authHref("join", next, S.game, S.what));
   },
   /* Circuit Explorer: a new code for the picked child (the old one stops counting) */
   "ar-new-code": () => { arPaintQr(true); },
@@ -38254,8 +38214,8 @@ const ACTIONS = {
     if (next && portalIsAdmin()){ navigate("#" + next); return; }
     const game = el && el.getAttribute("data-game");
     const member = !!(el && el.hasAttribute("data-member"));
-    openModal(mailingListModal(el && el.getAttribute("data-next"), game, member, el && el.getAttribute("data-what")), null, game || member ? "modal--narrow" : "");
-    rootAssetPaths($("#modal-root"));
+    /* the Sign in and Create account pages (owner, 2027-01-01), carrying where to go back to */
+    navigate(authHref(member ? "signin" : "join", next, game, el && el.getAttribute("data-what")));
   },
   "open-book": (el) => {
     const b = findBook(el.getAttribute("data-id"));

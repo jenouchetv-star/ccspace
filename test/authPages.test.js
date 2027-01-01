@@ -126,3 +126,42 @@ describe("the forms move the page, not pop-ups", () => {
     expect(html).toContain('"auth-back": () => { if (history.length > 1) history.back(); else navigate("#/"); },');
   });
 });
+
+describe("every way in goes to the pages", () => {
+  it("Join and Sign in buttons open the pages", () => {
+    const open = html.split('"open-mailing-list": (el) => {')[1].split("\n  },\n")[0];
+    expect(open).toContain('if (next && portalIsAdmin()){ navigate("#" + next); return; }');
+    expect(open).toContain('navigate(authHref(member ? "signin" : "join", next, game, el && el.getAttribute("data-what")));');
+    expect(open).not.toContain("openModal(");
+  });
+  it("the locked-game grown-up goes to the join page for that game", () => {
+    const go = html.split('"lock-grownup": () => {')[1].split("\n  },\n")[0];
+    expect(go).toContain('navigate(authHref("join", next, S.game, S.what));');
+  });
+  it("nothing opens the old pop-ups any more", () => {
+    expect(html).not.toContain('ACTIONS["open-mailing-list"](null)');
+  });
+  it("someone already signed in skips the pages", () => {
+    expect(fn("viewAuth")).toContain("if (portalIsSubscriber()){");
+  });
+  it("the Family Portal sends a signed-out visitor to /signin, keeping the emailed-link screens", () => {
+    expect(fn("portalSync")).toContain('Router.swap(authHref("signin", ');
+    const g = fn("portalGateHTML");
+    expect(g).toContain("One last tap");
+    expect(g).not.toContain('data-act="portal-submit"');
+    expect(g).not.toContain('data-act="portal-code"');
+  });
+});
+
+describe("the redirects don't trap the Back button", () => {
+  it("Router.swap replaces the address instead of adding one", () => {
+    const sw = html.split("  swap(target){")[1].split("\n  },\n")[0];
+    expect(sw).toContain('history.replaceState({}, "", url);');
+    expect(sw).toContain("location.replace(");
+  });
+  it("the Family Portal and a signed-in visit use it, after the current drawing", () => {
+    expect(fn("portalSync")).toContain('setTimeout(() => Router.swap(authHref("signin", "/" + path)), 0);');
+    expect(fn("portalSync")).toContain('if (PortalState.phase !== "locked"){');   // only once the portal knows nobody is signed in
+    expect(fn("viewAuth")).toContain('setTimeout(() => Router.swap("#" + (next || "/family")), 0);');
+  });
+});
