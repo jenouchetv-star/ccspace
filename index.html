@@ -290,6 +290,9 @@ button,input,select,textarea{ font:inherit; color:inherit; }
   outline-offset:3px;
   border-radius:4px;
 }
+/* on the dark footer and the bar above a game the blue ring measures 2.9:1; there it turns sun yellow (8.8:1)
+   (accessibility review 2026-12-31). Light pages keep the blue ring. */
+.foot :focus-visible, .gamestage__bar :focus-visible{ outline-color:var(--sun); }
 /* a button keeps its own round shape with the keyboard on it (owner, 2026-11-25: the CTAs are round) */
 .btn:focus-visible{ border-radius:var(--r-pill); }
 .btn--icon:focus-visible{ border-radius:12px; }
@@ -4551,7 +4554,7 @@ body:not(.is-admin) #main > section, body:not(.is-admin) #main > .strip, body:no
 .foot .foot__explore ul{ display:grid; grid-template-columns:repeat(2, minmax(0,1fr)); grid-template-rows:repeat(5, auto); grid-auto-flow:column; gap:12px 24px; }
 @media (max-width:1080px){ .foot__grid{ grid-template-columns:repeat(3,1fr); } .foot__explore{ grid-column:1 / -1; } .foot .foot__explore ul{ grid-template-columns:repeat(3, minmax(0,1fr)); grid-template-rows:repeat(3, auto); } }
 @media (max-width:720px){ .foot__grid{ grid-template-columns:1fr 1fr; gap:28px 20px; } .foot .foot__explore ul{ grid-template-columns:repeat(2, minmax(0,1fr)); grid-template-rows:repeat(5, auto); } }
-.foot h4{ font-size:.76rem; letter-spacing:.12em; text-transform:uppercase; color:var(--sun); margin-bottom:14px; }
+.foot h4, .foot .foot__grid h3{ font-size:.76rem; letter-spacing:.12em; text-transform:uppercase; color:var(--sun); margin-bottom:14px; }
 .foot ul{ list-style:none; margin:0; padding:0; display:flex; flex-direction:column; gap:12px; font-size:1rem; }
 .foot__news{ flex:1 1 380px; max-width:520px; }
 .foot__news label{
@@ -4568,6 +4571,18 @@ body:not(.is-admin) #main > section, body:not(.is-admin) #main > .strip, body:no
 .heard__other[hidden]{ display:none; }
 .foot__news .heard label{ color:inherit; }
 .adultcheck input{ width:20px; height:20px; margin-top:0; accent-color:var(--cyan); flex:none; cursor:pointer; }
+/* the year the grown-up was born (checked in the browser, never sent) and the link to how we handle a child's information */
+.adultyear{ display:flex; flex-wrap:wrap; align-items:center; gap:6px 12px; margin:12px 0 0; text-align:left; }
+.adultyear label{ font-size:.85rem; font-weight:700; }
+.adultyear .inp{ width:11.5em; min-height:44px; padding-block:8px; }
+.a11y{ display:grid; gap:24px; }
+.a11y h2{ font-size:clamp(1.3rem,2.2vw,1.6rem); margin:0 0 12px; }
+.a11y__list{ margin:0; padding-left:1.2em; display:grid; gap:10px; line-height:1.55; }
+.a11y p{ line-height:1.55; }
+.adultprivacy{ margin:10px 0 0; font-size:.85rem; text-align:left; }
+.adultprivacy a{ font-weight:700; color:#1273B0; text-decoration:underline; text-underline-offset:2px; }
+.foot__news .adultyear label{ color:inherit; }
+.foot__news .adultprivacy a{ color:inherit; }
 /* the newsletter box under the articles: words on the left, the sign-up on the right */
 .nlbox{ margin-top:34px; display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1.1fr); gap:clamp(20px,3.4vw,44px); align-items:center; }
 .nlbox h3{ margin:8px 0 10px; font-size:clamp(1.3rem,2.2vw,1.6rem); text-wrap:balance; }
@@ -9691,9 +9706,30 @@ function heardOtherHTML(){
   return '<input class="inp heard__other" name="heardOther" type="text" maxlength="80" placeholder="Where did you hear about us?" aria-label="Where did you hear about us?" hidden>';
 }
 
+/* The grown-up part of every sign-up form (compliance review 2026-12-31, owner: "fix it"): the year the grown-up was
+   born (a times-table question was easy for most 2nd to 5th graders), the tick box, and a link to how we handle a
+   child's information. The year is checked here and never sent or kept. Someone under 18 is asked to get a grown-up,
+   and the form stays closed for the rest of this page load, so a child can't just type an older year. */
+let JOIN_UNDER_18 = false;
 function adultCheckHTML(id){
-  return '<label class="adultcheck" for="' + id + '"><input type="checkbox" id="' + id + '" name="adult" required>'
-    + '<span>I confirm that I am a parent, guardian or educator aged 18 or over.</span></label>';
+  return '<div class="adultyear"><label for="' + id + '-year">Grown-up check: the year you were born</label>'
+    + '<input class="inp" id="' + id + '-year" name="birthYear" type="text" inputmode="numeric" maxlength="4" autocomplete="off" placeholder="For example, 1988"></div>'
+    + '<label class="adultcheck" for="' + id + '"><input type="checkbox" id="' + id + '" name="adult" required>'
+    + '<span>I confirm that I am a parent, guardian or educator aged 18 or over.</span></label>'
+    + '<p class="adultprivacy"><a href="#/privacy" data-act="close-modal">Read how we handle your child\u2019s information</a></p>';
+}
+/** What's wrong with the grown-up part of a sign-up form, or "" when it's fine. */
+function adultCheckProblem(form){
+  if (JOIN_UNDER_18) return { msg:"Ask a grown-up to do this part.", el:form.elements["birthYear"] || null };
+  const box = form.elements["birthYear"];
+  if (box){
+    const v = String(box.value || "").trim(), now = new Date().getFullYear(), y = Number(v);
+    if (!/^[0-9]{4}$/.test(v) || y < now - 110 || y > now) return { msg:"Type the year you were born, like 1988.", el:box };
+    if (now - y < 18){ JOIN_UNDER_18 = true; return { msg:"Ask a grown-up to do this part.", el:box }; }
+  }
+  const adult = form.elements["adult"];
+  if (!adult || !adult.checked) return { msg:"Please confirm that you are an adult aged 18 or over to continue.", el:adult };
+  return "";
 }
 
 /** The newsletter signup, opened from the nav on any page. `next` is the Subscriber’s Portal page the confirm
@@ -11204,7 +11240,7 @@ function joinFieldError(form, msg, control, noFocus){
   el.id = "join-err-" + Math.random().toString(36).slice(2, 8);
   el.innerHTML = ic("triangle-alert") + "<span>" + E(msg) + "</span>";
   const btn = form.querySelector('[type="submit"]');
-  const after = control ? (control.closest(".field, .adultcheck, label") || control) : null;
+  const after = control ? (control.closest(".field, .adultcheck, .adultyear, label") || control) : null;
   if (after) after.insertAdjacentElement("afterend", el);
   else if (btn) (btn.closest(".modal__foot") || btn).insertAdjacentElement("beforebegin", el);
   else form.appendChild(el);
@@ -11512,8 +11548,30 @@ function openModal(html, onSubmit, extraClass, triggerEl){
     + '<div class="modal' + (extraClass ? " " + extraClass : "") + '" data-modal-body>' + html + '</div></div>';
   document.body.classList.add("no-scroll");
   drawIcons();
+  modalNameAndWall(root);
   const first = root.querySelector("input,select,textarea,button");
   if (first) first.focus();
+}
+/* While a box is open the page behind it can't be reached at all (not by Tab, a screen reader's browse keys or a
+   stray click), and the box is announced by its own heading, not as a bare "dialog" (accessibility review
+   2026-12-31). Only what this box walled off is opened again; the toasts stay live. */
+let MODAL_WALLED = [];
+function modalNameAndWall(root){
+  const dialog = root.querySelector('[role="dialog"]');
+  const h = root.querySelector(".modal h1, .modal h2, .modal h3");
+  if (dialog && h){
+    if (!h.id) h.id = "modal-title-" + Math.random().toString(36).slice(2, 8);
+    dialog.setAttribute("aria-labelledby", h.id);
+  } else if (dialog && !dialog.hasAttribute("aria-label")) dialog.setAttribute("aria-label", "Dialog");
+  /* a box swapped for another keeps its wall, and anything new beside it (a lesson lifted out of the box) joins it */
+  [...document.body.children].forEach(el => {
+    if (el === root || el.id === "toasts" || el.inert || /^(SCRIPT|STYLE|LINK|TEMPLATE)$/.test(el.tagName) || el.getAttribute("aria-live")) return;
+    el.inert = true; MODAL_WALLED.push(el);
+  });
+}
+function modalUnwall(){
+  MODAL_WALLED.forEach(el => { el.inert = false; });
+  MODAL_WALLED = [];
 }
 function closeModal(){
   playAllStop();
@@ -11522,6 +11580,7 @@ function closeModal(){
     ANNOUNCEMENT_SHOWING = "";
   }
   $("#modal-root").innerHTML = "";
+  modalUnwall();
   MODAL_ON_SUBMIT = null;
   AppState.createFilterDraft = null;
   AppState.storyFilterDraft = null;
@@ -12350,7 +12409,7 @@ function footer(){
     { h:"About", links:[["About Us","#/about/team"],["Our Mission","#/about/mission"],["Our Vision","#/about/vision"],["STEAMM Methodology","#/about/steamm"],
         ["Business Inquiries","#/about/business"]] },
     /* Help and Support moved under For Grown-Ups, so it isn't listed twice */
-    { h:"Help & Legal", links:[["Support","#/support"],["__report-problem__",""],["Privacy Policy","#/privacy"],["Terms and Conditions","#/terms"]]
+    { h:"Help & Legal", links:[["Support","#/support"],["__report-problem__",""],["Privacy Policy","#/privacy"],["Accessibility","#/grown-ups/accessibility"],["Terms and Conditions","#/terms"]]
         .filter(l => DONATE_LINKS_ENABLED || l[0] !== "Support") }
   ];
   /* four rows (owner, 2026-11-27): the logo and Site Tour; the links (Explore in two columns); joining; then the
@@ -12361,8 +12420,10 @@ function footer(){
     + '</div>'
     + '<button type="button" class="tour-link-btn foot__tour-link" data-act="tour-open">' + ic("map") + ' Site Tour</button>'
     + '</div>'
+    /* a hidden "Site links" heading, then one h3 per column, so the footer doesn't jump heading levels (accessibility review 2026-12-31) */
+    + '<h2 class="sr-only">Site links</h2>'
     + '<div class="foot__grid">'
-    + cols.map(c => '<div' + (c.h === "Explore" ? ' class="foot__explore"' : "") + '><h4>' + E(c.h) + '</h4><ul>'
+    + cols.map(c => '<div' + (c.h === "Explore" ? ' class="foot__explore"' : "") + '><h3>' + E(c.h) + '</h3><ul>'
         + c.links.map(l => l[0] === "__report-problem__"
             ? '<li><button type="button" data-act="report-problem-open">' + ic("flag","i") + ' Report a problem</button></li>'
             : '<li><a href="' + l[1] + '">' + E(l[0]) + '</a></li>').join("")
@@ -15556,24 +15617,20 @@ function membersPoster(g, what){
     + '</div>';
 }
 
-/* A locked game (draft D, owner, 2026-11-29): ONE card before joining (owner: "the user sees 2 cards before joining to
-   unlock a game. That's still excessive"). It tells the child a grown-up can unlock it and asks the grown-up the same
-   times-table question the progress report uses; the right answer opens the Join box for that game (which has Sign
-   in). A child who can't answer can find another game. Nothing is remembered: the next locked game asks again. */
-const LockState = { slug:"", game:"", what:"", check:null, missed:false };
+/* A locked game, for a child (compliance review 2026-12-31, owner: "fix it"): Chike asks the child to get a grown-up.
+   The child never sees a sign-up form here; the "I'm the grown-up" button opens the Join box, whose grown-up check
+   (the year you were born) does the real asking. Replaced the times-table question, which most 2nd to 5th graders
+   could answer. */
+const LockState = { slug:"", game:"", what:"" };
 function lockModalHTML(){
   const S = LockState, thing = S.what === "activity" ? "activity" : "game";
   const close = '<button type="button" class="btn btn--ghost btn--icon lockgate__x" data-act="close-modal" aria-label="Close">' + ic("x", "i-lg") + '</button>';
-  if (!S.check) S.check = grownUpQuestion(Math.random);
-  return '<div class="lockgate lockgate--check" role="group" aria-labelledby="lock-title">' + close
-    + '<h2 id="lock-title" tabindex="-1">A grown-up can unlock this ' + thing + '</h2>'
-    + '<p>Grown-ups, tap the answer to get it free with a family account.</p>'
-    + '<p class="pr-check__q" id="lock-q">' + S.check.a + ' &times; ' + S.check.b + ' =</p>'
-    + '<div class="pr-check__choices" role="group" aria-labelledby="lock-q">'
-    + S.check.choices.map(n => '<button type="button" class="btn btn--paper pr-check__choice" data-act="lock-pick" data-n="' + n + '">' + n + '</button>').join("")
-    + '</div>'
-    + (S.missed ? '<p class="pr-msg" role="status">Not quite. Here is a new one.</p>' : "")
-    + '<div class="lockgate__go"><a class="btn btn--ghost" href="#/play" data-act="close-modal">' + ic("gamepad-2") + ' Find another game</a></div>'
+  return '<div class="lockgate" role="group" aria-labelledby="lock-title">' + close
+    + '<h2 id="lock-title" tabindex="-1">Ask a grown-up to unlock this ' + thing + '</h2>'
+    + '<p>It comes free with a family account. A grown-up can set it up for you.</p>'
+    + '<div class="lockgate__go">'
+    + '<button type="button" class="btn btn--paper" data-act="lock-grownup">' + ic("user-round") + ' I\u2019m the grown-up</button>'
+    + '<a class="btn btn--ghost" href="#/play" data-act="close-modal">' + ic("gamepad-2") + ' Find another game</a></div>'
     + '</div>';
 }
 function lockModalShow(){
@@ -16200,6 +16257,7 @@ function closeGameStage(){
   }
   GAMESTAGE_KEY_HANDLER = null;
   $("#modal-root").innerHTML = "";
+  modalUnwall();
   document.querySelectorAll(".gamestage").forEach(el => el.remove());   /* a stage lifted out of #modal-root (worksheet Join box) */
   document.body.classList.remove("no-scroll");
   /* Art Space or Sound Space closed with a save still on its way: its card shows in the corner (owner, 2026-11-25) */
@@ -17339,6 +17397,40 @@ function viewGrownUps(sub){
       + '</ul>'
       + '</div>'
       + contactForm()
+      + '</div>';
+  }
+  else if (sub === "accessibility"){
+    /* the accessibility statement (compliance review 2026-12-31, owner: "build it"): what works, what doesn't yet, and
+       how to tell us. Honest about no outside audit yet; a lawyer should read it before schools rely on it. Grown-up
+       page, so no character pictures. */
+    head = cmsHeader("grown-ups/accessibility", "Grown-Ups", '<span class="hl-cyan">Accessibility</span>.',
+      "How the site works for children and grown-ups who use a keyboard, a screen reader, captions or a switch, and what doesn\u2019t work well yet.");
+    const list = items => '<ul class="a11y__list">' + items.map(t => '<li>' + t + '</li>').join("") + '</ul>';
+    body = '<div class="a11y">'
+      + '<div class="panel"><h2>What works</h2>' + list([
+          "<b>Keyboard:</b> every page can be used with Tab, Shift+Tab, Enter and Space. Escape closes a pop-up box, and while a box is open the page behind it can\u2019t be reached.",
+          "<b>A ring you can see:</b> the control the keyboard is on always has a thick outline, blue on light pages and yellow on dark bars.",
+          "<b>Screen readers:</b> pages have headings in order, pictures have descriptions, buttons have names, and games such as Memory Match, Word Quest and Drop 2048 read out what just happened.",
+          "<b>Less motion:</b> when your device is set to reduce motion, the site and the games stop their bouncing, shaking and sliding.",
+          "<b>Sound:</b> sound is off until you turn it on, and every voice in a game has its words on the screen too.",
+          "<b>Captions:</b> our episodes play on YouTube with captions on.",
+          "<b>No camera needed:</b> games that can follow your hands with a camera also work with taps or a mouse.",
+          "<b>Time to think:</b> timed games have a No clock choice, and Echo Matrix has Slow lights, which also keeps the lights under three flashes a second.",
+          "<b>Game controllers:</b> many games also work with a game controller.",
+          "<b>Worksheets:</b> Print or save as PDF keeps the words as text, so they can be read aloud, searched and zoomed."
+        ]) + '</div>'
+      + '<div class="panel"><h2>What doesn\u2019t work well yet</h2>' + list([
+          "<b>3D driving and flying games</b> (Sky Hoops, Kart Rally, Ribbon Road) need quick steering and can\u2019t be played with a screen reader.",
+          "<b>Art Space and Sound Space</b> are hard to use without a mouse or a touch screen.",
+          "<b>The Download PDF button</b> on worksheets makes a picture of the pages. Use Print or save as PDF instead.",
+          "<b>Camera games</b> need hand movement when the camera is on. The camera is always optional."
+        ]) + '</div>'
+      + '<div class="panel"><h2>What we are working toward</h2>'
+      + '<p>We test with a keyboard and a screen reader as we build, and we are working toward the Web Content Accessibility Guidelines (WCAG) 2.2, level AA. We haven\u2019t had an outside audit yet. A one-page accessibility report for schools is on its way.</p>'
+      + '<p class="tiny mute" style="margin:0">Last reviewed 31 December 2026.</p></div>'
+      + '<div class="panel"><h2>Tell us what\u2019s in the way</h2>'
+      + '<p>If something on the site is hard to use, tell us the page and what happened, and we\u2019ll fix it or find another way for your child to take part. Write to ' + E(BRAND.email) + ' or use the contact form.</p>'
+      + '<a class="btn btn--sm btn--paper" href="#/grown-ups/contact">' + ic("send") + ' Contact us</a></div>'
       + '</div>';
   }
   else if (sub === "tv"){
@@ -37902,24 +37994,15 @@ const ACTIONS = {
   /* a locked game, for a child: Chike's note, then the grown-up check, then Join free (draft D) */
   "lock-open": (el) => {
     Object.assign(LockState, { slug: el.getAttribute("data-slug") || "", game: el.getAttribute("data-game") || "",
-      what: el.getAttribute("data-what") || "", check:null, missed:false });
+      what: el.getAttribute("data-what") || "" });
     lockModalShow();
   },
-  "lock-pick": (el) => {
-    const n = Number(el.getAttribute("data-n"));
-    /* the right answer goes straight to the Join box for this game, which has Sign in too (owner, 2026-11-29: a panel
-       in between "adds another unnecessary layer for the parent to unlock a game") */
-    if (LockState.check && n === LockState.check.answer){
-      const S = LockState;
-      S.check = null; S.missed = false;
-      const next = "/newsletter/" + encodeURIComponent(S.slug);
-      if (portalIsAdmin()){ closeModal(); navigate("#" + next); return; }
-      openModal(mailingListModal(next, S.game, false, S.what), null, "modal--narrow");
-      rootAssetPaths($("#modal-root"));
-      return;
-    }
-    LockState.check = grownUpQuestion(Math.random); LockState.missed = true;
-    lockModalShow();
+  /* the grown-up goes on to the Join box for this game (it has Sign in too, and asks the year they were born) */
+  "lock-grownup": () => {
+    const S = LockState, next = "/newsletter/" + encodeURIComponent(S.slug);
+    if (portalIsAdmin()){ closeModal(); navigate("#" + next); return; }
+    openModal(mailingListModal(next, S.game, false, S.what), null, "modal--narrow");
+    rootAssetPaths($("#modal-root"));
   },
   /* Circuit Explorer: a new code for the picked child (the old one stops counting) */
   "ar-new-code": () => { arPaintQr(true); },
@@ -38607,8 +38690,8 @@ async function handleSubmit(form, act){
     if (isFakeEmail(email)){ joinFieldError(form, "Please use a real email address, not a placeholder or test one.", emailBox); return; }
     /* "Welcome back" (a subscriber getting a code) has no tick box: they said they were a grown-up when they joined */
     const member = !!form.elements["member"];
-    const adult = form.elements["adult"];
-    if (!member && (!adult || !adult.checked)){ joinFieldError(form, "Please confirm that you are an adult aged 18 or over to continue.", adult); return; }
+    const grown = member ? "" : adultCheckProblem(form);
+    if (grown){ joinFieldError(form, grown.msg, grown.el); return; }
     const stop = newsletterGate(form);
     if (stop){ joinFieldError(form, stop); return; }
     /* Double opt-in: the address is NOT added here. The portal function saves it as "pending" and emails a confirm

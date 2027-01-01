@@ -83,7 +83,8 @@ body{
   position:relative;display:grid;place-items:center;padding:0;margin:0;min-width:0;min-height:0;
   border:4px solid var(--ink);border-radius:22%;cursor:pointer;color:var(--ink);
   box-shadow:inset 0 -6px 0 rgba(0,0,0,.28),0 5px 0 #0B0E2A;
-  transition:transform .09s ease,box-shadow .12s ease,filter .12s ease;
+  /* the light fades on and off (never a hard switch), so a flash is soft on the eyes but still easy to see */
+  transition:transform .12s ease-out,box-shadow .12s ease-out,filter .12s ease-out,background-color .12s ease-out;
 }
 .pad svg{width:56%;height:56%;fill:rgba(255,255,255,.45);stroke:rgba(30,34,38,.4);stroke-width:5;stroke-linejoin:round;transition:transform .12s ease,fill .1s}
 .pad.lit{--bg:var(--c);transform:scale(1.06);z-index:2;filter:brightness(1.08);
@@ -136,6 +137,12 @@ body{
 .mode-top{display:flex;align-items:center;gap:6px;font-size:.98rem;font-weight:800}
 .mode-top svg{width:20px;height:20px;flex:none}
 .mode-sub{font-weight:600;font-size:.78rem;color:var(--muted);line-height:1.3}
+/* Slow lights: an on/off pill under the ways to play */
+.em .slow-pill{margin-top:10px;display:inline-flex;align-items:center;gap:8px;background:#fff;color:var(--ink);padding:8px 16px !important;min-height:44px;font-weight:800;font-size:.95rem}
+.em .slow-pill svg{width:20px;height:20px;flex:none}
+.em .slow-pill .slow-state{font-weight:700;color:var(--muted)}
+.em .slow-pill[aria-pressed="true"]{background:#CFF3FB}
+.em .slow-pill[aria-pressed="true"] .slow-state{color:var(--ink)}
 .em #play{width:100%}
 .title-foot{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
 .best-line{margin:0;font-weight:700;color:var(--muted);font-size:.9rem}
@@ -322,6 +329,8 @@ body{
 }
 @media (prefers-reduced-motion:reduce){
   .floor,.title-chike,.demo span,.demo .finger,.pads.cheer .pad,.pad.show{animation:none}
+  .pad.miss,.pad.lit,.hearts svg.drop,.streak.hot,.matrix.shake{animation:none}
+  .pad.lit,.pad.lit svg{transform:none}
   .demo .finger{opacity:1;transform:translate(32px,0)}
   .float{animation-duration:.01s}
   *{transition:none !important}
@@ -379,7 +388,7 @@ body{
     <div class="cabinet">
       <div class="marquee">
         <h1 class="logo" id="logo"><span class="w1">Echo</span><span class="w2">Matrix</span></h1>
-        <p class="badge tagline">Watch it. Hear it. Tap it back!</p>
+        <p class="badge tagline">Watch it. Remember it. Tap it back!</p>
         <div class="attract-row" aria-hidden="true">
           <div class="mini"><div class="pads" id="mini-pads" style="--n:3"></div></div>
           <img class="title-chike" src="../assets/characters/chike-pose-wave.png" alt="" width="378" height="391">
@@ -409,6 +418,9 @@ body{
               <span class="mode-sub">Faster lights, more points.</span>
             </button>
           </div>
+          <button type="button" class="slow-pill" id="slow-lights" aria-pressed="false">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>Slow lights <span class="slow-state" id="slow-state" aria-hidden="true">Off</span>
+          </button>
         </div>
         <button type="button" class="cta" id="play">
           <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M7 4.5v15a1 1 0 0 0 1.5.86l12-7.5a1 1 0 0 0 0-1.72l-12-7.5A1 1 0 0 0 7 4.5z"/></svg>Play
@@ -432,7 +444,7 @@ body{
       </button>
       <div class="pill score-pill" id="score-pill"><span class="hud-label">Score</span><b id="score">0</b></div>
       <div class="pill hearts" id="hearts" role="img" aria-label="3 hearts left"></div>
-      <span class="badge streak" id="streak" aria-label="Streak">x1</span>
+      <span class="badge streak" id="streak" role="img" aria-label="Streak x1">x1</span>
       <span class="hud-spacer"></span>
       <button type="button" class="replay-btn" id="replay-btn" aria-label="Show the pattern again">
         <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>
@@ -475,7 +487,7 @@ body{
         <i class="finger"></i>
       </div>
       <ol class="steps" id="steps">
-        <li data-step="1" class="now"><b>1</b><span class="long">Watch and listen</span><span class="short">Watch</span></li>
+        <li data-step="1" class="now"><b>1</b><span class="long">Watch the lights</span><span class="short">Watch</span></li>
         <li data-step="2"><b>2</b><span class="long">Wait for Your turn</span><span class="short">Wait</span></li>
         <li data-step="3"><b>3</b><span class="long" id="step3-long">Tap the same pads in order</span><span class="short" id="step3-short">Tap</span></li>
       </ol>
@@ -566,13 +578,7 @@ const PADS = [
   { name:"rose plus",       color:"#E2457C", shape:"plus" },
   { name:"indigo ring",     color:"#5664F0", shape:"ring" }
 ];
-/* notes from a five-note (pentatonic) scale, so any pattern sounds like a tune */
-const SCALE = [196.00,220.00,261.63,293.66,329.63,392.00,440.00,523.25,587.33,659.25,783.99,880.00,1046.50,1174.66,1318.51,1567.98];
-function noteFor(i, count){
-  if (count <= 4) return [261.63, 329.63, 392.00, 523.25][i];
-  if (count <= 9) return SCALE[i + 2];
-  return SCALE[i];
-}
+/* the pads are silent for now: no made-up (synthesized) tones; recorded pad sounds wait for the owner's pick */
 
 function makeRng(seed){
   let a = seed >>> 0;
@@ -601,11 +607,20 @@ function answerOrder(seq, mode){
 function isRightTap(seq, step, pad, mode){
   return step >= 0 && step < seq.length && answerOrder(seq, mode)[step] === pad;
 }
-/* each round is 3% quicker, down to 60% of the grade's speed; Rush is quicker still; never under 260ms */
-function tempoFor(grade, mode, round){
+/* each round is 3% quicker, down to 60% of the grade's speed; Rush is quicker still.
+   Flash safety: never under MIN_TEMPO ms per light, so no more than 3 flashes a second in any mode.
+   Slow lights: no speed-up between rounds and a slower start (at least SLOW_TEMPO ms per light, Rush included). */
+const MIN_TEMPO = 334, SLOW_TEMPO = 760;
+function tempoFor(grade, mode, round, slow){
   const base = GRADES[grade].tempo;
+  if (slow) return Math.max(SLOW_TEMPO, Math.round(Math.max(SLOW_TEMPO, base * 1.2) * MODES[mode].speed));
   const t = Math.max(base * 0.6, base * Math.pow(0.97, Math.max(0, round - 1)));
-  return Math.max(260, Math.round(t * MODES[mode].speed));
+  return Math.max(MIN_TEMPO, Math.round(t * MODES[mode].speed));
+}
+/* Slow lights is on by default for K and 1st; a saved choice on this device wins */
+function slowLightsDefault(grade, saved){
+  if (saved === true || saved === false) return saved;
+  return grade === "K" || grade === "1";
 }
 function roundPoints(len, combo, mode){ return Math.round(len * 25 * combo * MODES[mode].points); }
 function nextCombo(combo, perfect){ return perfect ? Math.min(MAX_COMBO, combo + 1) : 1; }
@@ -698,41 +713,20 @@ function starsFor(longest, grade){
     for (let i = 0; i < st.count; i++){
       const b = makePad(i);
       b.tabIndex = i === 0 ? 0 : -1;
-      b.addEventListener("pointerdown", (e) => { if (e.button > 0) return; e.preventDefault(); tap(i); });
-      b.addEventListener("click", (e) => { if (e.detail === 0) tap(i); });   /* Enter and Space */
+      /* a press counts when the finger lifts on the same pad (a click), never on touch-down, so a child can slide off to change their mind;
+         Enter and Space fire the same click */
+      b.addEventListener("pointerdown", (e) => { if (e.button > 0) return; e.preventDefault(); });
+      b.addEventListener("click", () => tap(i));
       box.appendChild(b);
     }
   }
   const padEl = (i) => $("pads").children[i];
   function lock(on){ $("pads").classList.toggle("locked", on); }
 
-  /* ---------- the pad notes: a soft bell made of two waves ---------- */
-  let actx = null;
-  function audio(){
-    if (!actx){ const A = window.AudioContext || window.webkitAudioContext; if (!A) return null; actx = new A(); }
-    if (actx.state === "suspended") actx.resume();
-    return actx;
-  }
-  function note(i, ms){
-    if (window.CCSSound && !CCSSound.isOn()) return;
-    const c = audio(); if (!c) return;
-    const f = noteFor(i, st.count), t = c.currentTime, dur = Math.max(.2, ms / 1000);
-    const g = c.createGain();
-    g.gain.setValueAtTime(.0001, t);
-    const lv = window.CCSSound && CCSSound.volume ? CCSSound.volume("sfx") : 1;   /* the volume panel's Game sounds level */
-    if (lv < .02) return;
-    g.gain.exponentialRampToValueAtTime(.16 * lv, t + .015);
-    g.gain.exponentialRampToValueAtTime(.0001, t + dur);
-    g.connect(c.destination);
-    const o1 = c.createOscillator(); o1.type = "triangle"; o1.frequency.value = f; o1.connect(g);
-    const g2 = c.createGain(); g2.gain.value = .22; g2.connect(g);
-    const o2 = c.createOscillator(); o2.type = "sine"; o2.frequency.value = f * 2; o2.connect(g2);
-    o1.start(t); o2.start(t); o1.stop(t + dur + .05); o2.stop(t + dur + .05);
-  }
-  function flash(i, ms, quiet){
+  /* the pads are silent: no synthesized tones (house rule); the light fades on and off in CSS */
+  function flash(i, ms){
     const el = padEl(i); if (!el) return;
     el.classList.remove("lit"); void el.offsetWidth; el.classList.add("lit");
-    if (!quiet) note(i, ms);
     clearTimeout(el._t);
     el._t = setTimeout(() => el.classList.remove("lit"), ms);
   }
@@ -793,7 +787,16 @@ function starsFor(longest, grade){
     const g = GRADES[st.grade];
     $("grade-name").textContent = g.name + ": " + (g.size * g.size) + " pads, the first pattern has " + g.start + (g.start === 1 ? " light" : " lights");
     $("best-title").textContent = getBest().toLocaleString();
+    paintSlow();
   }
+  /* Slow lights: on by default for K and 1st, and a child's choice is remembered on this device */
+  const slowOn = () => slowLightsDefault(st.grade, store.get("echomatrix-slow", null));
+  function paintSlow(){
+    const on = slowOn();
+    $("slow-lights").setAttribute("aria-pressed", on ? "true" : "false");
+    $("slow-state").textContent = on ? "On" : "Off";
+  }
+  $("slow-lights").addEventListener("click", () => { store.set("echomatrix-slow", !slowOn()); S("click"); paintSlow(); });
   document.querySelectorAll(".mode").forEach(b => b.addEventListener("click", () => {
     st.mode = b.dataset.mode; store.set("echomatrix-mode", st.mode); S("click"); paintTitle();
   }));
@@ -824,7 +827,6 @@ function starsFor(longest, grade){
      PLAY
      ============================================================ */
   function start(){
-    audio();
     st.token++;
     st.seq = []; st.step = 0; st.round = 1; st.score = 0; st.lives = LIVES; st.replays = REPLAYS;
     st.combo = 1; st.slipped = false; st.longest = 0; st.paused = false;
@@ -839,7 +841,7 @@ function starsFor(longest, grade){
     paintHud();
     layout();
     S("start");
-    say(st.mode === "flip" ? "Backwards mode! Watch, then start with the LAST light." : st.mode === "rush" ? "Rush mode! The lights are quick, so watch closely." : "Watch the lights and listen. Then tap them back!", "wave");
+    say(st.mode === "flip" ? "Backwards mode! Watch, then start with the LAST light." : st.mode === "rush" ? "Rush mode! The lights are quick, so watch closely." : "Watch the lights. Then tap them back!", "wave");
     st.phase = "ready";
     banner("Ready?", "", 900);
     const my = st.token;
@@ -853,7 +855,7 @@ function starsFor(longest, grade){
     lock(true); setTurn("watch"); setStep(1); paintDots();
     if (st.round > 1 || st.slipped) say(st.slipped ? "Here it is again. Watch closely!" : "Watch me!", "point");
     await later(520);
-    const tempo = tempoFor(st.grade, st.mode, st.round);
+    const tempo = tempoFor(st.grade, st.mode, st.round, slowOn());
     for (let k = 0; k < st.seq.length; k++){
       if (my !== st.token) return;
       st.watchAt = k; paintDots();
@@ -912,9 +914,9 @@ function starsFor(longest, grade){
     later(levelUp ? 650 : 0).then(() => {
       if (my !== st.token) return;
       if (levelUp){
-        banner("Level " + levelFor(st.round), "A little faster now!", 1500);
+        banner("Level " + levelFor(st.round), slowOn() ? "Longer patterns now!" : "A little faster now!", 1500);
         S("level"); confetti();
-        say("Level up! The lights get a little faster.", "point-up");
+        say(slowOn() ? "Level up! Keep watching closely." : "Level up! The lights get a little faster.", "point-up");
       }
     });
     later(levelUp ? 2300 : 1000).then(() => { if (my === st.token && !st.paused) playPattern(); });

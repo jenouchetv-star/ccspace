@@ -922,6 +922,8 @@
       // c.tour: a list of world ids; level n is flown in tour[(n - 1) % length] (c.world only names the first look then)
       const tour = Array.isArray(c.tour) && c.tour.length ? c.tour.slice() : null;
       const worldAt = (n) => tour ? tour[(n - 1) % tour.length] : c.world;   // n = 1-based level
+      // c.noClock (the page's No clock pill): no countdown, no running out of time, no time bonus; finishing still counts
+      const NOCLOCK = !!c.noClock;
       const paletteAt = (n) => tour ? palette(Object.assign({}, c, { world:worldAt(n) })) : palette(c);
       const worldTag = (n) => tour ? " · " + ((K.THEMES[worldAt(n)] || K.THEMES.space).name) : "";   // "Level 2 · Cotton Sky"
       const LEVELS = clamp(Math.round(+c.levels || 3), 1, tour ? Math.max(5, Math.min(6, tour.length)) : 5);
@@ -1235,8 +1237,8 @@
           if (Math.abs(dz) < hitR && dx * dx + dy * dy + dz * dz < hitR * hitR){
             cl.hit = true; cl.pulse = 1;
             if (active("shield")){ st.power.shield = 0; pops.add("Blocked!", P.power("shield"), .4); burst(ppos, [new THREE.Color(P.power("shield")), COL.white], 30, 6); return; }
-            st.slow = 1.5; st.time = Math.max(0, st.time - 3); st.wobble = 1; shake = reduce ? 0 : .6; breakChain();
-            pops.add("-3s", P.soft("#C9A6FF"));
+            st.slow = 1.5; if (!NOCLOCK) st.time = Math.max(0, st.time - 3); st.wobble = 1; shake = reduce ? 0 : .6; breakChain();
+            pops.add(NOCLOCK ? "Slow!" : "-3s", P.soft("#C9A6FF"));
             for (let i = 0; i < 22; i++){ const a = Math.random() * 6.28; puffs.emit(ppos.x + Math.cos(a) * 1.5, ppos.y + Math.sin(a) * 1.5, ppos.z, Math.cos(a) * 3, Math.sin(a) * 3, L.V * .5, COL.cloud, .9, 1.1, .6, 1.5); }
           } else if (!cl.near && prevZ < cl.z && st.z >= cl.z && dxy < hitR + 1.8){   // a close call earns a little bonus
             cl.near = true; const p = pts(15); st.score += p; pops.add("Near miss! +" + p, P.th.neon, .6);
@@ -1253,9 +1255,10 @@
       function go(){ if (dead || st.state !== "intro") return; st.state = "fly"; }
       function finishLevel(){
         st.state = "done";
-        const ratio = st.hoopsHit / L.hoopsN, stars = ratio >= .9 ? 3 : ratio >= .6 ? 2 : 1, bonus = Math.ceil(st.time) * 2 * st.level + stars * 25;
+        const ratio = st.hoopsHit / L.hoopsN, stars = ratio >= .9 ? 3 : ratio >= .6 ? 2 : 1, bonus = (NOCLOCK ? 0 : Math.ceil(st.time) * 2 * st.level) + stars * 25;
         st.stars += stars; st.score += bonus;
         K.banner(hud.root, "Finish!", "★".repeat(stars) + "☆".repeat(3 - stars) + "  " + st.hoopsHit + "/" + L.hoopsN + " hoops · bonus +" + bonus, 1500);
+        K.say(hud, "Level " + st.level + " done. " + stars + " of 3 stars, " + st.hoopsHit + " of " + L.hoopsN + " hoops, " + st.score + " points.");
         const f = L.finish; for (let i = 0; i < 70; i++){ const a = Math.random() * 6.28; sparks.emit(f.x + (Math.random() * 2 - 1) * f.half, f.top, L.finishZ + 4, Math.cos(a) * 4, -1 - Math.random() * 4, L.V * .7, COL.magic[i % 3], .4, 1.4, 1); }
         wait = 2; waitFn = () => { if (st.level >= LEVELS) win(); else nextLevel(); };
       }
@@ -1303,11 +1306,11 @@
         L.pows.forEach((p) => { if (p.alive){ p.g.position.y = p.y + Math.sin(t * 2 + p.ph) * .35; p.g.rotation.y = t * 1.5; p.g.children[0].scale.setScalar(1.35 * (1 + .06 * Math.sin(t * 4 + p.ph))); }
           else if (p.g.visible){ p.t += dt; p.g.scale.setScalar(Math.max(0, 1 - p.t * 5)); if (p.t > .2) p.g.visible = false; } });
         if (st.state === "fly"){
-          st.time -= dt;
+          if (!NOCLOCK) st.time -= dt;
           checkHoops(prevZ); checkGems(); checkClouds(prevZ); checkPowers();
           if (L.finale && !finaleShown && st.z > L.showerZ){ finaleShown = true; K.banner(hud.root, "Star shower!", "Grab all the stars!", 1400); }
           if (st.z >= st.finishZ) finishLevel();
-          else if (st.time <= 0) lose();
+          else if (!NOCLOCK && st.time <= 0) lose();
         } else if (st.state === "done") checkGems();
         st.wobble = Math.max(0, st.wobble - dt * .8); st.squash = Math.max(0, st.squash - dt * 4); shake = Math.max(0, shake - dt * 1.5);
         if (wait > 0){ wait -= dt; if (wait <= 0 && waitFn){ const f = waitFn; waitFn = null; f(); } }
@@ -1381,11 +1384,13 @@
         if (thrBox && u !== hudU){ hudU = u; thrBox.style.setProperty("--u", u.toFixed(3)); }
         x.textBaseline = "middle";
         // timer ring, top left: empties as time runs out, turns red in the last seconds
-        const tr = 31 * s, tcx = 14 * s + tr + 6 * s, tcy = 14 * s + tr + 6 * s, frac = clamp(st.time / (st.limit || 45), 0, 1), low = st.state === "fly" && st.time < 8;
-        x.fillStyle = "rgba(9,16,40,.9)"; x.beginPath(); x.arc(tcx, tcy, tr + 6 * s, 0, 7); x.fill(); x.lineWidth = 2 * s; x.strokeStyle = "rgba(255,255,255,.22)"; x.stroke();
-        x.lineWidth = 6 * s; x.lineCap = "round"; x.strokeStyle = "rgba(255,255,255,.15)"; x.beginPath(); x.arc(tcx, tcy, tr, 0, 7); x.stroke();
-        x.strokeStyle = low ? HUDC.berry : HUDC.sky; x.beginPath(); x.arc(tcx, tcy, tr, -Math.PI / 2, -Math.PI / 2 + 6.2832 * frac); x.stroke();
-        x.textAlign = "center"; bold(K.clock(st.time), tcx, tcy + 1 * s, 18 * s * (low ? 1 + .06 * Math.sin(t * 8) : 1), low ? "#FFD0C8" : "#fff", s);
+        const tr = 31 * s, tcx = 14 * s + tr + 6 * s, tcy = 14 * s + tr + 6 * s, frac = clamp(st.time / (st.limit || 45), 0, 1), low = !NOCLOCK && st.state === "fly" && st.time < 8;
+        if (!NOCLOCK){
+          x.fillStyle = "rgba(9,16,40,.9)"; x.beginPath(); x.arc(tcx, tcy, tr + 6 * s, 0, 7); x.fill(); x.lineWidth = 2 * s; x.strokeStyle = "rgba(255,255,255,.22)"; x.stroke();
+          x.lineWidth = 6 * s; x.lineCap = "round"; x.strokeStyle = "rgba(255,255,255,.15)"; x.beginPath(); x.arc(tcx, tcy, tr, 0, 7); x.stroke();
+          x.strokeStyle = low ? HUDC.berry : HUDC.sky; x.beginPath(); x.arc(tcx, tcy, tr, -Math.PI / 2, -Math.PI / 2 + 6.2832 * frac); x.stroke();
+          x.textAlign = "center"; bold(K.clock(st.time), tcx, tcy + 1 * s, 18 * s * (low ? 1 + .06 * Math.sin(t * 8) : 1), low ? "#FFD0C8" : "#fff", s);
+        }
         // score plate, top centre
         const num = Math.round(st.shown).toLocaleString("en-US"), wname = tour ? (K.THEMES[worldAt(st.level)] || K.THEMES.space).name : (P.th.name || "");
         const sub = "Level " + st.level + " of " + LEVELS + (wname ? "  \u00b7  " + wname : "");
@@ -1451,7 +1456,7 @@
           drawIcon(x, key, rcx, rcy, 10 * s); x.fillStyle = "#fff"; x.fillText(name, px0 + 44 * s, rcy + 1 * s); powerBottom = py0 - 8 * s; });
       }
       function hudTick(){
-        const a = "Level " + st.level + "/" + LEVELS + " · " + Math.round(st.shown) + " pts", b = K.clock(st.time);
+        const a = "Level " + st.level + "/" + LEVELS + " · " + Math.round(st.shown) + " pts", b = NOCLOCK ? "No clock" : K.clock(st.time);
         if (a !== hudA || b !== hudB){ hudA = a; hudB = b; K.hudSet(hud, a, b); }
         drawHud();
       }

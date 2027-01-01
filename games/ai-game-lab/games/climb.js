@@ -1585,7 +1585,7 @@
       const reduce = !!(window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches);
       const seed = (Math.random() * 1e9) | 0;
       // optional: start on a later wall (c.startAt, 0-based) and/or taller walls (c.big); the time limit grows with the walls
-      const startAt = clamp(Math.round(+c.startAt || 0), 0, levels - 1), tall = c.big ? 1.4 : 1, limit = c.seconds ? c.seconds * tall : 0;
+      const startAt = clamp(Math.round(+c.startAt || 0), 0, levels - 1), tall = c.big ? 1.4 : 1, limit = c.seconds && !c.noClock ? c.seconds * tall : 0, noClock = !!c.noClock;   // c.noClock: the page's No clock pill
       const c0 = cFor(worldAt(startAt));
       let th = themeFor(c0);
       const st = { paused:false, c:c0, th, f, art:artFor(c0), sz:clamp(+c.size || 1, .75, 1.35), tm:0, live:false, ended:false,
@@ -1660,7 +1660,7 @@
       }
       function levelClear(){
         st.live = false; st.mode = "summit"; st.hintQ = []; st.hint = null;
-        const slow = st.clock - st.levelStart > (45 + st.li * 25) * tall;
+        const slow = !noClock && st.clock - st.levelStart > (45 + st.li * 25) * tall;   // no time-based star without a clock
         const n = clamp(3 - Math.min(2, st.slips) - (slow && st.slips === 0 ? 1 : 0), 1, 3);
         const bonus = 100 * (st.li + 1) + st.hooks * 30 + Math.floor(Math.max(0, st.stamina) / 2) + n * 50;
         st.score += bonus; st.rating = { n, t:0 };
@@ -1668,6 +1668,7 @@
         const F = flagPos(st); sparks.burst(V.sx(F.x), V.sy(F.y + 10), th.accent, 40, 1.6); sparks.burst(V.sx(F.x), V.sy(F.y + 10), th.neon, 30, 1.2);
         const lastWall = st.li >= levels - 1;
         K.banner(hud.root, "Summit!", lastWall ? "Star shower!" : "Next wall!", 1600);
+        K.say(hud, "Wall " + (st.li + 1) + " done. " + n + " of 3 stars, " + st.score + " points.");
         later(2.6, () => lastWall ? startFinale() : nextLevel());
         if (!lastWall) later(1.2, prewarmNext);
       }
@@ -1950,7 +1951,7 @@
         while (!st.hint && st.hintQ.length){ const q = st.hintQ.shift(); if (st.clock - q.at < 5) st.hint = { text:q.text, t:0 }; }   // stale tips are dropped
         if (st.hint){ st.hint.t += dt; if (st.hint.t > 3.4) st.hint = null; }
         st.shown += (st.score - st.shown) * Math.min(1, dt * 7); if (Math.abs(st.score - st.shown) < 1) st.shown = st.score;
-        const txt = "Wall " + (st.li + 1) + "/" + levels + " · " + Math.round(st.shown) + " pts|" + (limit ? K.clock(limit - st.clock) : K.clock(st.clock)) + " · " + st.hooks + (st.hooks === 1 ? " hook" : " hooks");
+        const txt = "Wall " + (st.li + 1) + "/" + levels + " · " + Math.round(st.shown) + " pts|" + (noClock ? "No clock" : limit ? K.clock(limit - st.clock) : K.clock(st.clock)) + " · " + st.hooks + (st.hooks === 1 ? " hook" : " hooks");
         if (txt !== hudTxt){ hudTxt = txt; const [a, b] = txt.split("|"); K.hudSet(hud, a, b); }
       }
       function catchStar(s){ if (s.got) return; s.got = .001; st.score += 25 * st.mult; pops.add(s.x, s.y, "+" + 25 * st.mult, "#FFE45C"); sparks.burst(s.x, s.y, "#FFE45C", 12); }

@@ -475,7 +475,7 @@ Deno.serve(async (req) => {
     const { data: sub, error: subError } = await db.from("subscribers").select("id, data").eq("id", data.subscriber_id).maybeSingle();
     if (subError) throw new Error(subError.message);
     if (!sub || sub.data?.status !== "published") return null;
-    const { data: child, error: childError } = await db.from("children").select("id, name, grade, grade_year").eq("id", data.child_id).maybeSingle();
+    const { data: child, error: childError } = await db.from("children").select("id, name, grade, grade_year, avatar").eq("id", data.child_id).maybeSingle();
     if (childError) throw new Error(childError.message);
     return child ?? null;
   }
@@ -545,7 +545,9 @@ Deno.serve(async (req) => {
       if (allowed === false) return fail("slow_down");
       const child = await arLinkChild(code);
       if (!child) return fail("invalid_code");
-      return json({ ok: true, first_name: String(child.name ?? ""), grade: movedUpGrade(Number(child.grade), Number(child.grade_year), nowDate) });
+      // the child's avatar, never their nickname: anyone holding the link (say, a printed QR code) sees this card
+      // (compliance review 2026-12-31)
+      return json({ ok: true, avatar: AVATARS.includes(child.avatar) ? child.avatar : "", grade: movedUpGrade(Number(child.grade), Number(child.grade_year), nowDate) });
     }
     if (action === "ar_summary" && body.code !== undefined && body.code !== null) {
       const child = await arLinkChild(body.code);

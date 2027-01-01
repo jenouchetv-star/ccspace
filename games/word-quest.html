@@ -71,9 +71,10 @@ body{
 .wq .arcade-type{font-family:var(--arcade) !important;font-weight:400 !important;letter-spacing:.01em}
 .badge{display:inline-flex;align-items:center;gap:6px;background:var(--ink);color:#fff;border-radius:999px;padding:5px 12px;font-weight:800;font-size:.85rem;line-height:1;white-space:nowrap}
 .wq .cta{
-  background:var(--blue) !important;color:#fff;font-family:var(--arcade) !important;font-weight:400 !important;
+  /* Play buttons are the site blue (owner, 2026-11-30) */
+  background:#1273B0 !important;color:#fff;font-family:var(--arcade) !important;font-weight:400 !important;
   font-size:clamp(1.3rem,3.2vh,1.8rem);letter-spacing:.04em;padding:14px 30px;min-height:58px;
-  display:inline-flex;align-items:center;justify-content:center;gap:10px;text-shadow:0 2px 0 var(--blue-deep);
+  display:inline-flex;align-items:center;justify-content:center;gap:10px;text-shadow:0 2px 0 #0B4F7D;
 }
 .wq .cta svg{width:.9em;height:.9em}
 .wq .ghost{background:var(--paper);color:var(--ink);display:inline-flex;align-items:center;justify-content:center;gap:8px}
@@ -151,6 +152,11 @@ body{
 
 .play{display:grid;grid-template-columns:minmax(0,1fr) clamp(240px,31vw,340px);gap:clamp(10px,2vw,22px);min-height:0}
 .board-wrap{position:relative;min-height:0;min-width:0;display:grid;place-items:center}
+/* letters never shrink under 28px: a board that no longer fits scrolls inside here (never the page),
+   with a soft fade on each side that has more (the fade mask is set in edgeFade) */
+.board-wrap.scrolls{overflow:auto;place-items:start;overscroll-behavior:contain;scrollbar-width:thin}
+.board-wrap.scrolls .board{margin:auto}
+.sr-only{position:absolute !important;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0}
 .board{
   --cell:40px;--n:6;position:relative;
   background:var(--sun);border:4px solid var(--ink);border-radius:26px;box-shadow:8px 8px 0 var(--ink);
@@ -308,6 +314,7 @@ body{
 }
 @media (prefers-reduced-motion:reduce){
   .sky::before,.title-chike,.clock.low,.letters span.hint{animation:none}
+  .letters span.got,.marks .sel-bad,.combo.hot{animation:none}
   .demo .loop{animation:none;width:96px}
   .demo .finger{animation:none;transform:translate(64px,0) scale(.85)}
   .float{animation-duration:.01s}
@@ -412,7 +419,7 @@ body{
         <b id="clock-num">1:40</b>
       </div>
       <div class="pill chill-tag" id="chill-tag" hidden>Chill mode: no clock</div>
-      <span class="badge combo" id="combo" aria-label="Combo">x1<i id="combo-bar"></i></span>
+      <span class="badge combo" id="combo" role="img" aria-label="Combo x1">x1<i id="combo-bar"></i></span>
       <button type="button" class="hint-btn" id="hint-btn">
         <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18h6"/><path d="M10 21.5h4"/><path d="M12 2.5a6.5 6.5 0 0 0-4 11.6c.7.6 1 1.4 1 2.2V16h6v-.2c0-.8.4-1.6 1-2.2a6.5 6.5 0 0 0-4-11.6z"/></svg>
         <span class="hint-word">Hint</span><span class="hint-pips" id="hint-pips"></span>
@@ -431,6 +438,8 @@ body{
         <div class="live" id="live" aria-hidden="true"></div>
         <div class="banner" id="banner" aria-hidden="true"></div>
       </div>
+      <!-- one quiet announcer for screen readers: word found, board clear, time up (never the clock) -->
+      <p class="sr-only" id="wq-status" role="status" aria-live="polite" aria-atomic="true"></p>
 
       <aside class="side" aria-label="Words to find">
         <div class="side-head"><h2>Find these</h2><span class="badge" id="progress">0 / 0</span></div>
@@ -980,9 +989,18 @@ function stars(o){
     const left = COMBO_MS - (st.playMs - st.lastFindAt);
     const live = left > 0 && st.combo > 1;
     const el = $("combo");
-    el.firstChild.nodeValue = "x" + (live ? st.combo : 1);
+    const txt = "x" + (live ? st.combo : 1);
+    if (el.firstChild.nodeValue !== txt){ el.firstChild.nodeValue = txt; el.setAttribute("aria-label", "Combo " + txt); }
     $("combo-bar").style.transform = "scaleX(" + (live ? left / COMBO_MS : 0) + ")";
     el.style.color = live ? "" : "#9A93A8";
+  }
+  /* the status line says each event once: cleared first, so the same words are read again next time */
+  let statusTimer = 0;
+  function announce(text){
+    const el = $("wq-status"); if (!el) return;
+    clearTimeout(statusTimer);
+    el.textContent = "";
+    statusTimer = setTimeout(() => { el.textContent = text; }, 60);
   }
   function addScore(n){
     st.score += n;
@@ -1158,6 +1176,7 @@ function stars(o){
       const li = $("S-" + m.word);
       li.className = "secret got"; li.innerHTML = ICON_STAR + "<span>" + m.word + "</span>";
       li.setAttribute("aria-label", "Secret word found: " + m.word);
+      announce("Found secret word " + m.word);
       S("match");
       floatText(at, "+" + pts, "Secret word!");
       burst(at, 46, true);
@@ -1167,6 +1186,7 @@ function stars(o){
       const chip = $("W-" + m.word);
       chip.classList.add("got"); chip.style.setProperty("--c", color);
       chip.setAttribute("aria-label", m.word.toLowerCase() + ", found");
+      announce("Found " + m.word);
       S("good");
       floatText(at, "+" + pts, arcade && st.combo > 1 ? "Combo x" + st.combo : "");
       burst(at, 26, false);
@@ -1220,6 +1240,7 @@ function stars(o){
      ============================================================ */
   function boardClear(){
     st.playing = false;
+    announce("All words found! " + (st.mode === "arcade" ? "Round " + st.round + " done." : "Board clear."));
     const arcade = st.mode === "arcade";
     const tb = arcade ? timeBonus(st.timeLeft) : 0, cb = clearBonus(st.round);
     const nStars = stars({ mode:st.mode, timeLeft:st.timeLeft, timeTotal:st.timeTotal, hints:st.hintsUsed });
@@ -1247,6 +1268,7 @@ function stars(o){
     st.playing = false;
     showSelection(null); st.anchor = null;
     S("lose");
+    announce("Time's up!");
     buddy("point", "Time's up! Here's where the other words were hiding.");
     st.board.words.filter(w => !st.found.has(w.word)).forEach(w => $("found-marks").appendChild(capsule(w.path, w.kind === "secret" ? "#FFC1E3" : "#E3DCEF", "missed")));
     const best = getBest(), isNew = st.score > best;
@@ -1337,13 +1359,30 @@ function stars(o){
   /* ============================================================
      SIZING: the board is as big as the window allows
      ============================================================ */
+  const MIN_CELL = 28;   /* the smallest a letter ever gets: a child's fingertip still lands on it */
   function layout(){
     if (!st.board || st.screen !== "game") return;
     const wrap = $("board-wrap"), n = st.board.size;
     const w = wrap.clientWidth - 14, h = wrap.clientHeight - 14;   /* room for the board's shadow */
-    const cell = Math.max(16, Math.min(78, Math.floor(Math.min(w, h) / (n + .56) - 0.5)));
+    const fit = Math.floor(Math.min(w, h) / (n + .56) - 0.5);
+    const cell = Math.max(MIN_CELL, Math.min(78, fit));
     board.style.setProperty("--cell", cell + "px");
+    wrap.classList.toggle("scrolls", fit < MIN_CELL);
+    edgeFade();
   }
+  /* a soft fade shows only on a side that has more board to scroll to (left/right and top/bottom) */
+  function edgeFade(){
+    const wrap = $("board-wrap"), on = wrap.classList.contains("scrolls");
+    const mx = wrap.scrollWidth - wrap.clientWidth, my = wrap.scrollHeight - wrap.clientHeight;
+    const l = on && mx > 1 && wrap.scrollLeft > 1, r = on && mx > 1 && wrap.scrollLeft < mx - 1;
+    const t = on && my > 1 && wrap.scrollTop > 1, b = on && my > 1 && wrap.scrollTop < my - 1;
+    ["fade-l", "fade-r", "fade-t", "fade-b"].forEach((c, i) => wrap.classList.toggle(c, [l, r, t, b][i]));
+    const band = (dir, start, end) => "linear-gradient(to " + dir + "," + (start ? "transparent,#000 40px" : "#000,#000") + "," + (end ? "#000 calc(100% - 40px),transparent" : "#000") + ")";
+    const mask = l || r || t || b ? band("right", l, r) + "," + band("bottom", t, b) : "";
+    wrap.style.webkitMaskImage = mask; wrap.style.maskImage = mask;
+    wrap.style.webkitMaskComposite = mask ? "source-in" : ""; wrap.style.maskComposite = mask ? "intersect" : "";
+  }
+  $("board-wrap").addEventListener("scroll", edgeFade, { passive:true });
   new ResizeObserver(layout).observe($("board-wrap"));
   window.addEventListener("resize", () => { layout(); sizeFx(); });
 

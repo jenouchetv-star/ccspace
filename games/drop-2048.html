@@ -63,6 +63,11 @@
   /* the kit's volume and sound buttons, light on the dark screen (the kit styles them inline, so this needs the id) */
   #soundSlot button{ background:#FFFBF3 !important; color:#1E2226 !important; }
   .play{ flex:1; display:flex; flex-direction:column; align-items:center; justify-content:center; padding:0 12px 16px; min-height:0; }
+  /* gems never shrink under 28px: on a very small window the board scrolls inside the play area (never the page),
+     with a soft fade at the bottom while there is more */
+  .play.scrolls{ overflow:auto; justify-content:flex-start; align-items:flex-start; overscroll-behavior:contain; scrollbar-width:thin; }
+  .play.scrolls > *{ margin-left:auto; margin-right:auto; flex:none; }
+  .play.scrolls.fade-b{ -webkit-mask-image:linear-gradient(to bottom,#000 calc(100% - 36px),transparent); mask-image:linear-gradient(to bottom,#000 calc(100% - 36px),transparent); }
   /* a phone: one row of controls (the name is on the start card) */
   @media (max-width:520px){
     .bar{ gap:6px; padding:8px 10px; flex-wrap:nowrap; }
@@ -486,16 +491,26 @@ function ring(r, c, color){
 function shakeBoard(){ if (REDUCED) return; const b = $("board"); b.classList.remove("shake"); void b.offsetWidth; b.classList.add("shake"); }
 function removeTile(t){ t.blob.remove(); t.lab.remove(); tiles.delete(t.id); }
 
+const MIN_CELL = 28;   /* the smallest a gem cell ever gets: a child's fingertip still lands on it */
 function layout(){
   const top = document.querySelector(".bar").offsetHeight + 48 + 56;
-  cell = Math.floor(Math.min((innerWidth - 28) / N, (innerHeight - top - 12) / (N + 1.08), 104));
+  const fit = Math.floor(Math.min((innerWidth - 28) / N, (innerHeight - top - 12) / (N + 1.08), 104));
+  cell = Math.max(MIN_CELL, fit);
+  $("play").classList.toggle("scrolls", fit < MIN_CELL);
   document.body.style.setProperty("--cell", cell + "px");
   document.body.style.setProperty("--n", N);
   $("nextGem").style.setProperty("--cell", Math.max(30, Math.round(cell * .5)) + "px");
   for (let r = 0; r < N; r++) for (let c = 0; c < N; c++) if (grid[r] && grid[r][c]) place(grid[r][c], r, c, 0);
   if (held) place(held, -1.04, col, 0);
   setCol(col, true);
+  playFade();
 }
+/* the bottom fade shows only while there is more board to scroll to */
+function playFade(){
+  const p = $("play"), more = p.scrollHeight - p.clientHeight;
+  p.classList.toggle("fade-b", p.classList.contains("scrolls") && more > 1 && p.scrollTop < more - 1);
+}
+$("play").addEventListener("scroll", playFade, { passive:true });
 function setCol(c, now){
   col = Math.max(0, Math.min(N - 1, c));
   const h = $("colhi"); h.style.transition = now ? "none" : ""; h.style.transform = "translateX(" + (col * cell) + "px)";

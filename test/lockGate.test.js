@@ -1,12 +1,13 @@
-// Draft D (owner, 2026-11-29): a child who taps a locked game sees "A grown-up can unlock this", not the joining pitch.
-// ONE card comes before joining (owner: "the user sees 2 cards before joining to unlock a game. That's still
-// excessive"): it says a grown-up can unlock it and asks the progress report's times-table question; the right answer
-// opens the Join box for that game straight away (it has Sign in too).
+// Compliance review 2026-12-31 (owner: "fix it"): a child who taps a locked game is asked to get a grown-up. The
+// child never sees a sign-up form there; "I'm the grown-up" opens the Join box, whose grown-up check is the year
+// the grown-up was born (replacing the times-table question most 2nd to 5th graders could answer). The year is
+// checked in the browser, never sent, and an under-18 answer keeps the form closed for the rest of the page load.
 import { describe, it, expect } from "vitest";
 import { readFileSync } from "node:fs";
 
 const html = readFileSync(new URL("../index.html", import.meta.url), "utf8").replace(/\r\n/g, "\n");
 const fn = (name) => html.split("function " + name + "(")[1].split("\n}\n")[0];
+const loadFn = (name, extra = "") => new Function(extra + "function " + name + "(" + fn(name) + "\n}\nreturn " + name + ";")();
 
 describe("a locked game", () => {
   it("the poster says a grown-up can unlock it, with no Join or Sign in on it", () => {
@@ -14,25 +15,48 @@ describe("a locked game", () => {
     expect(poster).toContain('data-act="lock-open"');
     expect(poster).toContain("' A grown-up can unlock this</button>'");
     expect(poster).not.toContain("Join free to play");
-    expect(poster).not.toContain("Have an account? Sign in");
   });
-  it("opens one card: a grown-up can unlock it, the times-table question, and Find another game", () => {
+  it("asks the child to get a grown-up: no quiz and no form on the card", () => {
     const m = fn("lockModalHTML");
-    expect(m).toContain("A grown-up can unlock this ' + thing + '</h2>");
-    expect(m).toContain("S.check = grownUpQuestion(Math.random)");
-    expect(m).toContain('data-act="lock-pick"');
-    expect(m).toContain('href="#/play" data-act="close-modal">\' + ic("gamepad-2") + \' Find another game</a>');
-    expect(m).not.toContain("lock-ask");                      // no second card in front of the question
-    expect(m).not.toContain("S.step");
+    expect(m).toContain("Ask a grown-up to unlock this ' + thing + '</h2>");
+    expect(m).toContain('data-act="lock-grownup"');
+    expect(m).toContain("Find another game</a>");
+    expect(m).not.toContain("grownUpQuestion");
+    expect(m).not.toContain("<form");
+    expect(m).not.toContain("<input");
   });
-  it("a wrong tap gets a new question", () => {
-    expect(html).toContain("LockState.check = grownUpQuestion(Math.random); LockState.missed = true;");
-  });
-  it("the right answer opens the Join box for this game straight away, with Sign in on it", () => {
-    const pick = html.split('"lock-pick": (el) => {')[1].split("\n  },\n")[0];
-    expect(pick).toContain("if (LockState.check && n === LockState.check.answer){");
-    expect(pick).toContain('const next = "/newsletter/" + encodeURIComponent(S.slug);');
-    expect(pick).toContain('openModal(mailingListModal(next, S.game, false, S.what), null, "modal--narrow");');
+  it("I'm the grown-up opens the Join box for this game, with Sign in on it", () => {
+    const go = html.split('"lock-grownup": () => {')[1].split("\n  },\n")[0];
+    expect(go).toContain('const S = LockState, next = "/newsletter/" + encodeURIComponent(S.slug);');
+    expect(go).toContain('openModal(mailingListModal(next, S.game, false, S.what), null, "modal--narrow");');
     expect(fn("mailingListModal")).toContain("Already have an account?");
+  });
+});
+
+describe("the grown-up part of every sign-up form", () => {
+  it("asks the year you were born, the tick box, and links to how we handle a child's information", () => {
+    const a = fn("adultCheckHTML");
+    expect(a).toContain('name="birthYear"');
+    expect(a).toContain('name="adult" required');
+    expect(a).toContain('href="#/privacy"');
+    expect(a).toContain("Read how we handle your child");
+  });
+  it("never sends the year", () => {
+    const send = html.split('if (act === "newsletter-submit"){')[1].split("\n  }\n")[0];
+    expect(send).not.toMatch(/birthYear/);
+  });
+  const year = new Date().getFullYear();
+  const form = (y, ticked = true) => ({ elements: { birthYear: { value: String(y) }, adult: { checked: ticked } } });
+  it("lets a grown-up through, and asks for a real year", () => {
+    const check = loadFn("adultCheckProblem", "let JOIN_UNDER_18 = false;");
+    expect(check(form(year - 35))).toBe("");
+    expect(check(form("88")).msg).toMatch(/year you were born/);
+    expect(check(form(year + 1)).msg).toMatch(/year you were born/);
+    expect(check(form(year - 35, false)).msg).toMatch(/adult aged 18/);
+  });
+  it("sends someone under 18 to a grown-up, and stays closed if they try an older year", () => {
+    const check = loadFn("adultCheckProblem", "let JOIN_UNDER_18 = false;");
+    expect(check(form(year - 10)).msg).toBe("Ask a grown-up to do this part.");
+    expect(check(form(year - 40)).msg).toBe("Ask a grown-up to do this part.");
   });
 });

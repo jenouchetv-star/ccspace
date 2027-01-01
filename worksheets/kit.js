@@ -80,7 +80,9 @@ export function mount(o){
   const k = kit(o);
   document.title = o.title + " worksheet | Chike's Creative Space";
   document.body.insertAdjacentHTML("afterbegin", '<div class="bar"><a class="home" href="/lessons/' + o.subject + "/" + o.slug + '"><img src="/assets/brand/logo.webp" alt="Chike\'s Creative Space"><b>' + E(o.title) + " worksheet</b></a>"
-    + '<nav class="grades" id="grades" aria-label="Grade"></nav><button class="btn ghost" type="button" id="printBtn" hidden>Print</button><button class="btn" type="button" id="pdfBtn" hidden>Download PDF</button></div><main id="sheets"></main>');
+    + '<nav class="grades" id="grades" aria-label="Grade"></nav><button class="btn" type="button" id="pdfBtn" hidden>Download PDF</button><button class="btn ghost" type="button" id="printBtn" hidden>Print or save as PDF</button>'
+    /* the downloaded PDF is a picture of the sheets; the browser's own Save as PDF keeps the words as text (accessibility review 2026-12-31) */
+    + '<p class="pdfnote" id="pdfNote" hidden>Need it read aloud or searchable? Use Print or save as PDF; it keeps the words as text.</p></div><main id="sheets"></main>');
   const sheets = document.getElementById("sheets");
   document.getElementById("grades").innerHTML = GRADE_PILLS.map((p, i) => '<a href="?grade=' + i + '"' + (i === grade ? ' aria-current="page"' : "") + ' aria-label="' + GRADE_NAMES[i] + '">' + p + "</a>").join("");
   if (!hasFamily){
@@ -94,6 +96,7 @@ export function mount(o){
   document.title = o.title + " worksheet, " + GRADE_NAMES[grade] + " | Chike's Creative Space";
   document.getElementById("printBtn").hidden = false;
   document.getElementById("pdfBtn").hidden = false;
+  document.getElementById("pdfNote").hidden = false;
   /* local preview: outline a sheet in red when its content runs past the paper */
   if (/^(localhost|127\.0\.0\.1)$/.test(location.hostname)){
     const check = () => sheets.querySelectorAll(".page").forEach(pg => {

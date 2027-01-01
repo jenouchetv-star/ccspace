@@ -47,7 +47,7 @@ const newId = () => (crypto.randomUUID ? crypto.randomUUID() : "s-" + Date.now()
 const S = {
   phase: "boot",            /* boot, start, check, choose, play, finish */
   step: "explore",          /* explore, challenge, built, wait, lit, whatif, whatif-out, whatif-back */
-  band: null, grade: null, name: "", child: "", session: "", codeDead: false,
+  band: null, grade: null, name: "", avatar: "", child: "", session: "", codeDead: false,
   path: "", playedPath: "", found: false, note: "", sel: null, ev: null, kind: 0,
   ch: null, challengeStarted: false, reachedFinish: false, sessionId: newId(),
   quiz: null, saved: "", overlay: "", playMs: 0, check: null, checkMsg: "", turn: 0, tilt: 0,
@@ -664,14 +664,15 @@ const planRow = () => '<div class="plan"><span>' + ic("pointer") + 'Tap the part
 
 function startHTML() {
   const known = S.grade !== null && S.grade !== undefined && bandFor(S.grade);
-  const hello = S.name ? "Hi, " + E(S.name) + "! Let's make a board float and light it up." : known ? "Hi there! Let's make a board float and light it up." : "Hi there! Which grade are you in?";
+  const hello = S.name ? "Hi, " + E(S.name) + "! Let's make a board float and light it up." : S.avatar && known ? "Ready when you are! Let's make a board float and light it up." : known ? "Hi there! Let's make a board float and light it up." : "Hi there! Which grade are you in?";
   const bands = known ? "" : '<div class="bands" role="group" aria-label="Your grade">'
     + [["k1", "K-1", "Kinder, 1st"], ["g23", "2-3", "2nd, 3rd"], ["g45", "4-5", "4th, 5th"]].map(([b, l, s]) =>
       '<button type="button" data-act="band" data-band="' + b + '" aria-pressed="' + (S.band === b) + '">' + l + '<small>' + s + '</small></button>').join("") + '</div>';
   return topBar({ title: true })
     + '<section class="pg"><div class="col">'
     + '<div class="host"><img src="' + IMG.chike + '" alt="Chike waving"><div class="bubble">' + hello + (known || S.name ? '<small>I build gadgets. This one is my favorite.</small>' : "") + '</div></div>'
-    + (S.name && known ? '<div class="gradeline">Playing as ' + E(S.name) + ' &middot; ' + E(GRADE_WORDS[S.grade] || "") + '</div>' : "")
+    + (S.name && known ? '<div class="gradeline">Playing as ' + E(S.name) + ' &middot; ' + E(GRADE_WORDS[S.grade] || "") + '</div>'
+      : S.avatar ? '<div class="gradeline"><img class="gradeline__av" src="/assets/avatars/' + S.avatar + '.webp" alt="Your picture"> This one is yours</div>' : "")
     + bands + planRow() + stillCard()
     + (REPORTER.canSave ? "" : '<p class="small center">Playing as a guest. Nothing is saved.</p>')
     + '<button class="btn sun big push" type="button" data-act="go"' + (S.band ? "" : " disabled") + '>' + ic("play") + ' Let\'s go</button>'
@@ -962,7 +963,8 @@ async function boot() {
   }
   if (CODE) {
     const r = await call({ action: "ar_link_info", code: CODE });
-    if (r && r.ok) { S.name = String(r.first_name || "").trim().slice(0, 24); S.grade = Number.isInteger(r.grade) ? r.grade : null; }
+    /* a link code gives the child's avatar, never their nickname: anyone holding the link could see this page */
+    if (r && r.ok) { S.avatar = /^[a-z-]{2,24}$/.test(String(r.avatar || "")) ? r.avatar : ""; S.grade = Number.isInteger(r.grade) ? r.grade : null; }
     else if (r && r.error === "invalid_code") S.codeDead = true;
   } else {
     /* a device signed in to the Family Portal, with a child picked in "Who's creating today?" */

@@ -693,7 +693,7 @@ body.no-layers .layers{ display:none; }
     <nav class="tools" id="tools" aria-label="Tools"></nav>
     <aside class="layers" id="layers" aria-label="Layers">
       <div class="layers__head"><h3>Layers</h3>
-        <button type="button" class="btn btn--ghost iconbtn" data-act="drawing-pick" aria-label="Bring in a drawing" title="Bring in a drawing: a photo of your drawing, ready to color"><i data-lucide="image-up"></i></button>
+        <button type="button" class="btn btn--ghost iconbtn" data-act="drawing-pick" aria-label="Bring in a drawing" title="Bring in a drawing: take the photo of the paper only. Only your lines are kept, ready to color."><i data-lucide="image-up"></i></button>
         <button type="button" class="btn btn--ghost iconbtn" data-act="layer-add" aria-label="New paint layer" title="New paint layer  Ctrl+Shift+N"><i data-lucide="plus"></i></button>
       </div>
       <ul class="layers__list" id="layer-list" role="listbox" aria-label="Layers, top first"></ul>
@@ -1577,12 +1577,13 @@ function cleanProject(raw){
       return Object.assign(base(l), { type:"paint", clip:!!l.clip, dx:num(l.dx, -w * 2, w * 2, 0), dy:num(l.dy, -h * 2, h * 2, 0), strokes });
     }
     if (l.type === "drawing"){
-      /* a photo of a drawing: only a plain picture, kept as data, is allowed in */
+      /* a drawing: only a plain picture, kept as data, is allowed in. lines = it's line art made on the device (since
+         2026-12-31); older layers without it still hold the photo they were brought in with */
       const src = typeof l.src === "string" && l.src.length < 12e6 && /^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(l.src) ? l.src : null;
       if (!src) return null;
       return Object.assign(base(l), { type:"drawing", t:"drawing", src, iw:num(l.iw, 1, 8000, 1000), ih:num(l.ih, 1, 8000, 1000),
         x:num(l.x, -w, w * 2, w / 2), y:num(l.y, -h, h * 2, h / 2), w:num(l.w, 4, w * 4, w), h:num(l.h, 4, h * 4, h),
-        r:num(l.r, -3600, 3600, 0), fx:!!l.fx, fy:!!l.fy, paper:l.paper !== false, str:num(l.str, 0, 1, .5), ink: isColor(l.ink) ? l.ink : "" });
+        r:num(l.r, -3600, 3600, 0), fx:!!l.fx, fy:!!l.fy, paper:!!l.lines || l.paper !== false, lines:!!l.lines, str:num(l.str, 0, 1, .5), ink: isColor(l.ink) ? l.ink : "" });
     }
     if (l.type === "shape" || l.type === "text"){
       return Object.assign(base(l), { type:l.type,
@@ -1759,13 +1760,66 @@ function drawingImage(o){
   if (!im){ im = new Image(); im.onload = () => { if (cur) draw(); }; im.src = o.src; DRAW_IMGS.set(o.src, im); }
   return im.complete && im.naturalWidth ? im : null;
 }
+/* Privacy (owner, 2026-12-31: "keep only the lines"): a photo brought in is turned into line art right here on the
+   device, and only that is kept. The photo itself is never stored in the picture, never saved, never sent anywhere.
+   Each pixel is compared with the pixels around it (so shadows and uneven light on the paper drop out): what's clearly
+   darker than its neighborhood is a line. Out: dark pencil-gray ink, alpha = how strong the line is (0 = clear). */
+const LINE_INK = [43, 45, 49];
+function lineArt(rgba, w, h){
+  const n = w * h, L = new Uint8Array(n);
+  for (let i = 0, q = 0; i < n; i++, q += 4){
+    const a = rgba[q + 3] / 255;
+    L[i] = Math.round(((rgba[q] * 299 + rgba[q + 1] * 587 + rgba[q + 2] * 114) / 1000) * a + 255 * (1 - a));
+  }
+  /* a summed-area table: the average brightness of any box in one step */
+  const W1 = w + 1, S = new Float64Array(W1 * (h + 1));
+  for (let y = 0; y < h; y++){
+    let row = 0;
+    for (let x = 0; x < w; x++){ row += L[y * w + x]; S[(y + 1) * W1 + x + 1] = S[y * W1 + x + 1] + row; }
+  }
+  const r = Math.max(4, Math.round(Math.max(w, h) / 60)), D = new Float32Array(n), hist = new Uint32Array(256);
+  for (let y = 0; y < h; y++){
+    const y0 = Math.max(0, y - r), y1 = Math.min(h, y + r + 1);
+    for (let x = 0; x < w; x++){
+      const x0 = Math.max(0, x - r), x1 = Math.min(w, x + r + 1);
+      const mean = (S[y1 * W1 + x1] - S[y0 * W1 + x1] - S[y1 * W1 + x0] + S[y0 * W1 + x0]) / ((x1 - x0) * (y1 - y0));
+      const d = mean - L[y * w + x];
+      if (d > 0){ D[y * w + x] = d; hist[Math.min(255, d | 0)]++; }
+    }
+  }
+  /* paper grain and soft shadows sit under FLOOR; a mark FULL levels darker than the paper around it is a full-strength
+     line (so pencil next to dark pen still shows), or less when every mark on the page is faint; pale marks are lifted
+     by the 0.6 curve */
+  const FLOOR = 10, FULL = 60;
+  let cand = 0; for (let v = FLOOR + 1; v < 256; v++) cand += hist[v];
+  let full = FULL;
+  if (cand){ let acc = 0; for (let v = 255; v > FLOOR; v--){ acc += hist[v]; if (acc >= cand * .4){ full = Math.min(FULL, Math.max(30, v)); break; } } }
+  const out = new Uint8ClampedArray(n * 4); let count = 0;
+  for (let i = 0, q = 0; i < n; i++, q += 4){
+    let t = (D[i] - FLOOR) / (full - FLOOR); t = t < .04 ? 0 : t > 1 ? 1 : Math.pow(t, .6);
+    out[q] = LINE_INK[0]; out[q + 1] = LINE_INK[1]; out[q + 2] = LINE_INK[2]; out[q + 3] = Math.round(t * 255);
+    if (t > 0) count++;
+  }
+  return { data: out, count };
+}
 function drawingCanvas(o){
   const im = drawingImage(o); if (!im) return null;
-  const key = o.src.length + "|" + o.src.slice(-24) + "|" + o.paper + "|" + o.str + "|" + (o.ink || "");
+  const key = o.src.length + "|" + o.src.slice(-24) + "|" + o.paper + "|" + o.str + "|" + (o.ink || "") + "|" + !!o.lines;
   const got = DRAW_CANV.get(o.id); if (got && got.key === key) return got.c;
   const c = document.createElement("canvas"); c.width = im.naturalWidth; c.height = im.naturalHeight;
   const x = c.getContext("2d"); x.drawImage(im, 0, 0);
-  if (o.paper){
+  if (o.lines){
+    /* already line art (every drawing brought in since 2026-12-31): only the strength and the color change here */
+    const d = x.getImageData(0, 0, c.width, c.height), a = d.data, g = (1.8 - o.str * 1.4) / 1.1;
+    const ink = o.ink ? [1, 3, 5].map(k => parseInt(o.ink.slice(k, k + 2), 16)) : null;
+    for (let i = 0; i < a.length; i += 4){
+      if (!a[i + 3]) continue;
+      if (ink){ a[i] = ink[0]; a[i + 1] = ink[1]; a[i + 2] = ink[2]; }
+      a[i + 3] = Math.round(Math.pow(a[i + 3] / 255, g) * 255);
+    }
+    x.putImageData(d, 0, 0);
+  } else if (o.paper){
+    /* an older drawing layer that still holds its photo (brought in before 2026-12-31) */
     const d = x.getImageData(0, 0, c.width, c.height), a = d.data, n = a.length / 4;
     /* the paper is the brightness most of the page sits at; anything darker is a line */
     const hist = new Uint32Array(256);
@@ -2486,21 +2540,29 @@ function loadDrawing(input){
     URL.revokeObjectURL(url);
     const k = Math.min(1, 2400 / Math.max(img.naturalWidth, img.naturalHeight));
     const c = document.createElement("canvas"); c.width = Math.max(1, Math.round(img.naturalWidth * k)); c.height = Math.max(1, Math.round(img.naturalHeight * k));
-    const x = c.getContext("2d"); x.fillStyle = "#FFFFFF"; x.fillRect(0, 0, c.width, c.height); x.drawImage(img, 0, 0, c.width, c.height);
-    const src = c.toDataURL("image/jpeg", .9);
-    const fitK = Math.min(cur.w / c.width, cur.h / c.height);
+    const x = c.getContext("2d", { willReadFrequently: true }); x.fillStyle = "#FFFFFF"; x.fillRect(0, 0, c.width, c.height); x.drawImage(img, 0, 0, c.width, c.height);
+    /* only the lines are kept (owner, 2026-12-31): the photo is turned into line art here, on this device, and the
+       photo's own pixels are wiped from the canvas before anything is stored */
+    const W = c.width, H = c.height, px = x.getImageData(0, 0, W, H), art = lineArt(px.data, W, H);
+    px.data.fill(0); x.clearRect(0, 0, c.width, c.height);
+    if (art.count < W * H * .0003) return toast("No lines found in that photo. Take the photo of the paper only, in good light.");
+    x.putImageData(new ImageData(art.data, W, H), 0, 0);
+    const src = c.toDataURL("image/png");
+    c.width = c.height = 1;
+    const fitK = Math.min(cur.w / W, cur.h / H);
     beginChange();
     const old = activeObj();
     if (swap && old && old.type === "drawing"){
-      Object.assign(old, { src, iw:c.width, ih:c.height, h: old.w * c.height / c.width });
+      Object.assign(old, { src, iw:W, ih:H, h: old.w * H / W, lines:true, paper:true });
+      DRAW_CANV.delete(old.id);
     } else {
       if (cur.layers.length >= MAX_LAYERS){ undoStack.pop(); return toast("That’s a lot of layers! Delete some first."); }
-      const o = { id:uid(), type:"drawing", t:"drawing", name:"Lines", vis:true, lock:false, op:1, src, iw:c.width, ih:c.height,
-        x:cur.w / 2, y:cur.h / 2, w:c.width * fitK, h:c.height * fitK, r:0, fx:false, fy:false, paper:true, str:.5, ink:"" };
+      const o = { id:uid(), type:"drawing", t:"drawing", name:"Lines", vis:true, lock:false, op:1, src, iw:W, ih:H,
+        x:cur.w / 2, y:cur.h / 2, w:W * fitK, h:H * fitK, r:0, fx:false, fy:false, paper:true, lines:true, str:.5, ink:"" };
       cur.layers.push(o); activeId = o.id;
     }
     tool = "move"; toolsBar(); changed();
-    toast("Your drawing is in. Lock it, then pick the paint layer under it and color.");
+    toast("Your lines are in (the photo itself isn’t kept). Lock them, then pick the paint layer under them and color.");
   };
   img.onerror = () => { URL.revokeObjectURL(url); toast("That photo couldn’t be opened."); };
   img.src = url;
@@ -2587,7 +2649,8 @@ function fillInside(x, y){
 function traceSect(){
   const t = cur.trace;
   const colorIt = sect("Color your drawing", '<p class="hint">Want your drawing in the picture, so you can color it like a coloring book? Bring it in instead.</p>'
-    + '<button type="button" class="btn" data-act="drawing-pick"><i data-lucide="image-up"></i> Bring in a drawing</button>');
+    + '<button type="button" class="btn" data-act="drawing-pick"><i data-lucide="image-up"></i> Bring in a drawing</button>'
+    + '<p class="hint">Take the photo of the paper only. Only your lines are kept, never the photo.</p>');
   if (!t) return sect("Trace", '<p class="hint">Pick a picture to draw over. It shows faded on your page, so you can follow its lines with the Brush. It’s only a guide: it’s never in the picture you export, print or share.</p>'
     + '<button type="button" class="btn" data-act="trace-pick"><i data-lucide="image-plus"></i> Choose a picture</button>') + colorIt;
   return sect("Trace", '<p class="hint">Drag on the page to move the picture. Then pick the Brush and draw over it. It’s never in the picture you export, print or share.</p>'
@@ -2725,15 +2788,16 @@ function inspector(){
         + '<button type="button" data-obj="flip-h" title="Flip horizontal" aria-label="Flip horizontal"><i data-lucide="flip-horizontal-2"></i></button>'
         + '<button type="button" data-obj="flip-v" title="Flip vertical" aria-label="Flip vertical"><i data-lucide="flip-vertical-2"></i></button></div>'
         + '<p class="hint">Your drawing is part of the picture. Lock it, then pick a paint layer under it and color. Your lines stay on top, so you don’t have to be neat.</p>')
-      + sect("Paper", switchRow("Make the paper see-through", "data-dpaper", o.paper)
-        + '<p class="hint">' + (o.paper ? "Only your lines stay. The paper turns clear, so the colors under it show." : "Shows the photo just as it is, paper and all.") + '</p>')
+      + (o.lines ? "" : sect("Paper", switchRow("Make the paper see-through", "data-dpaper", o.paper)
+        + '<p class="hint">' + (o.paper ? "Only your lines stay. The paper turns clear, so the colors under it show." : "Shows the photo just as it is, paper and all.") + '</p>'))
       + (o.paper ? sect("Lines", '<label class="sub">How strong the lines are</label>' + rangeRow("data-dstr", 0, 100, Math.round(o.str * 100), "How strong the lines are"))
         + sect("Line color", '<div class="seg" role="group" aria-label="Line color"><button type="button" data-dink="" aria-pressed="' + !o.ink + '">Pencil</button><button type="button" data-dink="' + (o.ink || "#1E2226") + '" aria-pressed="' + !!o.ink + '">A color</button></div>'
           + (o.ink ? swatchesHTML("dink", o.ink) : "")) : "")
       + sect("Position", '<div class="fields">' + numField("X", "x", Math.round(o.x)) + numField("Y", "y", Math.round(o.y)) + numField("W", "w", Math.round(o.w), "Width") + numField("H", "h", Math.round(o.h), "Height")
         + numField("°", "r", Math.round(((o.r % 360) + 360) % 360), "Rotation") + '</div>'
         + '<div class="btnrow2"><button type="button" class="btn" data-act="drawing-fit"><i data-lucide="maximize"></i> Fit to page</button>'
-        + '<button type="button" class="btn" data-act="drawing-swap"><i data-lucide="replace"></i> Swap photo</button></div>');
+        + '<button type="button" class="btn" data-act="drawing-swap"><i data-lucide="replace"></i> Swap photo</button></div>'
+        + '<p class="hint">Take the photo of the paper only.</p>');
   } else if (o && tool !== "brush" && tool !== "eraser" && tool !== "blend" && tool !== "fill"){
     const isText = o.type === "text", isLine = o.t === "line";
     h += sect(isText ? "Text" : (SHAPES.find(s => s[0] === o.t) || [0, 0, "Shape"])[2], '<div class="btnrow">'

@@ -62,9 +62,11 @@ describe("the grown-up tick box on the mailing-list forms", () => {
   });
   it("is checked again when the form is sent, before anything is saved or emailed", () => {
     const send = index.split('if (act === "newsletter-submit"){')[1].split("\n  }\n")[0];
-    expect(send).toContain('const adult = form.elements["adult"];');
-    expect(send.indexOf("adult.checked")).toBeLessThan(send.indexOf("newsletterGate(form)"));
-    expect(send.indexOf("adult.checked")).toBeLessThan(send.indexOf('portalCall("request"'));
+    // the year-born check and the tick box both live in adultCheckProblem (compliance review 2026-12-31)
+    expect(index.split("function adultCheckProblem(form){")[1].split("\n}\n")[0]).toContain("adult.checked");
+    expect(send.indexOf("adultCheckProblem(form)")).toBeGreaterThan(0);
+    expect(send.indexOf("adultCheckProblem(form)")).toBeLessThan(send.indexOf("newsletterGate(form)"));
+    expect(send.indexOf("adultCheckProblem(form)")).toBeLessThan(send.indexOf('portalCall("request"'));
   });
   it("is also part of the consent line on the portal's own sign-in gate", () => {
     expect(index).toContain("I confirm that I am a parent, guardian or educator aged 18 or over, I agree to receive occasional emails");

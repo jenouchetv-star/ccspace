@@ -135,10 +135,6 @@
   .ui input{pointer-events:auto}
   .btn.wide{width:100%;margin-top:12px}
   .btn[hidden]{display:none}
-  .here{display:flex;gap:8px;margin-top:10px}
-  .here[hidden]{display:none}
-  .here input{flex:1;min-width:0;font:800 15px Nunito;color:var(--ink);background:#fff;border:3px solid var(--ink);border-radius:999px;padding:8px 12px}
-  .here input:focus{outline:3px solid var(--plum);outline-offset:2px}
   .tray{position:absolute;left:50%;bottom:14px;transform:translateX(-50%);width:min(880px,96vw);box-sizing:border-box;pointer-events:auto;background:rgba(18,8,42,.88);
     border:2px solid rgba(255,210,63,.65);border-radius:20px;padding:10px 16px 14px;box-shadow:0 14px 40px rgba(0,0,0,.45);transition:opacity .35s cubic-bezier(.2,.7,.2,1)}
   .tray[hidden]{display:none}
@@ -204,7 +200,7 @@
     .lobby .code{grid-column:2;font-size:24px;letter-spacing:.05em}
     .lobby .qr{grid-column:1;grid-row:1 / span 3;width:104px;height:104px;margin:0;padding:4px;box-sizing:border-box}
     .lobby p{grid-column:2;margin:0;font-size:12px}
-    .lobby #bHere,.lobby .here,.lobby .row{grid-column:1 / -1;margin:0}
+    .lobby #bHere,.lobby .row{grid-column:1 / -1;margin:0}
     .lobby .btn{font-size:15px;padding:8px 14px}
     .lobby .row{display:grid;grid-template-columns:3fr 2fr;gap:8px}
     .lobby .row .btn{padding:8px 6px;font-size:14px;white-space:nowrap}
@@ -238,7 +234,6 @@
     <div class="qr" id="qr">Getting a room ready</div>
     <p>Scan with a phone or tablet, or go to <b id="joinUrl">chikescreativespace.com/play/controller</b> on another computer and type the code.</p>
     <button class="btn sun wide" id="bHere" type="button">+ Play on this screen</button>
-    <div class="here" id="hereForm" hidden><input id="hereName" maxlength="16" autocomplete="off" spellcheck="false" placeholder="Your name, or leave it empty" aria-label="Your name"><button class="btn sun" id="bHereGo" type="button">Sit down</button></div>
     <div class="row"><button class="btn" id="bBot" type="button">+ Add a computer player</button><button class="btn sun" id="bStart" type="button" disabled>Start the game</button></div>
   </div>
   <!-- the cards of whoever plays on this screen -->
@@ -410,7 +405,9 @@ function roomClosed(madeAt, now){ return !(madeAt > 0) || now - madeAt >= ROOM_M
 function msgTooBig(p, max){ let n; try { n = JSON.stringify(p).length; } catch (e){ return true; } return !(n <= (max || ROOM_MSG_MAX)); }
 function clampNum(v, lo, hi, d){ v = Number(v); return Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : d; }
 /* END room-safety */
-function playerName(name, seat){ const n = String(name || "").replace(/\s+/g, " ").trim().slice(0, 16).trim(); return n || "Player " + (seat + 1); }   /* no name: Player 1, Player 2... (owner, 2026-11-17) */
+/* nobody types a name: every seat is Player 1, Player 2... in the order they sat down (owner, 2026-12-31: "Player 1,
+   Player 2, etc."). A name a device still sends is never read. */
+function playerName(seat){ return "Player " + (seat + 1); }
 /* a face-down card turned by r shows the top of its logo toward (-sin r, -cos r). The screen's camera sits at the front
    (+z), so a card whose logo would point at the camera is turned half round instead: same spot on the felt, logo the
    right way up (owner, 2026-11-19: "the logo on the back of the cards are upside down") */
@@ -822,16 +819,16 @@ async function onMsg(p){
 }
 function onMove(pk, p){
   const i = seatOf(pk);
-  if (typeof p.name !== "string") p.name = ""; else p.name = p.name.slice(0, 40);   /* playerName trims it to 16 */
+  delete p.name;   /* an older phone page may still send a typed name: it's dropped, never shown */
   if (p.t === "join" || p.t === "hi"){
-    if (i >= 0){ G.seats[i].away = false; if (p.t === "join" && p.name && G.phase === "lobby"){ G.seats[i].name = playerName(p.name, i); } paintSeats(); tell(i); return; }
+    if (i >= 0){ G.seats[i].away = false; paintSeats(); tell(i); return; }
     if (p.t === "hi") return;
     /* a room takes new players for 3 hours; a seated device that comes back still gets its seat (above) */
     if (roomClosed(NET.madeAt, Date.now())){ send({ t: "expired", to: pk }); return; }
     if (G.phase !== "lobby"){ send({ t: "late", to: pk }); return; }
     const free = G.seats.length < 4 ? G.seats.length : -1;
     if (free < 0){ send({ t: "full", to: pk }); return; }
-    G.seats.push({ id: "p" + pk.slice(0, 10), pk, name: playerName(p.name, free), bot: false, out: 0 });
+    G.seats.push({ id: "p" + pk.slice(0, 10), pk, name: playerName(free), bot: false, out: 0 });
     sfx("pop", { volume: .6 });
     news(nm(free) + " joined.");
     lobbyChanged(); tell(free); return;
@@ -893,7 +890,7 @@ async function sealTo(s, view){ const key = await keyFor(s.pk); if (key) send({ 
 function tellAll(){ G.seats.forEach((_, i) => tell(i)); }
 
 /* --- the lobby --- */
-/* the join panel grows and shrinks (the name box, fonts arriving): the table is framed again each time */
+/* the join panel grows and shrinks (the Play on this screen button, fonts arriving): the table is framed again each time */
 if (window.ResizeObserver) new ResizeObserver(() => { try { fitCamera(); } catch (_e) {} }).observe($("lobby"));
 function lobbyChanged(){
   paintSeats();
@@ -902,10 +899,10 @@ function lobbyChanged(){
   $("bStart").disabled = n < 2;
   $("bBot").disabled = n >= 4;
   const here = hereSeat() >= 0;
-  $("bHere").hidden = here || n >= 4; if (here || n >= 4) $("hereForm").hidden = true;
+  $("bHere").hidden = here || n >= 4;
   chike(n >= 2 ? "point-up" : "wave", n >= 2 ? "Everyone in? Press Start the game! Up to 4 can play: add a computer player if you'd like one more."
     : here ? "You're at the table! Add a computer player, or ask a friend to scan the code, then press Start the game."
-    : "Hi! Scan the code with a phone, tablet or computer to join, or press Play on this screen to play right here. Type your name, or play as Player " + (n + 1) + "!");
+    : "Hi! Scan the code with a phone, tablet or computer to join, or press Play on this screen to play right here as Player " + (n + 1) + "!");
 }
 /* --- playing on this screen (owner, 2026-11-17: "If the player is playing against the robots then they should be able to
    play the game without a phone"; draft docs/mockups/matching-suits-play-here-draft.html). One screen seat per table; its
@@ -1230,24 +1227,18 @@ try { if (localStorage.getItem("ms-chike") === "off"){ $("chike").hidden = true;
 /* a game controller (games/pad-kit.js; owner, 2026-12-23): phones still join as before. On this screen one controller
    works the lobby, the Play again card and Chike's close button, and it plays the hand of whoever plays on this screen:
    the d-pad or stick moves a highlight over the cards and buttons and the bottom button presses it (after picking a card
-   the highlight moves to Drop or Put down, so a second press confirms). The right button puts the picked card back, or
-   closes the name box; Start starts the game, or plays again. There is no pause at this table. */
+   the highlight moves to Drop or Put down, so a second press confirms). The right button puts the picked card back;
+   Start starts the game, or plays again. There is no pause at this table. */
 if (window.CCSPad){
   const shows = (el) => !!el && !el.disabled && el.getClientRects().length > 0;
   CCSPad.nav({
     active: () => true,
     items: () => Array.from(document.querySelectorAll("#lobby button, #tray button, #again button, #chikeClose, #chikeBack")).filter((b) => b.getAttribute("aria-disabled") !== "true"),
-    first: () => [$("bAgain"), $("bHereGo"), $("bHere"), $("bStart"), $("bBot"), $("tCover"), $("tReveal"), $("tDrop"),
+    first: () => [$("bAgain"), $("bHere"), $("bStart"), $("bBot"), $("tCover"), $("tReveal"), $("tDrop"),
       document.querySelector("#trayHand .tc:not([aria-disabled])"), $("tShuffle")].find(shows) || null,
     back: () => {
-      if (shows($("bHereGo"))){ $("hereForm").hidden = true; return; }
       if (HERE.sel || HERE.heart){ HERE.sel = null; HERE.heart = null; paintTray(); }
     },
-  });
-  /* a controller can't type: after "Play on this screen" it moves on to Sit down (an empty name gives "Player 1") */
-  $("bHere").addEventListener("click", () => {
-    if (!document.body.classList.contains("ccs-pad") || !shows($("bHereGo"))) return;
-    $("bHere").classList.remove("ccs-pad-at"); $("bHereGo").focus({ preventScroll: true });
   });
   /* runs after the table's own card click, which has redrawn the tray */
   $("trayHand").addEventListener("click", () => {

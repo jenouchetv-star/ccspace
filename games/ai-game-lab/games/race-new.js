@@ -979,7 +979,7 @@
     const f = K.fx(c), root = hud.root, RM = reduced();
     const laps = clamp(Math.round(c.count || 2), 1, 5), levels = clamp(Math.round(c.levels || 3), 1, touring && c.tour.length >= 6 ? 6 : 5);
     const startAt = clamp(Math.round(+c.startAt || 0), 0, levels - 1);   // first track to race (real index, so its ramp/rivals/finale match)
-    const size = clamp(+c.size || 1, .8, 1.3), limit = c.seconds ? clamp(+c.seconds, 15, 900) : 0;
+    const size = clamp(+c.size || 1, .8, 1.3), limit = c.seconds && !c.noClock ? clamp(+c.seconds, 15, 900) : 0, noClock = !!c.noClock;   // c.noClock: the page's No clock pill hides the race clock
     const tops = TOP * K.speedMult(c) * (f.calm ? .88 : 1);
     const st = { paused:false, level:0, lap:1, place:4, state:"count", score:0, shown:0, chain:0, comboT:0, places:[], t:0, raceT:0, finale:false, clean:true, stars:0, starT:0 };
     let alive = true, ended = false, raf = 0, world = null, T = null, wait = 0, hudT = 0, hudBottom = 58, shake = 0, hintCd = 0, wrongT = 0, lastMult = 1;
@@ -1264,6 +1264,7 @@
         st.score += PLACE_BONUS[place - 1]; later(() => pop(ord(place) + " place +" + PLACE_BONUS[place - 1], th.accent, 26), 200);
         if (st.clean){ st.score += 200; later(() => pop("Clean race! +200", th.neon, 24), 900); }
         K.banner(root, ord(place) + " place!", last ? "All tracks done!" : "Next track!", 2600);
+        K.say(hud, "Track " + (st.level + 1) + " done. " + ord(place) + " place, " + st.stars + " of 3 stars, " + fmt(st.score) + " points" + (noClock ? "." : ", " + K.clock(st.raceT) + "."));
         sparks.burst(kartTop.set(P.pos.x, P.y + 1.5, P.pos.z), new THREE.Color(th.accent), 40, 9);
         st.state = "done"; wait = last ? 3.4 : 3;
       }
@@ -1459,7 +1460,7 @@
         hudT = .12;
         if (hud.time && hud.time.getBoundingClientRect){ const hb = hud.time.getBoundingClientRect().bottom - root.getBoundingClientRect().top; hudBottom = clamp(Math.round(hb + 6), 56, 140); }   // the HUD row can wrap on phones
         const tt = limit ? Math.max(0, limit - st.raceT) : st.raceT, clk = limit ? K.clock(tt) : Math.floor(tt / 60) + ":" + String(Math.floor(tt % 60)).padStart(2, "0");
-        K.hudSet(hud, "Lap " + st.lap + "/" + laps + " · " + ord(st.place), "Track " + (st.level + 1) + "/" + levels + " · " + clk);
+        K.hudSet(hud, "Lap " + st.lap + "/" + laps + " · " + ord(st.place), "Track " + (st.level + 1) + "/" + levels + (noClock ? "" : " · " + clk));
         const lbl = P.zoom > 0 && st.state === "race" && !P.finished ? "Zoom" : "";   // how many you hold shows on the zoom icon
         if (lbl !== boostLabel){ boostLabel = lbl; bBoost.style.display = lbl ? "grid" : "none"; bBoost.firstChild.textContent = lbl; }
       }

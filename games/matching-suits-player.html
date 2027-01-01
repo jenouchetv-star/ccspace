@@ -12,7 +12,7 @@
 <!--
   Matching Suits: a player's own cards, on a phone, tablet or another computer (owner's PRD, 2026-11-17).
   Joins the table screen's room over Supabase Realtime broadcast (channel "matchingsuits-CODE"); see
-  supabase/private-games/matching-suits.html for the messages. No account or password: a name, or Player N.
+  supabase/private-games/matching-suits.html for the messages. No account, password or name: Player N, in join order.
 -->
 <style>
   :root{ --ink:#1E2226; --sun:#FFD23F; --cream:#FFFBF3; --plum:#7A4A86; --red:#D7263D; --slate:#2B3445; --felt:#0f8f86; }
@@ -128,9 +128,7 @@
       <label for="code">Room code</label>
       <input id="code" class="code" maxlength="9" autocomplete="off" autocapitalize="characters" spellcheck="false" inputmode="text" placeholder="ABCD 2345">
       <div class="hint">The 8 letters and numbers on the big screen. Scanning the code fills this in.</div>
-      <label for="name">Your name</label>
-      <input id="name" maxlength="16" autocomplete="off" placeholder="Leave empty to be Player 2, Player 3...">
-      <div class="hint">Your first name or a nickname, or leave it empty to be Player and your seat number.</div>
+      <div class="hint">No names here: you'll be Player 1, Player 2 and so on, in the order everyone joins.</div>
       <button class="big" id="bJoin" type="button">Join the table</button>
       <div class="msg err" id="joinErr" hidden></div>
     </div>
@@ -305,7 +303,7 @@ async function join(rejoin){
   if (!window.crypto || !crypto.subtle){ $("joinErr").hidden = false; $("joinErr").textContent = "This browser can't join privately. Try another browser."; return; }
   P.code = code; P.hk = ""; P.key = null; P.lastV = 0;
   await myKeys(code);
-  const name = $("name").value.trim(); store("ms-name", name || null);
+  store("ms-name", null);   /* a name typed on an older version of this page is forgotten */
   show("vWait"); $("waitMsg").textContent = "Joining the table...";
   try { await connect(code); }
   catch (_e){ show("vJoin"); $("joinErr").hidden = false; $("joinErr").textContent = "Couldn't reach the table. Check the internet and try again."; return; }
@@ -313,13 +311,14 @@ async function join(rejoin){
   const hk = await hostKey();
   try { P.key = hk ? await MSC.key(P.kp.privateKey, hk) : null; } catch (_e){ P.key = null; }
   if (!P.key){ show("vJoin"); $("joinErr").hidden = false; $("joinErr").textContent = "No room with the code " + formatRoomCode(code) + ". Check the big screen."; return; }
-  await send({ t: rejoin ? "hi" : "join", name });
-  if (rejoin) await send({ t: "join", name });
+  /* no name is ever sent: the big screen numbers the seats (owner, 2026-12-31) */
+  await send({ t: rejoin ? "hi" : "join" });
+  if (rejoin) await send({ t: "join" });
   setTimeout(() => { if (!P.heard){ show("vJoin"); $("joinErr").hidden = false; $("joinErr").textContent = "No room with the code " + formatRoomCode(code) + ". Check the big screen."; } }, 7000);
 }
 $("bJoin").onclick = () => { sfx("click"); join(false); };
 $("code").addEventListener("input", (e) => { e.target.value = typedCode(e.target.value); });
-[$("code"), $("name")].forEach(el => el.addEventListener("keydown", (e) => { if (e.key === "Enter") $("bJoin").click(); }));
+[$("code")].forEach(el => el.addEventListener("keydown", (e) => { if (e.key === "Enter") $("bJoin").click(); }));
 
 async function onMsg(p){
   if (p.t === "host"){
@@ -411,9 +410,9 @@ function paint(v){
   P.view = v;
   if (P.phase !== v.phase){ P.ask = false; P.phase = v.phase; }
   paintRestart(v);
-  /* on your own device, you are "You" (owner, 2026-11-17); the others see your name, or Player 1, Player 2... */
-  $("who").hidden = false; $("who").textContent = "You"; $("who").title = "Everyone else sees you as " + v.name;
-  if (v.phase === "lobby"){ show("vWait"); $("waitMsg").innerHTML = "You're in, <b>" + esc(v.name) + "</b>! Waiting for everyone to join. The game starts on the big screen."; return; }
+  /* your own device says which player you are: "You are Player 2" (owner, 2026-12-31) */
+  $("who").hidden = false; $("who").textContent = "You are " + v.name; $("who").title = "Everyone sees you as " + v.name;
+  if (v.phase === "lobby"){ show("vWait"); $("waitMsg").innerHTML = "You're in! You are <b>" + esc(v.name) + "</b>. Waiting for everyone to join. The game starts on the big screen."; return; }
   if (v.phase === "race"){ show("vRace"); paintRace(); return; }
   if (v.phase === "over"){
     show("vOver");
@@ -551,8 +550,7 @@ addEventListener("pagehide", () => { if (P.pk) post({ t: "bye", pk: P.pk }); });
 /* opened from the QR code: the room is in the link; if I sat at this table before, rejoin my seat */
 const qs = new URLSearchParams(location.search), qr = readRoomCode(qs.get("room")) || "";
 const qk = qs.get("k") || ""; if (/^[A-Za-z0-9_-]{16}$/.test(qk)) P.fp = qk;
-$("name").value = load("ms-name") || "";
-if (qr){ $("code").value = formatRoomCode(qr); if (load("ms-key-" + qr)) join(true); else $("name").focus(); }
+if (qr){ $("code").value = formatRoomCode(qr); if (load("ms-key-" + qr)) join(true); else $("bJoin").focus(); }
 else $("code").focus();
 </script>
 </body>

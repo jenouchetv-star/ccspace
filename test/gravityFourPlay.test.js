@@ -40,10 +40,10 @@ describe("Gravity 4 on the Play page", () => {
     expect(index).toContain(".gameposter--low{ place-items:end center; }");
     expect(index).toContain(".gameposter--low{ aspect-ratio:4/3; }");
   });
-  it("a child sees A grown-up can unlock this; the Join box opens only after the grown-up check (draft D, 2026-11-29)", () => {
+  it("a child sees A grown-up can unlock this; the Join box opens only from I'm the grown-up (compliance review 2026-12-31)", () => {
     const p = fn("membersPoster");
     expect(p).toContain('data-act="lock-open" data-slug="\' + E(g.portalSlug || "") + \'" data-game="\' + E(g.title) + \'"\' + w + \'>\'');
-    const pick = index.replace(/\r\n/g, "\n").split('"lock-pick": (el) => {')[1].split("\n  },\n")[0];
+    const pick = index.replace(/\r\n/g, "\n").split('"lock-grownup": () => {')[1].split("\n  },\n")[0];
     expect(pick).toContain('openModal(mailingListModal(next, S.game, false, S.what), null, "modal--narrow");');
   });
   it("opens the Join modal in the matching words: Play Chike's Gravity 4 to join, Welcome back! to get a code", () => {
@@ -73,7 +73,7 @@ describe("Gravity 4 on the Play page", () => {
     expect(modal).toContain("/^\\/newsletter(\\/[a-z0-9][a-z0-9-]{0,80})?$/i");   // the same rule the portal function uses
     const send = index.split('if (act === "newsletter-submit"){')[1].split("\n  }\n")[0];
     expect(send).toContain('next: back || "/newsletter"');
-    expect(index).toContain('const next = "/newsletter/" + encodeURIComponent(S.slug)');   // the game's own page, after the grown-up check (draft D)
+    expect(index).toContain('next = "/newsletter/" + encodeURIComponent(S.slug)');   // the game's own page, from I'm the grown-up
     expect(fn("portalNextPath")).toContain('"/newsletter/" + encodeURIComponent(r.params.id)');
   });
   it("can be set up from the admin games form, which insists on the portal game", () => {
@@ -140,7 +140,7 @@ describe("Welcome back (Already joined? Sign in)", () => {
   });
   const send = index.split('if (act === "newsletter-submit"){')[1].split("\n  }\n")[0];
   it("does not ask a subscriber to tick the grown-up box again", () => {
-    expect(send).toContain('if (!member && (!adult || !adult.checked))');
+    expect(send).toContain('const grown = member ? "" : adultCheckProblem(form);');
   });
   it("asks only for a code, with no consent, so nobody new is ever added from it", () => {
     expect(send).toContain("? { email: email, code: true, next: back || \"/newsletter\" }");

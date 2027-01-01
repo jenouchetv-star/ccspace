@@ -155,6 +155,9 @@
   }
   /** Writes the two HUD tags (score line and time/level line). */
   function hudSet(hud, score, time){ if (hud.score && score != null) hud.score.textContent = score; if (hud.time && time != null) hud.time.textContent = time; }
+  /** Tells a screen reader a short result when a level ends, through the page's polite status line (hud.say), when the
+      page gives one. Never called per frame. */
+  function say(hud, text){ try { if (hud && typeof hud.say === "function" && text) hud.say(String(text)); } catch (e) { /* the game goes on */ } }
   const clock = (s) => { s = Math.max(0, Math.ceil(s)); return Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0"); };
 
   /** Paints the arcade background for 2D games: the world's sky gradient, a soft neon horizon glow,
@@ -206,7 +209,7 @@
   }
   const col = (hex) => window.THREE ? new THREE.Color(hex) : null;
 
-  AGM.kit = { FONT, THEMES, theme, speedMult, fx, fitCanvas, keys, padInto, padGate, particles, popups, banner, countdown, best, hudSet, clock, paintSky, finish, neon, hexA, snap3D, snapRenderer, col };
+  AGM.kit = { FONT, THEMES, theme, speedMult, fx, fitCanvas, keys, padInto, padGate, particles, popups, banner, countdown, best, hudSet, say, clock, paintSky, finish, neon, hexA, snap3D, snapRenderer, col };
 
   /* the overlay styles, added once */
   if (!document.getElementById("agm-kit-css")){

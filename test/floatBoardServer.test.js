@@ -1,5 +1,5 @@
 // Float the Board on the server (built, not deployed): supabase/ar-links.sql, and kid-progress's ar_link (a child's
-// 7-day link code, made with the family's session), ar_link_info (the first name and grade for the start card, by
+// 7-day link code, made with the family's session), ar_link_info (the avatar and grade for the start card, never the name, by
 // code) and ar_summary (one summary per session, by code or by session). Runs the REAL function
 // (supabase/functions/kid-progress/index.ts) against an in-memory database, and the real SQL in PGlite.
 // All addresses are made-up ones on example.test.
@@ -150,10 +150,14 @@ describe("ar_link: a child's code, made with the family's session", () => {
   });
 });
 
-describe("ar_link_info: the start card's first name and grade", () => {
-  it("a good code gives the first name and today's grade", async () => {
+describe("ar_link_info: the start card's avatar and grade, never the name", () => {
+  it("a good code gives today's grade and the avatar, never the nickname", async () => {
     const { code } = await linkFor();
-    expect(await call({ action: "ar_link_info", code })).toMatchObject({ ok: true, first_name: "Kiyah", grade: 2 });
+    const r = await call({ action: "ar_link_info", code });
+    expect(r).toMatchObject({ ok: true, grade: 2 });
+    expect(r).toHaveProperty("avatar");
+    expect(r).not.toHaveProperty("first_name");
+    expect(JSON.stringify(r)).not.toContain("Kiyah");
   });
   it("an unknown or odd code gives invalid_code", async () => {
     expect((await call({ action: "ar_link_info", code: "0".repeat(32) })).error).toBe("invalid_code");

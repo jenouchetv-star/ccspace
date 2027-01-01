@@ -104,6 +104,17 @@
             padding: 4px 12px 4px 4px !important;
         }
 
+        /* read by screen readers, never seen */
+        .sr-only {
+            position: absolute !important;
+            width: 1px; height: 1px;
+            padding: 0; margin: -1px;
+            overflow: hidden;
+            clip: rect(0 0 0 0);
+            white-space: nowrap;
+            border: 0;
+        }
+
         .chip-label {
             background: var(--sun);
             border: 2px solid var(--ink);
@@ -386,6 +397,7 @@
             transform: none;
         }
 
+        .modal-content h1,
         .modal-content h2 {
             font-size: clamp(1.5rem, 4.8vh, 2.1rem);
             margin: 0 0 .4rem;
@@ -628,7 +640,7 @@
   @media (prefers-reduced-motion: reduce){ #ccsLoad .ccsl-lg,#ccsLoad .ccsl-gn{animation:none;opacity:1;transform:none} #ccsLoad .ccsl-bar i{animation:none;width:60%} #ccsLoad{transition:none} }
 </style>
 <style id="ccs-blue-play">/* Play buttons are always blue (owner, 2026-11-30: "make the play buttons Blue always") */
-#replay-btn,#play-again-btn{background:#1273B0 !important;color:#FFF6EE !important}#replay-btn:hover,#play-again-btn:hover{background:#0F659C !important}
+#start-game-btn,#replay-btn,#play-again-btn{background:#1273B0 !important;color:#FFF6EE !important}#start-game-btn:hover,#replay-btn:hover,#play-again-btn:hover{background:#0F659C !important}
 </style>
 </head>
 <body class="ccs-game ccs-memory">
@@ -655,13 +667,16 @@
 
         <div class="card-grid" id="card-grid"></div>
 
+        <!-- one quiet announcer for screen readers: pair found, not a match, all found (never the running timer) -->
+        <p class="sr-only" id="mm-status" role="status" aria-live="polite" aria-atomic="true"></p>
+
     </div>
 
     <!-- Start Game Modal -->
     <div class="modal start-modal" id="start-modal" role="dialog" aria-modal="true" aria-labelledby="start-title">
         <div class="modal-content">
             <div class="start-fan" id="start-fan" aria-hidden="true"></div>
-            <h2 id="start-title">Memory Match</h2>
+            <h1 id="start-title">Memory Match</h1>
             <p>Flip two cards at a time. Find every matching pair to win!</p>
             <ul>
                 <li>Tap a card (or press Enter) to flip it over.</li>
@@ -713,6 +728,15 @@
             const playAgainBtn = document.getElementById('play-again-btn');
             const confettiContainer = document.getElementById('confetti-container');
             const matchCountDisplay = document.getElementById('match-count-display');
+            // says each event once: cleared first so the same words (e.g. "Not a match") are read again next time
+            const statusEl = document.getElementById('mm-status');
+            let statusTimer = 0;
+            const announce = (text) => {
+                if (!statusEl) return;
+                clearTimeout(statusTimer);
+                statusEl.textContent = '';
+                statusTimer = setTimeout(() => { statusEl.textContent = text; }, 60);
+            };
             const startModal = document.getElementById('start-modal');
             const startGameBtn = document.getElementById('start-game-btn');
             const replayBtn = document.getElementById('replay-btn');
@@ -1021,6 +1045,7 @@
                     labelCard(card2);
                     matchedPairs++;
                     matchCountDisplay.textContent = matchedPairs;
+                    if (matchedPairs < totalPairs) announce('Pair found. ' + matchedPairs + ' of ' + totalPairs + ' pairs.');
                     // in time with the bounce; each pair found rings a little higher
                     const pairPitch = 1 + (matchedPairs - 1) * 0.04;
                     setTimeout(() => sfx('match', { pitch: pairPitch }), REDUCED_MOTION ? 0 : 300);
@@ -1029,6 +1054,7 @@
                 } else {
                     card1.classList.add('mismatched');
                     card2.classList.add('mismatched');
+                    announce('Not a match. The cards turn back over.');
                     // a soft "nope" with the head-shake
                     setTimeout(() => sfx('bad', { volume: 0.6 }), REDUCED_MOTION ? 0 : 300);
 
@@ -1053,6 +1079,7 @@
                     stopTimer();
                     const finalTime = timerDisplay.textContent;
                     saveBestTime(finalTime);
+                    announce('You matched them all! All ' + totalPairs + ' pairs found.');
                     // A short pause so the last pair's bounce is seen before the end card
                     setTimeout(() => {
                         if (matchedPairs === totalPairs) showWinModal(finalTime);

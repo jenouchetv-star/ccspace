@@ -353,18 +353,18 @@ describe("joining", () => {
     expect(M.ROOM_MSG_MAX).toBe(1024);
     expect(M.msgTooBig({ t: "s", pk: "x".repeat(88), box: { iv: "y".repeat(16), d: "z".repeat(200) } })).toBe(false);
     expect(M.msgTooBig({ t: "s", box: { d: "z".repeat(2000) } })).toBe(true);
-    expect(game).toContain('if (typeof p.name !== "string") p.name = ""; else p.name = p.name.slice(0, 40);');
+    expect(game).toContain("delete p.name;   /* an older phone page may still send a typed name: it's dropped, never shown */");
   });
-  it("on your own device you are \"You\"; on the big screen too, when it's just you and the computer", () => {
+  it("on your own device you are \"You are Player N\"; on the big screen \"You\", when it's just you and the computer", () => {
     const player = readFileSync(new URL("../games/matching-suits-player.html", import.meta.url), "utf8");
-    expect(player).toContain('$("who").textContent = "You";');
+    expect(player).toContain('$("who").textContent = "You are " + v.name;');
     expect(game).toContain('esc(s.local && !phonesHere() ? "You" : s.name)');
     expect(game).toContain('phonesHere() ? v.name + "\'s cards" : "Your cards"');
   });
-  it("a player with no name is Player N, where N is their seat (owner, 2026-11-17)", () => {
-    expect(M.playerName("", 1)).toBe("Player 2");
-    expect(M.playerName("  Maya  ", 0)).toBe("Maya");
-    expect(M.playerName("A very very long name indeed", 0)).toBe("A very very long");
+  it("every player is Player N, where N is their seat in join order; nobody types a name (owner, 2026-12-31)", () => {
+    expect(M.playerName(0)).toBe("Player 1");
+    expect(M.playerName(1)).toBe("Player 2");
+    expect(M.playerName(3)).toBe("Player 4");
   });
 });
 
@@ -414,7 +414,7 @@ describe("the table screen", () => {
 describe("playing on this screen (owner, 2026-11-17: play against the robots without a phone)", () => {
   it("the lobby has a Play on this screen button that seats one player at the table itself", () => {
     expect(game).toContain('<button class="btn sun wide" id="bHere" type="button">+ Play on this screen</button>');
-    expect(game).toContain('G.seats.push({ id: "here", name: playerName($("hereName").value, i), bot: false, local: true });');
+    expect(game).toContain('G.seats.push({ id: "here", name: playerName(i), bot: false, local: true });');
     expect(game).toContain("if (G.phase !== \"lobby\" || hereSeat() >= 0 || G.seats.length >= 4) return;");
   });
   it("the screen player's cards go to the tray on this screen, never over the network", () => {

@@ -268,7 +268,8 @@ body{background:var(--deep);color:var(--ink);overflow:hidden;touch-action:manipu
       </button>
       <div class="pill" id="turn-pill" aria-live="polite"><i class="turn-dot w" id="turn-dot"></i><span id="turn-text">White to move</span></div>
       <div class="pill lesson-bar" id="lesson-pill" hidden><span id="lesson-name">Rook</span><span class="stars-pill" id="lesson-stars"></span><span id="lesson-moves">Moves 0</span></div>
-      <div class="pill" id="trays" aria-label="Points" title="Points: pawn 1, knight 3, bishop 3, rook 5, queen 9">
+      <div class="pill" id="trays" title="Points: pawn 1, knight 3, bishop 3, rook 5, queen 9">
+        <span class="sr">Points (pawn 1, knight 3, bishop 3, rook 5, queen 9):</span>
         <span class="tray" id="tray-w"></span>
         <span class="tray" id="tray-b"></span>
       </div>
@@ -924,19 +925,22 @@ function replay(codes){
   const pieceAt = new Array(64).fill(null);     /* the 3D piece standing on each square */
   const pieceLayer = new T.Group(); scene.add(pieceLayer);
 
-  /* ---------- hint marks: dots for moves, rings for captures, a glow for the picked piece ---------- */
+  /* ---------- hint marks: each kind has its own shape as well as its own color (accessibility, 2026-12-31), so they
+     never differ by color alone: a blue dot for a move, a green ring for a capture, a red X under a piece in danger,
+     a glow for the picked piece ---------- */
   const markLayer = new T.Group(); scene.add(markLayer);
   const dotGeo = new T.CylinderGeometry(0.15, 0.15, 0.04, 32);
   const ringGeo = new T.TorusGeometry(0.39, 0.055, 12, 48);
   const glowGeo = roundedSlab(0.97, 0.97, 0.01, 0.06, 0);
+  const barGeo = new T.BoxGeometry(1.28, 0.03, 0.14);                   /* one bar of the danger X; two crossed make the X */
   const markMat = {
-    move: new T.MeshBasicMaterial({ color:0x1E2226, transparent:true, opacity:0.5 }),
-    take: new T.MeshBasicMaterial({ color:0xE8463C }),
+    move: new T.MeshBasicMaterial({ color:0x1273B0, transparent:true, opacity:0.85 }),   /* site blue dot */
+    take: new T.MeshBasicMaterial({ color:0x8BD346 }),                                   /* lime ring */
     sel:  new T.MeshBasicMaterial({ color:0xFFD23F, transparent:true, opacity:0.85 }),
     last: new T.MeshBasicMaterial({ color:0xFFD23F, transparent:true, opacity:0.38 }),
     check:new T.MeshBasicMaterial({ color:0xE8463C, transparent:true, opacity:0.6 }),
     mate: new T.MeshBasicMaterial({ color:0xD62A22 }),                 /* the trapped king's tile turns solid red */
-    danger:new T.MeshBasicMaterial({ color:0xFF8A3D }),
+    danger:new T.MeshBasicMaterial({ color:0xE8463C }),                                  /* red X */
     tip:  new T.MeshBasicMaterial({ color:0x8BD346, transparent:true, opacity:0.8 }),
     cursor:new T.MeshBasicMaterial({ color:0xFFD23F, wireframe:true })
   };
@@ -982,18 +986,22 @@ function replay(codes){
         const seen = new Set();
         for (const m of st.targets){
           if (seen.has(m.to)) continue; seen.add(m.to);
-          if (m.cap && !m.ep){ const r = flat(ringGeo, markMat.take, m.to, 0.1); r.rotation.x = Math.PI / 2; markLayer.add(r); }
-          else markLayer.add(flat(dotGeo, m.ep ? markMat.take : markMat.move, m.to, 0.09));
+          if (m.cap){ const r = flat(ringGeo, markMat.take, m.to, 0.1); r.rotation.x = Math.PI / 2; markLayer.add(r); }   /* a capture (en passant too): green ring */
+          else markLayer.add(flat(dotGeo, markMat.move, m.to, 0.09));                                                  /* a move: blue dot */
         }
       }
     }
-    /* danger: with hints on, an orange ring under each of your pieces the other side could take for free */
-    if (hintsShown() && st.pos && !st.lesson && !st.over && isMyTurn()){
-      for (const sq of dangerSquares(st.pos)){ const r = flat(ringGeo, markMat.danger, sq, 0.1); r.rotation.x = Math.PI / 2; r.scale.setScalar(0.92); markLayer.add(r); }
+    /* danger: with hints on, a red X (two crossed bars) under each of your pieces the other side could take for free */
+    for (const sq of shownDanger()){
+      for (const a of [Math.PI / 4, -Math.PI / 4]){ const b = flat(barGeo, markMat.danger, sq, 0.1); b.rotation.y = a; markLayer.add(b); }
     }
-    if (st.keyboard){ const c = flat(glowGeo, markMat.cursor, st.cursor, 0.12); c.scale.y = 6; markLayer.add(c); }
+    if (cursorShown()){ const c = flat(glowGeo, markMat.cursor, st.cursor, 0.12); c.scale.y = 6; markLayer.add(c); }
 
   }
+  /* the danger squares the board shows (and the keyboard square names): hints on, a real game, your turn */
+  function shownDanger(){ return hintsShown() && st.pos && !st.lesson && !st.over && isMyTurn() ? dangerSquares(st.pos) : []; }
+  /* the yellow keyboard square shows whenever the board has focus, however it got there (Tab, a click or a script) */
+  function cursorShown(){ return !!st.pos && (st.keyboard || document.activeElement === canvas); }
   /* pieces of the side to move that are attacked and not protected */
   function dangerSquares(s){
     const me = s.turn, them = other(me), out = [];
@@ -1118,10 +1126,8 @@ function replay(codes){
     return hit.length ? hit[0].object.userData.sq : -1;
   }
   canvas.addEventListener("pointerdown", (ev) => { st.keyboard = false; const sq = squareAt(ev); if (sq >= 0) tapSquare(sq); });
-  /* reaching the board with the Tab key shows the yellow keyboard square straight away */
-  let tabbed = false;
-  document.addEventListener("keydown", (ev) => { tabbed = ev.key === "Tab"; }, true);
-  canvas.addEventListener("focus", () => { if (tabbed && st.pos){ st.keyboard = true; drawMarks(); } });
+  /* the board getting focus (Tab, a click or a script) shows the yellow keyboard square straight away */
+  canvas.addEventListener("focus", () => { if (st.pos){ st.keyboard = true; drawMarks(); } });
   canvas.addEventListener("blur", () => { if (st.keyboard){ st.keyboard = false; drawMarks(); } });
   canvas.addEventListener("keydown", (ev) => {
     const flip = st.view === "b" ? -1 : 1;
@@ -1130,7 +1136,7 @@ function replay(codes){
       ev.preventDefault(); st.keyboard = true;
       const n = st.cursor + d;
       if (n >= 0 && n < 64 && !((d === 1 || d === -1) && (n >> 3) !== (st.cursor >> 3))) st.cursor = n;
-      say(sqName(st.cursor) + (st.pos.b[st.cursor] ? ", " + COLOR_NAME[st.pos.b[st.cursor][0]] + " " + PIECE_NAME[st.pos.b[st.cursor][1]] : ", empty"));
+      say(squareWords(st.cursor));
       drawMarks();
     } else if (ev.key === "Enter" || ev.key === " "){ ev.preventDefault(); st.keyboard = true; tapSquare(st.cursor); }
     else if (ev.key === "Escape"){ st.sel = -1; st.targets = []; drawMarks(); }
@@ -1146,6 +1152,14 @@ function replay(codes){
     return st.pos.turn === st.myColor;
   }
   function say(t){ $("say").textContent = t; }
+  /* what the keyboard square says: the square, what stands on it, and the hint marks it shows (danger, a move, a capture) */
+  function squareWords(sq){
+    const p = st.pos.b[sq];
+    let t = sqName(sq) + (p ? ", " + COLOR_NAME[p[0]] + " " + PIECE_NAME[p[1]] : ", empty");
+    if (shownDanger().includes(sq)) t += ", danger: it can be taken";
+    if (st.sel >= 0 && hintsShown()){ const m = st.targets.find(x => x.to === sq); if (m) t += m.cap ? ", you can capture here" : ", you can move here"; }
+    return t;
+  }
   function bubble(html, img){ $("bubble").innerHTML = html; if (img) $("coach-img").src = "../assets/characters/" + img; }
   function banner(text, ms){
     const b = $("banner"); b.textContent = text; b.classList.add("show");
@@ -1192,7 +1206,7 @@ function replay(codes){
     } else if (inCheck(st.pos, st.pos.turn)) extra = " <span class='tag warn'>Check</span>Only moves that save your king are shown.";
     else {
       const takes = st.targets.filter(m => m.cap).length;
-      extra = " It can go to " + n + " " + (n === 1 ? "square" : "squares") + (takes ? ", and take " + takes + " " + (takes === 1 ? "piece" : "pieces") + " (red rings)" : "") + ".";
+      extra = " It can go to " + n + " " + (n === 1 ? "square (blue dot)" : "squares (blue dots)") + (takes ? ", and take " + takes + " " + (takes === 1 ? "piece (green ring)" : "pieces (green rings)") : "") + ".";
     }
     bubble("<span class='tag'>" + cap1(PIECE_NAME[p[1]]) + "</span>" + HOW[p[1]] + extra);
   }
@@ -1253,7 +1267,7 @@ function replay(codes){
     else if (firstTake){ /* the points note is enough for one bubble */ }
     else if (st.mode !== "local" && me === st.myColor && hintsShown()){
       const d = dangerSquares(st.pos);
-      if (d.length) t += " <span class='tag warn'>Watch out</span>Your " + PIECE_NAME[st.pos.b[d[0]][1]] + " on " + sqName(d[0]) + " can be taken (orange ring).";
+      if (d.length) t += " <span class='tag warn'>Watch out</span>Your " + PIECE_NAME[st.pos.b[d[0]][1]] + " on " + sqName(d[0]) + " can be taken (red X).";
       else t += " Your turn!";
     } else if (st.mode === "local") t += " " + COLOR_NAME[me] + "'s turn.";
     bubble(t);
