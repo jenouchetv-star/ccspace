@@ -8,14 +8,11 @@
 // thing that does, with two added steps in front: a deterministic content
 // filter, and a Turnstile check, both server-side.
 //
-// The support_tickets write itself still goes through the anon key only -
-// no privilege change there, same RLS/rate-limit/fake-email triggers as
-// before. blocked_senders is a different story: it's an admin-only table
-// (same RLS category as audit_log/issues - anon has no access at all), so
-// checking/recording a block uses a service-role client instead, the same
-// pattern already established in admin-invite/send-newsletter. That's the
-// right split - a visitor's own request can never read or forge the
-// blocklist, only this function's own server-side logic can.
+// Everything here uses the service-role client: support_tickets no longer
+// takes inserts from the public key (so Turnstile and the filter can't be
+// skipped), and blocked_senders is admin-only. The rate-limit/fake-email
+// triggers on support_tickets still run on every insert, and this function
+// adds a per-connection limit of its own (rate_take, 6 messages an hour).
 //
 // Deploy: npx supabase functions deploy submit-ticket
 // Secrets required: TURNSTILE_SECRET, SUPABASE_SERVICE_ROLE_KEY
@@ -46,8 +43,8 @@ const ACTION_BY_KIND: Record<string, string> = { contact: "contact", business: "
 // A deterministic keyword filter, same "pattern-match, no AI" spirit as
 // is_fake_email() in migration.sql. Matches profanity, slurs, and violent
 // language, including common leetspeak/spacing substitutions meant to dodge
-// a plain word list (e.g. "f4ggot", "sh1t", "f u c k"). This runs BEFORE
-// Turnstile so a rejected message never spends a real verification attempt.
+// a plain word list (e.g. "f4ggot", "sh1t", "f u c k"). It runs AFTER
+// Turnstile and the per-connection limit, so only a verified sender can ever be blocked.
 const BANNED_TERMS = [
   // profanity
   "fuck", "shit", "bitch", "asshole", "bastard", "cunt", "dick", "cock",
@@ -228,10 +225,8 @@ Deno.serve(async (req) => {
   if (req.method !== "POST") return json({ error: "Method not allowed" }, 405);
 
   const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
-  const ANON_KEY = Deno.env.get("SUPABASE_ANON_KEY")!;
   const SERVICE_ROLE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
   const TURNSTILE_SECRET = Deno.env.get("TURNSTILE_SECRET")!;
-  const anonClient = createClient(SUPABASE_URL, ANON_KEY);
   const adminClient = createClient(SUPABASE_URL, SERVICE_ROLE_KEY);
 
   let body: {
@@ -257,13 +252,42 @@ Deno.serve(async (req) => {
     return json({ error: "This form is no longer available to you." }, 403);
   }
 
-  // Step 2: deterministic moderation. A self-harm match is checked FIRST
+  // Step 2 (security review 2026-12-31): the Turnstile check and the per-connection limit come BEFORE the
+  // content filter, because a filter match can record a permanent block. Before this order, anyone could script
+  // the form to get a real parent's email (or any IP) blocked without ever passing Turnstile.
+  const token = String(body.turnstileToken ?? "");
+  if (!token || token.length > 2048) {
+    return json({ error: "Please complete the verification and try again." }, 400);
+  }
+  let verify: { success?: boolean; action?: string };
+  try {
+    const r = await fetch("https://challenges.cloudflare.com/turnstile/v0/siteverify", {
+      method: "POST",
+      headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      signal: AbortSignal.timeout(10_000),
+      body: new URLSearchParams({ secret: TURNSTILE_SECRET, response: token }),
+    });
+    if (!r.ok) throw new Error("siteverify " + r.status);
+    verify = await r.json();
+  } catch {
+    return json({ error: "Could not verify the form right now. Please try again." }, 502);
+  }
+  if (!verify.success || verify.action !== expectedAction) {
+    return json({ error: "Please complete the verification and try again." }, 403);
+  }
+
+  // Then no more than 6 messages an hour from one connection (on top of the per-email and site-wide limits
+  // in the database), so one sender can't use up the hourly cap for everyone. The address is kept only as a hash.
+  const { data: ipAllowed, error: rateError } = await adminClient.rpc("rate_take", { p_bucket: "ticket_ip", p_key: ip, p_max: 6, p_window_seconds: 3600 });
+  if (rateError) return json({ error: "Could not send that right now. Please try again." }, 500);
+  if (ipAllowed === false) return json({ error: "Too many messages from this connection. Please try again in an hour." }, 429);
+
+  // Step 3: deterministic moderation. A self-harm match is checked FIRST
   // and, if found, skips the block/reject check entirely below - flagged
   // is carried through to the inserted ticket instead (Step 5), so the
   // message still reaches a human rather than being silently rejected.
   // Otherwise, a banned-content match blocks this sender going forward
-  // and rejects the message outright - it never reaches support_tickets
-  // or a Turnstile check.
+  // and rejects the message outright - it never reaches support_tickets.
   const subject = String(body.subject ?? "").trim();
   const message = String(body.message ?? "").trim();
   const org = String(body.org ?? "").trim();
@@ -303,28 +327,6 @@ Deno.serve(async (req) => {
     }
   }
 
-  // Step 3: verify the Turnstile token before touching the database.
-  const token = String(body.turnstileToken ?? "");
-  if (!token || token.length > 2048) {
-    return json({ error: "Please complete the verification and try again." }, 400);
-  }
-  let verify: { success?: boolean; action?: string };
-  try {
-    const r = await fetch("https://challenges.cloudflare.com/turnstile/v0/siteverify", {
-      method: "POST",
-      headers: { "Content-Type": "application/x-www-form-urlencoded" },
-      signal: AbortSignal.timeout(10_000),
-      body: new URLSearchParams({ secret: TURNSTILE_SECRET, response: token }),
-    });
-    if (!r.ok) throw new Error("siteverify " + r.status);
-    verify = await r.json();
-  } catch {
-    return json({ error: "Could not verify the form right now. Please try again." }, 502);
-  }
-  if (!verify.success || verify.action !== expectedAction) {
-    return json({ error: "Please complete the verification and try again." }, 403);
-  }
-
   // Step 4: the same validation the client already did before this
   // function existed - kept here too, since this is now the actual
   // boundary a request has to cross, not just a UI nicety. A problem
@@ -338,9 +340,9 @@ Deno.serve(async (req) => {
     if (!EMAIL_RE.test(email)) return json({ error: "That email doesn't look quite right." }, 400);
   }
 
-  // Step 5: the actual write - same anon key + same table the browser
-  // used directly before, so RLS and the rate-limit/fake-email triggers
-  // on support_tickets still run exactly as they did.
+  // Step 5: the actual write. This function is the only way in: the table no longer takes inserts from the public
+  // key, so the Turnstile check and the filter above can't be skipped. The rate-limit/fake-email triggers on
+  // support_tickets still run on every insert.
   const flagFields = flagged
     ? { flagged: true, flagReason: "Possible self-harm language - please review as soon as possible." }
     : {};
@@ -374,7 +376,7 @@ Deno.serve(async (req) => {
         ...flagFields,
       };
 
-  const { error } = await anonClient.from("support_tickets").insert({
+  const { error } = await adminClient.from("support_tickets").insert({
     id: "supp-" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 6),
     data: record,
   });
