@@ -35904,6 +35904,20 @@ const ACTIONS = {
   },
   "account-delete-start": () => { PortalState.account = { deleting: true }; rerender(); const box = $("#acct-del-email"); if (box) box.focus(); },
   "account-delete-cancel": () => { PortalState.account = {}; rerender(); },
+  /* the Sign in and Create account pages' code step */
+  "auth-resend": async () => {
+    const join = AuthPage.mode === "join", form = document.querySelector('.auth form[data-act="newsletter-code"]');
+    if (!form || !AuthPage.email) return;
+    const next = form.elements["next"] ? form.elements["next"].value : "";
+    joinFieldError(form, "");
+    const sent = await portalCall("request", join
+      ? { email: AuthPage.email, consent: true, join: true, code: true, next: next || "/newsletter", source: "auth", turnstileToken: await joinTurnstile(form) }
+      : { email: AuthPage.email, code: true, next: next || "/newsletter" });
+    if (sent && sent.ok){ toast("We sent a new code.", "good"); return; }
+    joinFieldError(form, JOIN_ERRORS[sent && sent.error] || "We could not reach the sign-up just now. Check your connection and try again.");
+  },
+  "auth-reset": () => authSetStep(AuthPage.mode, "email", ""),
+  "auth-back": () => { if (history.length > 1) history.back(); else navigate("#/"); },
   "portal-reset": () => portalSetGate({ state: "idle", step: "email", busy: false, consent: false, newsletter: false, joining: false }),
   /* AF3: from the code step (no code came) or the email step, straight to the join form with the same email */
   "portal-want-join": () => portalSetGate({ state: "idle", step: "consent", busy: false, consent: false, newsletter: false, joining: false }),
@@ -38957,19 +38971,14 @@ async function handleSubmit(form, act){
     }
     /* sent: a check mark for a moment, then the code box */
     if (joinBtn){ joinBtn.innerHTML = ic("check") + " Sent"; drawIcons(); await new Promise(r => setTimeout(r, 450)); joinBtn.disabled = false; joinBtn.innerHTML = joinBtnHTML; }
-    if (member && sent.status === "needs_consent"){
-      /* not on the list: offer the Join version, with the email already filled in */
-      openModal(mailingListModal(back, game, false), null, "modal--narrow");
-      rootAssetPaths($("#modal-root"));
-      const box = $("#ml-email"); if (box) box.value = email;
-      toast("There’s no family account with that email yet. Tick the box and press Join to create one. It’s free.", "");
-      return;
-    }
     form.reset();
     formDraftClear("join");
-    /* a Sign in for a portal page (the top bar's goes to the portal itself) opens that page once the code is right */
-    openModal(newsletterCodeHTML(email, game, member && !!back, member, back), null, "modal--narrow");
-    const codeBox = $("#ml-code"); if (codeBox) codeBox.focus();
+    /* the Sign in and Create account pages move on to their code step; the sign-in one says the same thing whether or
+       not the email has an account (AF3), so a "needs_consent" answer is not shown */
+    if (form.hasAttribute("data-auth")){ authSetStep(form.getAttribute("data-auth"), "code", email); return; }
+    /* an inline join form (the footer's) carries on at the Create account page's code step */
+    Object.assign(AuthPage, { mode: "join", step: "code", email: email });
+    navigate(authHref("join", back));
     return;
   }
 
@@ -39014,10 +39023,9 @@ async function handleSubmit(form, act){
     PortalState.phase = "idle";
     /* a new subscriber who came from Art Space's Join free (within the hour) counts as a join from it */
     if (r.purpose === "subscribe" && ART_JOIN_FROM_STUDIO && Date.now() - ART_JOIN_FROM_STUDIO < 3600000){ artCount("joined"); ART_JOIN_FROM_STUDIO = 0; }
-    closeModal();
     toast(r.purpose === "subscribe" ? "Your free family account is ready. Welcome!" : "Welcome back!", "good");
-    if (form.elements["go"]) navigate("#" + (r.next || "/newsletter"));
-    else rerender();
+    /* back to the page they came from, else the Family Portal */
+    navigate("#" + (authSafeNext(r.next) || authSafeNext(form.elements["next"] ? form.elements["next"].value : "") || "/family"));
     return;
   }
 

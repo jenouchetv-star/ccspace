@@ -96,3 +96,33 @@ describe("the logo", () => {
     expect(v).not.toContain("One account for the whole family.");
   });
 });
+
+describe("the forms move the page, not pop-ups", () => {
+  const submit = html.split('if (act === "newsletter-submit"){')[1].split("\n  }\n")[0];
+  const code = html.split('if (act === "newsletter-code"){')[1].split("\n  }\n")[0];
+  it("a page form moves to its code step, even when the email has no account", () => {
+    expect(submit).toContain('if (form.hasAttribute("data-auth")){ authSetStep(form.getAttribute("data-auth"), "code", email); return; }');
+    expect(submit).not.toContain("mailingListModal(");
+    expect(submit).not.toContain("newsletterCodeHTML(");
+    expect(submit).not.toContain("There’s no family account with that email yet");
+  });
+  it("an inline join form continues on the join page", () => {
+    expect(submit).toContain('Object.assign(AuthPage, { mode: "join", step: "code", email: email });');
+    expect(submit).toContain('navigate(authHref("join", back));');
+  });
+  it("the right code opens next, else the Family Portal", () => {
+    expect(code).toContain("portalSaveSession(r.session);");
+    expect(code).not.toContain("closeModal();");
+    expect(code).toContain('|| "/family"));');
+  });
+  it("a child stopped by the year check stays stopped after Use a different email", () => {
+    expect(html.split('"auth-reset":')[1].split("\n")[0]).not.toContain("JOIN_UNDER_18");
+    expect(fn("adultCheckProblem")).toContain("if (JOIN_UNDER_18) return");
+  });
+  it("Send a new code and Back to the site", () => {
+    const resend = html.split('"auth-resend": async () => {')[1].split("\n  },\n")[0];
+    expect(resend).toContain('portalCall("request", join');
+    expect(resend).toContain("await joinTurnstile(");
+    expect(html).toContain('"auth-back": () => { if (history.length > 1) history.back(); else navigate("#/"); },');
+  });
+});
