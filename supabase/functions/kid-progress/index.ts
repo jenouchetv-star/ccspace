@@ -56,7 +56,7 @@
 //   ar_link       { child, activity: "float-the-board" } (family session) a new 128-bit code for that child, kept only
 //                 as its SHA-256, for 7 days; the child's older code for the activity is removed. 30 an hour per
 //                 member. -> { ok, code, expires }
-//   ar_link_info  { code } (no session) the start card's { ok, first_name, grade } for a live code, else
+//   ar_link_info  { code } (no session) the start card's { ok, avatar, grade } (never the name) for a live code, else
 //                 "invalid_code". 60 an hour per code.
 //   ar_summary    { code, summary } (no session) or { child, summary } (family session): one session's summary
 //                 (validateArSummary, the same schema as assets/lib/floatBoard.js validateSummary; "invalid"). A code
