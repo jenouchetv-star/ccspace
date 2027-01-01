@@ -40,37 +40,24 @@ describe("Gravity 4 on the Play page", () => {
     expect(index).toContain(".gameposter--low{ place-items:end center; }");
     expect(index).toContain(".gameposter--low{ aspect-ratio:4/3; }");
   });
-  it("a child sees A grown-up can unlock this; the Join box opens only from I'm the grown-up (compliance review 2026-12-31)", () => {
+  it("a child sees A grown-up can unlock this; the Create account page opens only from I'm the grown-up (compliance review 2026-12-31)", () => {
     const p = fn("membersPoster");
     expect(p).toContain('data-act="lock-open" data-slug="\' + E(g.portalSlug || "") + \'" data-game="\' + E(g.title) + \'"\' + w + \'>\'');
     const pick = index.replace(/\r\n/g, "\n").split('"lock-grownup": () => {')[1].split("\n  },\n")[0];
-    expect(pick).toContain('openModal(mailingListModal(next, S.game, false, S.what), null, "modal--narrow");');
+    expect(pick).toContain('navigate(authHref("join", next, S.game, S.what));');
   });
-  it("opens the Join modal in the matching words: Play Chike's Gravity 4 to join, Welcome back! to get a code", () => {
-    const modal = fn("mailingListModal");
-    expect(modal).toContain("const play = back && game ? String(game) : \"\";");
-    expect(modal).toContain("const back2 = !!member;");
-    expect(modal).toContain("? '<h3 style=\"margin:.2em 0 .3em;font-size:1.6rem\">' + (book ? 'This book comes with a free family account' : lesson ? 'This AI lesson comes with a free family account' : 'Create a free family account') + '</h3>'");
-    expect(modal).not.toContain(">Play ' + nameHTML(play)");
-    expect(modal).toContain("(book ? 'Create a free family account to read it, along with every AI lesson.' : lesson ? 'Create a free family account to see it, and every AI lesson.' : activity ? 'Create a free family account to try it.' : 'Create a free family account to play.') + ' We’ll email you a 6-digit code to confirm. '");
-    expect(modal).toContain(">Welcome back!</h3>");
-    expect(modal).toContain("Enter the grown-up email you used to sign up on your free family account. We’ll send a 6-digit code to ");
-    expect(modal).toContain("(play ? (lesson ? 'open ' : activity ? 'try ' : 'play ') + nameHTML(play) + '.' : 'sign in to the Family Portal.')");
-    // an AI lesson from the Create page is opened, not played
-    expect(modal).toContain("const lesson = !!play && (what === \"lesson\" || book || /^AI Lesson\\b/i.test(play));");
-    expect(modal).toContain("(back2 ? ' Send my code' : ' Join free')");
-    expect(modal).toContain("(play ? '<input type=\"hidden\" name=\"code\" value=\"1\"><input type=\"hidden\" name=\"game\" value=\"' + E(play) + '\">' : \"\")");   // both ask for a code
-    expect(modal).toContain('assets/home/join-crew.webp" alt="Chike and his seven friends making things together in their treehouse workshop"');              // the whole crew, for a game
-    expect(index).toContain('game || member ? "modal--narrow" : ""');          // and a smaller box
-    expect(index).toContain(".modal--narrow{ width:min(520px,100%); }");
-    expect(modal).toContain('(back2 ? "" : heardFromHTML("ml-heard") + adultCheckHTML("ml-adult"))');   // the tick box is for joining, not for "Welcome back"
-    expect(modal).toContain('(back2 ? \'<input type="hidden" name="member" value="1">\' : "")');
-    expect(index).toContain('openModal(mailingListModal(el && el.getAttribute("data-next"), game, member, el && el.getAttribute("data-what")), null, game || member ? "modal--narrow" : "");');
+  it("opens the Create account page for the game, and Sign in for someone who has an account (pages since 2027-01-01)", () => {
+    const open = index.replace(/\r\n/g, "\n").split('"open-mailing-list": (el) => {')[1].split("\n  },\n")[0];
+    expect(open).toContain('navigate(authHref(member ? "signin" : "join", next, game, el && el.getAttribute("data-what")));');
+    const page = fn("viewAuth");
+    expect(page).toContain("(name ? hidden(\"code\", \"1\") + hidden(\"game\", name) : \"\")");   // a game's join asks for a code
+    expect(page).toContain('adultCheckHTML("au-adult") + heardFromHTML("au-heard")');           // the grown-up part is for joining
+    expect(page).toContain('hidden("member", "1")');                                             // Sign in sends no consent
+    expect(page).toContain("we’ll take you back to <b>");                                        // names the game it returns to
   });
   it("brings people back to the game after they confirm their email", () => {
-    const modal = fn("mailingListModal");
-    expect(modal).toContain('<input type="hidden" name="next" value="');
-    expect(modal).toContain("/^\\/newsletter(\\/[a-z0-9][a-z0-9-]{0,80})?$/i");   // the same rule the portal function uses
+    expect(fn("viewAuth")).toContain('(next ? hidden("next", next) : "")');
+    expect(fn("authSafeNext")).toContain("/^\\/(newsletter|family|studio|progress)(\\/[a-z0-9][a-z0-9-]{0,80})?$/i");
     const send = index.split('if (act === "newsletter-submit"){')[1].split("\n  }\n")[0];
     expect(send).toContain('next: back || "/newsletter"');
     expect(index).toContain('next = "/newsletter/" + encodeURIComponent(S.slug)');   // the game's own page, from I'm the grown-up
@@ -102,21 +89,20 @@ describe("Pathbuilder's How to play", () => {
 });
 
 describe("the code box after Send my link", () => {
-  it("asks for the 6-digit code from the email, the same box for subscribers and newcomers", () => {
-    const box = fn("newsletterCodeHTML");
-    expect(box).toContain("We sent a 6-digit code to");
-    expect(box).toContain('autocomplete="one-time-code"');
-    expect(box).toContain('data-act="newsletter-code"');
-    expect(box).toContain("Verify and play");
+  it("asks for the 6-digit code from the email on the page's code step", () => {
+    const page = fn("viewAuth");
+    expect(page).toContain("We sent a 6-digit code to");
+    expect(page).toContain('autocomplete="one-time-code"');
+    expect(page).toContain('data-act="newsletter-code"');
     const send = index.split('if (act === "newsletter-submit"){')[1].split("\n  }\n")[0];
     expect(send).toContain("code: true");
-    expect(send).toContain('openModal(newsletterCodeHTML(email, game, member && !!back, member, back), null, "modal--narrow");');
+    expect(send).toContain('authSetStep(form.getAttribute("data-auth"), "code", email)');
   });
   it("checks the code with the portal, keeps the session, and opens the game", () => {
     const check = index.split('if (act === "newsletter-code"){')[1].split("\n  }\n")[0];
     expect(check).toContain('portalCall("verify_code", { email: email, code: code })');
     expect(check).toContain("portalSaveSession(r.session);");
-    expect(check).toContain('navigate("#" + (r.next || "/newsletter"));');
+    expect(check).toContain('navigate("#" + (authSafeNext(r.next) ||');
     expect(index).toContain("too_many_tries:");
   });
   it("adds the wrong-guess counter to the tokens table, in the standalone file and for a fresh project", () => {
@@ -128,13 +114,8 @@ describe("the code box after Send my link", () => {
 });
 
 describe("Welcome back (Already joined? Sign in)", () => {
-  it("is offered under every Join form: the nav box, the footer and the Articles box", () => {
-    // in the Join box: the Join free button first, then "Already joined? Sign in" as a plain text link, and no Cancel (the ✕ closes it)
-    const modal = fn("mailingListModal");
-    expect(modal).toContain(`+ '<div class="modal__foot modal__foot--join">'\n    + '<button type="submit" class="btn btn--cyan joinbox__submit">' + ic("mail") + (back2 ? ' Send my code' : ' Join free') + '</button>'`);
-    expect(modal).toContain(`'<p class="join-signin"><b>Already have an account?</b> <button type="button" class="join-signin__link" data-act="open-mailing-list" data-member'`);
-    expect(modal).not.toContain(">Cancel</button>");
-    expect(index).toContain(".join-signin__link{ font:inherit; font-weight:800; color:var(--cyan); background:none; border:0;");
+  it("is offered under every Join form: the Create account page, the footer and the Articles box", () => {
+    expect(fn("viewAuth")).toContain('Already have an account? <a class="auth__link" href="\' + E(authHref("signin", next, name, what)) + \'">Sign in</a>');
     expect(index.split('signInLinkHTML("", ""').length - 1).toBe(2);   // the footer, and the Articles box (laid out beside its form)
     expect(fn("signInLinkHTML")).toContain("Already have an account?</b>");
   });
@@ -145,10 +126,9 @@ describe("Welcome back (Already joined? Sign in)", () => {
   it("asks only for a code, with no consent, so nobody new is ever added from it", () => {
     expect(send).toContain("? { email: email, code: true, next: back || \"/newsletter\" }");
   });
-  it("turns into the Join version, email filled in, for an address that is not on the list", () => {
-    expect(send).toContain('if (member && sent.status === "needs_consent"){');
-    expect(send).toContain('openModal(mailingListModal(back, game, false), null, "modal--narrow");');
-    expect(send).toContain("There’s no family account with that email yet.");
+  it("says the same thing for an address that is not on the list (AF3): the code step, never \"no account\"", () => {
+    expect(send).not.toContain("There’s no family account with that email yet.");
+    expect(send).toContain('if (form.hasAttribute("data-auth")){ authSetStep(form.getAttribute("data-auth"), "code", email); return; }');
   });
 });
 

@@ -134,7 +134,7 @@ describe("How Computers See on the Read page", () => {
     expect(index).toContain('if (s.kind === "members") return membersStoryCard(s);');
     expect(index).toContain("' Free account</span>' + PAGE_CURL + '</div>'");
     expect(index).toContain('data-what="book"');
-    expect(index).toContain("'This book comes with a free family account'");
+    expect(index).toContain('navigate(authHref(member ? "signin" : "join", next, game, el && el.getAttribute("data-what")));');   // Join free opens the Create account page
     expect(index).toContain('if (col === "stories" && r.kind === "members"){');
   });
 });

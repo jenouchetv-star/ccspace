@@ -25,11 +25,11 @@ describe("a locked game", () => {
     expect(m).not.toContain("<form");
     expect(m).not.toContain("<input");
   });
-  it("I'm the grown-up opens the Join box for this game, with Sign in on it", () => {
+  it("I'm the grown-up opens the Create account page for this game, with Sign in on it", () => {
     const go = html.split('"lock-grownup": () => {')[1].split("\n  },\n")[0];
     expect(go).toContain('const S = LockState, next = "/newsletter/" + encodeURIComponent(S.slug);');
-    expect(go).toContain('openModal(mailingListModal(next, S.game, false, S.what), null, "modal--narrow");');
-    expect(fn("mailingListModal")).toContain("Already have an account?");
+    expect(go).toContain('navigate(authHref("join", next, S.game, S.what));');
+    expect(fn("viewAuth")).toContain("Already have an account?");
   });
 });
 
@@ -52,7 +52,7 @@ describe("the grown-up part of every sign-up form", () => {
     expect(check(form(year - 35))).toBe("");
     expect(check(form("88")).msg).toMatch(/year you were born/);
     expect(check(form(year + 1)).msg).toMatch(/year you were born/);
-    expect(check(form(year - 35, false)).msg).toMatch(/adult aged 18/);
+    expect(check(form(year - 35, false)).msg).toMatch(/parent, guardian or educator/);
   });
   it("sends someone under 18 to a grown-up, and stays closed if they try an older year", () => {
     const check = loadFn("adultCheckProblem", "let JOIN_UNDER_18 = false;");

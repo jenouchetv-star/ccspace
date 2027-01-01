@@ -20,10 +20,10 @@ describe("AF2: the bot check on joining", () => {
     expect(send).toContain('const turnstileToken = member ? "" : await joinTurnstile(form);');
     expect(send).toContain("turnstileToken: turnstileToken");
   });
-  it("sends a token from the Family Portal's join step, before the gate redraws", () => {
-    const req = between("async function portalRequest(email, consent, form){", "\n}\n");
-    expect(req.indexOf("await joinTurnstile(host)")).toBeLessThan(req.indexOf("portalSetGate({ busy: true })"));
-    expect(req).toContain("turnstileToken: turnstileToken");
+  it("sends a token when a code is sent again from the Create account page", () => {
+    const again = between('"auth-resend": async () => {', "\n  },\n");
+    expect(again).toContain("turnstileToken: await joinTurnstile(form)");
+    expect(html).not.toContain("async function portalRequest(");           // the portal's own join step is gone
   });
   it("explains a failed check in plain words", () => {
     expect(html).toContain("bot_check: \"We could not check that you’re a person just now.");
@@ -36,15 +36,13 @@ describe("AF3: the same answer whether or not an email has an account", () => {
   it("says 'if that email has a family account' after a sign-in", () => {
     expect(portalGateMessage("sent", "a@b.co").text).toContain("If a@b.co has a family account, we sent it a 6-digit code.");
     expect(portalGateMessage("sent").text).toContain("If that email has a family account");
-    const code = between("function newsletterCodeHTML(email, game, go, member, next){", "\n}\n");
-    expect(code).toContain("has a family account, we sent it a 6-digit code.");
+    const view = between("function viewAuth(mode){", "\n}\n");
+    expect(view).toContain("has a family account, we just sent it a 6-digit code.");
   });
   it("shows the way to make an account instead of saying there isn't one", () => {
-    const gate = between("function portalGateHTML(){", "\n}\n");
-    expect(gate).toContain('data-act="portal-want-join">Create a free family account</button>');
-    expect(html).toContain('"portal-want-join": () => portalSetGate({ state: "idle", step: "consent"');
-    const code = between("function newsletterCodeHTML(email, game, go, member, next){", "\n}\n");
-    expect(code).toContain("No code after a few minutes?");
+    const view = between("function viewAuth(mode){", "\n}\n");
+    expect(view).toContain("No code after a few minutes? That email may not have an account yet.");
+    expect(view).toContain('href="\' + E(authHref("join", next, name, what)) + \'">Create a free family account</a>');
   });
 });
 

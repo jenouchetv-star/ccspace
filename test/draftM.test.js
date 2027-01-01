@@ -25,7 +25,7 @@ describe("draft M", () => {
     expect(join).toContain("Sending…");
     expect(join).toContain('ic("check") + " Sent"');
     expect(fn("joinFieldError")).toContain('el.setAttribute("role", "alert")');
-    expect(html.match(/data-act="newsletter-submit" novalidate/g).length).toBeGreaterThanOrEqual(3);
+    expect(html.match(/data-act="newsletter-submit"[^>]*novalidate/g).length).toBeGreaterThanOrEqual(4);   // footer, Articles box, the two pages
   });
   it("keeps a message at least 6 seconds, with a close button, read out, and no bounce", () => {
     const t = fn("toast");

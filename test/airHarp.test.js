@@ -175,10 +175,8 @@ describe("on the Digital Activities page (owner, 2026-11-20: moved there from th
     expect(card).not.toContain("Play the game");
     /* the join box speaks of trying an activity, or of a lesson */
     expect(card).toContain(`'" data-game="' + E(a.title) + '"' + (game ? ' data-what="activity"' : ' data-what="lesson"')`);
-    const join = fn("mailingListModal");
-    expect(join).toContain('const activity = !!play && what === "activity";');
-    expect(join).toContain("activity ? 'Create a free family account to try it.'");
-    expect(join).toContain("(lesson ? 'open ' : activity ? 'try ' : 'play ')");
+    /* the Create account page (since 2027-01-01) names what it returns to */
+    expect(fn("viewAuth")).toContain("we’ll take you back to <b>");
   });
   it("a shared link to it shows the poster in an activity's words, where a subscriber tries it right there", () => {
     expect(fn("viewActivity")).toContain('membersPoster({ title: a.title, portalSlug: a.portalSlug, cover: a.image, p1: typeMeta(a.type).p1, p2: typeMeta(a.type).p2 }, a.type === "computer" ? "activity" : "lesson")');

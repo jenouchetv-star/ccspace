@@ -22,12 +22,12 @@ describe("the mailing-list forms on the page", () => {
 
   it("ask for the 6-digit code from the email, not tell them they are already in", () => {
     expect(handler).toContain("code: true");                          // every sign-up confirms with a code
-    expect(handler).toContain("openModal(newsletterCodeHTML(email, game, member && !!back, member, back)");
-    const modal = html.split("function newsletterCodeHTML(")[1].split("\n}\n")[0];
-    expect(modal).toContain("Check your email");
-    expect(modal).toContain("We sent a 6-digit code to");
-    expect(modal).toContain("nobody is added until the code is used");
-    expect(modal).toContain("E(email)");                              // the address is escaped
+    // since 2027-01-01 the code box is the Sign in / Create account page's code step
+    expect(handler).toContain('authSetStep(form.getAttribute("data-auth"), "code", email)');
+    const page = html.split("function viewAuth(")[1].split("\n}\n")[0];
+    expect(page).toContain("Check your email.");
+    expect(page).toContain("We sent a 6-digit code to");
+    expect(page).toContain("E(AuthPage.email)");                      // the address is escaped
     expect(html).not.toContain("function newsletterCheckEmailHTML(");
     expect(html).not.toContain("function newsletterThankYouHTML(");
     expect(html).not.toContain("Thank you for joining us");

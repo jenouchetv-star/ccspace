@@ -41,10 +41,9 @@ describe("Sign in in the top bar (owner, 2026-11-24: people could not find a log
   });
   it("opens the portal once the code is right", () => {
     const send = index.split('if (act === "newsletter-submit"){')[1].split("\n  }\n")[0];
-    expect(send).toContain("newsletterCodeHTML(email, game, member && !!back, member, back)");
-    const box = index.split("function newsletterCodeHTML(")[1].split("\n}\n")[0];
-    expect(box).toContain(`(game || go ? '<input type="hidden" name="go" value="1">' : "")`);
-    expect(index.split('if (act === "newsletter-code"){')[1].split("\n  }\n")[0]).toContain('if (form.elements["go"]) navigate("#" + (r.next || "/newsletter"));');
+    expect(send).toContain('authSetStep(form.getAttribute("data-auth"), "code", email)');   // the page's code step (since 2027-01-01)
+    expect(index.split("function viewAuth(")[1].split("\n}\n")[0]).toContain('hidden("go", "1")');
+    expect(index.split('if (act === "newsletter-code"){')[1].split("\n  }\n")[0]).toContain('navigate("#" + (authSafeNext(r.next) ||');
   });
 });
 
@@ -53,15 +52,17 @@ describe("the grown-up tick box on the mailing-list forms", () => {
     const box = index.split("function adultCheckHTML(id){")[1].split("\n}\n")[0];
     expect(box).toContain('name="adult" required>');
     expect(box).not.toContain("checked");
-    expect(box).toContain("I\\u2019m a parent, guardian or educator aged 18 or over, and I\\u2019m making a free family account.</span>");
+    expect(box).toContain("I\\u2019m a parent, guardian or educator, and I\\u2019m making a free family account.</span>");
+    expect(box).not.toContain("aged 18 or over");   // the birth year is the age check (owner, 2027-01-01)
     // the newsletter is its own box, not required and not ticked (compliance review 2026-12-31)
     expect(box).toContain('name="newsletter">');
     expect(box).toContain("Also email me the newsletter: new games, stories and activities. Optional, and you can stop any time.");
     expect(box).not.toContain("my own email address");
   });
-  it("is on all three forms: the popup, the footer and the Articles join box", () => {
-    for (const id of ["ml-adult", "news-adult", "art-adult"]) expect(index).toContain('adultCheckHTML("' + id + '")');
-    expect(index.split('data-act="newsletter-submit"').length - 1).toBe(3);
+  it("is on all three forms: the Create account page, the footer and the Articles join box", () => {
+    for (const id of ["au-adult", "news-adult", "art-adult"]) expect(index).toContain('adultCheckHTML("' + id + '")');
+    expect(index).not.toContain('adultCheckHTML("ml-adult")');                 // the Join pop-up is gone
+    expect(index.split('data-act="newsletter-submit"').length - 1).toBe(4);   // the footer, the Articles box, and the two pages
   });
   it("is checked again when the form is sent, before anything is saved or emailed", () => {
     const send = index.split('if (act === "newsletter-submit"){')[1].split("\n  }\n")[0];
@@ -71,8 +72,8 @@ describe("the grown-up tick box on the mailing-list forms", () => {
     expect(send.indexOf("adultCheckProblem(form)")).toBeLessThan(send.indexOf("newsletterGate(form)"));
     expect(send.indexOf("adultCheckProblem(form)")).toBeLessThan(send.indexOf('portalCall("request"'));
   });
-  it("is also part of the consent line on the portal's own sign-in gate", () => {
-    expect(index).toContain("Yes, create my free family account. I\\u2019m a parent, guardian or educator aged 18 or over.</span>");
+  it("is the only consent line: the portal's old sign-in gate with its own consent line is gone (pages since 2027-01-01)", () => {
+    expect(index).not.toContain("Yes, create my free family account.");
     expect(index).not.toContain("I agree to receive occasional emails");
   });
 });

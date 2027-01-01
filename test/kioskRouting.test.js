@@ -15,6 +15,6 @@ describe("kiosk routing", () => {
     expect(kiosk).toBeLessThan(lines.indexOf("/* /index.html 200"));
   });
   it("is left alone by the offline worker, like /tv", () => {
-    expect(read("sw.js")).toMatch(/\/\^\\\/\(tv\|join\|play\\\/controller\|ar\|kiosk\)\(\\\/\|\$\)\//);
+    expect(read("sw.js")).toMatch(/\/\^\\\/\(tv\|play\\\/controller\|ar\|kiosk\)\(\\\/\|\$\)\//);
   });
 });

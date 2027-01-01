@@ -37,7 +37,7 @@ describe("the preview page", () => {
     expect(parseRoute("/preview").name).toBe("preview");
   });
   it("is kept out of search engines", () => {
-    expect(html).toMatch(/\^\\\/\(admin\|newsletter\|family\|card\|bizcards\|preview\)/);
+    expect(html).toMatch(/\^\\\/\(admin\|newsletter\|family\|card\|bizcards\|preview\|/);
   });
   it("explains each refusal in plain words", () => {
     expect(articlePreviewProblem("wrong_pin")).toMatch(/PIN didn't work/);

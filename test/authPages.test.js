@@ -165,3 +165,12 @@ describe("the redirects don't trap the Back button", () => {
     expect(fn("viewAuth")).toContain('setTimeout(() => Router.swap("#" + (next || "/family")), 0);');
   });
 });
+
+describe("the card's foot", () => {
+  it("links to the Terms and the Privacy Policy at the bottom of the card; no separate child-information line (owner, 2027-01-01)", () => {
+    const v = fn("viewAuth");
+    expect(v).toContain(`'<p class="auth__legal"><a href="#/terms">Terms and Conditions</a><a href="#/privacy">Privacy Policy</a></p>'`);
+    expect(html).toContain(".auth .adultprivacy{ display:none; }");
+    expect(v).not.toContain("Your account starts once you type it in.");   // removed under Create my account (owner, 2027-01-01)
+  });
+});

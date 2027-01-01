@@ -266,14 +266,12 @@ describe("how the site wires the portal in", () => {
     expect(html).toContain('portalEntries: "portal_entries"');
   });
 
-  it("builds the gate as a dialog that cannot be dismissed, with a way back to the public site", () => {
+  it("keeps the gate only for checking, the emailed link's One last tap, and Try again; signing in is the Sign in page", () => {
     const gate = body("portalGateHTML");
     expect(gate).toContain('role="dialog" aria-modal="true"');
-    expect(gate).toContain("Create a free family account");
+    expect(gate).toContain("One last tap");
     expect(gate).toContain("Back to the public website");
-    expect(gate).toContain('type="email"');
-    expect(gate).toContain('for="pg-email"');
-    expect(gate).toContain('autocomplete="email"');
+    expect(gate).not.toContain('type="email"');                    // no email box: that's /signin (since 2027-01-01)
     expect(gate).not.toMatch(/close-modal|sheet-close|data-act="portal-close"/);
     const keys = body("portalGateKeys");
     expect(keys).toContain('ev.key === "Escape"');
@@ -281,25 +279,24 @@ describe("how the site wires the portal in", () => {
     const sync = body("portalSync");
     expect(sync).toContain("app.inert = true");
     expect(sync).toContain("preventScroll");
+    expect(sync).toContain('Router.swap(authHref("signin", ');
     expect(html).toContain("backdrop-filter:blur(26px)");
   });
 
   it("offers Try again when the members' corner cannot be reached, without losing a saved session", () => {
     expect(body("portalGateHTML")).toContain('data-act="portal-retry"');
+    expect(body("portalSync")).toContain('g.state !== "error"');        // not sent to Sign in for a network problem
     expect(html).toContain('"portal-retry": () => { PortalState.phase = "idle"; PortalState.gate.state = "idle"; rerender(); },');
     expect(body("portalBoot")).toContain('return portalSetGate({ state: "error", step: "email" });');
   });
 
   it("asks a newcomer for explicit consent to the account, and for the newsletter as a separate choice", () => {
-    const gate = body("portalGateHTML");
-    expect(gate).toContain('name="consent"');
-    expect(gate).not.toContain("I agree to receive occasional emails");
-    // compliance review 2026-12-31: two choices, the newsletter one never ticked for them
-    expect(gate).toContain('<input type="checkbox" name="newsletter"\' + (g.newsletter ? " checked" : "") + \'>');
-    expect(gate).toContain("Also email me the newsletter. Optional, and you can stop any time.");
-    expect(body("portalRequest")).toContain("newsletter: consent && !!g.newsletter");
-    expect(body("portalSubmit")).toContain('g.step === "consent" && !consent');
-    expect(body("portalSubmit")).toContain("consent_required");
+    const box = html.split("function adultCheckHTML(id){")[1].split("\n}\n")[0];    // on the Create account page
+    expect(box).toContain('name="adult" required>');
+    expect(box).toContain('name="newsletter">');
+    expect(box).not.toContain("checked");
+    expect(html).not.toContain("I agree to receive occasional emails");
+    expect(html.split("function viewAuth(")[1].split("\n}\n")[0]).toContain('adultCheckHTML("au-adult")');
   });
 
   it("keeps a verified session in the browser and tidies the address after using a one-time link", () => {
@@ -552,7 +549,7 @@ describe("how the site wires the portal in", () => {
   it("is kept out of search engines, while the public site may be listed", () => {
     expect(html).toContain('<meta name="robots" content="index, follow">');
     const fn = body("updateRobotsMeta");
-    expect(fn).toContain('/^\\/(admin|newsletter|family|card|bizcards|preview)(\\/|$|\\?)/.test(path) ? "noindex, nofollow" : "index, follow"');
+    expect(fn).toContain('/^\\/(admin|newsletter|family|card|bizcards|preview|signin|join)(\\/|$|\\?)/.test(path) ? "noindex, nofollow" : "index, follow"');
     expect(html).toMatch(/updateCanonicalLink\(\);\r?\n\s+updateRobotsMeta\(\);/);   /* on every page change */
     const robots = readFileSync(new URL("../robots.txt", import.meta.url), "utf8");
     expect(robots).toContain("Disallow: /admin");
@@ -628,16 +625,15 @@ describe("the bar at the top of the portal pages", () => {
 describe("the portal's own sign-in box uses the 6-digit code", () => {
   const page = readFileSync(new URL("../index.html", import.meta.url), "utf8");
   it("asks for a code, then shows a box to type it in, and checks it with the portal", () => {
-    const req = page.split("async function portalRequest(")[1].split("\n}\n")[0];
-    expect(req).toContain("code: true");
-    expect(req).toContain('step: "code"');
-    const verify = page.split("async function portalVerifyCode(")[1].split("\n}\n")[0];
-    expect(verify).toContain('portalCall("verify_code", { email: g.email, code: code })');
-    expect(verify).toContain("portalUnlock(r,");
-    const gate = page.split("function portalGateHTML(){")[1].split("\nfunction ")[0];
-    expect(gate).toContain('data-act="portal-code"');
-    expect(gate).toContain('autocomplete="one-time-code"');
-    expect(gate).toContain("Already have an account?</b> Enter your email to sign in.");
+    const send = page.split('if (act === "newsletter-submit"){')[1].split("\n  }\n")[0];
+    expect(send).toContain("code: true");
+    expect(send).toContain('authSetStep(form.getAttribute("data-auth"), "code", email)');
+    const verify = page.split('if (act === "newsletter-code"){')[1].split("\n  }\n")[0];
+    expect(verify).toContain('portalCall("verify_code", { email: email, code: code })');
+    const view = page.split("function viewAuth(")[1].split("\n}\n")[0];
+    expect(view).toContain('data-act="newsletter-code"');
+    expect(view).toContain('autocomplete="one-time-code"');
+    expect(view).toContain("Already have an account?");
   });
   it("says what went wrong with a code in plain words", () => {
     for (const s of ["wrong_code", "too_many_tries", "code_expired"]) {

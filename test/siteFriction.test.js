@@ -140,7 +140,7 @@ describe("problems written under the box", () => {
     }
     expect(formBranch("ticket-submit", "report-problem-submit")).toContain('joinFieldError(form, "Add your message.", form.elements["body"])');
     /* the browser's own bubbles (gone in a moment, away from the box) are off, so these words show instead */
-    for (const f of ['data-act="ticket-submit" novalidate>', 'data-act="business-ticket-submit" novalidate>', '<form data-act="report-problem-submit" novalidate>', '<form data-act="newsletter-code" style="text-align:left" novalidate>'])
+    for (const f of ['data-act="ticket-submit" novalidate>', 'data-act="business-ticket-submit" novalidate>', '<form data-act="report-problem-submit" novalidate>', '<form class="auth__form" data-act="newsletter-code" data-auth="\' + mode + \'" novalidate>'])
       expect(index).toContain(f);
   });
   it("writes a wrong code under the code box", () => {
