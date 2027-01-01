@@ -108,13 +108,13 @@ describe("the portal page's spacing", () => {
 });
 
 describe("streamlined (owner, 2026-11-25; docs/mockups/portal-children-slim-draft.png)", () => {
-  it("each card has a small Full report link at the top right, not a big button", () => {
+  it("each card has a small Full report link at the foot of the card, not a big button", () => {
     const k = body("portalKidsHTML");
     expect(k).toContain('<button type="button" class="pkid__link" data-act="portal-kid-report"');
     expect(k).toContain("aria-label=\"See ' + name + '’s full report\"");
     expect(k).not.toContain("btn btn--cyan btn--sm\" data-act=\"portal-kid-report\"");
     expect(html).toContain(".pkid{ display:grid; grid-template-columns:48px 1fr auto;");
-    expect(html).toContain(".pkid__link{ grid-row:1 / span 2; grid-column:3;");
+    expect(html).toContain(".pkid__link{ grid-row:6; grid-column:1 / -1; justify-self:end; margin-top:12px;");
   });
   it("the counts are one quiet row with thin lines between, no boxes", () => {
     expect(html).toContain(".pkid__stat + .pkid__stat{ border-left:1.5px solid rgba(30,34,38,.15); }");
