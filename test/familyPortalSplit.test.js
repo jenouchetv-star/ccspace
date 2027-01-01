@@ -1,5 +1,5 @@
 // The Family Portal as three pages with tabs (owner, 2027-01-01, draft docs/mockups/family-portal-split):
-// My Child's Progress (/family), New for Families (/family/new) and Account (/family/account); the grown-up's
+// My Child's Progress (/family), Exclusive content (/family/new) and Account (/family/account); the grown-up's
 // initial in the top bar opens Account.
 import { describe, it, expect } from "vitest";
 import { readFileSync } from "node:fs";
@@ -20,7 +20,7 @@ describe("three pages, one set of tabs", () => {
     const t = fn("portalTabsHTML");
     expect(t).toContain('<nav class="ptabs" aria-label="Family Portal">');
     expect(t).toContain('aria-current="page"');
-    for (const w of ["My Child’s Progress", "New for Families", "My Account"]) expect(t).toContain(w);
+    for (const w of ["My Child’s Progress", "Exclusive content", "My Account"]) expect(t).toContain(w);
     for (const h of ['"#/family"', '"#/family/new"', '"#/family/account"']) expect(t).toContain(h);
   });
   it("puts each part on its own page", () => {
@@ -47,7 +47,7 @@ describe("the grown-up's initial", () => {
   it("sits in the top bar in place of the sign-out arrow, and opens a menu: the three pages and Sign out", () => {
     const m = fn("navAccountHTML");
     expect(m).toContain('data-act="navacct-toggle" aria-haspopup="menu" aria-expanded="false" aria-controls="navacct-menu"');
-    for (const w of ['"#/family", "sprout", "My Child’s Progress"', '"#/family/new", "sparkles", "New for Families"', '"#/family/account", "user-round", "My Account"']) expect(m).toContain(w);
+    for (const w of ['"#/family", "sprout", "My Child’s Progress"', '"#/family/new", "sparkles", "Exclusive content"', '"#/family/account", "user-round", "My Account"']) expect(m).toContain(w);
     expect(m).toContain('data-act="portal-signout">\' + ic("log-out") + \' Sign out</button>');
     expect(html).toContain("+ navAccountHTML() : \"\")");
     expect(fn("navAccountOpen")).toContain("menu.hidden = !open;");
@@ -150,5 +150,27 @@ describe("Create account's year picker (owner, 2027-01-01: pick, don't type)", (
     expect(tap).toContain('box.querySelector(\'input[name="birthYear"]\').value = y;');
     expect(tap).toContain('"You picked " + y + "."');
     expect(fn("adultCheckProblem")).toContain('"Pick the year you were born."');
+  });
+});
+
+describe("Exclusive content (owner, 2027-01-01)", () => {
+  it("is the tab's, the menu's and the heading's name", () => {
+    expect(fn("portalTabsHTML")).toContain('"sparkles", "Exclusive content", "Exclusive")');
+    expect(fn("navAccountHTML")).toContain('"sparkles", "Exclusive content", here === "family-new")');
+    expect(html).toContain('label:"Posts title", fb:"Exclusive content" }');
+  });
+  it("shows AI lessons as Lessons, with every lesson from the Lessons page under it", () => {
+    expect(html).toContain('const PORTAL_CAT_LABEL = { "AI lessons": "Lessons" };');
+    expect(fn("portalLessonItems")).toContain("LESSONS.filter(lessonShown)");
+    expect(fn("portalLessonCard")).toContain(`'<a class="card pcard" href="#/lessons/' + E(l.subject) + '/' + E(l.id) + '">'`);
+    const v = fn("viewNewsletter");
+    expect(v).toContain("const list = posts.concat(portalLessonItems());");
+    expect(v).toContain("E(portalCatLabel(c))");
+    expect(v).toContain("e.lesson ? portalLessonCard(e.lesson) : portalCard(e)");
+  });
+  it("keeps Videos posts for an admin only: not listed, counted or opened for a family", () => {
+    expect(html).toContain('const PORTAL_ADMIN_ONLY_CATS = ["Videos"];');
+    expect(fn("viewNewsletter")).toContain("portalFamilyEntries(PortalState.entries)");
+    expect(html).toContain('(!portalIsAdmin() && PORTAL_ADMIN_ONLY_CATS.indexOf(e.category) >= 0)) return notFound("entry");');
   });
 });
