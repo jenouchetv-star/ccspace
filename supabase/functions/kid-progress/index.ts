@@ -11,8 +11,8 @@
 //
 //   children      the member's children: [{ id, name, grade, avatar }], each grade moved up one for every August 1
 //                 since it was set, never past 6th; avatar one of the 20 AVATARS, or "" when none is kept.
-//   child_save    { child: { id?, name, grade, avatar? } } add a child or change one. Nickname: one word, 1 to 24 letters, ' or - inside; was
-//                 .; grade a whole number 0 (Kindergarten) to 6; avatar one of the 20 AVATARS. A new child with no avatar
+//   child_save    { child: { id?, name, grade, avatar? } } add a child or change one. Nickname: one word,
+//                 1 to 24 letters, ' or - only inside it; grade a whole number 0 (Kindergarten) to 6; avatar one of the 20 AVATARS. A new child with no avatar
 //                 gets one at random, one their brothers and sisters don't have while any are left; a change with no
 //                 avatar keeps the one they have. Three children at most ("full"; owner, 2026-11-25). -> { ok, id, avatar }
 //   child_remove  { id } remove a child; everything kept for the child goes with it (cascade).
