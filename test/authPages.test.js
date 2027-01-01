@@ -36,3 +36,63 @@ describe("the addresses", () => {
     expect(html).toContain("/^\\/(admin|newsletter|family|card|bizcards|preview|signin|join)(\\/|$|\\?)/");
   });
 });
+
+describe("the page", () => {
+  it("the sign-in page has the approved words and no account-revealing line", () => {
+    const v = fn("viewAuth");
+    for (const s of ["Sign in to your family account.", "We’ll email a 6-digit code to the grown-up on the account. There’s no password.",
+      " Send my code", "Back to the site", "New here?", "Check your email.", " has a family account, we just sent it a 6-digit code. It works for 15 minutes.",
+      "Use a different email", "Send a new code", "No code after a few minutes? That email may not have an account yet."])
+      expect(v).toContain(s);
+    expect(v).not.toContain("no family account with that email");
+  });
+  it("the join page has the approved words and the grown-up part", () => {
+    const v = fn("viewAuth");
+    for (const s of ["Create a free family account.",
+      'adultCheckHTML("au-adult")', 'heardFromHTML("au-heard")', " Create my account", "Already have an account?",
+      "One last step.", " Finish and open my account", "It works for 24 hours.",
+      "No ads, and we never sell anyone’s information. You can stop emails or delete the account yourself from the Family Portal."])
+      expect(v).toContain(s);
+  });
+  it("starts at the email step when the page is new or reloaded", () => {
+    expect(fn("viewAuth")).toContain('if (AuthPage.mode !== mode) Object.assign(AuthPage, { mode: mode, step: "email", email: "" });');
+  });
+  it("uses the treehouse picture, blurred, and no characters", () => {
+    expect(html).toContain('.auth::before{ content:""; position:fixed; inset:-24px; z-index:-1; background:url("assets/hero/creative-lab-2.webp") center/cover no-repeat; filter:blur(7px); }');
+    expect(fn("viewAuth")).not.toMatch(/assets\/(characters|home\/join-crew|team)/);
+  });
+});
+
+describe("/join is the app's page now", () => {
+  it("the old standalone join file is gone; an old room link still reaches the player page", () => {
+    expect(() => readFileSync(new URL("../join/index.html", import.meta.url))).toThrow();
+    expect(html).toContain('if (/^\\/join\\/?$/.test(location.pathname.slice(SITE_BASE.length - 1)) && /[?&]room=/.test(location.search)){ location.replace("/games/matching-suits-player.html" + location.search); return; }');
+  });
+  it("the link router and the service worker treat /join as a site page", () => {
+    expect(html).toContain("!/^\\/(tv|play\\/controller|ar|pricing)(\\/|$)/.test(link.pathname.slice(SITE_BASE.length - 1))");
+    const sw = readFileSync(new URL("../sw.js", import.meta.url), "utf8");
+    expect(sw).toContain("/^\\/(tv|play\\/controller|ar|kiosk)(\\/|$)/.test(url.pathname)");
+  });
+  it("an old /?join=1 link opens the join page", () => {
+    expect(html).toContain('if (!portalHasAccess()) navigate(authHref("join"));');
+  });
+});
+
+describe("the page's details", () => {
+  it("no Chike corner avatar on the grown-up pages", () => {
+    expect(fn("renderTourRoot")).toContain('if (AppState.route.name === "admin" || AppState.route.name === "card" || AppState.route.name === "auth"){');
+  });
+  it("fields in the approved order: email, year, how did you hear, the tick boxes", () => {
+    expect(html).toContain(".auth .auth__form > .admin-field{ order:1; } .auth .adultyear{ order:2; } .auth .heard{ order:3; } .auth .adultcheck{ order:4; } .auth .adultprivacy{ order:5; } .auth .auth__row{ order:6; } .auth .auth__hint{ order:7; }");
+  });
+});
+
+describe("the logo", () => {
+  it("the top of the page is the site logo, not a text wordmark (owner, 2027-01-01)", () => {
+    const v = fn("viewAuth");
+    expect(v).toContain('<a class="auth__logo" href="#/" aria-label="Chike’s Creative Space home"><img src="assets/brand/logo.webp" alt="Chike’s Creative Space" width="603" height="320"></a>');
+    expect(v).not.toContain("FAMILY ACCOUNT");
+    expect(v).not.toContain("admin-eyebrow");   // no small label above the headings (owner, 2027-01-01)
+    expect(v).not.toContain("One account for the whole family.");
+  });
+});

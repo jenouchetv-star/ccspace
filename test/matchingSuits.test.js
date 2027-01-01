@@ -541,9 +541,9 @@ describe("private links (security review, 2026-11-17)", () => {
 });
 
 describe("the pages", () => {
-  it("the controller page and the short join address exist", () => {
+  it("the controller page exists, and an old /join?room= link still reaches it", () => {
     expect(existsSync(new URL("../games/matching-suits-player.html", import.meta.url))).toBe(true);
-    expect(readFileSync(new URL("../join/index.html", import.meta.url), "utf8")).toContain("/games/matching-suits-player.html");
+    expect(readFileSync(new URL("../index.html", import.meta.url), "utf8")).toContain('location.replace("/games/matching-suits-player.html" + location.search)');
   });
   it("the phone shows the whole table: all 13 slots, cards down, finished ranks, and the ranks you can drop (owner, 2026-11-17)", () => {
     const player = readFileSync(new URL("../games/matching-suits-player.html", import.meta.url), "utf8");
