@@ -4,7 +4,8 @@
 //   POST ?id=<subscriber id>&sig=<signature>   (RFC 8058: body "List-Unsubscribe=One-Click", sent by Gmail, Yahoo,
 //        Apple Mail and others when the person presses the mail app's own Unsubscribe button)
 //        A good signature takes the address off the list at once, the same way the footer link does:
-//        unsubscribe_newsletter() (a no-op when already off the list) and the family's portal sessions end. -> 200
+//        unsubscribe_newsletter() (a no-op when already off the list): newsletters stop, the family account and its
+//        sign-ins stay (compliance review 2026-12-31). -> 200
 //        A missing or wrong signature changes nothing. -> 400
 //   GET  the same address opened in a browser (some mail apps do that instead): never unsubscribes by itself, since
 //        link scanners open links too. It sends the person to the site's own unsubscribe page for this
@@ -51,8 +52,7 @@ Deno.serve(async (req) => {
     const db = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
     const { error } = await db.rpc("unsubscribe_newsletter", { target_id: id });
     if (error) throw new Error(error.message);
-    await db.from("portal_sessions").delete().eq("subscriber_id", id);
-    return text("You are unsubscribed. You will not get any more emails from Chike's Creative Space.", 200);
+    return text("You are unsubscribed. You will not get any more newsletters from Chike's Creative Space. Your free family account stays.", 200);
   } catch (e) {
     console.error("unsubscribe:", e instanceof Error ? e.message : e);
     return text("Something went wrong. Please try the Unsubscribe link at the bottom of the email.", 500);

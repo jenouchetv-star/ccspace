@@ -78,12 +78,12 @@ describe("the unsubscribe function", () => {
     db.sessions = [{ token_hash: "t1", subscriber_id: "sub-1" }, { token_hash: "t2", subscriber_id: "sub-2" }];
   });
 
-  it("takes the address off the list on the mail app's one-click POST, and ends its portal sessions", async () => {
+  it("stops newsletters on the mail app's one-click POST, and leaves the family signed in", async () => {
     const res = await at("POST", "sub-1", await footerSig("sub-1"), "List-Unsubscribe=One-Click");
     expect(res.status).toBe(200);
     expect(await res.text()).toMatch(/unsubscribed/);
     expect(rpcCalls).toEqual([{ name: "unsubscribe_newsletter", args: { target_id: "sub-1" } }]);
-    expect(db.sessions.map((s) => s.subscriber_id)).toEqual(["sub-2"]);
+    expect(db.sessions).toHaveLength(2);   // stopping emails never signs the family out
   });
 
   it("changes nothing for a wrong, missing or someone else's signature", async () => {

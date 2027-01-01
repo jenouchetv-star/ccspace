@@ -53,7 +53,10 @@ describe("the grown-up tick box on the mailing-list forms", () => {
     const box = index.split("function adultCheckHTML(id){")[1].split("\n}\n")[0];
     expect(box).toContain('name="adult" required>');
     expect(box).not.toContain("checked");
-    expect(box).toContain("I confirm that I am a parent, guardian or educator aged 18 or over.</span>");
+    expect(box).toContain("I\\u2019m a parent, guardian or educator aged 18 or over, and I\\u2019m making a free family account.</span>");
+    // the newsletter is its own box, not required and not ticked (compliance review 2026-12-31)
+    expect(box).toContain('name="newsletter">');
+    expect(box).toContain("Also email me the newsletter: new games, stories and activities. Optional, and you can stop any time.");
     expect(box).not.toContain("my own email address");
   });
   it("is on all three forms: the popup, the footer and the Articles join box", () => {
@@ -69,7 +72,8 @@ describe("the grown-up tick box on the mailing-list forms", () => {
     expect(send.indexOf("adultCheckProblem(form)")).toBeLessThan(send.indexOf('portalCall("request"'));
   });
   it("is also part of the consent line on the portal's own sign-in gate", () => {
-    expect(index).toContain("I confirm that I am a parent, guardian or educator aged 18 or over, I agree to receive occasional emails");
+    expect(index).toContain("Yes, create my free family account. I\\u2019m a parent, guardian or educator aged 18 or over.</span>");
+    expect(index).not.toContain("I agree to receive occasional emails");
   });
 });
 

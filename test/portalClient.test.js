@@ -290,10 +290,14 @@ describe("how the site wires the portal in", () => {
     expect(body("portalBoot")).toContain('return portalSetGate({ state: "error", step: "email" });');
   });
 
-  it("asks a newcomer for explicit consent before subscribing them", () => {
+  it("asks a newcomer for explicit consent to the account, and for the newsletter as a separate choice", () => {
     const gate = body("portalGateHTML");
     expect(gate).toContain('name="consent"');
-    expect(gate).toContain("I agree to receive occasional emails");
+    expect(gate).not.toContain("I agree to receive occasional emails");
+    // compliance review 2026-12-31: two choices, the newsletter one never ticked for them
+    expect(gate).toContain('<input type="checkbox" name="newsletter"\' + (g.newsletter ? " checked" : "") + \'>');
+    expect(gate).toContain("Also email me the newsletter. Optional, and you can stop any time.");
+    expect(body("portalRequest")).toContain("newsletter: consent && !!g.newsletter");
     expect(body("portalSubmit")).toContain('g.step === "consent" && !consent');
     expect(body("portalSubmit")).toContain("consent_required");
   });
@@ -773,7 +777,7 @@ describe("the footer for a subscriber signed in on this device", () => {
     const foot = body("footer");
     expect(foot).toContain("(portalIsSubscriber()");
     expect(foot).toContain('data-act="portal-unsubscribe"');
-    expect(foot).toContain("Want to unsubscribe? Enter your email to unsubscribe.");
+    expect(foot).toContain("Want to stop newsletter emails? Enter your email. Your account stays.");
     expect(foot).not.toContain('data-act="portal-signout"');                 /* Sign out is in the top bar */
   });
   it("has no Join buttons in the top bar, only the way back into the portal, with Sign out right after it", () => {
@@ -790,14 +794,14 @@ describe("the footer for a subscriber signed in on this device", () => {
   it("leaves out Already joined? Sign in", () => {
     expect(body("signInLinkHTML")).toContain('if (portalIsSubscriber()) return "";');
   });
-  it("only ever takes the signed-in subscriber off the list", () => {
+  it("only ever stops the signed-in family's emails, and keeps them signed in", () => {
     expect(html).toContain('portalCall("unsubscribe", { session: PortalState.session || portalSavedSession(), email: email })');
     const fn = readFileSync(new URL("../supabase/functions/portal/index.ts", import.meta.url), "utf8");
     const un = fn.split('if (action === "unsubscribe") {')[1].split("\n    }\n")[0];
     expect(un).toContain("const who = await sessionSubscriber(body.session);");
     expect(un).toContain('if (normalizeEmail(body.email) !== normalizeEmail(who.email)) return fail("wrong_email");');
     expect(un).toContain('db.rpc("unsubscribe_newsletter", { target_id: who.id })');
-    expect(un).toContain('db.from("portal_sessions").delete().eq("subscriber_id", who.id)');
+    expect(un).not.toContain("portal_sessions");   // stopping emails keeps the account (compliance review 2026-12-31)
   });
 });
 

@@ -191,7 +191,7 @@ describe("the site", () => {
   it("only says the news confirm email went out when the portal says it did", () => {
     const at = index.indexOf('if (act === "card-submit"){'), end = index.indexOf('if (act === "newsletter-submit"){');
     const submit = index.slice(at, end);
-    expect(submit).toContain('const joined = news ? await portalCall("request", { email: email, consent: true, join: true, code: false, source: "card", next: "/newsletter", turnstileToken: await joinTurnstile(form) }).catch(() => null) : null;');
+    expect(submit).toContain('const joined = news ? await portalCall("request", { email: email, consent: true, join: true, newsletter: true, code: false, source: "card", next: "/newsletter", turnstileToken: await joinTurnstile(form) }).catch(() => null) : null;');
     expect(submit).toContain("joined && joined.ok ?");
     expect(submit).not.toContain('(news ? " We’ve also sent a separate email to confirm your news sign-up." : "")');
   });
