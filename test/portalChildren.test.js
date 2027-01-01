@@ -96,8 +96,10 @@ describe("the portal page's spacing", () => {
   });
   it("the heading and the tabs sit in the site's gradient banner; Your children this week and the posts are their own pages (owner, 2027-01-01)", () => {
     const v = body("viewNewsletter");
-    expect(v).toContain("'<section class=\"section pagehead band-grad pbanner pbanner--tabs\"><div class=\"shell\">'");
-    const band = v.split("band-grad pbanner pbanner--tabs")[1].split("'</div></section>'")[0];
+    expect(v).toContain("portalHeadHTML(tab, admin)");
+    const h = body("portalHeadHTML");
+    expect(h).toContain("'<section class=\"section pagehead band-grad pbanner pbanner--tabs\"><div class=\"shell\">'");
+    const band = h.split("band-grad pbanner pbanner--tabs")[1].split("'</div></section>'")[0];
     expect(band).toContain('slot("system", "portalHeading")');
     expect(band).toContain("portalTabsHTML(tab)");
     expect(band).not.toContain("portalKidsHTML()");

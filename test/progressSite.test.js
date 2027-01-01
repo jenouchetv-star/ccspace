@@ -26,7 +26,7 @@ describe("the progress report page", () => {
     const route = body("parseRoute");
     expect(route).toContain('seg[0] === "newsletter" && seg[1] === "progress"');
     expect(route.indexOf('name:"progress"')).toBeLessThan(route.indexOf("const detailable"));
-    expect(body("renderRoute")).toContain('case "progress":          return viewProgress();');
+    expect(body("renderRoute")).toContain('case "progress":          return viewProgress("report");');
     expect(body("portalOnRoute")).toContain('n === "progress"');
     expect(body("portalNextPath")).toContain('"/newsletter/progress"');
     const v = body("viewProgress");
@@ -103,9 +103,10 @@ describe("the progress report page", () => {
     expect(html).toContain('"progress-remove": (el) => { ProgressState.removing');
   });
 
-  it("with no children yet, shows only Your children and the sign-in note", () => {
+  it("with no children yet, points to the Your children page, which has the sign-in note", () => {
     const v = body("progressReportOrEmpty");
-    expect(v).toContain("if (!kids.length) return progressChildrenHTML()");
+    expect(v).toContain('if (mode === "children") return progressChildrenHTML();');   // Your children is its own page (2027-01-01)
+    expect(v).toContain('href="#/family/children"');
     expect(body("progressChildrenHTML")).toContain("stay signed in to your family account");
   });
 
@@ -123,7 +124,7 @@ describe("the progress report page", () => {
     expect(link([])).not.toContain("Progress");
     expect(link([{ id: "c1", name: "Maya", grade: 2 }])).toContain("My Child’s Progress");
     expect(link(null)).toContain("My Child’s Progress");          // not known yet
-    expect(link([])).toContain('href="#/newsletter/progress"');   // the children are added on the same page
+    expect(link([])).toContain('#/family/children');   // the children are added on their own page (2027-01-01)
   });
 
   it("the admin's portal bar links to the report too; on the report itself neither bar has a portal link", () => {
@@ -426,12 +427,12 @@ describe("who's playing, and recording what a child finishes", () => {
     expect(h).not.toContain('data-who-edit="grownup"');
   });
 
-  it("the picker's pencil opens that child's edit form on the progress page", () => {
+  it("the picker's pencil opens that child's edit form on the Your children page", () => {
     const b = body("openWhoIsPlaying");
     expect(b).toContain('closest("[data-who-edit]")');
     expect(b).toContain("const S = ProgressState;");
     expect(b).toContain('S.editing = ed.getAttribute("data-who-edit")');
-    expect(b).toContain('navigate("/newsletter/progress")');
+    expect(b).toContain('navigate("/family/children")');
     expect(b.indexOf('closest("[data-who-edit]")')).toBeLessThan(b.indexOf('closest("[data-who]")'));
     expect(b).toContain("progressShowEditForm()");
     // and after the grown-up check, the page goes to that form

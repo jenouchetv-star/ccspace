@@ -10,7 +10,7 @@ const fn = (name) => html.split("function " + name + "(")[1].split("\n}\n")[0];
 
 describe("three pages, one set of tabs", () => {
   it("has /family/new and /family/account routes, kept free of entry slugs", () => {
-    expect(html).toContain('if (seg[0] === "newsletter" && seg.length === 2 && (seg[1] === "new" || seg[1] === "account")) return { name:"family-" + seg[1], params:{}, query:query };');
+    expect(html).toContain('if (seg[0] === "newsletter" && seg.length === 2 && (seg[1] === "new" || seg[1] === "account" || seg[1] === "children")) return { name:"family-" + seg[1], params:{}, query:query };');
     expect(html).toContain('case "family-new":        return viewNewsletter("new");');
     expect(html).toContain('case "family-account":    return viewNewsletter("account");');
     expect(lib).toContain('export const PORTAL_TAKEN_SLUGS = ["progress", "children", "new", "account"];');
@@ -25,7 +25,8 @@ describe("three pages, one set of tabs", () => {
   });
   it("puts each part on its own page", () => {
     const v = fn("viewNewsletter");
-    expect(v).toContain("portalTabsHTML(tab)");
+    expect(v).toContain("portalHeadHTML(tab, admin)");
+    expect(fn("portalHeadHTML")).toContain("portalTabsHTML(tab)");
     expect(v).toContain('if (tab !== "new"){');
     expect(v).toContain('tab === "account"');
     expect(v).toContain("portalKidsHTML()");
@@ -76,5 +77,26 @@ describe("My Account's newsletter switch and the password line", () => {
   });
   it("says there is no password to change", () => {
     expect(fn("portalAccountHTML")).toContain("There’s no password to change. Each time you sign in, we email you a 6-digit code.");
+  });
+});
+
+describe("Your children, its own page (owner, 2027-01-01)", () => {
+  it("lives at /family/children, behind the same sign-in and grown-up check", () => {
+    expect(html).toContain('(seg[1] === "new" || seg[1] === "account" || seg[1] === "children")');
+    expect(html).toContain('case "family-children":   return viewProgress("children");');
+    expect(fn("portalOnRoute")).toContain('n === "family-children"');
+    expect(fn("progressOnRoute")).toContain('"family-children"');
+  });
+  it("the report page no longer carries the children list; it links to the page", () => {
+    const r = fn("progressReportOrEmpty");
+    expect(r).toContain('if (mode === "children") return progressChildrenHTML();');
+    expect(r).not.toContain("progressReportHTML() + progressChildrenHTML()");
+    expect(r).toContain('href="#/family/children"');
+  });
+  it("every Add or change children link, and the Who's creating pencil, open it", () => {
+    expect(html).not.toContain('<a href="#/newsletter/progress">Add or change children</a>');
+    expect(html).toContain('<a href="#/family/children">Add or change children</a>');
+    expect(html).toContain('navigate("/family/children");\n      progressShowEditForm();');
+    expect(fn("portalAccountHTML")).toContain('<a href="#/family/children">');
   });
 });

@@ -3354,6 +3354,10 @@ body.is-admin .bgsave-wrap{ display:none; }
 .pkid__statwait{ height:40px; border-radius:10px; margin:0 4px; }
 .pposts__title{ font-size:clamp(1.25rem,2vw,1.5rem); margin:0 0 4px; }
 /* Your account (compliance review 2026-12-31): newsletter emails and deleting the account are two separate boxes */
+.pr-nokids p{ margin:0 0 14px; }
+.pr-kidslink{ margin:22px 0 0; text-align:center; font-weight:700; }
+.pr-kidslink a{ display:inline-flex; align-items:center; gap:8px; }
+.pr-kidslink .i{ width:18px; height:18px; }
 .paccount{ padding-top:clamp(24px,3vw,36px); }
 .paccount__who{ display:flex; align-items:center; gap:14px; margin-bottom:12px; }
 .paccount__who h3{ margin:0; }
@@ -11233,7 +11237,7 @@ function parseRoute(address){
   /* the progress report is a page of the Subscriber's Portal, not an entry (portalValidate keeps the slug free) */
   if (seg[0] === "newsletter" && seg[1] === "progress" && seg.length === 2) return { name:"progress", params:{}, query:query };
   /* the Family Portal's other two tabs (owner, 2027-01-01): New for Families and My Account */
-  if (seg[0] === "newsletter" && seg.length === 2 && (seg[1] === "new" || seg[1] === "account")) return { name:"family-" + seg[1], params:{}, query:query };
+  if (seg[0] === "newsletter" && seg.length === 2 && (seg[1] === "new" || seg[1] === "account" || seg[1] === "children")) return { name:"family-" + seg[1], params:{}, query:query };
   const detailable = { activity:"activity", watch:"video", stories:"story", characters:"character", collection:"collection", article:"article", newsletter:"newsletter" };
   if (seg.length > 1 && detailable[seg[0]]) return { name: detailable[seg[0]] + "-detail", params:{ id: seg[1] }, query:query };
   return { name: seg[0], params:{}, query:query };
@@ -18218,11 +18222,11 @@ function portalIsAdmin(){ return isAuthed() && isActiveAdmin(); }
 function portalIsSubscriber(){ return PortalState.phase === "ready" || !!portalSavedSession(); }
 /** Can open subscribers-only lessons and games: a subscriber, or an admin (who never has to join to see them). */
 function portalHasAccess(){ return portalIsSubscriber() || portalIsAdmin(); }
-function portalOnRoute(){ const n = AppState.route && AppState.route.name; return n === "newsletter" || n === "newsletter-detail" || n === "progress" || n === "family-new" || n === "family-account"; }
+function portalOnRoute(){ const n = AppState.route && AppState.route.name; return n === "newsletter" || n === "newsletter-detail" || n === "progress" || n === "family-new" || n === "family-account" || n === "family-children"; }
 function portalNextPath(){
   const r = AppState.route;
   if (r && r.name === "progress") return "/newsletter/progress";
-  if (r && (r.name === "family-new" || r.name === "family-account")) return "/newsletter/" + r.name.slice(7);
+  if (r && (r.name === "family-new" || r.name === "family-account" || r.name === "family-children")) return "/newsletter/" + r.name.slice(7);
   return r && r.name === "newsletter-detail" ? "/newsletter/" + encodeURIComponent(r.params.id) : "/newsletter";
 }
 
@@ -18930,7 +18934,7 @@ function portalReportLink(){
   /* owner, 2026-11-21: "My Child's Progress"; with no child added yet it invites the parent to add one (same page) */
   const kids = ProgressState.children;
   const none = Array.isArray(kids) && kids.length === 0;
-  return '<span class="pbar__kid"><a class="btn btn--sm btn--paper" href="#/newsletter/progress">'
+  return '<span class="pbar__kid"><a class="btn btn--sm btn--paper" href="' + (none ? "#/family/children" : "#/newsletter/progress") + '">'
     + (none ? ic("user-plus") + ' Add a child' : ic("sprout") + ' My Child’s Progress') + '</a>'
     /* who's creating lives in the bottom corner here too, beside the avatars (owner, 2026-11-29: "move this back to the
        bottom"; it used to sit under this button) */
@@ -18990,7 +18994,7 @@ function portalKidsHTML(){
   if (!S.children.length){
     return '<section class="pkids" aria-labelledby="pkids-title">' + head("")
       + '<div class="pkids__empty"><p>Add your children to see what each one made, read, watched and played this week.</p>'
-      + '<a class="btn btn--cyan btn--sm" href="#/newsletter/progress">' + ic("plus") + ' Add your children</a></div></section>';
+      + '<a class="btn btn--cyan btn--sm" href="#/family/children">' + ic("plus") + ' Add your children</a></div></section>';
   }
   const now = Date.now();
   const cards = S.children.slice(0, PROGRESS_MAX_CHILDREN).map((c) => {
@@ -19029,7 +19033,7 @@ function portalKidsHTML(){
       + '</article>';
   }).join("");
   return '<section class="pkids" aria-labelledby="pkids-title">'
-    + head('<a href="#/newsletter/progress">Add or change children</a>')
+    + head('<a href="#/family/children">Add or change children</a>')
     + '<div class="pkids__grid">' + cards + '</div></section>';
 }
 
@@ -19097,6 +19101,15 @@ function portalTabsHTML(tab){
     + '</nav>';
 }
 
+/** The Family Portal's banner: the heading and the tabs (no member bar: the tabs and the top bar's initial do its job). */
+function portalHeadHTML(tab, admin){
+  return (admin ? portalAdminBar() : "")
+    + '<section class="section pagehead band-grad pbanner pbanner--tabs"><div class="shell">'
+    + '<h1 style="font-size:clamp(2rem,4vw,3rem);margin:4px 0 18px">' + slot("system", "portalHeading") + '</h1>'
+    + portalTabsHTML(tab)
+    + '</div></section>';
+}
+
 /** The Family Portal: My Child's Progress (the landing page), New for Families (the posts) or My Account. */
 function viewNewsletter(tab){
   const admin = portalIsAdmin();
@@ -19104,12 +19117,7 @@ function viewNewsletter(tab){
   /* came in from a newsletter link: that one page is open to read, the archive takes the sign-in code */
   if (!admin && PortalState.phase === "keyed"){ portalLeaveKeyed(); return portalDecoy(); }
   if (!admin && !(PortalState.phase === "ready" && PortalState.entries)) return portalDecoy();
-  const head = (admin ? portalAdminBar() : "")
-    /* the heading and the tabs in the site's gradient banner (no member bar: the tabs and the top bar's initial do its job) */
-    + '<section class="section pagehead band-grad pbanner pbanner--tabs"><div class="shell">'
-    + '<h1 style="font-size:clamp(2rem,4vw,3rem);margin:4px 0 18px">' + slot("system", "portalHeading") + '</h1>'
-    + portalTabsHTML(tab)
-    + '</div></section>';
+  const head = portalHeadHTML(tab, admin);
   if (tab === "account"){
     return head + (admin
       ? '<section class="section"><div class="shell"><div class="empty"><h2>Admin view</h2><p>A family sees their email, Sign out, newsletter emails and Delete family account here.</p></div></div></section>'
@@ -19176,7 +19184,7 @@ function portalAccountHTML(){
     + '<div class="paccount__who"><span class="paccount__initial" aria-hidden="true">' + (portalInitial(P.email) ? E(portalInitial(P.email)) : ic("user-round")) + '</span>'
     + '<div><h3>Signed in</h3><p class="paccount__email">' + E(P.email || "") + '</p></div></div>'
     + '<p>' + (kids === null ? "Your children’s profiles are on My Child’s Progress." : kids ? kids + " of " + PROGRESS_MAX_CHILDREN + " children added." : "No children added yet.")
-    + ' <a href="#/newsletter/progress">' + (kids ? "Manage children" : "Add a child") + '</a></p>'
+    + ' <a href="#/family/children">' + (kids ? "Manage children" : "Add a child") + '</a></p>'
     + '<p class="paccount__nopass">' + ic("key-round") + ' There’s no password to change. Each time you sign in, we email you a 6-digit code.</p>'
     + '<button type="button" class="btn btn--sm btn--paper" data-act="portal-signout">' + ic("log-out") + ' Sign out on this device</button></div>';
   return '<section class="section paccount" id="your-account"><div class="shell">'
@@ -19229,7 +19237,7 @@ function progressForget(){
   S.span = "week"; S.spanPicked = false;
   S.tab = "sum"; S.weekOffset = 0; S.openSubj = null; S.day = ""; S.calMonth = ""; S.trend = null; S.trendHidden = null;
 }
-function progressOnRoute(){ return !!AppState.route && AppState.route.name === "progress"; }
+function progressOnRoute(){ return !!AppState.route && (AppState.route.name === "progress" || AppState.route.name === "family-children"); }   /* the report, or Your children (its own page since 2027-01-01) */
 /** The children or a report just loaded: draw again where they show, the report page or the portal's "Your children
     this week" (owner, 2026-11-25). */
 function progressShownHere(){ return progressOnRoute() || (!!AppState.route && AppState.route.name === "newsletter"); }
@@ -19361,16 +19369,18 @@ function progressSubjectLabel(id){
   return s ? s.label : "";
 }
 
-function viewProgress(){
+/** The progress report ("report", /newsletter/progress) or Your children ("children", /family/children, its own page
+    since 2027-01-01). Both sit under My Child's Progress, behind the grown-up check. */
+function viewProgress(mode){
   const admin = portalIsAdmin();
   portalKick();
   /* the same sign-in as the archive: a newsletter link's one page never opens this, nor does no sign-in */
   if (!admin && PortalState.phase === "keyed"){ portalLeaveKeyed(); return portalDecoy(); }
   if (!admin && PortalState.phase !== "ready") return portalDecoy();
-  const bar = admin ? portalAdminBar() : portalMemberBar();
+  const bar = portalHeadHTML("progress", admin);
   if (!ProgressState.grownUpOk) return bar + progressCheckHTML();
   const S = ProgressState;
-  const crumb = '<div class="crumb"><a href="#/family">Family Portal</a>' + ic("chevron-right") + '<span>Progress report</span></div>';
+  const crumb = '<div class="crumb"><a href="#/family">My Child’s Progress</a>' + ic("chevron-right") + '<span>' + (mode === "children" ? "Your children" : "Progress report") + '</span></div>';
   if (!portalSavedSession()){
     /* an admin looking without a member's sign-in: there are no children to show */
     return bar + '<section class="section prog" style="padding-top:clamp(22px,3vw,34px)"><div class="shell">' + crumb
@@ -19379,7 +19389,7 @@ function viewProgress(){
   }
   if (S.children === null && !S.loading && !S.error) progressLoadChildren();
   return bar + '<section class="section prog" style="padding-top:clamp(22px,3vw,34px)"><div class="shell">' + crumb
-    + progressReportOrEmpty()
+    + progressReportOrEmpty(mode)
     + '</div></section>';
 }
 
@@ -19423,16 +19433,20 @@ function progressSkeleton(){
     + '<div class="skel-block" style="height:16px;width:70%"></div></div>';
 }
 
-function progressReportOrEmpty(){
+function progressReportOrEmpty(mode){
   const S = ProgressState;
   if (S.children === null && S.error){
     return '<div class="box"><p>We couldn’t load your children just now. Check your connection and try again.</p>'
       + '<button type="button" class="btn btn--paper btn--sm" data-act="progress-retry" style="margin-top:14px">' + ic("refresh-cw") + ' Try again</button></div>';
   }
   if (S.children === null) return progressSkeleton();
-  const kids = S.children;
-  if (!kids.length) return progressChildrenHTML();
-  return progressReportHTML() + progressChildrenHTML();
+  if (mode === "children") return progressChildrenHTML();
+  if (!S.children.length){
+    return '<div class="box pr-nokids"><p>Add your children to see what each one made, read, watched and played.</p>'
+      + '<a class="btn btn--cyan btn--sm" href="#/family/children">' + ic("plus") + ' Add your children</a></div>';
+  }
+  return progressReportHTML()
+    + '<p class="pr-kidslink"><a href="#/family/children">' + ic("users-round") + ' Add or change children</a></p>';
 }
 
 /* ---- the parent report (owner, 2026-11-23): docs/mockups/progress-report-draft-8.html is the look and
@@ -20365,7 +20379,7 @@ async function openWhoIsPlaying(after){
       const S = ProgressState;
       S.editing = ed.getAttribute("data-who-edit"); S.removing = ""; S.formMsg = ""; S.draft = null;
       closeWhoIsPlaying();
-      navigate("/newsletter/progress");
+      navigate("/family/children");
       progressShowEditForm();
       return;
     }
@@ -35563,7 +35577,8 @@ function renderRoute(route){
     case "family-new":        return viewNewsletter("new");
     case "family-account":    return viewNewsletter("account");
     case "newsletter-detail": return viewNewsletterEntry(p.id);
-    case "progress":          return viewProgress();
+    case "progress":          return viewProgress("report");
+    case "family-children":   return viewProgress("children");
     case "auth":              return viewAuth(p.mode);
     case "admin":             return viewAdmin(p.section === "dashboard" || !p.section ? "dashboard" : p.section, p.id, p.sub);
     default:                  return notFound("page");
@@ -35777,7 +35792,7 @@ function routeTitle(){
   const map = { home:"Make it real", create:"Create", studio:"Creative Space Studio", play:"Games", watch:"Videos", stories:"Books",
     characters:"Chike & Friends", "grown-ups":"For Grown-Ups", shop:"Shop",
     test:"Test panel", donate:"Support", tour:"Site tour",
-    privacy:"Privacy Policy", terms:"Terms and Conditions", newsletter:"Family Portal", "family-new":"New for Families", "family-account":"My Account", progress:"Progress report", unsubscribe:"Unsubscribe", "article-preview":"Article preview" };
+    privacy:"Privacy Policy", terms:"Terms and Conditions", newsletter:"Family Portal", "family-new":"New for Families", "family-account":"My Account", "family-children":"Your children", progress:"Progress report", unsubscribe:"Unsubscribe", "article-preview":"Article preview" };
   if (r.name === "newsletter-detail"){
     const pe = portalCurrentEntry();
     return pe ? pe.title : "Family Portal";
