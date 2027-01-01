@@ -50,7 +50,7 @@ describe("the recordings", () => {
 describe("the voice in the game", () => {
   it("is the robot's own recordings, never the browser's built-in voice", () => {
     expect(html).not.toMatch(/speechSynthesis|SpeechSynthesisUtterance/);
-    expect(html).toContain('robotSpeak(text, [mem.name, mem.botName].concat(skip || []));');
+    expect(html).toContain('robotSpeak(text, [mem.botName].concat(skip || []));');
     expect(html).toContain('var talking = now < talkUntil || (state.voice && robotTalking());');
   });
   it("has a volume button beside the Voice button, remembered like every game's (owner, 2026-11-17)", () => {

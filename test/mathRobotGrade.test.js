@@ -18,111 +18,71 @@ const askMenu = html.slice(html.indexOf("  var ASK_MENU"), html.indexOf("\n", ht
 function openBuddy(grade, remembered = null, name, store = new Map(remembered ? [["robo-math-buddy", JSON.stringify(remembered)]] : [])) {
   const localStorage = { getItem: (k) => (store.has(k) ? store.get(k) : null), setItem: (k, v) => store.set(k, String(v)), removeItem: (k) => store.delete(k) };
   const said = [];
-  const code = startBlock + fnText("greeting") + fnText("cleanName") + fnText("readGrade") + askMenu + fnText("startChat") + fnText("respond")
-    + "; return { mem: () => mem, state: () => state, respond, save, CHILD_GRADE, CHILD_NAME, KEY, FIRST_VISIT };";
+  const code = startBlock.replace("  if (FORGET_NAME) save();\n", "") + fnText("greeting") + fnText("cleanName") + fnText("readGrade") + askMenu + fnText("startChat") + fnText("respond")
+    + "; return { mem: () => mem, state: () => state, respond, save, CHILD_GRADE, KEY, FIRST_VISIT };";
   const win = Object.assign(grade === undefined ? {} : { CCS_GRADE: grade }, name === undefined ? {} : { CCS_NAME: name });
   const api = new Function("window", "location", "localStorage", "say", "mood", "showOnBoard", "scores", "askQuestion",
     code)(win, { search: "" }, localStorage, (t) => said.push(t), () => {}, () => {}, () => {}, () => {});
   return { ...api, said, store, hear: (t) => api.respond(t, t.toLowerCase()) };
 }
 
-describe("Robo Math Buddy: the picked child (owner, 2026-11-24: it knows the child's name and grade)", () => {
-  it("never asks the name or the grade when the site passes both", () => {
+describe("Robo Math Buddy: no child's name (owner, 2026-12-31: remove the name feature)", () => {
+  it("never asks a name: with a grade it goes straight to the chat", () => {
     const b = openBuddy(3, null, "Maya");
-    expect(b.mem().name).toBe("Maya");
+    expect(b.mem()).not.toHaveProperty("name");
     expect(b.mem().grade).toBe(3);
     expect(b.state().phase).toBe("chat");
     expect(b.FIRST_VISIT).toBe(true);
-    expect(html).toContain('  if (state.phase === "chat" && FIRST_VISIT) startChat("");');
+    expect(html).not.toMatch(/CCS_NAME|CHILD_NAME|askName|nametag|mem\.name/);
+    expect(html).not.toMatch(/first name or a nickname/);
   });
-  it("asks only the grade when the child has a name but no grade", () => {
-    expect(openBuddy(undefined, null, "Maya").state().phase).toBe("askGrade");
+  it("without a grade it asks only the grade", () => {
+    const b = openBuddy(undefined);
+    expect(b.state().phase).toBe("askGrade");
+    b.hear("3rd grade");
+    expect(b.mem().grade).toBe(3);
+    expect(b.state().phase).toBe("chat");
+    expect(b.said.at(-1)).toMatch(/^3rd grade! Got it\. Good (morning|afternoon|evening)!/);
   });
-  it("uses the picked child's name over one remembered on this computer, and keeps its one memory as before (owner: only the name and grade bypass)", () => {
-    const store = new Map();
-    const maya = openBuddy(2, null, "Maya", store);
-    maya.mem().highFives = 4; maya.save();
-    expect(maya.KEY).toBe("robo-math-buddy");
-    const leo = openBuddy(4, null, "Leo", store);
-    expect(leo.mem().name).toBe("Leo");
-    expect(leo.mem().grade).toBe(4);
-    expect(leo.state().phase).toBe("chat");
-    expect(leo.mem().highFives).toBe(4);   /* the same memory as today */
-    expect(leo.FIRST_VISIT).toBe(false);
+  it("a name told in the chat is not kept or repeated", () => {
+    const b = openBuddy(2);
+    b.hear("My name is Maya");
+    expect(b.said.at(-1)).toMatch(/^Nice to meet you! What would you like to do\?/);
+    expect(b.said.join(" ")).not.toContain("Maya");
+    expect(JSON.stringify(b.mem())).not.toContain("Maya");
   });
-  it("takes only a plain name: letters, spaces, apostrophes and hyphens, 24 letters at most", () => {
-    expect(openBuddy(2, null, "  Mary-Kate O'Neil ").CHILD_NAME).toBe("Mary-Kate O'Neil");
-    expect(openBuddy(2, null, "José").CHILD_NAME).toBe("José");
-    for (const bad of ["<b>Maya</b>", "Maya2", "", "   ", 42, null, "A".repeat(25)]) {
-      const b = openBuddy(2, null, bad);
-      expect(b.CHILD_NAME, String(bad)).toBe("");
-      expect(b.state().phase).toBe("askName");
-      expect(b.KEY).toBe("robo-math-buddy");
-    }
+  it("a name remembered by an older version is wiped from this computer, and the rest is kept", () => {
+    expect(html).toContain('if ("name" in saved) FORGET_NAME = true;');
+    expect(html).toContain("  if (FORGET_NAME) save();\n");
+    const b = openBuddy(undefined, { name: "Maya", grade: 4, highFives: 2 });
+    expect(b.mem()).toEqual({ grade: 4, botName: "", right: 0, highFives: 2 });
+    b.save();
+    expect(b.store.get("robo-math-buddy")).not.toContain("Maya");
   });
-  it("Clear memory keeps the child's name and grade, and goes straight back to chatting", () => {
-    expect(html).toContain('mem = { name:CHILD_NAME, grade:CHILD_GRADE, botName:"", right:0, highFives:0 };');
-    expect(html).toContain('if (CHILD_NAME && mem.grade !== null){ startChat("My memory is all clear! "); return; }');
+  it("Clear memory keeps the child's grade and goes straight back to chatting", () => {
+    expect(html).toContain('mem = { grade:CHILD_GRADE, botName:"", right:0, highFives:0 };');
+    expect(html).toContain('if (mem.grade !== null){ startChat("My memory is all clear! "); return; }');
   });
 });
 
 describe("Robo Math Buddy: the child's grade", () => {
-  it("uses the child's grade: it asks the name, never the grade", () => {
-    const b = openBuddy(2);
-    expect(b.mem().grade).toBe(2);
-    expect(b.state().phase).toBe("askName");
-    b.hear("Maya");
-    expect(b.mem().name).toBe("Maya");
-    expect(b.mem().grade).toBe(2);
-    expect(b.state().phase).toBe("chat");
-    expect(b.said.at(-1)).toMatch(/^Nice to meet you, Maya! Good (morning|afternoon|evening), Maya!/);
-    expect(b.said.join(" ")).not.toMatch(/What grade are you in/);
-    // a returning kid whose name is remembered goes straight to the chat
-    const back = openBuddy(4, { name: "Maya", grade: null });
-    expect(back.state().phase).toBe("chat");
-    expect(back.mem().grade).toBe(4);
-    // the child's grade wins over one remembered on this computer
-    expect(openBuddy(1, { name: "Maya", grade: 5 }).mem().grade).toBe(1);
-    // Kindergarten is a grade, not "no grade"
-    const k = openBuddy(0);
-    k.hear("Bo");
-    expect(k.mem().grade).toBe(0);
-    expect(k.state().phase).toBe("chat");
-  });
-
   it("clamps: a 6th grader plays 5th grade", () => {
     const b = openBuddy(6);
     expect(b.CHILD_GRADE).toBe(5);
     expect(b.mem().grade).toBe(5);
   });
-
-  it("no grade: as today (it asks the name, then the grade)", () => {
-    for (const bad of [undefined, 7, 2.5, "abc", ""]) {
-      const b = openBuddy(bad);
-      expect(b.mem().grade, String(bad)).toBeNull();
-      expect(b.state().phase).toBe("askName");
-      b.hear("Maya");
-      expect(b.state().phase).toBe("askGrade");
-      expect(b.said.at(-1)).toBe("Nice to meet you, Maya! What grade are you in? You can say Kindergarten, or 1st to 5th grade.");
-      b.hear("3rd grade");
-      expect(b.mem().grade).toBe(3);
-      expect(b.state().phase).toBe("chat");
-      expect(b.said.at(-1)).toMatch(/^3rd grade! Got it\. Good /);
-    }
-    // a remembered grade still counts when none is passed
-    expect(openBuddy(undefined, { name: "Maya", grade: 1 }).state().phase).toBe("chat");
-    expect(openBuddy(undefined, { name: "Maya", grade: null }).state().phase).toBe("askGrade");
+  it("the child's grade wins over one remembered on this computer; a remembered grade counts when none is passed", () => {
+    expect(openBuddy(1, { grade: 5 }).mem().grade).toBe(1);
+    expect(openBuddy(undefined, { grade: 1 }).state().phase).toBe("chat");
+    for (const bad of [undefined, 7, 2.5, "abc", ""]) expect(openBuddy(bad).state().phase, String(bad)).toBe("askGrade");
+    const k = openBuddy(0);
+    expect(k.mem().grade).toBe(0);
+    expect(k.state().phase).toBe("chat");
   });
-
   it("change still works: \"grade 3\" in the chat changes it", () => {
     const b = openBuddy(1);
-    b.hear("Maya");
     b.hear("I'm in grade 3");
     expect(b.mem().grade).toBe(3);
     expect(b.said.at(-1)).toMatch(/^Got it, 3rd grade!/);
-  });
-
-  it("Clear memory keeps the child's grade", () => {
-    expect(html).toContain('mem = { name:CHILD_NAME, grade:CHILD_GRADE, botName:"", right:0, highFives:0 };');
   });
 });

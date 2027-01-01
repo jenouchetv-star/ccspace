@@ -11,7 +11,7 @@
 //
 //   children      the member's children: [{ id, name, grade, avatar }], each grade moved up one for every August 1
 //                 since it was set, never past 6th; avatar one of the 20 AVATARS, or "" when none is kept.
-//   child_save    { child: { id?, name, grade, avatar? } } add a child or change one. Name 1 to 24 letters, spaces, ' - or
+//   child_save    { child: { id?, name, grade, avatar? } } add a child or change one. Nickname: one word, 1 to 24 letters, ' or - inside; was
 //                 .; grade a whole number 0 (Kindergarten) to 6; avatar one of the 20 AVATARS. A new child with no avatar
 //                 gets one at random, one their brothers and sisters don't have while any are left; a change with no
 //                 avatar keeps the one they have. Three children at most ("full"; owner, 2026-11-25). -> { ok, id, avatar }
@@ -189,10 +189,11 @@ const byteLength = (s: string) => new TextEncoder().encode(s).length;
 function schoolYear(d: Date) { return d.getUTCMonth() >= 7 ? d.getUTCFullYear() : d.getUTCFullYear() - 1; }
 /** A child's grade today: the saved grade, one higher for each August 1 since it was set, never past 6th. */
 function movedUpGrade(grade: number, gradeYear: number, d: Date) { return Math.min(6, Math.max(0, grade + schoolYear(d) - gradeYear)); }
-/** A child's name as kept: composed (NFC), trimmed, 1 to 24 letters, spaces, ' - or ., with at least one letter. Else "". */
+/** A child's nickname as kept: composed (NFC), trimmed, one word of 1 to 24 letters, with ' or - only inside it
+    (owner 2026-12-31: a nickname, one word only, never two names). Else "". */
 function cleanName(v: unknown) {
   const s = typeof v === "string" ? v.normalize("NFC").trim() : "";
-  return /^[\p{L} '.-]{1,24}$/u.test(s) && /\p{L}/u.test(s) ? s : "";
+  return s.length <= 24 && /^\p{L}+(?:['-]\p{L}+)*$/u.test(s) ? s : "";
 }
 /** The quiz level for a grade: 0-1 k1, 2-3 g23, 4-6 g46. */
 function levelFor(grade: number) { return grade <= 1 ? "k1" : grade <= 3 ? "g23" : "g46"; }

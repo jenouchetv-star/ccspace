@@ -309,6 +309,7 @@ describe("kid-progress function", () => {
   it("checks names and grades", async () => {
     const bad = [
       { name: "", grade: 1 }, { name: "   ", grade: 1 }, { name: "x".repeat(25), grade: 1 }, { name: "<b>", grade: 1 }, { name: "Max7", grade: 1 },
+      { name: "Mary Jo", grade: 1 }, { name: "Maya R", grade: 1 }, { name: "Jo.", grade: 1 }, { name: "-Jo", grade: 1 }, { name: "Jo-", grade: 1 },   /* one word only (owner 2026-12-31) */
       { name: 5, grade: 1 }, { name: "Mia", grade: 7 }, { name: "Mia", grade: -1 }, { name: "Mia", grade: 2.5 }, { name: "Mia", grade: "2" }, { name: "Mia" },
     ];
     for (const child of bad) expect((await a("child_save", { child })).error, JSON.stringify(child)).toBe("invalid");
@@ -317,7 +318,7 @@ describe("kid-progress function", () => {
     // good ones, with the name trimmed, edge lengths and the allowed marks
     /* a family has 3 at most (Maya and Leo already): Leo makes way, then each good one is taken and (but Mia) removed */
     expect((await a("child_remove", { id: A_CHILD2 })).ok).toBe(true);
-    for (const [name, grade] of [["  Mia  ", 0], ["x".repeat(24), 6], ["Mary-Jo O'Neil Jr.", 3], ["Zoë", 1]]) {
+    for (const [name, grade] of [["  Mia  ", 0], ["x".repeat(24), 6], ["Mary-Jo", 3], ["D'Andre", 2], ["Zoë", 1]]) {
       const r = await a("child_save", { child: { name, grade } });
       expect(r.ok, name).toBe(true);
       if (name !== "  Mia  ") expect((await a("child_remove", { id: r.id })).ok).toBe(true);
@@ -325,8 +326,8 @@ describe("kid-progress function", () => {
     expect(table("children").map((c) => c.name)).toContain("Mia");
     expect(table("children").find((c) => c.name === "Mia")).toMatchObject({ grade: 0, grade_year: 2026, subscriber_id: "sub-a" });
     // a child's own member and id come from the session and the lookup, not from the request
-    await a("child_save", { child: { id: A_CHILD, name: "Maya R", grade: 3, subscriber_id: "sub-b" } });
-    expect(table("children").find((c) => c.id === A_CHILD)).toMatchObject({ name: "Maya R", grade: 3, subscriber_id: "sub-a" });
+    await a("child_save", { child: { id: A_CHILD, name: "Mayita", grade: 3, subscriber_id: "sub-b" } });
+    expect(table("children").find((c) => c.id === A_CHILD)).toMatchObject({ name: "Mayita", grade: 3, subscriber_id: "sub-a" });
   });
 
   it("grade moves up each August and stops at 6th", async () => {
@@ -486,7 +487,8 @@ describe("kid-progress function", () => {
     expect(r.ok).toBe(true);
     expect(table("children").find((c) => c.id === r.id).name).toBe("Zoë");
     expect((await a("child_remove", { id: r.id })).ok).toBe(true);                            // room again (3 at most)
-    expect((await a("child_save", { child: { name: "J.", grade: 1 } })).ok).toBe(true);
+    expect((await a("child_save", { child: { name: "J.", grade: 1 } })).error).toBe("invalid");   // one word, no marks at the ends (owner 2026-12-31)
+    expect((await a("child_save", { child: { name: "J", grade: 1 } })).ok).toBe(true);
   });
 
   // ---- Chike's pop quiz ----

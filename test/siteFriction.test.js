@@ -119,7 +119,7 @@ describe("one save status line in the Family Portal's child forms", () => {
   });
   it("marks the box a problem is about and puts the cursor back in it", () => {
     const s = fn("progressSaveChild");
-    expect(s).toContain('return fix("Type a first name or a nickname: up to 24 letters.", "name");');
+    expect(s).toContain('return fix("Type your child’s nickname as one word, up to 24 letters.", "name");');
     expect(s).toContain('return fix("Pick a school grade.", "grade");');
     expect(fn("progressFocusField")).toContain("f.focus()");
     expect(fn("progressChildrenHTML")).toContain("' aria-invalid=\"true\" aria-describedby=\"pr-save-'");

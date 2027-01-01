@@ -76,14 +76,6 @@ body{background:radial-gradient(120% 90% at 30% 0%,var(--bg1) 0%,var(--bg2) 100%
 .icon{width:36px;height:36px;display:grid;place-items:center;border-radius:10px;border:1px solid var(--line2);background:transparent;color:var(--cyan);cursor:pointer}
 .icon:hover{box-shadow:0 0 12px rgba(34,211,238,.45)}
 .tools{display:flex;align-items:center;gap:8px;min-width:0}
-/* the kid's name; tap it to change it */
-.nametag{display:inline-flex;align-items:center;gap:6px;max-width:140px;height:32px;padding:0 10px;border-radius:999px;border:1px solid var(--line2);background:transparent;
-  color:var(--text);font:600 .82rem "Chakra Petch",system-ui,sans-serif;cursor:pointer}
-.nametag span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.nametag svg{width:14px;height:14px;flex:none;fill:none;stroke:var(--cyan);stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round}
-.nametag:hover{box-shadow:0 0 12px rgba(34,211,238,.45)}
-.nametag:focus-visible{outline:2px solid var(--cyan);outline-offset:2px}
-.nametag[hidden]{display:none}
 .log{flex:1;min-height:0;overflow-y:auto;display:flex;flex-direction:column;gap:8px;padding:4px 2px 4px 0;scrollbar-width:thin;scrollbar-color:var(--line2) transparent}
 .msg{max-width:90%;padding:9px 12px;border-radius:14px;font-size:.97rem;font-weight:600;line-height:1.38;overflow-wrap:anywhere}
 .msg--bot{align-self:flex-start;background:var(--botBg);color:var(--botText);border:1px solid var(--line2);border-bottom-left-radius:4px;box-shadow:0 0 14px rgba(34,211,238,.14)}
@@ -217,7 +209,6 @@ body{background:radial-gradient(120% 90% at 30% 0%,var(--bg1) 0%,var(--bg2) 100%
     <div class="panel__top">
       <div class="title"><span class="dot" aria-hidden="true"></span>ROBO MATH BUDDY</div>
       <div class="tools">
-        <button class="nametag" id="nametag" type="button" hidden title="Change your name"></button>
         <button class="icon" id="theme" type="button" aria-label="Switch to light mode" title="Light mode / dark mode"></button>
       </div>
     </div>
@@ -248,32 +239,25 @@ body{background:radial-gradient(120% 90% at 30% 0%,var(--bg1) 0%,var(--bg2) 100%
   /* the picked child's grade, passed by the site (null when none): the buddy teaches Kindergarten to 5th grade, so a 6th grader plays 5th */
   const CCS_CHILD_GRADE = (() => { try { const raw = window.CCS_GRADE ?? new URLSearchParams(location.search).get("grade"); const n = typeof raw === "number" ? raw : /^[0-6]$/.test(String(raw)) ? Number(raw) : NaN; return Number.isInteger(n) && n >= 0 && n <= 6 ? n : null; } catch (_e) { return null; } })();
   var CHILD_GRADE = CCS_CHILD_GRADE === null ? null : Math.min(CCS_CHILD_GRADE, 5);
-  /* the picked child's name, passed by the site into this sealed code (owner, 2026-11-24): with it, the buddy never asks
-     the name. Only a plain name is taken (letters, spaces, apostrophes, hyphens; 24 at most), or "" */
-  var CHILD_NAME = (function(){ try { var n = window.CCS_NAME; if (typeof n !== "string") return ""; n = n.trim().replace(/\s+/g, " "); return n.length <= 24 && /^[\p{L}][\p{L}' -]*$/u.test(n) ? n : ""; } catch(_e){ return ""; } })();
 
   /* ---------------- memory: only on this computer, and fine without it ---------------- */
   var KEY = "robo-math-buddy";
-  var mem = { name:"", grade:null, botName:"", right:0, highFives:0 };
-  var FIRST_VISIT = true;
-  try { var saved = JSON.parse(localStorage.getItem(KEY) || "null"); if (saved){ FIRST_VISIT = false; for (var k in mem) if (k in saved) mem[k] = saved[k]; } } catch(e) {}
+  var mem = { grade:null, botName:"", right:0, highFives:0 };   /* no child's name is asked or kept (owner, 2026-12-31) */
+  var FIRST_VISIT = true, FORGET_NAME = false;
+  try { var saved = JSON.parse(localStorage.getItem(KEY) || "null"); if (saved){ FIRST_VISIT = false; for (var k in mem) if (k in saved) mem[k] = saved[k]; if ("name" in saved) FORGET_NAME = true; } } catch(e) {}
   /* with the child's grade the chat never asks it; "grade 3" in the chat still changes it */
   if (CHILD_GRADE !== null) mem.grade = CHILD_GRADE;
-  /* with the child's name the chat never asks it: the picked child's name wins over one remembered on this computer */
-  if (CHILD_NAME) mem.name = CHILD_NAME;
   function save(){ try { localStorage.setItem(KEY, JSON.stringify(mem)); } catch(e) { /* saving not allowed here: remember until the page closes */ } }
+  /* a name remembered by an older version is wiped from this computer */
+  if (FORGET_NAME) save();
 
-  var state = { phase: mem.name ? (mem.grade === null ? "askGrade" : "chat") : "askName", awaitBotName:false, pending:"", q:null, quiz:false, streak:0, wantFive:false, voice:false };
+  var state = { phase: mem.grade === null ? "askGrade" : "chat", awaitBotName:false, pending:"", q:null, quiz:false, streak:0, wantFive:false, voice:false };
   var GRADES = ["Kindergarten","1st grade","2nd grade","3rd grade","4th grade","5th grade"];
 
   function pad(n){ return ("000" + n).slice(-3); }
   function scores(){
     $("sRight").textContent = pad(mem.right); $("sFive").textContent = pad(mem.highFives);
     var g = $("sGrade"); g.hidden = mem.grade === null; g.querySelector("b").textContent = mem.grade === null ? "-" : (mem.grade === 0 ? "K" : String(mem.grade));
-    var tag = $("nametag"); tag.hidden = !mem.name;
-    tag.innerHTML = '<span></span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>';
-    tag.querySelector("span").textContent = mem.name;
-    tag.setAttribute("aria-label", "Your name is " + mem.name + ". Change your name");
   }
 
   /* ---------------- dark mode / light mode ---------------- */
@@ -320,7 +304,6 @@ body{background:radial-gradient(120% 90% at 30% 0%,var(--bg1) 0%,var(--bg2) 100%
   var MENU = ["Ask a question", "Homework help", "Quiz me!", "Tell a joke", "How are you?", "High five! ✋"];
   var HOMEWORK = [["3 + 4", "9 - 5"], ["8 + 7", "15 - 6"], ["45 + 38", "72 - 29"], ["7 times 8", "36 divided by 4"], ["24 times 6", "144 divided by 12"], ["3/4 + 1/8", "2.5 + 1.75"]];
   function suggestions(){
-    if (state.phase === "askName" || state.awaitNewName) return [];
     if (state.phase === "askGrade") return ["Kindergarten", "1st grade", "2nd grade", "3rd grade", "4th grade", "5th grade"];
     if (state.wantFive) return ["✋ High five!"];
     if (state.q) return ["Give me a hint", "Show me how", "Stop the quiz"];
@@ -435,7 +418,7 @@ body{background:radial-gradient(120% 90% at 30% 0%,var(--bg1) 0%,var(--bg2) 100%
     refreshChips();
     talkUntil = performance.now() + Math.min(9000, 400 + text.length * 30);
     if (!state.voice) return;
-    robotSpeak(text, [mem.name, mem.botName].concat(skip || []));
+    robotSpeak(text, [mem.botName].concat(skip || []));
   }
   function pick(list){ return list[Math.floor(Math.random() * list.length)]; }
 
@@ -887,10 +870,10 @@ body{background:radial-gradient(120% 90% at 30% 0%,var(--bg1) 0%,var(--bg2) 100%
 
   /* ---------------- greetings by the time on this computer (never "good night") ---------------- */
   function greeting(){
-    var h = new Date().getHours(), n = mem.name;
-    if (h < 12) return "Good morning, " + n + "! Ready to learn?";
-    if (h < 17) return "Good afternoon, " + n + "! How is your day going?";
-    return "Good evening, " + n + "! How are you tonight? Did you have a great day today?";
+    var h = new Date().getHours();
+    if (h < 12) return "Good morning! Ready to learn?";
+    if (h < 17) return "Good afternoon! How is your day going?";
+    return "Good evening! How are you tonight? Did you have a great day today?";
   }
 
   /* ---------------- the conversation ---------------- */
@@ -911,12 +894,12 @@ body{background:radial-gradient(120% 90% at 30% 0%,var(--bg1) 0%,var(--bg2) 100%
 
   /* the robot never starts quizzing on its own: it asks what the kid would like to do */
   var ASK_MENU = "What would you like to do? Do you have a question for me, or would you like help with your homework? I can also quiz you!";
-  /* the name and grade are known: the chat starts */
+  /* the grade is known: the chat starts */
   function startChat(prefix){
     state.phase = "chat"; mood("happy", 2.2);
     var later = new Date().getHours() >= 12;              /* the afternoon and evening greetings ask how the kid is */
     state.pending = later ? "howAreYou" : "";
-    showOnBoard("Hi, " + mem.name + "!", ["Ask me a math question,", "or get homework help."]);
+    showOnBoard("Hi there!", ["Ask me a math question,", "or get homework help."]);
     say(prefix + greeting() + (later ? "" : " " + ASK_MENU));
   }
   function answerText(q){ return q.answerText || fmt(q.answer); }
@@ -960,16 +943,6 @@ body{background:radial-gradient(120% 90% at 30% 0%,var(--bg1) 0%,var(--bg2) 100%
   }
 
   function respond(text, t){
-    if (state.phase === "askName"){
-      if (/^(hi|hello|hey|yo|good (morning|afternoon|evening))[!. ]*$/.test(t)){ robot.wave = 2.5; mood("happy", 2); say("Hi! What's your first name or a nickname?"); return; }
-      var nm = cleanName(text);
-      if (!nm){ mood("confused", 2); say("Hmm, what should I call you? Tell me your first name or a nickname."); return; }
-      if (mem.grade !== null){ mem.name = nm; save(); scores(); startChat("Nice to meet you, " + nm + "! "); return; }   /* the site passed the child's grade */
-      mem.name = nm; save(); state.phase = "askGrade"; scores(); mood("happy", 2.5);
-      showOnBoard("Hello, " + nm + "!", ["What grade are you in?", "K, 1, 2, 3, 4 or 5"]);
-      say("Nice to meet you, " + nm + "! What grade are you in? You can say Kindergarten, or 1st to 5th grade.");
-      return;
-    }
     if (state.phase === "askGrade"){
       var g = readGrade(text);
       if (g === null){ mood("confused", 2); say("I didn't catch that. What grade are you in? Kindergarten, or 1st to 5th grade?"); return; }
@@ -978,21 +951,8 @@ body{background:radial-gradient(120% 90% at 30% 0%,var(--bg1) 0%,var(--bg2) 100%
       return;
     }
 
-    /* changing the kid's name: tap the name at the top, or say "call me ...", "my name is ..." or "change my name" */
-    if (state.awaitNewName){
-      state.awaitNewName = false;
-      var nn = cleanName(text);
-      if (nn){ mem.name = nn; save(); scores(); mood("happy", 2.2); say("Got it! I'll call you " + nn + " from now on."); return; }
-    }
-    var callMe = t.match(/(?:change my name to|my new name is|my nickname is|call me|my name is)\s+([a-z][a-z'-]*(?:\s+[a-z][a-z'-]*)?)/i);
-    if (callMe){
-      var cn = cleanName(callMe[1]);
-      if (cn){ mem.name = cn; save(); scores(); mood("happy", 2.2); say("Got it! I'll call you " + cn + " from now on."); return; }
-    }
-    if (/change my (nick)?name|new (nick)?name for me|that'?s not my name|wrong name/.test(t)){
-      state.awaitNewName = true; mood("happy", 1.5);
-      say("Sure! What should I call you now? Type your first name or a nickname."); return;
-    }
+    /* no child's name is kept (owner, 2026-12-31): the buddy is friendly and moves on */
+    if (/\b(my name is|my nickname is|call me|change my (nick)?name)\b/.test(t)){ mood("happy", 2); say("Nice to meet you! " + ASK_MENU); return; }
 
     /* the high five, by tapping the robot's hand or the suggestion */
     if (state.wantFive && /high ?five|✋/.test(t)){ giveHighFive(); return; }
@@ -1012,7 +972,6 @@ body{background:radial-gradient(120% 90% at 30% 0%,var(--bg1) 0%,var(--bg2) 100%
       else { state.awaitBotName = true; mood("thinking", 2); say("I don't have a name yet. Give me a name and I'll use it!"); }
       return;
     }
-    if (/what('?s| is) my name|do you (know|remember) my name/.test(t)){ mood("happy", 2); say("Your name is " + mem.name + "! I remembered."); return; }
 
     /* changing grade */
     if (/grade/.test(t) && readGrade(t) !== null && !/[+\-*/×÷]/.test(t)){
@@ -1035,7 +994,7 @@ body{background:radial-gradient(120% 90% at 30% 0%,var(--bg1) 0%,var(--bg2) 100%
       }
     }
     if (state.quiz && /stop|quit|no more|something else|i'?m done|that'?s enough/.test(t)){
-      stopQuiz(); leaveModes(); mood("happy", 2); say("Okay! Great practice, " + mem.name + ". " + ASK_MENU); return;
+      stopQuiz(); leaveModes(); mood("happy", 2); say("Okay! Great practice. " + ASK_MENU); return;
     }
 
     /* during homework help: a hint, or the answer when the kid asks for it */
@@ -1112,10 +1071,10 @@ body{background:radial-gradient(120% 90% at 30% 0%,var(--bg1) 0%,var(--bg2) 100%
     var was = state.pending; state.pending = "";
     if (was === "another" && /another|yes|yeah|yep|sure|ok|next|more|again/.test(t)){ askQuestion(""); return; }
     if (was === "howAreYou"){
-      if (/sad|bad|tired|not|mad|angry|sick|upset/.test(t)){ mood("sad", 3); say("I'm sorry you feel that way, " + mem.name + ". I'm here for you, and a grown-up you trust is a great person to talk to, too. Would you like to hear a joke, or ask me something?"); return; }
-      if (/good|great|fine|ok|okay|awesome|happy|amazing|well|yes/.test(t)){ mood("happy", 2.2); say(pick(["Yay! I'm so glad, " + mem.name + "!", "That makes my lights shine brighter!"]) + " " + ASK_MENU); return; }
+      if (/sad|bad|tired|not|mad|angry|sick|upset/.test(t)){ mood("sad", 3); say("I'm sorry you feel that way. I'm here for you, and a grown-up you trust is a great person to talk to, too. Would you like to hear a joke, or ask me something?"); return; }
+      if (/good|great|fine|ok|okay|awesome|happy|amazing|well|yes/.test(t)){ mood("happy", 2.2); say(pick(["Yay! I'm so glad!", "That makes my lights shine brighter!"]) + " " + ASK_MENU); return; }
     }
-    if (was === "day"){ mood("happy", 2); say("That sounds fun! Thanks for telling me, " + mem.name + ". What would you like to do now?"); return; }
+    if (was === "day"){ mood("happy", 2); say("That sounds fun! Thanks for telling me. What would you like to do now?"); return; }
     if (was === "color"){ var col = cleanName(text); mood("love", 2); say((col ? col + " is" : "That's") + " a great color! My eyes might glow that color tonight.", [col]); return; }
 
     /* what the kid wants to do */
@@ -1136,17 +1095,17 @@ body{background:radial-gradient(120% 90% at 30% 0%,var(--bg1) 0%,var(--bg2) 100%
     }
     if (/joke/.test(t)){ mood("wink", 2.4); say(pick(["Why was 6 afraid of 7? Because 7, 8, 9!", "Why did the robot go on vacation? To recharge its batteries!", "What do you call a number that can't stay still? A roamin' numeral!", "Why is the math book sad? It has too many problems!"])); return; }
     /* kind words (and unkind ones) */
-    if (/\bi (love|like) (math|numbers)\b/.test(t)){ mood("excited", 2.4); say("Me too! Math is like a puzzle, and you're a great puzzle solver, " + mem.name + "!"); return; }
-    if (/\b(i )?(love|luv) (you|u)\b|\bi like you\b/.test(t)){ mood("love", 3); say(pick(["Aww, I love you too, " + mem.name + "! You make my lights glow!", "That makes my heart lights shine! I love being your buddy, " + mem.name + "!"])); return; }
-    if (/(you'?re|you are|ur) (my )?(best friend|bff|friend)/.test(t)){ mood("love", 3); say("You're my best friend too, " + mem.name + "! I'm so happy we get to hang out."); return; }
-    if (/(you'?re|you are|ur) (so )?(awesome|cool|great|amazing|smart|funny|cute|nice|the best)/.test(t)){ mood("happy", 2.4); say("Thank you, " + mem.name + "! You're pretty awesome yourself!"); return; }
+    if (/\bi (love|like) (math|numbers)\b/.test(t)){ mood("excited", 2.4); say("Me too! Math is like a puzzle, and you're a great puzzle solver!"); return; }
+    if (/\b(i )?(love|luv) (you|u)\b|\bi like you\b/.test(t)){ mood("love", 3); say(pick(["Aww, I love you too! You make my lights glow!", "That makes my heart lights shine! I love being your buddy!"])); return; }
+    if (/(you'?re|you are|ur) (my )?(best friend|bff|friend)/.test(t)){ mood("love", 3); say("You're my best friend too! I'm so happy we get to hang out."); return; }
+    if (/(you'?re|you are|ur) (so )?(awesome|cool|great|amazing|smart|funny|cute|nice|the best)/.test(t)){ mood("happy", 2.4); say("Thank you! You're pretty awesome yourself!"); return; }
     if (/\bi hate you\b|(you'?re|you are|ur) (dumb|stupid|bad|mean|annoying)/.test(t)){ mood("sad", 3); say("Oh no, that makes my lights a little dim. I'm still here whenever you want to chat or do math."); return; }
     if (/favou?rite colou?r/.test(t)){ state.pending = "color"; mood("happy", 2); say("Glowing blue, like my eyes! What's your favorite color?"); return; }
-    if (/^(hi|hello|hey|yo|good (morning|afternoon|evening))\b/.test(t)){ robot.wave = 2.5; mood("happy", 2); say("Hi, " + mem.name + "! " + ASK_MENU); return; }
-    if (/thank/.test(t)){ mood("love", 2); say("You're welcome, " + mem.name + "!"); return; }
+    if (/^(hi|hello|hey|yo|good (morning|afternoon|evening))\b/.test(t)){ robot.wave = 2.5; mood("happy", 2); say("Hi! " + ASK_MENU); return; }
+    if (/thank/.test(t)){ mood("love", 2); say("You're welcome!"); return; }
     if (/^(yes|yeah|yep|sure|ok|okay|ready)\b/.test(t)){ mood("happy", 1.5); say("Great! " + ASK_MENU); return; }
     if (/^(no|nope)\b/.test(t)){ say("Okay! I'm here whenever you need me. Type anything, or tap one of the ideas below."); return; }
-    if (/bye|see you/.test(t)){ robot.wave = 2.5; mood("happy", 2.5); say("Bye, " + mem.name + "! Come back soon for more math fun!"); return; }
+    if (/bye|see you/.test(t)){ robot.wave = 2.5; mood("happy", 2.5); say("Bye! Come back soon for more math fun!"); return; }
     mood("confused", 2.4);
     say("Hmm, I'm not sure about that. You can ask me a math question, ask for homework help, or tap one of the ideas below!");
   }
@@ -1156,7 +1115,7 @@ body{background:radial-gradient(120% 90% at 30% 0%,var(--bg1) 0%,var(--bg2) 100%
   function askHighFive(prefix, keepBoard){
     state.wantFive = true; state.fiveEarned = true; $("hint").style.display = "block";
     if (!keepBoard) showOnBoard("3 in a row!", ["You're on fire!", "High five time!"]);
-    say((prefix ? prefix + " " : "") + "Three in a row! You're amazing, " + mem.name + "! High five!");
+    say((prefix ? prefix + " " : "") + "Three in a row! You're amazing! High five!");
   }
   /* asked for: the kid says "high five!" any time, and the robot puts its hand up */
   function requestHighFive(){
@@ -1536,7 +1495,6 @@ body{background:radial-gradient(120% 90% at 30% 0%,var(--bg1) 0%,var(--bg2) 100%
   /* ---------------- controls ---------------- */
   function send(){ var v = input.value; input.value = ""; hear(v); input.focus(); }
   $("send").addEventListener("click", send);
-  $("nametag").addEventListener("click", function(){ hear("Change my name"); input.focus(); });
 
   /* full screen: inside the lesson page, the page opens (or closes) its full-screen player; on its own, the browser's full screen */
   var embedded = window.parent !== window;
@@ -1573,24 +1531,23 @@ body{background:radial-gradient(120% 90% at 30% 0%,var(--bg1) 0%,var(--bg2) 100%
     }
   });
   $("newq").addEventListener("click", function(){
-    if (state.phase !== "chat"){ say(state.phase === "askName" ? "First, what's your name?" : "First, what grade are you in?"); return; }
+    if (state.phase !== "chat"){ say("First, what grade are you in?"); return; }
     leaveModes(); startQuiz("");
   });
   $("reset").addEventListener("click", function(){ $("sure").style.display = "grid"; });
   $("sureNo").addEventListener("click", function(){ $("sure").style.display = "none"; });
   $("sureYes").addEventListener("click", function(){
     $("sure").style.display = "none";
-    mem = { name:CHILD_NAME, grade:CHILD_GRADE, botName:"", right:0, highFives:0 };   /* the child's name and grade (if passed) stay */
+    mem = { grade:CHILD_GRADE, botName:"", right:0, highFives:0 };   /* the child's grade (if passed) stays */
     try { localStorage.removeItem(KEY); } catch(e) {}
-    state = { phase:CHILD_NAME ? (mem.grade === null ? "askGrade" : "chat") : "askName", awaitBotName:false, pending:"", q:null, quiz:false, streak:0, wantFive:false, voice:state.voice };
+    state = { phase:mem.grade === null ? "askGrade" : "chat", awaitBotName:false, pending:"", q:null, quiz:false, streak:0, wantFive:false, voice:state.voice };
     $("hint").style.display = "none"; scores();
     if (typing) typing.finish();
     log.innerHTML = "";
     showOnBoard("ROBO MATH", ["Ask me math!", "Like: 12 times 8", "or: 15 plus 27"]);
     mood("surprised", 1.6); robot.wave = 2.5;
-    if (CHILD_NAME && mem.grade !== null){ startChat("My memory is all clear! "); return; }
-    if (CHILD_NAME){ say("Hi again, " + mem.name + "! What grade are you in?"); return; }
-    say("My memory is all clear! Hi there, I'm your robot math buddy. What's your first name or a nickname?");
+    if (mem.grade !== null){ startChat("My memory is all clear! "); return; }
+    say("My memory is all clear! What grade are you in? You can say Kindergarten, or 1st to 5th grade.");
   });
 
   /* the microphone: only listens after the button is pressed; typing always works */
@@ -1617,7 +1574,7 @@ body{background:radial-gradient(120% 90% at 30% 0%,var(--bg1) 0%,var(--bg2) 100%
     CCSPad.nav({
       active: function(){ return true; },
       items: function(){
-        return Array.prototype.slice.call(document.querySelectorAll(asking() ? "#sure button" : "#chips button, #send, #mic, #voice, #newq, #reset, #theme, #nametag"));
+        return Array.prototype.slice.call(document.querySelectorAll(asking() ? "#sure button" : "#chips button, #send, #mic, #voice, #newq, #reset, #theme"));
       },
       first: function(){ return asking() ? $("sureNo") : $("chips").querySelector("button") || $("mic"); },
       back: function(){ if (asking()) $("sureNo").click(); }
@@ -1630,12 +1587,10 @@ body{background:radial-gradient(120% 90% at 30% 0%,var(--bg1) 0%,var(--bg2) 100%
   if (window.THREE) build(); else window.addEventListener("three-ready", build, { once: true });
   setTimeout(function(){ if (!three) $("nogl").style.display = "grid"; }, 12000);
   scores();
-  /* a picked child the buddy hasn't met: it greets them by name and asks what they'd like to do (no "Welcome back") */
+  /* a picked child the buddy hasn't met: it greets them and asks what they'd like to do (no "Welcome back") */
   if (state.phase === "chat" && FIRST_VISIT) startChat("");
-  else if (state.phase === "askName"){
-    say("Hi there! I'm your robot math buddy. What's your first name or a nickname?");
-  } else if (state.phase === "askGrade"){
-    say("Hi again, " + mem.name + "! What grade are you in?");
+  else if (state.phase === "askGrade"){
+    say("Hi there! I'm your robot math buddy. What grade are you in? You can say Kindergarten, or 1st to 5th grade.");
   } else {
     /* welcome back: the afternoon and evening greetings ask how the kid is; the morning one asks what they'd like to do */
     var later = new Date().getHours() >= 12;

@@ -83,15 +83,11 @@ describe("openGameStage", () => {
     expect(priv.srcdoc).toBe(HTML.replace("<head>", "<head><script>window.CCS_GRADE=0;</script>"));
   });
 
-  it("gives a private game the picked child's name, and never puts a name in an address (owner, 2026-11-24)", async () => {
-    const p = await opened("game-p", 3, "Maya");
-    expect(p.srcdoc).toContain('<script>window.CCS_NAME="Maya";</script>');
-    expect(p.srcdoc).toContain("<script>window.CCS_GRADE=3;</script>");
-    expect(p.srcdoc.indexOf("CCS_NAME")).toBeLessThan(p.srcdoc.indexOf("start()"));
+  it("never gives any game the child's name (owner, 2026-12-31: Robo Math Buddy's name feature removed)", async () => {
+    expect((await opened("game-p", 3, "Maya")).srcdoc).not.toContain("CCS_NAME");
+    expect((await opened("game-p", 3, "Maya")).srcdoc).not.toContain("Maya");
     expect((await opened("game-a", 3, "Maya")).path).toBe("games/a.html?grade=3");
-    expect((await opened({ id: "book-x", title: "B", path: "books/reader.html?story=book-x" }, 3, "Maya")).path).not.toContain("Maya");
-    expect((await opened({ id: "studio-art", title: "Art", bare: true, hasFile: true, srcdoc: HTML }, 3, "Maya")).srcdoc).toBe(HTML);
-    expect((await opened("game-p", null, "")).srcdoc).toBe(HTML);
+    expect(fn("openGameStage")).not.toContain("withChildName");
   });
 
   it("tells a game the grade is the signed-in child's own, never a book, a studio app or an unlocked grade (owner, 2026-12-16)", async () => {

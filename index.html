@@ -15951,10 +15951,7 @@ async function openGameStage(idOrRecord){
       g = Object.assign({}, g, { path: base + (base.indexOf("?") < 0 ? "?" : "&") + "grade=" + grade + locked + tail });
     }
   }
-  /* and the picked child's name, so a game like Robo Math Buddy doesn't ask it: only into a private game's sealed
-     code (kept on Start over), never into an address (owner, 2026-11-24) */
-  const kidName = g.srcdoc !== undefined && !g.bare ? progressPickedName() : "";
-  if (kidName) g = Object.assign({}, g, { srcdoc: withChildName(g.srcdoc, kidName) });
+  /* no child's name goes into any game (owner, 2026-12-31: Robo Math Buddy's name feature removed) */
   if (g.srcdoc !== undefined && !g.bare) g = Object.assign({}, g, { srcdoc: withLoaderHandoff(g.srcdoc) });
   if (g.srcdoc !== undefined) g = Object.assign({}, g, { srcdoc: withFlags(withSound(g.srcdoc, siteSoundOn()), location.search) });
   GAMESTAGE_CURRENT = g;
@@ -19754,7 +19751,7 @@ function progressDrawTrend(){
 let RP_RESIZE = 0;
 window.addEventListener("resize", () => { clearTimeout(RP_RESIZE); RP_RESIZE = setTimeout(progressDrawTrend, 120); });
 
-/** Your children: a first name or a nickname and a school grade each, up to 3. */
+/** Your children: a one-word nickname and a school grade each, up to 3 (owner 2026-12-31: a nickname, one word only). */
 function progressChildrenHTML(){
   const S = ProgressState, kids = S.children || [];
   const level = g => (g <= 1 ? "Chike’s quizzes for Kindergarten and 1st grade, read aloud."
@@ -19767,7 +19764,7 @@ function progressChildrenHTML(){
     + GRADE_LABELS.map((l, i) => '<option value="' + i + '"' + (i === picked ? " selected" : "") + '>' + E(l) + '</option>').join("")
     + '</select>'; };
   const nameBox = (value, focus, fid) => '<input class="inp pr-field pr-field--name" name="name" type="text" maxlength="24" autocomplete="off" spellcheck="false"'
-    + ' placeholder="First name or nickname" aria-label="First name or nickname" required value="' + E(value) + '"' + (focus ? ' data-autofocus' : "") + bad(fid, "name") + '>';
+    + ' placeholder="Child’s nickname (one word)" aria-label="Child’s nickname, one word" required value="' + E(value) + '"' + (focus ? ' data-autofocus' : "") + bad(fid, "name") + '>';
   /* One save status line in each child form (friction reducers, 2026-12-31; FRICTION.md 4): "Saving…", then "Saved",
      or what went wrong, in words with an icon (never color alone), and Try again when it was the sending. */
   const status = (fid) => {
@@ -19820,7 +19817,7 @@ function progressChildrenHTML(){
       + nameBox(d ? d.name : "", false, "") + grades(d && d.grade !== "" ? Number(d.grade) : null, "")
       + '<button class="btn btn--cyan btn--sm" type="submit"' + busy + '>' + ic("plus") + ' Add a child</button>' + status("") + '</form></li>';
   return '<section class="pr-part box" id="your-children" aria-labelledby="pr-kids-title">'
-    + '<h2 id="pr-kids-title">Your children<small>Up to 3 children. Just a first name or a nickname, their school grade and an avatar (change it with the pencil). Grades move up on their own each August.</small></h2><div>'
+    + '<h2 id="pr-kids-title">Your children<small>Up to 3 children. Just a nickname (one word), their school grade and an avatar (change it with the pencil). Grades move up on their own each August.</small></h2><div>'
     + (kids.length ? "" : '<p class="pr-intro">Add a child to start. Then, on the device your child uses, Chike asks who’s playing and keeps track of what they finish.</p>')
     + '<ul class="pr-kidlist">' + rows + add + '</ul>'
     + '<p class="pr-small" style="margin-top:18px">To record what your children do, stay signed in to your family account on the device each child uses. Nothing is recorded for anyone who isn’t signed in.</p>'
@@ -19846,7 +19843,7 @@ async function progressSaveChild(form){
   S.formFor = id; S.saved = null;
   /* a problem goes under the form, the box is marked, and the cursor goes back to it (what was typed stays) */
   const fix = (msg, field) => { S.formMsg = msg; S.formField = field; rerender(); progressFocusField(id, field); };
-  if (!/^[\p{L} '.-]{1,24}$/u.test(name) || !/\p{L}/u.test(name)) return fix("Type a first name or a nickname: up to 24 letters.", "name");
+  if (name.length > 24 || !/^\p{L}+(?:['-]\p{L}+)*$/u.test(name)) return fix("Type your child’s nickname as one word, up to 24 letters.", "name");
   if (!/^[0-5]$/.test(grade)) return fix("Pick a school grade.", "grade");
   const child = { name: name, grade: Number(grade) };
   if (id) child.id = id;
@@ -19869,7 +19866,7 @@ async function progressSaveChild(form){
   const known = r && ["invalid", "full", "not_found"].indexOf(r.error) >= 0;
   S.formField = !known ? "" : r.error === "invalid" ? "name" : "none";
   S.formMsg = {
-    invalid: "Type a first name or a nickname (up to 24 letters), pick a school grade and an avatar.",
+    invalid: "Type your child’s nickname as one word (up to 24 letters), pick a school grade and an avatar.",
     full: "That’s 3 children, the most there can be.",
     not_found: "That child isn’t here any more."
   }[r && r.error] || "Couldn’t save. Check your connection, then try again.";
@@ -19937,16 +19934,6 @@ function progressPickedGrade(){
   if (!id || id === "ask") return null;
   const child = kids.find(c => c && c.id === id);
   return child ? childGradeFrom(child.grade) : null;
-}
-/** The picked child's name, or "": the same rules as progressPickedGrade. Only a private game's sealed code gets it
-    (withChildName), never an address (owner, 2026-11-24: Robo Math Buddy knows who is playing). */
-function progressPickedName(){
-  const kids = ProgressState.children;
-  if (!Array.isArray(kids)) return "";
-  const id = recordTarget(!!portalSavedSession(), progressPlaying(), kids);
-  if (!id || id === "ask") return "";
-  const child = kids.find(c => c && c.id === id);
-  return child && typeof child.name === "string" ? child.name.trim() : "";
 }
 /** A picked child's grade puts the activities that fit it first, the rest by how close their difficulty is; ties
     keep the order given (progress.js: activityFitsGrade, difficultyDistance). No grade: the list unchanged. */
@@ -39196,6 +39183,8 @@ document.addEventListener("submit", (ev) => {
 /* Search boxes: update state, re-render, and put the caret back. */
 document.addEventListener("input", (ev) => {
   const el = ev.target;
+  /* a child's nickname is one word: spaces never go in (owner 2026-12-31) */
+  if (el.classList && el.classList.contains("pr-field--name") && /\s/.test(el.value)){ const at = el.selectionStart; const before = el.value.slice(0, at).replace(/\s+/g, "").length; el.value = el.value.replace(/\s+/g, ""); try { el.setSelectionRange(before, before); } catch (e) { /* some inputs do not keep a caret */ } return; }
   const act = el.getAttribute && el.getAttribute("data-act");
   if (act === "portal-photo-text"){ portalPhotosSync(el.closest(".pphotos")); return; }
   if (el.id === "cp-input"){ CopilotState.draft = el.value; return; }
