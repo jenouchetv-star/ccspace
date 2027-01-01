@@ -18512,6 +18512,7 @@ function artCloudForget(){
   portalSaveSession("");
   P.session = ""; P.email = ""; P.entries = null; P.detail = {}; P.phase = "idle";
   P.gate = { state: "idle", email: "", consent: false, newsletter: false, busy: false, step: "email" };
+  authPageReset();
   progressForget();
   ART_SIGNIN_CHANGED = true;
 }
@@ -18705,6 +18706,7 @@ async function portalSignOut(){
   portalSaveSession("");
   P.session = ""; P.email = ""; P.entries = null; P.detail = {}; P.phase = "locked";
   P.gate = { state: "idle", email: "", consent: false, newsletter: false, busy: false, step: "email" };
+  authPageReset();
   progressForget();
   if (tok) portalCall("signout", { session: tok });
   rerender();
@@ -18778,6 +18780,7 @@ function portalSync(){
     /* a problem with an emailed link (run out, already used) is said before the page changes */
     const m = g.state && g.state !== "idle" ? portalGateMessage(g.state, g.email) : null;
     if (m && m.title) toast(m.title + (m.text ? " " + m.text : ""), m.tone === "assertive" ? "bad" : "");
+    g.state = "idle";                     /* said once: a later visit doesn't repeat it */
     const path = String(Router.current()).split("?")[0];
     setTimeout(() => Router.swap(authHref("signin", "/" + path)), 0);
     return;
@@ -35324,6 +35327,8 @@ if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => Moti
    ============================================================ */
 /** Where the Sign in and Create account pages are: which page, and whether it is asking for the email or the code. */
 const AuthPage = { mode: "", step: "email", email: "" };
+/** Forgets the email and the code step (after a code works, and on sign-out), so the next person on a shared device starts clean. */
+function authPageReset(){ Object.assign(AuthPage, { mode: "", step: "email", email: "" }); }
 function authSetStep(mode, step, email){
   Object.assign(AuthPage, { mode: mode, step: step, email: email || "" });
   render();
@@ -38826,6 +38831,7 @@ async function handleSubmit(form, act){
        (the top bar now shows the Subscriber’s Portal link) */
     portalSaveSession(r.session);
     PortalState.phase = "idle";
+    authPageReset();
     /* a new subscriber who came from Art Space's Join free (within the hour) counts as a join from it */
     if (r.purpose === "subscribe" && ART_JOIN_FROM_STUDIO && Date.now() - ART_JOIN_FROM_STUDIO < 3600000){ artCount("joined"); ART_JOIN_FROM_STUDIO = 0; }
     toast(r.purpose === "subscribe" ? "Your free family account is ready. Welcome!" : "Welcome back!", "good");

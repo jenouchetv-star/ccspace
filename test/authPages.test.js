@@ -174,3 +174,16 @@ describe("the card's foot", () => {
     expect(v).not.toContain("Your account starts once you type it in.");   // removed under Create my account (owner, 2027-01-01)
   });
 });
+
+describe("the final review's fixes (2027-01-01)", () => {
+  it("forgets the email and the code step once a code works, and when someone signs out (shared devices)", () => {
+    expect(html).toContain('function authPageReset(){ Object.assign(AuthPage, { mode: "", step: "email", email: "" }); }');
+    expect(fn("portalSignOut")).toContain("authPageReset();");
+    expect(fn("artCloudForget")).toContain("authPageReset();");
+    const ok = html.split('if (act === "newsletter-code"){')[1].split("\n  }\n")[0];
+    expect(ok).toContain("authPageReset();");
+  });
+  it("says an emailed link's problem once, then forgets it", () => {
+    expect(fn("portalSync")).toContain('if (m && m.title) toast(m.title + (m.text ? " " + m.text : ""), m.tone === "assertive" ? "bad" : "");\n    g.state = "idle";');
+  });
+});
