@@ -68,7 +68,7 @@ describe("the portal page", () => {
     expect(k).toContain('[["Made", sum.made], ["Books", sum.books], ["Episodes", sum.episodes], ["Games", sum.games]]');
     expect(k).toContain("Your children this week");
     expect(k).toContain('data-act="portal-kid-report"');
-    expect(k).toContain('Add or change children');
+    expect(k).toContain(' Add a child</button>');
     /* never the ratings or levels: those stay behind the grown-up check */
     expect(k).not.toMatch(/overallRating|status|pct|Excellent|Developing/);
   });

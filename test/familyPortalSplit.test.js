@@ -93,11 +93,44 @@ describe("Your children, its own page (owner, 2027-01-01)", () => {
     expect(r).not.toContain("progressReportHTML() + progressChildrenHTML()");
     expect(r).toContain('href="#/family/children"');
   });
-  it("every Add or change children link, and the Who's creating pencil, open it", () => {
+  it("the report's Add or change children link, and the Who's creating pencil, open it", () => {
     expect(html).not.toContain('<a href="#/newsletter/progress">Add or change children</a>');
-    expect(html).toContain('<a href="#/family/children">Add or change children</a>');
+    expect(html).toContain(`<a href="#/family/children">' + ic("users-round") + ' Add or change children</a>`);
     expect(html).toContain('navigate("/family/children");\n      progressShowEditForm();');
     expect(fn("portalAccountHTML")).toContain('<a href="#/family/children">');
+  });
+});
+
+describe("Add a child and Edit, in a pop-up on My Child's Progress (owner, 2027-01-01)", () => {
+  const kids = fn("portalKidsHTML");
+  it("Add a child (was Add or change children) opens the pop-up, and hides at 3 children", () => {
+    expect(kids).not.toContain("Add or change children");
+    expect(kids).toContain('S.children.length < PROGRESS_MAX_CHILDREN ? \'<button type="button" class="linkbtn pkids__add" data-act="progress-modal" data-id="">');
+    expect(kids).toContain("' Add a child</button>'");
+  });
+  it("each child card has a pencil that opens Edit <name>", () => {
+    expect(kids).toContain('class="pkid__edit" data-act="progress-modal" data-id="\' + E(c.id) + \'" aria-label="Edit \' + name + \'"');
+    expect(html).toContain('"progress-modal": (el) => progressModalOpen(el.getAttribute("data-id") || "", el),');
+    expect(fn("progressModalHTML")).toContain('const title = kid ? "Edit " + kid.name : "Add a child";');
+  });
+  it("asks the grown-up check first, inside the pop-up", () => {
+    expect(fn("progressModalHTML")).toContain("ProgressState.grownUpOk ? '<div id=\"your-children\" class=\"prmodal\">' + progressChildrenHTML(id) + '</div>' : progressCheckHTML(true)");
+    expect(fn("progressCheckHTML")).toContain('data-act="close-modal">Cancel</button>');
+    expect(fn("progressCheckAnswer")).toContain("rerender(); progressModalRefresh();");
+  });
+  it("uses the same child form, and closes after a save with no corner toast", () => {
+    const save = fn("progressSaveChild");
+    expect(save).toContain("if (fromModal){ S.modalFor = null; closeModal(); }");
+    expect(save).toContain('const pen = id ? pens.find(b => b.getAttribute("data-id") === id) : pens[pens.length - 1];');
+    expect(save).not.toContain("toast(");
+    expect(fn("progressChildrenHTML")).toContain("if (only !== undefined){");
+  });
+});
+
+describe("the Exclusive content tab shows how many there are (owner, 2027-01-01)", () => {
+  it("counts the family's posts plus the lessons, like All", () => {
+    expect(fn("portalExclusiveCount")).toContain("return posts ? posts.length + portalLessonItems().length : 0;");
+    expect(html).toContain('(key === "new" && n ? \'<span class="ptab__n"><span class="sr-only">, </span>\' + n + \'<span class="sr-only"> items</span></span>\' : "")');
   });
 });
 

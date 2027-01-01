@@ -3299,10 +3299,16 @@ body.is-admin .bgsave-wrap{ display:none; }
 .ptab{ display:inline-flex; align-items:center; gap:8px; flex:none; padding:11px 18px; border:2px solid var(--ink); border-bottom:0; border-radius:14px 14px 0 0; background:rgba(255,255,255,.55); color:var(--ink); font-weight:800; font-size:.95rem; text-decoration:none; }
 .ptab .i{ width:18px; height:18px; }
 .ptab__short{ display:none; }
+.ptab__n{ display:inline-grid; place-items:center; min-width:26px; height:22px; padding:0 7px; border-radius:7px; background:var(--ink); color:#FAF4E6; font-size:.8rem; font-weight:800; margin-left:2px; }
 @media (max-width:560px){
   .ptab{ padding:10px 13px; font-size:.9rem; gap:6px; }
   .ptab__long{ position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0 0 0 0); white-space:nowrap; }
   .ptab__short{ display:inline; }
+  .ptab__n{ min-width:22px; height:20px; padding:0 5px; font-size:.72rem; margin-left:0; }
+}
+@media (max-width:420px){
+  .ptabs{ gap:4px; }
+  .ptab{ padding:9px 9px; font-size:.86rem; gap:5px; }
 }
 .ptab:hover{ background:#fff; }
 .ptab[aria-current="page"]{ background:var(--paper); position:relative; z-index:1; padding-bottom:13px; }
@@ -3339,6 +3345,22 @@ body.is-admin .bgsave-wrap{ display:none; }
 .pkid__pic svg{ width:100%; height:100%; display:block; }
 .pkid__name{ align-self:end; font-weight:800; font-size:1.05rem; line-height:1.2; margin:0; overflow-wrap:anywhere; }
 .pkid__grade{ align-self:start; font-weight:700; font-size:.8rem; color:var(--ink-mute); margin:0; }
+.pkid__acts{ grid-row:1 / span 2; grid-column:3; align-self:start; display:flex; align-items:center; gap:12px; }
+.pkid__edit{ width:32px; height:32px; border-radius:50%; border:2px solid var(--ink); background:#fff; display:grid; place-items:center; cursor:pointer; color:var(--ink); padding:0; }
+.pkid__edit:hover{ background:#EAF4FB; }
+.pkid__edit:focus-visible{ outline:3px solid var(--cyan); outline-offset:2px; }
+.pkid__edit .i{ width:16px; height:16px; }
+.pkids__add{ display:inline-flex; align-items:center; gap:6px; font-size:.95rem; }
+.pkids__add .i{ width:16px; height:16px; }
+.prmodal-box{ max-width:560px; }
+.prmodal__av{ display:flex; justify-content:center; margin:4px 0 12px; }
+.prmodal__av .kid-av{ width:72px; height:72px; }
+.prmodal__av .prmodal__avnone{ background:var(--paper-card); border:2px dashed var(--ink-mute); display:grid; place-items:center; color:var(--ink-mute); }
+.prmodal__av .prmodal__avnone .i{ width:30px; height:30px; }
+.prmodal .pr-form{ display:grid; gap:12px; }
+.prmodal .pr-form__row{ display:flex; flex-wrap:wrap; gap:10px; align-items:center; }
+.prmodal .pr-field--name{ flex:1 1 200px; }
+.pr-check--modal .pr-check__choices{ margin-top:8px; }
 .pkid__link{ grid-row:1 / span 2; grid-column:3; align-self:start; display:inline-flex; align-items:center; gap:2px; padding:2px 0; border:0; background:none; cursor:pointer;
   font:inherit; font-weight:800; font-size:.85rem; color:var(--cyan-deep, #0E5A8C); text-decoration:underline; text-underline-offset:3px; white-space:nowrap; }
 .pkid__link svg{ width:16px; height:16px; flex:none; }
@@ -11676,6 +11698,9 @@ function closeModal(){
   }
   $("#modal-root").innerHTML = "";
   modalUnwall();
+  if (typeof ProgressState === "object" && ProgressState.modalFor !== null && ProgressState.modalFor !== undefined){
+    Object.assign(ProgressState, { modalFor: null, editing: "", draft: null, formMsg: "", formField: "", formFor: null });
+  }
   MODAL_ON_SUBMIT = null;
   AppState.createFilterDraft = null;
   AppState.storyFilterDraft = null;
@@ -19052,6 +19077,11 @@ const PORTAL_ADMIN_ONLY_CATS = ["Videos"];
 function portalFamilyEntries(list){
   return (list || []).filter(e => PORTAL_ADMIN_ONLY_CATS.indexOf(e.category) < 0);
 }
+/** How many things Exclusive content holds (its All count): the posts a family sees, plus the lessons. */
+function portalExclusiveCount(){
+  const posts = portalIsAdmin() ? portalEntriesForAdmin() : (PortalState.entries ? portalFamilyEntries(PortalState.entries) : null);
+  return posts ? posts.length + portalLessonItems().length : 0;
+}
 /** The Lessons page's lessons as Exclusive content cards (the Lessons filter): each opens its lesson. An admin also
     sees the drafts, as on the Lessons page. */
 function portalLessonItems(){
@@ -19099,7 +19129,7 @@ function portalKidsHTML(){
   if (!S.children.length){
     return '<section class="pkids" aria-labelledby="pkids-title">' + head("")
       + '<div class="pkids__empty"><p>Add your children to see what each one made, read, watched and played this week.</p>'
-      + '<a class="btn btn--cyan btn--sm" href="#/family/children">' + ic("plus") + ' Add your children</a></div></section>';
+      + '<button type="button" class="btn btn--cyan btn--sm" data-act="progress-modal" data-id="">' + ic("plus") + ' Add a child</button></div></section>';
   }
   const now = Date.now();
   const cards = S.children.slice(0, PROGRESS_MAX_CHILDREN).map((c) => {
@@ -19132,13 +19162,15 @@ function portalKidsHTML(){
       + '<div class="pkid__pic">' + avatarSVG(avatarFor(c)) + '</div>'
       + '<p class="pkid__name">' + name + '</p><p class="pkid__grade">' + E(gradeLabel(c.grade)) + '</p>'
       /* streamlined (owner, 2026-11-25; docs/mockups/portal-children-slim-draft.png): a small link, not a big button */
+      /* the pencil opens Edit <name> (owner, 2027-01-01) */
+      + '<div class="pkid__acts"><button type="button" class="pkid__edit" data-act="progress-modal" data-id="' + E(c.id) + '" aria-label="Edit ' + name + '" title="Edit ' + name + '">' + ic("pencil") + '</button>'
       + '<button type="button" class="pkid__link" data-act="portal-kid-report" data-id="' + E(c.id) + '" aria-label="See ' + name + '’s full report">'
-      + 'Full report<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="m9 18 6-6-6-6"/></svg></button>'
+      + 'Full report<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="m9 18 6-6-6-6"/></svg></button></div>'
       + week
       + '</article>';
   }).join("");
   return '<section class="pkids" aria-labelledby="pkids-title">'
-    + head('<a href="#/family/children">Add or change children</a>')
+    + head(S.children.length < PROGRESS_MAX_CHILDREN ? '<button type="button" class="linkbtn pkids__add" data-act="progress-modal" data-id="">' + ic("plus") + ' Add a child</button>' : "")
     + '<div class="pkids__grid">' + cards + '</div></section>';
 }
 
@@ -19197,8 +19229,11 @@ document.addEventListener("keydown", (ev) => {
 /** The Family Portal's three pages as tabs in its banner (owner, 2027-01-01, draft docs/mockups/family-portal-split). */
 function portalTabsHTML(tab){
   /* a phone shows the short label so all three fit (the long one stays for screen readers) */
+  const n = portalExclusiveCount();
   const t = (key, href, icon, label, short) => '<a class="ptab" href=' + href + (tab === key ? ' aria-current="page"' : "") + '>' + ic(icon)
-    + ' <span class="ptab__long">' + label + '</span><span class="ptab__short" aria-hidden="true">' + short + '</span></a>';
+    + ' <span class="ptab__long">' + label + '</span><span class="ptab__short" aria-hidden="true">' + short + '</span>'
+    /* the number on Exclusive content: everything under All (owner, 2027-01-01) */
+    + (key === "new" && n ? '<span class="ptab__n"><span class="sr-only">, </span>' + n + '<span class="sr-only"> items</span></span>' : "") + '</a>';
   return '<nav class="ptabs" aria-label="Family Portal">'
     + t("progress", '"#/family"', "sprout", "My Child’s Progress", "Progress")
     + t("new", '"#/family/new"', "sparkles", "Exclusive content", "Exclusive")
@@ -19525,45 +19560,46 @@ const GROWNUP_YEAR_CHANCE = 1 / 3;
 function progressNewCheck(){
   return PortalState.birthYear && Math.random() < GROWNUP_YEAR_CHANCE ? { year: true } : grownUpQuestion(Math.random);
 }
-function progressCheckHTML(){
+function progressCheckHTML(inModal){
   const S = ProgressState;
   if (!S.check || (!S.check.choices && !S.check.year)) S.check = progressNewCheck();
+  /* in the Add a child / Edit pop-up (owner, 2027-01-01) the pop-up's own title and Close stand in for the page's */
+  const open = inModal ? '<div class="pr-check pr-check--modal" role="group" aria-label="A quick grown-up check"><span class="eyebrow">A quick grown-up check</span>'
+    : '<section class="section prog"><div class="shell"><div class="box pr-check" role="group" aria-labelledby="pr-check-title">'
+      + '<span class="eyebrow">A quick grown-up check</span><h1 id="pr-check-title">Grown-ups only</h1>';
+  const cancel = inModal ? '<div class="pr-check__go"><button type="button" class="btn btn--ghost" data-act="close-modal">Cancel</button></div>'
+    : '<div class="pr-check__go"><a class="btn btn--ghost" href="#/family">Cancel</a></div>';
+  const close = inModal ? '</div>' : '</div></div></section>';
   if (S.check.year){
-    return '<section class="section prog"><div class="shell"><div class="box pr-check" role="group" aria-labelledby="pr-check-title">'
-      + '<span class="eyebrow">A quick grown-up check</span>'
-      + '<h1 id="pr-check-title">Grown-ups only</h1>'
+    return open
       + '<form class="pr-check__year" data-act="progress-check-year" novalidate>'
       + '<label for="pr-check-yr">What year were you born?</label>'
       + '<div class="pr-check__yearrow"><input class="inp" id="pr-check-yr" name="year" type="text" inputmode="numeric" maxlength="4" autocomplete="off" placeholder="For example, 1988" data-autofocus>'
       + '<button type="submit" class="btn btn--cyan">Continue</button></div></form>'
       + '<p class="pr-check__hint">The year saved in My Account.</p>'
-      + '<div class="pr-check__go"><a class="btn btn--ghost" href="#/family">Cancel</a></div>'
-      + '</div></div></section>';
+      + cancel + close;
   }
-  return '<section class="section prog"><div class="shell"><div class="box pr-check" role="group" aria-labelledby="pr-check-title">'
-    + '<span class="eyebrow">A quick grown-up check</span>'
-    + '<h1 id="pr-check-title">Grown-ups only</h1>'
-    + '<p>Tap the answer to open the progress report and Your children.</p>'
+  return open
+    + '<p>' + (inModal ? "Tap the answer to add or change a child." : "Tap the answer to open the progress report and Your children.") + '</p>'
     + '<p class="pr-check__q" id="pr-check-q">' + S.check.a + ' &times; ' + S.check.b + ' =</p>'
     + '<div class="pr-check__choices" role="group" aria-labelledby="pr-check-q"' + (S.checkMissed ? ' aria-describedby="pr-check-msg"' : "") + '>'
     + S.check.choices.map(n => '<button type="button" class="btn btn--paper pr-check__choice" data-act="progress-check-pick" data-n="' + n + '">' + n + '</button>').join("")
     + '</div>'
     + (S.checkMissed ? '<p class="pr-msg" id="pr-check-msg" role="status">Not quite. Here is a new one.</p>' : "")
-    + '<div class="pr-check__go"><a class="btn btn--ghost" href="#/family">Cancel</a></div>'
-    + '</div></div></section>';
+    + cancel + close;
 }
 function progressCheckAnswer(n){
   const S = ProgressState;
   if (S.check && (S.check.year ? n === PortalState.birthYear : n === S.check.answer)){
     ProgressState.grownUpOk = true;
     S.check = null; S.checkMissed = false;
-    rerender();
+    rerender(); progressModalRefresh();
     if (S.editing) progressShowEditForm();      /* came from a pencil in "Who's creating today?" */
     return;
   }
   S.check = grownUpQuestion(Math.random);        /* a wrong year gets a times-table question, not another try */
   S.checkMissed = true;
-  rerender();
+  rerender(); progressModalRefresh();
   const first = document.querySelector(".pr-check__choice");
   if (first) first.focus({ preventScroll: true });
 }
@@ -20083,7 +20119,7 @@ let RP_RESIZE = 0;
 window.addEventListener("resize", () => { clearTimeout(RP_RESIZE); RP_RESIZE = setTimeout(progressDrawTrend, 120); });
 
 /** Your children: a one-word nickname and a school grade each, up to 3 (owner 2026-12-31: a nickname, one word only). */
-function progressChildrenHTML(){
+function progressChildrenHTML(only){
   const S = ProgressState, kids = S.children || [];
   const level = g => (g <= 1 ? "Chike’s quizzes for Kindergarten and 1st grade, read aloud."
     : g <= 3 ? "Chike’s quizzes for 2nd and 3rd grade." : "Chike’s quizzes for 4th and 5th grade.");
@@ -20141,6 +20177,21 @@ function progressChildrenHTML(){
       + '<button type="button" class="btn btn--ghost btn--sm pr-iconbtn pr-iconbtn--remove" data-act="progress-remove" data-id="' + E(c.id) + '"'
       + ' aria-label="Remove ' + E(c.name) + '" title="Remove ' + E(c.name) + '">' + ic("trash-2") + '</button></span></li>';
   }).join("");
+  /* the Add a child / Edit pop-up (owner, 2027-01-01): one child's form, with the avatar choices, Save and Cancel */
+  if (only !== undefined){
+    const c = only ? kids.find(k => k.id === only) : null;
+    if (only && !c) return '<p class="pr-small">That child isn’t on this account any more.</p>';
+    if (!c && kids.length >= PROGRESS_MAX_CHILDREN) return '<p class="pr-small">That’s ' + PROGRESS_MAX_CHILDREN + ' children, the most there can be. Remove one on the Your children page to add another.</p>';
+    const fd = draft(only);
+    const av = fd && fd.avatar ? fd.avatar : (c ? avatarFor(c) : "");
+    return '<div class="prmodal__av"><span class="kid-av' + (av ? "" : " prmodal__avnone") + '" data-av-preview>' + (av ? avatarSVG(av) : ic("user-round")) + '</span></div>'
+      + '<form class="pr-form pr-form--edit" data-act="progress-save" data-id="' + E(only) + '" novalidate>'
+      + '<div class="pr-form__row">' + nameBox(fd ? fd.name : (c ? c.name : ""), true, only)
+      + grades(fd && fd.grade !== "" ? Number(fd.grade) : (c ? c.grade : null), only) + '</div>'
+      + avatars(av, c ? c.name : "your child")
+      + '<div class="pr-form__row"><button class="btn btn--cyan btn--sm" type="submit"' + busy + '>' + (c ? "Save" : ic("plus") + " Add child") + '</button>'
+      + '<button class="btn btn--ghost btn--sm" type="button" data-act="close-modal">Cancel</button></div>' + status(only) + '</form>';
+  }
   const d = draft("");
   const add = kids.length >= PROGRESS_MAX_CHILDREN
     ? '<li><p class="pr-small" style="margin:0">That’s ' + PROGRESS_MAX_CHILDREN + ' children, the most there can be. Remove one to add another.</p></li>'
@@ -20153,6 +20204,38 @@ function progressChildrenHTML(){
     + '<ul class="pr-kidlist">' + rows + add + '</ul>'
     + '<p class="pr-small" style="margin-top:18px">To record what your children do, stay signed in to your family account on the device each child uses. Nothing is recorded for anyone who isn’t signed in.</p>'
     + '</div></section>';
+}
+
+/** The Add a child / Edit <name> pop-up on My Child's Progress (owner, 2027-01-01). The grown-up check comes first,
+    inside it, as on the report. It holds the same form as the Your children page (the box is #your-children, so the
+    form's checks, focus and avatar preview work the same). */
+function progressModalHTML(){
+  const S = ProgressState, id = S.modalFor || "";
+  const kid = id ? (S.children || []).find(c => c.id === id) : null;
+  const title = kid ? "Edit " + kid.name : "Add a child";
+  return '<div class="modal__head"><h3 style="margin:0;font-size:1.4rem">' + E(title) + '</h3>'
+    + '<button class="btn btn--ghost btn--icon" data-act="close-modal" aria-label="Close">' + ic("x", "i-lg") + '</button></div>'
+    + (ProgressState.grownUpOk ? '<div id="your-children" class="prmodal">' + progressChildrenHTML(id) + '</div>' : progressCheckHTML(true));
+}
+function progressModalOpen(id, el){
+  const S = ProgressState;
+  Object.assign(S, { modalFor: id || "", editing: id || "", removing: "", draft: null, formMsg: "", formField: "", formFor: null });
+  openModal(progressModalHTML(), null, "prmodal-box", el);
+  const f = document.querySelector("#modal-root [data-autofocus]");
+  if (f) f.focus();
+}
+/** Draws the pop-up again after a check answer or a save problem; the page under it is drawn by rerender. */
+function progressModalRefresh(){
+  const S = ProgressState;
+  if (S.modalFor === null || S.modalFor === undefined) return;
+  const body = document.querySelector("#modal-root [data-modal-body]");
+  if (!body) return;
+  body.innerHTML = progressModalHTML();
+  drawIcons();
+  if (!body.contains(document.activeElement)){
+    const f = body.querySelector("[data-autofocus]") || body.querySelector(".pr-check__choice, input, button");
+    if (f) f.focus();
+  }
 }
 
 /** A child's name as typed, ready to check and send: a phone's curly apostrophes (D’Andre) become straight ones, as the
@@ -20173,22 +20256,31 @@ async function progressSaveChild(form){
   S.draft = { id: id, name: name, grade: grade, avatar: avatar };
   S.formFor = id; S.saved = null;
   /* a problem goes under the form, the box is marked, and the cursor goes back to it (what was typed stays) */
-  const fix = (msg, field) => { S.formMsg = msg; S.formField = field; rerender(); progressFocusField(id, field); };
+  const fix = (msg, field) => { S.formMsg = msg; S.formField = field; rerender(); progressModalRefresh(); progressFocusField(id, field); };
   if (name.length > 24 || !/^\p{L}+(?:['-]\p{L}+)*$/u.test(name)) return fix("Type your child’s nickname as one word, up to 24 letters.", "name");
   if (!/^[0-5]$/.test(grade)) return fix("Pick a school grade.", "grade");
   const child = { name: name, grade: Number(grade) };
   if (id) child.id = id;
   if (AVATAR_IDS.includes(avatar)) child.avatar = avatar;
   S.busy = true; S.formMsg = ""; S.formField = "";
-  rerender();
+  rerender(); progressModalRefresh();
   const r = await kidCall("child_save", { child: child });
   S.busy = false;
   if (progressSessionEnded(r)) return;
   if (r && r.ok){
     S.editing = ""; S.draft = null; S.formFor = null;
+    /* from the pop-up: it closes and says so */
+    const fromModal = S.modalFor !== null && S.modalFor !== undefined;
+    if (fromModal){ S.modalFor = null; closeModal(); }
     /* "Saved" in the form's own status line (no corner toast), gone after a few seconds */
     S.saved = { id: id || "", at: Date.now(), text: id ? "Saved" : "Saved. " + name + " is added." };
     await progressLoadChildren();
+    /* from the pop-up, the cards were drawn again: the cursor goes to that child's pencil (a new child's is the last) */
+    if (fromModal){
+      const pens = [...document.querySelectorAll(".pkid__edit")];
+      const pen = id ? pens.find(b => b.getAttribute("data-id") === id) : pens[pens.length - 1];
+      if (pen) pen.focus();
+    }
     const at = S.saved.at;
     setTimeout(() => { if (S.saved && S.saved.at === at){ S.saved = null; document.querySelectorAll("#your-children .pr-save--ok").forEach(el => el.remove()); } }, 5000);
     return;
@@ -20202,7 +20294,7 @@ async function progressSaveChild(form){
     not_found: "That child isn’t here any more."
   }[r && r.error] || "Couldn’t save. Check your connection, then try again.";
   if (r && r.error === "not_found"){ S.editing = ""; S.draft = null; S.formFor = null; progressLoadChildren(); }
-  if (progressOnRoute()) rerender();
+  if (progressOnRoute()) rerender(); progressModalRefresh();
 }
 
 /** Puts the cursor back in the box a child form's problem is about. */
@@ -36013,6 +36105,7 @@ const ACTIONS = {
   },
   "yrpick-decade": (el) => adultYearPick(el),
   "yrpick-year": (el) => adultYearPick(el),
+  "progress-modal": (el) => progressModalOpen(el.getAttribute("data-id") || "", el),
   "account-year-edit": () => { PortalState.account = { year: true }; rerender(); const b = $("#acct-year"); if (b){ b.focus(); b.select(); } },
   "account-year-cancel": () => { PortalState.account = {}; rerender(); const b = document.querySelector('[data-act="account-year-edit"]'); if (b) b.focus(); },
   "account-delete-start": () => { PortalState.account = { deleting: true }; rerender(); const box = $("#acct-del-email"); if (box) box.focus(); },
@@ -39756,8 +39849,9 @@ document.addEventListener("change", (ev) => {
   const pact = el.getAttribute && el.getAttribute("data-act");
   /* Your children: the avatar beside the edit form shows the one just picked (saved only with Save) */
   if (el.name === "avatar" && el.closest && el.closest("#your-children")){
-    const pv = el.closest("li") && el.closest("li").querySelector("[data-av-preview]");
-    if (pv && AVATAR_IDS.includes(el.value)) pv.innerHTML = avatarSVG(el.value);
+    const host = el.closest("li") || el.closest(".prmodal");
+    const pv = host && host.querySelector("[data-av-preview]");
+    if (pv && AVATAR_IDS.includes(el.value)){ pv.innerHTML = avatarSVG(el.value); pv.classList.remove("prmodal__avnone"); }
     return;
   }
   /* the grade picker on Play and Books: kept on this device, the chips follow */
