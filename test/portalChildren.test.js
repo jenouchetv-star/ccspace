@@ -94,13 +94,13 @@ describe("the portal page's spacing", () => {
   it("leaves clear room between Your children this week and the posts below (owner, 2026-11-25)", () => {
     expect(html).toContain(".pposts{ padding-top:clamp(28px,3.4vw,44px); }");
   });
-  it("the heading and Your children this week sit in the site's gradient banner, the posts below it (owner, 2026-11-25)", () => {
+  it("the heading and the tabs sit in the site's gradient banner; Your children this week and the posts are their own pages (owner, 2027-01-01)", () => {
     const v = body("viewNewsletter");
-    expect(v).toContain("'<section class=\"section pagehead band-grad pbanner\"><div class=\"shell\">'");
-    const band = v.split("band-grad pbanner")[1].split("'</div></section>'")[0];
+    expect(v).toContain("'<section class=\"section pagehead band-grad pbanner pbanner--tabs\"><div class=\"shell\">'");
+    const band = v.split("band-grad pbanner pbanner--tabs")[1].split("'</div></section>'")[0];
     expect(band).toContain('slot("system", "portalHeading")');
-    expect(band).toContain("portalKidsHTML()");
-    expect(band).not.toContain("portalPostsTitle");
+    expect(band).toContain("portalTabsHTML(tab)");
+    expect(band).not.toContain("portalKidsHTML()");
     expect(v.indexOf("'<section class=\"section pposts\"><div class=\"shell\">'")).toBeLessThan(v.indexOf('slot("system", "portalPostsTitle")'));
   });
 });

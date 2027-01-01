@@ -43,7 +43,7 @@ describe("Sign in in the top bar (owner, 2026-11-24: people could not find a log
     const send = index.split('if (act === "newsletter-submit"){')[1].split("\n  }\n")[0];
     expect(send).toContain('authSetStep(form.getAttribute("data-auth"), "code", email)');   // the page's code step (since 2027-01-01)
     expect(index.split("function viewAuth(")[1].split("\n}\n")[0]).toContain('hidden("go", "1")');
-    expect(index.split('if (act === "newsletter-code"){')[1].split("\n  }\n")[0]).toContain('navigate("#" + (authSafeNext(r.next) ||');
+    expect(index.split('if (act === "newsletter-code"){')[1].split("\n  }\n")[0]).toContain('navigate("#" + (authSafeNext(form.elements["next"] ? form.elements["next"].value : "") || authSafeNext(r.next) ||');
   });
 });
 

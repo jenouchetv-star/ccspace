@@ -242,7 +242,7 @@ describe("what the gate says", () => {
 describe("how the site wires the portal in", () => {
   it("has the archive at /newsletter and each entry at /newsletter/<address>", () => {
     expect(html).toContain('newsletter:"newsletter" };');
-    expect(html).toContain('case "newsletter":        return viewNewsletter();');
+    expect(html).toContain('case "newsletter":        return viewNewsletter("progress");');
     expect(html).toContain('case "newsletter-detail": return viewNewsletterEntry(p.id);');
   });
 
@@ -776,12 +776,10 @@ describe("the footer for a subscriber signed in on this device", () => {
     expect(foot).toContain("Want to stop newsletter emails? Enter your email. Your account stays.");
     expect(foot).not.toContain('data-act="portal-signout"');                 /* Sign out is in the top bar */
   });
-  it("has no Join buttons in the top bar, only the way back into the portal, with Sign out right after it", () => {
+  it("has no Join buttons in the top bar, only the way back into the portal, with the grown-up's initial (its menu has Sign out) right after it", () => {
     const nav = html.split("function navBar(")[1].split("\nfunction ")[0];
-    expect(nav).toMatch(/> Family Portal<\/span><\/a>'[\s\S]{0,300}?\+ '<button class="btn btn--sm btn--paper" type="button" data-act="portal-signout"/);
+    expect(nav).toMatch(/> Family Portal<\/span><\/a>'[\s\S]{0,300}?\+ navAccountHTML\(\)/);
     expect(html).toContain('"portal-signout": () => {');
-    // icon only at every width (owner, 2026-11-24), named by its label and hover tip
-    expect(nav).toContain(`aria-label="Sign out of the Family Portal" title="Sign out">' + ic("log-out") + '</button>'`);
     expect(nav).toContain(`(portalIsSubscriber() ? "" : '<button class="btn btn--icon btn--cyan nav__only-xs" type="button" data-act="open-mailing-list"`);
     expect(nav).toContain(`(portalIsSubscriber() ? "" : '<button class="btn btn--sm btn--cyan nav__hide-sm" type="button" data-act="open-mailing-list"`);
     expect(nav).toContain(`: '<button class="btn btn--sm btn--cyan" type="button" data-act="open-mailing-list">' + ic("mail") + ' Join free</button>'`);

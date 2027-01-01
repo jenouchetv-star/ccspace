@@ -102,7 +102,7 @@ describe("the code box after Send my link", () => {
     const check = index.split('if (act === "newsletter-code"){')[1].split("\n  }\n")[0];
     expect(check).toContain('portalCall("verify_code", { email: email, code: code })');
     expect(check).toContain("portalSaveSession(r.session);");
-    expect(check).toContain('navigate("#" + (authSafeNext(r.next) ||');
+    expect(check).toContain('navigate("#" + (authSafeNext(form.elements["next"] ? form.elements["next"].value : "") || authSafeNext(r.next) ||');
     expect(index).toContain("too_many_tries:");
   });
   it("adds the wrong-guess counter to the tokens table, in the standalone file and for a fresh project", () => {

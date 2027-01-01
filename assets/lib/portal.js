@@ -152,7 +152,7 @@ export function portalSlug(title) {
 }
 
 /** Portal addresses the site keeps for its own pages (the progress report). */
-export const PORTAL_TAKEN_SLUGS = ["progress", "children"];
+export const PORTAL_TAKEN_SLUGS = ["progress", "children", "new", "account"];
 
 /** Publication checks for the admin editor. Errors stop an entry going live;
     warnings do not. `others` is every other entry, to keep addresses unique. */

@@ -52,9 +52,9 @@ describe("the join forms", () => {
 
 describe("the Family Portal's Your account", () => {
   it("shows both boxes to a signed-in family, never to an admin preview", () => {
-    expect(jsBody("viewNewsletter")).toContain('+ (admin ? "" : portalAccountHTML());');
+    expect(jsBody("viewNewsletter")).toContain(': portalAccountHTML());');   // My Account, its own page (2027-01-01); an admin sees a note
     const acct = jsBody("portalAccountHTML");
-    expect(acct).toContain("<h3>Newsletter emails</h3>");
+    expect(acct).toContain('<h3 id="acct-news-title">Newsletter emails</h3>');
     expect(acct).toContain("<h3>Delete family account</h3>");
     expect(acct).toContain('data-act="account-newsletter"');
     expect(acct).toContain("Type your email address to confirm.");
@@ -75,7 +75,7 @@ describe("the Family Portal's Your account", () => {
 
   it("the Privacy Policy says how both work", () => {
     expect(html).toContain("Stopping newsletter emails changes only the emails. The family account, the children's work and sign-in stay.");
-    expect(html).toContain("Deleting your family account (Your account, at the bottom of the Family Portal) erases it straight away");
+    expect(html).toContain("Deleting your family account (My Account, in the Family Portal) erases it straight away");
     expect(html).not.toContain("Leaving the mailing list deletes the account's Art Space pictures and ends sign-in.");
   });
 });
