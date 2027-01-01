@@ -36,26 +36,29 @@ describe("a locked game", () => {
 describe("the grown-up part of every sign-up form", () => {
   it("asks the year you were born, the tick box, and links to how we handle a child's information", () => {
     const a = fn("adultCheckHTML");
-    expect(a).toContain('name="birthYear"');
+    expect(a).toContain("adultYearPickerHTML(id)");
+    expect(fn("adultYearPickerHTML")).toContain('<input type="hidden" name="birthYear"');
     expect(a).toContain('name="adult" required');
     expect(a).toContain('href="#/privacy"');
     expect(a).toContain("Read how we handle your child");
   });
-  it("never sends the year", () => {
+  it("sends the year with a new account, not with a sign-in (kept for the grown-up check since 2027-01-01)", () => {
     const send = html.split('if (act === "newsletter-submit"){')[1].split("\n  }\n")[0];
-    expect(send).not.toMatch(/birthYear/);
+    const member = send.split("? { email: email, code: true")[1].split(": { email: email, consent: true")[0];
+    expect(member).not.toMatch(/birthYear/);
+    expect(send).toContain('birthYear: form.elements["birthYear"]');
   });
   const year = new Date().getFullYear();
   const form = (y, ticked = true) => ({ elements: { birthYear: { value: String(y) }, adult: { checked: ticked } } });
   it("lets a grown-up through, and asks for a real year", () => {
-    const check = loadFn("adultCheckProblem", "let JOIN_UNDER_18 = false;");
+    const check = loadFn("adultCheckProblem", "let JOIN_UNDER_18 = false;\nfunction adultYearProblem(" + fn("adultYearProblem") + "\n}\n");
     expect(check(form(year - 35))).toBe("");
     expect(check(form("88")).msg).toMatch(/year you were born/);
     expect(check(form(year + 1)).msg).toMatch(/year you were born/);
     expect(check(form(year - 35, false)).msg).toMatch(/parent, guardian or educator/);
   });
   it("sends someone under 18 to a grown-up, and stays closed if they try an older year", () => {
-    const check = loadFn("adultCheckProblem", "let JOIN_UNDER_18 = false;");
+    const check = loadFn("adultCheckProblem", "let JOIN_UNDER_18 = false;\nfunction adultYearProblem(" + fn("adultYearProblem") + "\n}\n");
     expect(check(form(year - 10)).msg).toBe("Ask a grown-up to do this part.");
     expect(check(form(year - 40)).msg).toBe("Ask a grown-up to do this part.");
   });

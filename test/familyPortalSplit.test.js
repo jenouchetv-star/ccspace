@@ -100,3 +100,55 @@ describe("Your children, its own page (owner, 2027-01-01)", () => {
     expect(fn("portalAccountHTML")).toContain('<a href="#/family/children">');
   });
 });
+
+describe("the grown-up's birth year (owner, 2027-01-01)", () => {
+  it("is sent with Create account and kept in the portal state", () => {
+    expect(html).toContain('birthYear: form.elements["birthYear"] ? String(form.elements["birthYear"].value || "").trim() : "" });');
+    expect(fn("portalUnlock")).toContain("P.birthYear = Number(r.birthYear) || 0;");
+    expect(html).toContain("newsletter: r.newsletter, birthYear: r.birthYear }");
+  });
+  it("shares one 18-to-110 rule between Create account and My Account", () => {
+    const rule = new Function("function adultYearProblem(" + fn("adultYearProblem") + "\n}\nreturn adultYearProblem;")();
+    const now = new Date().getFullYear();
+    expect(rule("1988")).toBe("");
+    expect(rule(String(now - 10))).toBe("young");
+    expect(rule("19x8")).toBe("bad");
+    expect(rule(String(now - 120))).toBe("bad");
+    expect(fn("adultCheckProblem")).toContain("adultYearProblem(box.value)");
+  });
+  it("My Account shows it with Change, or asks to add it, and saves through birth_year", () => {
+    const y = fn("portalYearHTML");
+    expect(y).toContain('data-act="account-year-edit"');
+    expect(y).toContain("'Add the year you were born for the grown-up check.'");
+    expect(y).toContain('data-act="account-year" novalidate');
+    expect(fn("portalAccountHTML")).toContain("portalYearHTML()");
+    expect(html).toContain('portalCall("birth_year", { session: P.session || portalSavedSession(), birthYear: v })');
+  });
+  it("the grown-up check asks the year about one time in three, only when the account has one; a wrong year gets a times table", () => {
+    expect(html).toContain("const GROWNUP_YEAR_CHANCE = 1 / 3;");
+    expect(fn("progressNewCheck")).toContain("PortalState.birthYear && Math.random() < GROWNUP_YEAR_CHANCE ? { year: true } : grownUpQuestion(Math.random)");
+    expect(fn("progressCheckHTML")).toContain("What year were you born?");
+    expect(fn("progressCheckAnswer")).toContain("S.check.year ? n === PortalState.birthYear : n === S.check.answer");
+    expect(html).toContain('if (act === "progress-check-year") return progressCheckAnswer(');
+  });
+  it("the Privacy Policy says the year is kept and can be changed", () => {
+    expect(html).toContain("we keep the year with the account so the grown-up check before a child's report can ask for it, and the grown-up can change it in My Account");
+  });
+});
+
+describe("Create account's year picker (owner, 2027-01-01: pick, don't type)", () => {
+  it("offers decades, then the years of that decade, only for grown-ups 18 to 100", () => {
+    const pick = fn("adultYearPickerHTML");
+    expect(pick).toContain("top = now - 18, low = now - 100");
+    expect(pick).toContain('data-act="yrpick-decade"');
+    expect(pick).toContain('data-act="yrpick-year"');
+    expect(pick).toContain("if (y < low || y > top) continue;");
+    expect(pick).not.toContain('type="text"');
+  });
+  it("a tap fills the hidden year and says it; an empty pick points at the decades", () => {
+    const tap = fn("adultYearPick");
+    expect(tap).toContain('box.querySelector(\'input[name="birthYear"]\').value = y;');
+    expect(tap).toContain('"You picked " + y + "."');
+    expect(fn("adultCheckProblem")).toContain('"Pick the year you were born."');
+  });
+});
