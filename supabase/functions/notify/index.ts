@@ -19,8 +19,14 @@
 //     transactional and belongs in send-newsletter/emailShell() instead.
 //     The welcome email still ends with the same footer as every newsletter
 //     (website, contact address, postal address, why they are receiving it,
-//     newsletter archive link and an unsubscribe link) - see
-//     subscriberFooter() below.
+//     Family Portal link and an unsubscribe link) - see subscriberFooter()
+//     below. Compliance review 2026-12-31 (owner OK): the postal address is
+//     always printed (no address on file, no welcome: it is logged instead),
+//     the unsubscribe link is the same signed one-click link as a
+//     newsletter's (/unsubscribe/<id>/<signature>, signed with
+//     PORTAL_LINK_SECRET exactly as _shared/portal.ts signUnsubscribe does),
+//     and there is no "If this wasn't you" line, since the family has
+//     already confirmed by the time this goes out.
 //
 // The actual marketing/commercial path lives entirely elsewhere - see
 // send-newsletter and send-scheduled-newsletters (Resend batch sends
@@ -38,6 +44,8 @@
 //   RESEND_API_KEY     - from resend.com, once your sending domain is verified
 //   RESEND_FROM         - the verified "from" address, e.g. hello@chikescreativespace.com
 //   ADMIN_NOTIFY_EMAIL  - where new-ticket alerts are sent (defaults to RESEND_FROM if unset)
+//   PORTAL_LINK_SECRET  - the same secret the portal function checks unsubscribe links with
+//                          (without it the link is the plain one, and the page asks for the email)
 //   WEBHOOK_SECRET       - a random string you make up; must match the one
 //                          baked into the trigger SQL, so nothing but that
 //                          trigger can ever call this function successfully
@@ -84,11 +92,27 @@ function escapeHtml(s: string) {
     .replace(/"/g, "&quot;").replace(/'/g, "&#39;");
 }
 
+/** The subscriber's one-click unsubscribe link, signed like a newsletter's: HMAC-SHA256 of "unsubscribe|<id>" with
+    PORTAL_LINK_SECRET, base64url without padding (the same as _shared/portal.ts signUnsubscribe, which the portal
+    function checks). Without the secret it is the plain link, and the page asks for the email address. */
+async function unsubscribeLink(siteOrigin: string, subscriberId: string): Promise<string> {
+  const base = `${siteOrigin}/#/unsubscribe/${encodeURIComponent(subscriberId)}`;
+  const secret = Deno.env.get("PORTAL_LINK_SECRET") ?? "";
+  if (secret.length < 24) return base;
+  const enc = new TextEncoder();
+  const key = await crypto.subtle.importKey("raw", enc.encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  const sig = new Uint8Array(await crypto.subtle.sign("HMAC", key, enc.encode("unsubscribe|" + subscriberId)));
+  let s = "";
+  for (const b of sig) s += String.fromCharCode(b);
+  return base + "/" + btoa(s).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "");
+}
+
 /** The footer under every email a subscriber receives - the same lines as the
     newsletter footer (emailShell() in index.html). The site, contact address and
     postal address come from Admin -> Settings -> Brand settings (meta "global"),
-    so there is one place to change them. */
-async function subscriberFooter(subscriberId: string): Promise<string> {
+    so there is one place to change them. Returns null when no postal address is on file (or the settings cannot
+    be read): the footer always prints one, so the caller sends nothing rather than a footer without it. */
+async function subscriberFooter(subscriberId: string): Promise<string | null> {
   const siteOrigin = (Deno.env.get("SITE_URL") || "https://www.chikescreativespace.com").replace(/\/+$/, "");
   let brand: Record<string, unknown> = {};
   try {
@@ -96,11 +120,12 @@ async function subscriberFooter(subscriberId: string): Promise<string> {
     const { data } = await db.from("meta").select("data").eq("id", "global").maybeSingle();
     brand = ((data?.data as Record<string, unknown> | undefined)?.brand ?? {}) as Record<string, unknown>;
   } catch (_e) {
-    // The welcome email still goes out; it just falls back to the default site and contact address.
+    // no settings: no postal address, so no footer (see below)
   }
   const site = String(brand.site || "www.chikescreativespace.com");
   const contact = String(brand.email || "info@chikescreativespace.com");
   const address = String(brand.postalAddress || "").trim();
+  if (!address) return null;
   // "For the latest updates, follow us on ..." - the same fixed row as the newsletter footer (emailFollowBlock() in index.html).
   const follow = ([["YouTube", brand.youtube, "social-youtube.png"], ["Facebook", brand.facebook, "social-facebook.png"], ["Instagram", brand.instagram, "social-instagram.png"]] as [string, unknown, string][])
     .filter((l) => String(l[1] ?? "").startsWith("https://"));
@@ -110,17 +135,15 @@ async function subscriberFooter(subscriberId: string): Promise<string> {
         `<a href="${escapeHtml(String(l[1]))}" style="display:inline-block;margin:4px 9px;color:#1E2226;font-size:14px;font-weight:700;text-decoration:none;">` +
         `<img src="${escapeHtml(siteOrigin)}/assets/brand/${l[2]}" width="32" height="32" alt="" style="vertical-align:middle;border:0;margin-right:8px;">${l[0]}</a>`).join("") + `</p>`
     : "";
-  const unsubscribe = subscriberId
-    ? `${siteOrigin}/#/unsubscribe/${encodeURIComponent(subscriberId)}`
-    : siteOrigin;
+  const unsubscribe = subscriberId ? await unsubscribeLink(siteOrigin, subscriberId) : siteOrigin;
   const line = "margin:0 0 6px;";
   return `<div style="margin-top:28px;padding-top:18px;border-top:1px solid #dddddd;font-family:Arial,Helvetica,sans-serif;font-size:12px;line-height:1.7;color:#5B6673;text-align:center;">` +
     followHtml +
     `<p style="${line}"><a href="${escapeHtml(siteOrigin)}" style="color:#1E2226;font-weight:700;text-decoration:none;">${escapeHtml(site)}</a></p>` +
     `<p style="${line}">Questions? <a href="mailto:${escapeHtml(contact)}" style="color:#1E2226;">${escapeHtml(contact)}</a></p>` +
-    (address ? `<p style="${line}font-weight:700;">${escapeHtml(address)}</p>` : "") +
-    `<p style="${line}">You\u2019re receiving this because you signed up for Chike\u2019s Creative Space updates.</p>` +
-    `<p style="${line}"><a href="${escapeHtml(siteOrigin)}/newsletter" style="color:#1E2226;font-weight:700;">Subscriber’s Portal</a> &ndash; stories, videos and launches just for subscribers</p>` +
+    `<p style="${line}font-weight:700;">${escapeHtml(address)}</p>` +
+    `<p style="${line}">You\u2019re receiving this because you made a free family account on Chike\u2019s Creative Space.</p>` +
+    `<p style="${line}"><a href="${escapeHtml(siteOrigin)}/family" style="color:#1E2226;font-weight:700;">Family Portal</a> &ndash; stories, videos and games that come with your free family account</p>` +
     `<p style="margin:0;"><a href="${escapeHtml(unsubscribe)}" style="color:#5B6673;text-decoration:underline;">Unsubscribe</a></p>` +
     `</div>`;
 }
@@ -187,12 +210,17 @@ Deno.serve(async (req) => {
       if (String(record.status ?? "") === "pending") return json({ ok: true, sent: "none", reason: "not confirmed yet" });
       const to = String(record.email ?? "");
       if (!to) return json({ error: "No email on this record" }, 400);
+      const footer = await subscriberFooter(String(record.id ?? ""));
+      if (!footer) {
+        // every email to a family prints the postal address; without one on file, send nothing and say so in the logs
+        console.error("notify: welcome not sent, no postal address in Admin -> Settings -> Brand settings");
+        return json({ ok: true, sent: "none", reason: "no postal address on file" });
+      }
       await sendEmail(
         to,
         "Welcome to Chike's Creative Space",
-        `<p>Thanks for joining the list! You'll hear from us when a new episode, activity, or story goes up.</p>` +
-          `<p>If this wasn't you, you can ignore this email - you won't be signed up for anything else.</p>` +
-          (await subscriberFooter(String(record.id ?? "")))
+        `<p>Thanks for joining Chike's Creative Space! You'll hear from us when a new episode, activity, or story goes up.</p>` +
+          footer
       );
       return json({ ok: true, sent: "welcome" });
     }

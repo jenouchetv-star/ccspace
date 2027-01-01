@@ -12,7 +12,15 @@ const ENV = {
   SITE_URL: "https://site.example.test",
   SUPABASE_URL: "https://example.test",
   SUPABASE_SERVICE_ROLE_KEY: "service-role-test",
+  PORTAL_LINK_SECRET: "portal-secret-for-tests-0123456789",
 };
+/** The signature the portal function expects (the same as _shared/portal.ts signUnsubscribe). */
+async function unsubSig(id) {
+  const enc = new TextEncoder();
+  const key = await crypto.subtle.importKey("raw", enc.encode(ENV.PORTAL_LINK_SECRET), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  const sig = new Uint8Array(await crypto.subtle.sign("HMAC", key, enc.encode("unsubscribe|" + id)));
+  return Buffer.from(sig).toString("base64").replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "");
+}
 const BRAND = { postalAddress: "1 Test Street, Testville, TS 00000", email: "info@example.test", site: "www.example.test",
   youtube: "https://youtube.example.test/@x", facebook: "https://facebook.example.test/x", instagram: "https://instagram.example.test/x" };
 
@@ -57,15 +65,18 @@ describe("the welcome email", () => {
     const mail = sent[0];
     expect(mail.to).toBe("kid@example.test");
     expect(mail.subject).toBe("Welcome to Chike's Creative Space");
-    expect(mail.html).toContain("Thanks for joining the list!");
-    expect(mail.html).toContain("If this wasn't you, you can ignore this email");
+    expect(mail.html).toContain("Thanks for joining Chike's Creative Space!");
+    /* the family has already confirmed, so no "If this wasn't you" (compliance review 2026-12-31) */
+    expect(mail.html).not.toMatch(/wasn.t you/i);
     /* the footer: website, contact, postal address, why they got it, archive, unsubscribe */
     expect(mail.html).toContain(">www.example.test</a>");
     expect(mail.html).toContain('href="mailto:info@example.test"');
     expect(mail.html).toContain("1 Test Street, Testville, TS 00000");
-    expect(mail.html).toContain("receiving this because you signed up for Chike’s Creative Space updates");
-    expect(mail.html).toContain('href="https://site.example.test/newsletter"');
-    expect(mail.html).toContain('href="https://site.example.test/#/unsubscribe/sub-1"');
+    expect(mail.html).toContain("receiving this because you made a free family account on Chike’s Creative Space");
+    expect(mail.html).toContain('href="https://site.example.test/family"');
+    expect(mail.html).not.toMatch(/Subscriber.s Portal|mailing list/i);
+    /* the same signed one-click link as a newsletter */
+    expect(mail.html).toContain('href="https://site.example.test/#/unsubscribe/sub-1/' + (await unsubSig("sub-1")) + '"');
   });
 
   it("starts the footer with the follow-us row: YouTube, Facebook and Instagram, with their pictures", async () => {
@@ -98,9 +109,9 @@ describe("the welcome email", () => {
   it("puts the footer after the message, and the unsubscribe link last", async () => {
     await call(joined);
     const html = sent[0].html;
-    expect(html.indexOf("If this wasn't you")).toBeLessThan(html.indexOf("Questions?"));
-    expect(html.indexOf("Subscriber’s Portal")).toBeLessThan(html.indexOf("Unsubscribe"));
-    expect(html.lastIndexOf("Unsubscribe")).toBeGreaterThan(html.lastIndexOf("Subscriber’s Portal"));
+    expect(html.indexOf("Thanks for joining")).toBeLessThan(html.indexOf("Questions?"));
+    expect(html.indexOf("Family Portal")).toBeLessThan(html.indexOf("Unsubscribe"));
+    expect(html.lastIndexOf("Unsubscribe")).toBeGreaterThan(html.lastIndexOf("Family Portal"));
   });
 
   it("escapes anything it takes from the brand settings or the subscriber's record", async () => {
@@ -109,17 +120,27 @@ describe("the welcome email", () => {
     const html = sent[0].html;
     expect(html).not.toContain("<script>");
     expect(html).toContain("&lt;script&gt;x&lt;/script&gt; 9 Road");
-    expect(html).toContain("/#/unsubscribe/sub-%22%3Cx%3E");
+    expect(html).toContain("/#/unsubscribe/sub-%22%3Cx%3E/" + (await unsubSig('sub-"<x>')));
   });
 
-  it("still goes out, with the default contact details and no address line, if no address is on file", async () => {
+  it("is not sent when no postal address is on file: every email to a family prints one", async () => {
     resetTables({ meta: [] });
     const res = await call(joined);
     expect(res.status).toBe(200);
-    expect(sent).toHaveLength(1);
-    expect(sent[0].html).toContain("info@chikescreativespace.com");
-    expect(sent[0].html).toContain("Unsubscribe");
-    expect(sent[0].html).not.toContain("Test Street");
+    expect(await res.json()).toMatchObject({ sent: "none", reason: "no postal address on file" });
+    expect(sent).toHaveLength(0);
+    resetTables({ meta: [{ id: "global", data: { brand: { ...BRAND, postalAddress: "   " } } }] });
+    await call(joined);
+    expect(sent).toHaveLength(0);
+  });
+
+  it("uses the plain unsubscribe link (the page then asks for the email) when the link secret is not set", async () => {
+    const saved = ENV.PORTAL_LINK_SECRET;
+    ENV.PORTAL_LINK_SECRET = "";
+    try {
+      await call(joined);
+      expect(sent[0].html).toContain('href="https://site.example.test/#/unsubscribe/sub-1"');
+    } finally { ENV.PORTAL_LINK_SECRET = saved; }
   });
 
   it("is only ever sent for a call that carries the webhook secret", async () => {
